@@ -249,3 +249,46 @@ test('[IB-065] deletePlan reassigns activePlanId on active-plan delete and refus
   assert(threw, 'deleting the only remaining plan throws');
   assert(Storage.getPlan(b) != null, 'the last plan is not deleted after the guard fires');
 });
+
+// ─── setPlanBenchmarks archive snapshot: no circular history (IB-088) ────────
+// The archive path pushed `{ ...plan.benchmarks, archivedAt }` INTO
+// plan.benchmarks.history — and the spread copied `history` by reference, so
+// history[N].history === history. The cycle lands in `state` before _save()
+// runs, so JSON.stringify throws on that save and every later one: nothing
+// persists again until reload. Latent today (the function has no callers),
+// but it is an exported write path on the durability surface, and the first
+// future caller would brick the session. Snapshots must be history-free —
+// the same field-explicit posture saveRetestBenchmarks already takes.
+
+test('[IB-088] REGRESSION: archiving setPlanBenchmarks snapshot excludes history — no cycle, state stays serializable', () => {
+  resetStorage();
+  const pid = Storage.addPlan({ name: 'Archive me' });
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 12, pullup1RM: 25 });
+
+  // With the bug, THIS call throws (JSON.stringify on a circular state).
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 14 }, { archive: true });
+
+  const bm = Storage.getPlan(pid).benchmarks;
+  assertEq(bm.maxHang20mm, 14, 'patch applied after archiving');
+  assertEq(bm.history.length, 1, 'one archived snapshot');
+  const snap = bm.history[0];
+  assertEq(snap.maxHang20mm, 12, 'snapshot holds the PRE-patch value');
+  assert(snap.archivedAt, 'snapshot is dated');
+  assert(!('history' in snap), 'snapshot must NOT capture the history array — that is the cycle');
+  JSON.stringify(Storage.getPlan(pid)); // throws on a cycle — the assertion is that it does not
+});
+
+test('[IB-088] REGRESSION: persistence survives an archiving save — later writes still reach LocalStorage', () => {
+  resetStorage();
+  const pid = Storage.addPlan({ name: 'Still saving' });
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 10 });
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 11 }, { archive: true });
+
+  // A subsequent, unrelated write must still round-trip to LocalStorage —
+  // with the cycle in state, _save() throws here and the day is lost on refresh.
+  Storage.setDay(pid, '2026-08-24', { status: 'done' });
+  const persisted = JSON.parse(localStorage.getItem('climb-planner:state'));
+  assertEq(persisted.plans[pid].days['2026-08-24'].status, 'done',
+    'the write after the archive actually reached LocalStorage');
+  assertEq(persisted.plans[pid].benchmarks.history.length, 1, 'the snapshot itself persisted too');
+});
