@@ -21,6 +21,25 @@ import { renderProfile } from '../../js/views/profile.js';
 
 // ─── Log view ─────────────────────────────────────────────────────────────
 
+const nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+// Opens the Charts tab and gives what was drawn: { chartHangboard: { dots, texts }, … }.
+async function drawnCharts() {
+  const drawn = {}, proto = CanvasRenderingContext2D.prototype, { arc, fillText } = proto;
+  const on = canvas => (drawn[canvas.id] = drawn[canvas.id] || { dots: [], texts: [] });
+  proto.arc = function (x, y, ...rest) { on(this.canvas).dots.push({ x, y }); return arc.call(this, x, y, ...rest); };
+  proto.fillText = function (text, x, y) { on(this.canvas).texts.push({ text: String(text), x, y }); return fillText.call(this, text, x, y); };
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    root.querySelector('[data-log-tab="charts"]').click();
+    await nextFrames();
+    for (const id in drawn) drawn[id].height = root.querySelector(`#${id}`).offsetHeight;
+    return drawn;
+  } finally { Object.assign(proto, { arc, fillText }); root.remove(); }
+}
+
 // "Hangboard Max Load": a week now holds two hang sessions, and two dots on one week drew
 // a zigzag that looked like the load going up and down every few days (ADR-0026).
 test('[IB-009] Log: the hangboard chart plots the heaviest hang of each week, once', async () => {
@@ -35,21 +54,62 @@ test('[IB-009] Log: the hangboard chart plots the heaviest hang of each week, on
     day(addIsoDays('2026-05-04', (w - 1) * 7), 'Max hangs (intro)', mon);
     day(addIsoDays('2026-05-04', (w - 1) * 7 + 3), 'Thursday max hangs (intro)', thu);
   }
-  const dots = {};
-  const proto = CanvasRenderingContext2D.prototype, realArc = proto.arc;
-  proto.arc = function (x, y, ...rest) { (dots[this.canvas.id] = dots[this.canvas.id] || []).push({ x, y }); return realArc.call(this, x, y, ...rest); };
-  const root = document.createElement('div');
-  document.body.appendChild(root);
+  const drawn = await drawnCharts(), hangs = drawn.chartHangboard.dots;
+  assertEq(hangs.length, weeks.length, 'one dot a week');
+  // Up is heavier: compare every pair of weeks, whatever scale the axis picked.
+  heaviest.forEach((kgA, a) => heaviest.forEach((kgB, b) => assertEq(Math.sign(hangs[b].y - hangs[a].y), Math.sign(kgA - kgB), `wk${weeks[a][0]} ${kgA} kg against wk${weeks[b][0]} ${kgB} kg`)));
+  assertEq(drawn.chartPullup.dots.length, weeks.length * 2, 'the other charts are left alone');
+});
+
+test('[IB-094] REGRESSION: Log charts keep assisted loads inside the frame, and the axis says how much they are', async () => {
+  const near = (a, b) => Math.abs(a - b) < 0.6;
+  for (const kgs of [[-14, -13, -12.5, -10], [-8, -4, 1, 4], [10, 11, 12.5, 16], [12], [-3], [0], [150]]) {
+    resetStorage();
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+    kgs.forEach((kg, i) => Storage.setDay(addIsoDays('2026-05-04', i * 7), { status: 'completed', exercises: [
+      { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg, rpe: 8 } }, { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg, rpe: 9 } }] }));
+    const drawn = await drawnCharts();
+    for (const [id, values] of [['chartHangboard', kgs], ['chartPullup', kgs], ['chartRpe', kgs.map(() => 8.5)]]) {
+      const { dots, texts, height } = drawn[id], axis = texts.filter(t => /^-?\d+$/.test(t.text)).map(t => ({ value: +t.text, y: t.y }));
+      assertEq(dots.length, values.length, `${id} ${kgs}`);
+      assert(axis.length >= 2 && axis.length <= 6, `${id} ${kgs}: ${axis.length} numbers on the axis`);
+      const top = axis.reduce((a, b) => (a.y < b.y ? a : b)), bottom = axis.reduce((a, b) => (a.y > b.y ? a : b));
+      assert(top.y >= 0 && bottom.y <= height, `${id} ${kgs}: the whole axis is on the canvas`);
+      const yOf = v => bottom.y + (v - bottom.value) / (top.value - bottom.value) * (top.y - bottom.y);
+      axis.forEach(t => assert(near(t.y, yOf(t.value)), `${id} ${kgs}: ${t.value} stands where it belongs`));
+      dots.forEach((d, i) => {
+        assert(near(d.y, yOf(values[i])), `${id}: ${values[i]} is drawn at ${values[i]}`);
+        assert(d.y >= top.y && d.y <= bottom.y, `${id}: ${values[i]} is inside the frame`);
+      });
+      if (bottom.value < 0 && top.value > 0) assert(axis.some(t => t.value === 0), `${id} ${kgs}: zero is on the axis`);
+      if (id === 'chartRpe') assert(top.value === 10 && bottom.value >= 0, `RPE goes from 0 to 10: ${top.value}`);
+    }
+  }
+});
+
+test('[IB-094] Log: opening another tab before the charts are drawn leaves that tab alone', async () => {
+  const errors = [], note = e => errors.push(e.message);
+  window.addEventListener('error', note);
   try {
-    renderLog(root);
-    root.querySelector('[data-log-tab="charts"]').click();
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const hangs = dots.chartHangboard;
-    assertEq(hangs.length, weeks.length, 'one dot a week');
-    // Up is heavier: compare every pair of weeks, whatever scale the axis picked.
-    heaviest.forEach((kgA, a) => heaviest.forEach((kgB, b) => assertEq(Math.sign(hangs[b].y - hangs[a].y), Math.sign(kgA - kgB), `wk${weeks[a][0]} ${kgA} kg against wk${weeks[b][0]} ${kgB} kg`)));
-    assertEq(dots.chartPullup.length, weeks.length * 2, 'the other charts are left alone');
-  } finally { proto.arc = realArc; root.remove(); }
+    for (const days of [{}, { '2026-05-04': { status: 'completed', exercises: [{ name: 'Max hangs', kind: 'hangboard', actual: { kg: 10, rpe: 8 } }] } }]) {
+      resetStorage();
+      Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+      for (const [iso, day] of Object.entries(days)) Storage.setDay(iso, day);
+      const root = document.createElement('div');
+      document.body.appendChild(root);
+      try {
+        renderLog(root);
+        const feed = root.querySelector('#logContent').innerHTML;
+        root.querySelector('[data-log-tab="charts"]').click();
+        root.querySelector('[data-log-tab="feed"]').click();
+        await nextFrames();
+        assert(root.querySelector('#logContent').innerHTML === feed, 'the feed is as it was');
+        root.querySelector('[data-log-tab="charts"]').click();
+      } finally { root.remove(); } // off to another page of the app
+      await nextFrames();
+    }
+    assertEq(errors, []);
+  } finally { window.removeEventListener('error', note); }
 });
 
 test('Log: feed is read-only — expand shows detail, no edit affordance', () => {

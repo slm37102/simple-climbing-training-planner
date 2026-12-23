@@ -286,11 +286,11 @@ export function renderLog(root) {
     document.getElementById('logContent').innerHTML = `
       <div class="seg" style="width:200px;margin-left:auto">${rangeBtn('4w')}${rangeBtn('8w')}${rangeBtn('12w')}${rangeBtn('all')}</div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Hangboard Max Load · kg</h3>
+        <h3 style="margin:0 0 10px">Heaviest hang of the week · kg</h3>
         <canvas id="chartHangboard" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Pull-up 1RM Load · kg</h3>
+        <h3 style="margin:0 0 10px">Weighted pull-ups · kg</h3>
         <canvas id="chartPullup" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
@@ -306,6 +306,8 @@ export function renderLog(root) {
     });
 
     requestAnimationFrame(() => {
+      const canvas = id => document.getElementById(id);
+      if (!canvas('chartRpe')) return; // another tab was opened before this frame
       const plans = getFilteredPlans();
       const hbSeries = [], puSeries = [], rpeSeries = [];
 
@@ -354,18 +356,12 @@ export function renderLog(root) {
         rpeSeries.push({ label: plan.name, color, points: rpePts });
       }
 
-      function autoRange(series, defMin, defMax) {
+      // The axis for a set of series: their values with some room around them. Weight taken
+      // off is below zero (ADR-0021), so nothing here may assume that kg starts at 0.
+      function axisFor(series, ifEmpty, [lowest, highest] = [-Infinity, Infinity]) {
         const all = series.flatMap(s => s.points.map(p => p.y));
-        if (!all.length) return { yMin: defMin, yMax: defMax };
-        return { yMin: Math.max(0, Math.min(...all) - 5), yMax: Math.max(...all) + 5 };
-      }
-
-      function initCanvas(id) {
-        const c = document.getElementById(id);
-        if (!c) return null;
-        c.width  = c.offsetWidth || 400;
-        c.height = 160;
-        return c;
+        const [lo, hi] = all.length ? [Math.min(...all) - 5, Math.max(...all) + 5] : ifEmpty;
+        return axisTicks(Math.max(lowest, lo), Math.min(highest, hi));
       }
 
       const allEmpty = hbSeries.every(s => !s.points.length) &&
@@ -381,25 +377,12 @@ export function renderLog(root) {
         return;
       }
 
-      const hbC = initCanvas('chartHangboard');
-      const puC = initCanvas('chartPullup');
-      const rC  = initCanvas('chartRpe');
-
       // Use the largest cycle length across plans for the chart x-axis.
       const xMax = Math.max(...plans.map(p => Program.cycleWeeksOf(p.settings)), Program.DEFAULT_CYCLE_WEEKS);
 
-      if (hbC) {
-        const r = autoRange(hbSeries, 0, 50);
-        drawLineChart(hbC, hbSeries, { title: 'Hangboard kg', ...r, xMax });
-      }
-      if (puC) {
-        const r = autoRange(puSeries, 0, 50);
-        drawLineChart(puC, puSeries, { title: 'Pull-up 1RM kg', ...r, xMax });
-      }
-      if (rC) {
-        const r = autoRange(rpeSeries, 5, 10);
-        drawLineChart(rC, rpeSeries, { title: 'Avg RPE', yMin: Math.max(0, r.yMin), yMax: Math.min(10, r.yMax), xMax });
-      }
+      drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMax });
+      drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMax });
+      drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMax });
     });
   }
 
@@ -548,53 +531,45 @@ export function renderLog(root) {
 
 // ── Canvas chart helper ───────────────────────────────────────────────────
 
-function drawLineChart(canvas, seriesList, opts) {
-  const W = canvas.width, H = canvas.height;
-  const pad = { top: 24, right: 12, bottom: 28, left: 36 };
-  const cw = W - pad.left - pad.right;
-  const ch = H - pad.top  - pad.bottom;
-  const ctx = canvas.getContext('2d');
+// Round numbers from just below `lo` to just above `hi`, in steps of 1, 2, 5, 10, 20, 50…
+function axisTicks(lo, hi) {
+  let step = 1;
+  for (let i = 0; (hi - lo) / step > 4; i++) step = [2, 5, 10][i % 3] * 10 ** Math.floor(i / 3);
+  const ticks = [];
+  for (let v = Math.floor(lo / step) * step; v < hi + step; v += step) ticks.push(v);
+  return ticks;
+}
 
-  ctx.clearRect(0, 0, W, H);
+function drawLineChart(canvas, seriesList, { ticks, xMax }) {
+  // Drawn in the screen's own pixels, or the small numbers blur on a phone.
+  const W = canvas.offsetWidth || 400, H = canvas.offsetHeight || 130, scale = window.devicePixelRatio || 1;
+  canvas.width = W * scale;
+  canvas.height = H * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
   ctx.fillStyle = '#0C0E12'; ctx.fillRect(0, 0, W, H);
 
-  // Title
-  ctx.fillStyle = '#E7EAF0'; ctx.font = '11px Archivo, system-ui';
-  ctx.fillText(opts.title, pad.left, 16);
+  const pad = { top: 12, right: 16, bottom: 24, left: 36 };
+  const yMin = ticks[0], yMax = ticks.at(-1);
+  const xOf = week => pad.left + (week - 1) / (xMax - 1) * (W - pad.left - pad.right);
+  const yOf = value => H - pad.bottom - (value - yMin) / (yMax - yMin) * (H - pad.top - pad.bottom);
 
-  // Axes
-  ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 1;
-  ctx.strokeRect(pad.left, pad.top, cw, ch);
+  // A line and a number for each step. Zero, bodyweight alone, stands out a little.
+  ctx.font = '10px Archivo, system-ui'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1;
+  for (const v of ticks) {
+    ctx.strokeStyle = v === 0 ? 'rgba(255,255,255,.3)' : 'rgba(255,255,255,.08)';
+    ctx.beginPath(); ctx.moveTo(pad.left, yOf(v)); ctx.lineTo(W - pad.right, yOf(v)); ctx.stroke();
+    ctx.fillStyle = '#838B99'; ctx.textAlign = 'right'; ctx.fillText(v, pad.left - 8, yOf(v));
+  }
+  ctx.textAlign = 'center';
+  [0, 1, 2, 3].map(i => Math.round(1 + i * (xMax - 1) / 3)).forEach(w => ctx.fillText('W' + w, xOf(w), H - 8));
 
-  // X-axis week labels
-  ctx.fillStyle = '#838B99'; ctx.font = '9px Archivo, system-ui';
-  [0, 1, 2, 3].map(i => Math.round(1 + i * (opts.xMax - 1) / 3)).forEach(w => {
-    const x = pad.left + ((w - 1) / (opts.xMax - 1)) * cw;
-    ctx.fillText('W' + w, x - 6, H - 6);
-  });
-
-  seriesList.forEach(series => {
-    if (!series.points.length) return;
-    const pts = series.points.slice().sort((a, b) => a.x - b.x);
-    const toXY = p => ({
-      x: pad.left + ((p.x - 1) / (opts.xMax - 1)) * cw,
-      y: pad.top  + ch - ((p.y - opts.yMin) / (opts.yMax - opts.yMin + 0.001)) * ch
-    });
-
-    // Line
-    ctx.strokeStyle = series.color; ctx.lineWidth = 2;
+  for (const { color, points } of seriesList) {
+    const pts = points.slice().sort((a, b) => a.x - b.x);
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2;
     ctx.beginPath();
-    pts.forEach((p, i) => {
-      const { x, y } = toXY(p);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
+    pts.forEach(p => ctx.lineTo(xOf(p.x), yOf(p.y)));
     ctx.stroke();
-
-    // Dots
-    ctx.fillStyle = series.color;
-    pts.forEach(p => {
-      const { x, y } = toXY(p);
-      ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
-    });
-  });
+    pts.forEach(p => { ctx.beginPath(); ctx.arc(xOf(p.x), yOf(p.y), 3, 0, Math.PI * 2); ctx.fill(); });
+  }
 }
