@@ -39,3 +39,7 @@ One schema bump covering: **benchmark history** (the retest save currently overw
 - KG-A4 closes when the signals ship (KG-D6). The readiness-gating decision (KG-A14, ticket #30) can now be made against a concrete monitoring backdrop.
 - Schema bump + `sw.js` cache bump per convention; readiness/pain history syncs through the existing Firestore path.
 - All four thresholds are tuning candidates once the athlete's own history accumulates — that self-tuning was KG-C7's stated endgame for the autoregulation constants.
+
+## Addendum (2026-12-23) — red pain holds the progression too (IB-086)
+
+The table above gives amber pain a hold and red pain the advice to skip the session. The code took that literally, so on a red day the load beside the warning still stepped up, while an amber day held it. [ADR-0023](0023-progression-step-of-total-load.md) made that step four times bigger, so red now holds it as well. The advice to skip stands.

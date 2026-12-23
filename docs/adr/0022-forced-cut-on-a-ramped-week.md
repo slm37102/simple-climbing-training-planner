@@ -109,6 +109,8 @@ The flash-pyramid and route-pyramid figures are right.
 
 **Spill-over days need the per-day flag as well as the week rule.** When an accepted range runs into the next week, that week is not the cut week, so it keeps its ramp position, and its days inside the range would have been ramped and then cut: the defect this ADR fixes. So the ramp pass gives a day no position when its own `forceVolumeCut` is set. The rest of that week ramps at the step the cut week missed.
 
+**The cut days hold the weekly load step as well**, since [ADR-0023](0023-progression-step-of-total-load.md). A scheduled deload always did. The forced cut was missed because the hold read the calendar, which doesn't know about it.
+
 **Edges of the start-week rule, left as decided:**
 
 - *Mid-week acceptance.* Sessions already trained earlier in the cut week show the authored target instead of the ramped one when looked back at. What was logged is unchanged.
