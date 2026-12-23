@@ -195,3 +195,170 @@ test('[ADR-0015] REGRESSION: RPE-cap note renders on the Today tab for a capped 
     assert(/stay ≤8\.5/i.test(root.textContent), 'expected the RPE-cap note text in the rendered session');
   } finally { root.remove(); }
 });
+
+// ─── IB-058 / ADR-0015 addendum (2026-08-06): no check-in reads Normal ─────
+// Today used to fill a missing check-in with {3,3,3}, which averages 3.0 = Lighter
+// (×0.85), and stored it on any save. These drive the real pills and inputs: the
+// defects were in the view, and `computeReadinessMultiplier(null)` was always right.
+
+// Renders Today for `date` in the fixed 2026-05-04 comp cycle, then runs `fn`.
+function withToday(date, { focus = 'boulder', day = null } = {}, fn) {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.updatePlan(plan.id, { focus });
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40 });
+  sessionStorage.setItem('todaySelectedDate', date);
+  if (day) Storage.setDay(date, day);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    fn(root, plan);
+  } finally { root.remove(); }
+}
+const tapPill = (root, key, val) => {
+  const pill = root.querySelector(`[data-pill="${key}"][data-val="${val}"]`);
+  pill.focus(); pill.click(); // a real tap or key press focuses the button first
+};
+const checkIn = (root, sleep, soreness, fatigue) => {
+  tapPill(root, 'sleep', sleep); tapPill(root, 'soreness', soreness); tapPill(root, 'fatigue', fatigue);
+};
+const enterValue = (root, sel, value) => {
+  const el = root.querySelector(sel);
+  el.value = value;
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+};
+const readinessLine = root => root.querySelector('[data-readiness-summary]').textContent.trim();
+
+test('[IB-058] REGRESSION: a day with no check-in reads Normal, unscaled, with the pills unfilled', () => {
+  withToday('2026-05-09', {}, root => { // wk1 Sat flash pyramid
+    assert(/Avg\s*—\s*→\s*Normal/.test(readinessLine(root)), `expected "Avg — → Normal", got "${readinessLine(root)}"`);
+    assert(/18 problems/.test(root.textContent) && !/15 problems/.test(root.textContent), 'expected the full 18-problem target');
+    assert(!/Readiness: lighter/i.test(root.textContent), 'the ×0.85 note must not show without a check-in');
+    assertEq(root.querySelectorAll('.pill.active[data-pill="sleep"], .pill.active[data-pill="soreness"], .pill.active[data-pill="fatigue"]').length, 0,
+      '"not checked in" must look different from "logged straight 3s"');
+  });
+  withToday('2026-07-09', {}, root => { // Peak Thu limit boulders + campus
+    assert(!/stay ≤8\.5/i.test(root.textContent), 'the ≤8.5 RPE cap must not show without a check-in');
+  });
+  withToday('2026-06-15', {}, root => { // Build Mon max hangs
+    assertEq(root.querySelector('#ex-0-kg').value, '15', 'the suggested hang load must not be scaled either (13 on a Lighter day)');
+  });
+});
+
+test('[IB-058] a tapped straight-3 still reads Lighter (thresholds untouched)', () => {
+  withToday('2026-05-09', {}, root => {
+    checkIn(root, 3, 3, 3);
+    assert(/Avg 3\.0 → Lighter/.test(readinessLine(root)), `got "${readinessLine(root)}"`);
+    assert(/15 problems/.test(root.textContent), 'floor(18 × 0.85) = 15');
+  });
+});
+
+test('[IB-058] a check-in changes the session on screen at once: it always matches a fresh render', () => {
+  // Silence used to open as Lighter, so a session left stale by the pills erred
+  // light. It now opens as Normal, so a stale one would hide the lighter targets,
+  // the RPE cap, the rest-swap offer and the reduced hang load until a reload.
+  const onScreen = root => root.textContent.replace(/\s+/g, ' ') + [...root.querySelectorAll('input')].map(i => i.value).join('|');
+  for (const date of ['2026-05-09', '2026-06-15', '2026-07-09']) {
+    for (const v of [1, 2, 3, 4, 5]) {
+      withToday(date, {}, root => {
+        checkIn(root, v, v, v);
+        assertEq(document.activeElement?.dataset?.pill, 'fatigue', 'keyboard focus must stay on the tapped pill');
+        const afterTaps = onScreen(root);
+        renderToday(root);
+        assertEq(afterTaps, onScreen(root), `${date}: session is stale after checking in ${v}/${v}/${v}`);
+      });
+    }
+  }
+  withToday('2026-06-15', {}, root => {
+    checkIn(root, 3, 3, 3);
+    assertEq(root.querySelector('#ex-0-kg').value, '13', 'the pre-filled hang load drops with the check-in');
+    checkIn(root, 2, 2, 2);
+    assert(root.querySelector('[data-readiness-swap-accept]'), 'the light-day offer appears with the check-in');
+  });
+});
+
+test('[IB-058] a check-in does not lose a note still being typed', () => {
+  // A field saves on `change`, i.e. when focus leaves it. On iOS a tap on a button
+  // leaves focus in the field, so the re-render has to end the edit itself.
+  withToday('2026-05-09', {}, root => {
+    root.querySelector('#sessionNotes').focus();
+    document.execCommand('insertText', false, 'left ring finger felt odd'); // real typing: setting .value would never fire change
+    root.querySelector('[data-pill="sleep"][data-val="1"]').click();
+    assertEq(root.querySelector('#sessionNotes').value, 'left ring finger felt odd', 'the note must still be on screen');
+    assertEq(Storage.getDay('2026-05-09').sessionNotes, 'left ring finger felt odd', 'and saved');
+    assertEq(Storage.getDay('2026-05-09').readiness.sleep, 1);
+  });
+});
+
+test('[IB-058] a partial check-in is not silence: sleep 1 + soreness 1 still suggests rest', () => {
+  withToday('2026-05-09', {}, root => {
+    tapPill(root, 'sleep', 1); tapPill(root, 'soreness', 1);
+    assert(/Suggest rest/.test(readinessLine(root)), `a poor partial report must not read Normal, got "${readinessLine(root)}"`);
+  });
+});
+
+test('[IB-058] a pain-only day reads Normal: pain must not count as a straight-3 check-in', () => {
+  withToday('2026-05-09', {}, root => {
+    root.querySelector('[data-pain-pill][data-val="4"]').click();
+    assertEq(Storage.getDay('2026-05-09').readiness, { pain: { value: 4 } }, 'only the pain value may be stored');
+    renderToday(root);
+    assert(/Normal/.test(readinessLine(root)), `got "${readinessLine(root)}"`);
+    assert(/18 problems/.test(root.textContent), 'expected the full target');
+    assertEq(root.querySelectorAll('[data-pain-pill].active').length, 1, 'the logged pain value still shows');
+  });
+});
+
+test('[IB-058] REGRESSION: a week logged without checking in stores no readiness and fires no trend signal', () => {
+  withToday('2026-05-09', {}, (root, plan) => {
+    for (let back = 27; back >= 8; back--) { // a genuine 4/4/4 baseline before this week
+      Storage.setDay(addIsoDays('2026-06-14', -back), { readiness: { sleep: 4, soreness: 4, fatigue: 4 } });
+    }
+    const unchecked = ['2026-06-08', '2026-06-09', '2026-06-11', '2026-06-13'];
+    for (const date of unchecked) {
+      sessionStorage.setItem('todaySelectedDate', date);
+      renderToday(root);
+      tapPill(root, 'sessionFeel', 4);
+      assertEq(Storage.getDay(date).sessionFeel, 4, 'fixture: the save must have happened');
+      assert(!Storage.getDay(date).readiness, `${date}: a save must not invent a check-in`);
+    }
+    assertEq(Monitoring.readinessTrendSignal(Storage.listDays(plan.id), '2026-06-14'), null,
+      'four invented 3.0 days would claim readiness had trended down');
+  });
+});
+
+test('[IB-058] the log records the exercise that was on screen, and never renames logged work', () => {
+  // The first save of a day is usually a pill tap, before the gate has acted.
+  const names = date => Storage.getDay(date).exercises.map(e => e.name);
+  withToday('2026-07-09', { focus: 'sport' }, root => { // Peak Thu 30/30, eased to 60/60 on a Lighter day
+    checkIn(root, 3, 3, 3);
+    enterValue(root, '#ex-0-reps', '20');
+    assertEq(names('2026-07-09'), ['60/60 intervals'], 'a Lighter day trains, and logs, the 60/60');
+  });
+  withToday('2026-07-09', { focus: 'sport' }, root => {
+    enterValue(root, '#ex-0-reps', '16');
+    checkIn(root, 3, 3, 3);
+    tapPill(root, 'sessionFeel', 4);
+    assertEq(names('2026-07-09'), ['30/30 intervals'], 'work already logged keeps its name');
+    assertEq(Storage.getDay('2026-07-09').exercises[0].actual.reps, 16);
+  });
+});
+
+test('[IB-058] Log averages the three wellness pills only, and only when all three were tapped', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  const logged = readiness => ({ sessionId: 'sat-flash-pyramid', phase: 'base', week: 1, readiness, exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { reps: 18, rpe: 7 } }] });
+  Storage.setDay('2026-05-09', logged({ sleep: 3, soreness: 3, fatigue: 3, multiplier: 0.85 }));
+  Storage.setDay('2026-05-16', logged({ sleep: 2, multiplier: 0.85 }));                     // partial
+  Storage.setDay('2026-05-23', logged({ pain: { value: 4, settledByMorning: true } }));     // pain only
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    root.querySelectorAll('[data-log-toggle]').forEach(t => t.click()); // readiness is in the detail body
+    assertEq(root.textContent.match(/Readiness [\d.]+/g), ['Readiness 3.0'],
+      'the full check-in reads 3.0 (not 2.5 with the multiplier averaged in); the other two show no score');
+  } finally { root.remove(); }
+});

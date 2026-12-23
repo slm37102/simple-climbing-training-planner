@@ -41,6 +41,12 @@ function asActualObj(a) {
   return a;
 }
 
+// Has the athlete entered anything on this stored exercise? Looser than
+// actualHasResult on purpose (a note counts): a false here lets a save replace it.
+function hasEntry(e) {
+  return !!e?.notes || Object.keys(asActualObj(e?.actual)).length > 0;
+}
+
 function n(v) { return v == null || v === '' ? '' : v; }
 
 function retestBenchmarkValues(session, date = getSelectedDate()) {
@@ -547,6 +553,17 @@ function wireTopBanners(root, env) {
   }
 }
 
+// ADR-0015 addendum (2026-08-06) / IB-058: no check-in reads Normal, not Lighter.
+// "No check-in" = NONE of sleep/soreness/fatigue tapped, which includes a
+// pain-only day: computeReadinessMultiplier pads missing pills with 3, so passing
+// that object on would read as a reported straight-3 (pain has its own gates,
+// ADR-0014). Deliberately looser than monitoring.js's readinessScore, which needs
+// all three; don't align them. That suits a 28-day baseline, but here it would
+// turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
+function readinessForMultiplier(readiness) {
+  return ['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null) ? readiness : null;
+}
+
 export function renderToday(root) {
   // A field saves when focus leaves it, but on iOS a tap on a button leaves focus
   // where it was. End the edit first, or this redraw drops what was being typed.
@@ -636,8 +653,9 @@ export function renderToday(root) {
   }
 
   const dayLog = Storage.getDay(date) || {};
-  const readiness = dayLog.readiness || { sleep:3, soreness:3, fatigue:3 };
-  const { multiplier, label: rdLabel, key: rdKey, avg: rdAvg } = Loads.computeReadinessMultiplier(readiness);
+  const readiness = dayLog.readiness || null;
+  const { multiplier, label: rdLabel, key: rdKey, avg: rdAvg } =
+    Loads.computeReadinessMultiplier(readinessForMultiplier(readiness));
   // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
   // adapter is Program's (IB-032) — it owns the label vocabulary its
   // readiness-gate pass matches on.
@@ -691,7 +709,7 @@ export function renderToday(root) {
       <label id="pill-lbl-${key}">${key.charAt(0).toUpperCase() + key.slice(1)}</label>
       <div class="pill-group" role="group" aria-labelledby="pill-lbl-${key}" data-pill-group="${key}">
         ${[1,2,3,4,5].map(v =>
-          `<button type="button" class="pill ${readiness[key]===v?'active':''}" data-pill="${key}" data-val="${v}" aria-pressed="${readiness[key]===v}">${v}</button>`
+          `<button type="button" class="pill ${readiness?.[key]===v?'active':''}" data-pill="${key}" data-val="${v}" aria-pressed="${readiness?.[key]===v}">${v}</button>`
         ).join('')}
       </div>
     </div>`;
@@ -712,7 +730,7 @@ export function renderToday(root) {
       </details>
     </div>
     <div class="card" style="margin-top:10px">
-      ${painRowHtml(readiness.pain)}
+      ${painRowHtml(readiness?.pain)}
       ${tweakStartHtml(date)}
     </div>
   </div>`;
@@ -1208,7 +1226,9 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
       status: cur.status || 'partial',
-      readiness: cur.readiness || { sleep:3, soreness:3, fatigue:3 },
+      // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
+      // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
+      ...(cur.readiness ? { readiness: cur.readiness } : {}),
       sessionFeel: cur.sessionFeel ?? 3,
       // Carry kind/optional/prescribedTarget onto the persisted exercise so
       // js/views/log.js's edit form (which reads only the stored day, never the
@@ -1220,7 +1240,10 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // is carried too — the RPE-drift monitoring signal compares a logged
       // RPE against the target range that applied *that day*, which isn't
       // otherwise reconstructible once the phase has moved on.
-      exercises: cur.exercises || session.exercises.map(ex => ({
+      // IB-058: frozen once something is entered on an exercise, not at the first
+      // save. That first save is usually a readiness tap, made before the gate has
+      // acted, so a Lighter Peak-sport day would log its 60/60 as "30/30".
+      exercises: (cur.exercises || []).some(hasEntry) ? cur.exercises : session.exercises.map(ex => ({
         name: ex.name, kind: ex.kind, optional: ex.optional,
         prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual:{}, notes:''
       })),
@@ -1234,6 +1257,17 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   function persist(patch) {
     const d = getOrInitDay();
     Storage.setDay(date, { ...d, ...patch });
+  }
+
+  // Re-render, keeping the tapped pill under the athlete's thumb and focused. A
+  // tier change can add a note or the rest-swap banner ABOVE the pills, and the
+  // next tap of a quick 2-2-2 would otherwise land on the wrong row.
+  function rerenderAtPill(key, val) {
+    const pill = () => root.querySelector(`[data-pill="${key}"][data-val="${val}"]`);
+    const topBefore = pill().getBoundingClientRect().top;
+    renderToday(root);
+    window.scrollBy(0, pill().getBoundingClientRect().top - topBefore);
+    pill().focus({ preventScroll: true });
   }
 
   const movedToNewDay = newDayGuard(root, date);
@@ -1259,6 +1293,12 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       const { multiplier, label, avg } = Loads.computeReadinessMultiplier(r);
       r.multiplier = multiplier;
       persist({ readiness: r });
+      // IB-058: the check-in must reach the session below, not just this line.
+      // Targets, the RPE cap, the pre-filled kg and the rest-swap banner are all
+      // built at render. While silence opened as Lighter, a stale session erred
+      // light; now that it opens as Normal, a poor check-in would leave the full
+      // session on screen. Multiplier and tier are 1:1, so unchanged = no-op.
+      if (multiplier !== readinessMult) { rerenderAtPill(key, val); return; }
       const summaryEl = root.querySelector('[data-readiness-summary]');
       if (summaryEl) summaryEl.innerHTML =
         `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
