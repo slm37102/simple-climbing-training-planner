@@ -3,8 +3,8 @@
 // place that compares the calendar against what was actually logged. It only
 // *detects* — any schedule change is a user action wired in the Today view.
 import { Program } from './program.js';
-import { daysBetween, addDays } from './dates.js';
-import { isAnswerOnly } from './exercise-inputs.js';
+import { daysBetween, addDays, snapToMonday } from './dates.js';
+import { isAnswerOnly, wasTrained } from './exercise-inputs.js';
 
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
@@ -64,6 +64,20 @@ export const Replan = {
       // while staying an exact multiple of 7 so the Monday re-snap in
       // Program.effectiveStart is a no-op (the shift you see is the shift you get).
       shiftDays: Math.floor(gapDays / 7) * 7
+    };
+  },
+
+  // What "Extend plan" stores. The plan carries on `shiftDays` later from this week's Monday,
+  // and the weeks before it keep their dates, so what was logged in them stays where it was.
+  // With nothing trained yet there is nothing to keep, and the whole plan starts later.
+  extendPatch({ settings, days }, gap, todayISO) {
+    const start = Program.effectiveStart(settings);
+    const begun = Object.keys(days || {}).some(d => d >= start && wasTrained(days[d]));
+    return {
+      gapAcknowledgedThrough: todayISO,
+      ...(begun
+        ? { extensions: [...(settings.extensions || []), { from: snapToMonday(todayISO), days: gap.shiftDays }] }
+        : { scheduleShiftDays: (Number(settings.scheduleShiftDays) || 0) + gap.shiftDays })
     };
   }
 };

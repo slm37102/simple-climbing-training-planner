@@ -24,7 +24,8 @@ function defaultSettings() {
     anchorMode: 'startDate', // 'startDate' | 'compDate'
     cycleWeeks: 12, // configurable macrocycle length (8–40, see js/program.js clampCycleWeeks)
     peakType: 'comp', // 'comp' | 'trip' | 'project' — drives taper length (ADR-0007)
-    scheduleShiftDays: 0, // days added to effectiveStart to absorb a missed-session gap (ADR-0008); ignored in compDate mode
+    scheduleShiftDays: 0, // days the whole plan starts later than startDate (ADR-0008); ignored in compDate mode
+    extensions: [], // breaks the plan was extended for: [{from, days}], from that Monday on it runs `days` later (ADR-0008)
     gapAcknowledgedThrough: null, // ISO date up to which a detected gap was handled/acknowledged (ADR-0008)
     earlyVolumeCuts: [], // accepted readiness-trend early volume cuts: [{from, to}] ISO date ranges, to exclusive (ADR-0014)
     units: 'kg',

@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -204,4 +204,185 @@ test('[IB-091] detectGap: the light days before the comp are not missed sessions
   // Friday comp: the Thursday before it is the full rest.
   const friday = Replan.detectGap({ ...plan('2026-07-24'), days: { '2026-07-11': { status: 'completed' } } }, '2026-07-23');
   assertEq([friday.gapDays, friday.missedCount], [12, 4], 'Monday, Thursday, Saturday, Monday');
+});
+
+// ─── IB-097: "Extend plan" moves the weeks to come, not the ones already trained ───
+const EXT_START = '2026-05-04'; // a Monday
+const EXT_BM = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: EXT_START, maxHang20mm: 20, pullup1RM: 30 }] };
+const isMainDay = iso => [1, 4, 6].includes(new Date(iso + 'T00:00:00').getDay());
+
+// A plan trained as prescribed on every main day up to and including lastDay.
+function trainedUntil(lastDay, { focus = 'hybrid', settings = {}, from = EXT_START, days = {} } = {}) {
+  const plan = { focus, createdAt: EXT_START, days: { ...days }, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...settings } };
+  for (let iso = from; iso <= lastDay; iso = addIsoDays(iso, 1)) {
+    if (!isMainDay(iso)) continue;
+    const s = Program.build(plan, iso, EXT_BM, null, iso);
+    plan.days[iso] = { week: s.weekIdx, sessionId: s.sessionId, status: 'partial', exercises: s.exercises.map(({ name, kind }) => ({ name, kind, actual: { rpe: 8 }, notes: '' })) };
+  }
+  return plan;
+}
+// The plan after the athlete taps "Extend plan" on that day.
+function extendOn(plan, todayIso) {
+  const gap = Replan.detectGap(plan, todayIso);
+  assert(gap?.canShift && gap.severity === 'major', `fixture: ${todayIso} offers an extension`);
+  return [{ ...plan, settings: { ...plan.settings, ...Replan.extendPatch(plan, gap, todayIso) } }, gap.shiftDays];
+}
+
+test('[IB-097] REGRESSION: an extended plan keeps every trained day where it was, and carries on with the weeks it had left', () => {
+  const page = (plan, iso) => [Program.resolveDay(plan, iso).weekIdx, Program.build(plan, iso, EXT_BM)];
+  const later = days => days.map(d => addIsoDays(EXT_START, d));
+  let tried = 0;
+  for (const focus of ['hybrid', 'sport']) for (const lastDay of later([5, 21, 35, 61])) for (let off = MAJOR_GAP_DAYS; off <= 24; off++) {
+    const plan = trainedUntil(lastDay, { focus }), back = addIsoDays(lastDay, off);
+    if (!Replan.detectGap(plan, back)) continue; // back after the last week: nothing left to extend
+    tried++;
+    const [after, shift] = extendOn(plan, back), msg = `${focus}, trained to ${lastDay}, back on ${back}`;
+    for (const [iso, day] of Object.entries(plan.days)) {
+      const [week, session] = page(after, iso);
+      assertEq([week, session.sessionId], [day.week, day.sessionId], `${msg}: ${iso}`);
+      assertEq(session, page(plan, iso)[1], `${msg}: ${iso}`);
+    }
+    const now = Program.resolveForSettings(after.settings, back);
+    assert(now.weekIdx >= plan.days[lastDay].week && now.weekIdx <= plan.days[lastDay].week + 1, `${msg}: week ${now.weekIdx}`);
+    // From that day on the plan is the one it was, `shift` days later. The whole week is, too.
+    const resumed = { ...after, days: {} }, original = { ...plan, days: {} };
+    for (let iso = back; iso <= Program.effectiveEnd(after.settings); iso = addIsoDays(iso, 1)) {
+      assertEq(page(resumed, iso), page(original, addIsoDays(iso, -shift)), `${msg}: ${iso}`);
+    }
+    assertEq(Program.resolveForSettings(after.settings, datesSnapToMonday(back)).weekIdx, now.weekIdx, msg);
+    assertEq([Program.effectiveStart(after.settings), Program.effectiveEnd(after.settings), Program.planDays(after.settings).length],
+      [EXT_START, addIsoDays(Program.effectiveEnd(plan.settings), shift), 84 + shift], msg);
+  }
+  assert(tried > 80, `fixture: ${tried} breaks tried`);
+});
+
+test('[IB-097] a second break extends it again, and every week still keeps its dates', () => {
+  const [once] = extendOn(trainedUntil('2026-05-30'), '2026-06-15');           // four weeks, then two off
+  const plan = trainedUntil('2026-07-04', { from: '2026-06-15', settings: once.settings, days: once.days }); // three more
+  assertEq([plan.days['2026-06-15'].week, plan.days['2026-07-04'].week], [5, 7], 'fixture');
+  const [twice] = extendOn(plan, '2026-07-30');                               // and three weeks and five days off, back on a Thursday
+  assertEq(twice.settings.extensions, [{ from: '2026-06-15', days: 14 }, { from: '2026-07-27', days: 21 }]);
+  for (const [iso, day] of Object.entries(plan.days)) assertEq([Program.resolveForSettings(twice.settings, iso).weekIdx, Program.build(twice, iso, EXT_BM).sessionId], [day.week, day.sessionId], iso);
+  assertEq(Program.resolveForSettings(twice.settings, '2026-07-30').weekIdx, 8);
+  assertEq(Program.effectiveEnd(twice.settings), addIsoDays('2026-07-26', 14 + 21));
+});
+
+test('[IB-097] an early volume cut stays with the week it was taken in when the plan is extended later', () => {
+  // The Base ramp skips a week that was cut (ADR-0022), so it has to know which one that was.
+  const settings = { earlyVolumeCuts: [{ from: '2026-05-11', to: '2026-05-18' }] }; // week 2
+  const plan = trainedUntil('2026-05-16', { focus: 'boulder', settings }), [after, shift] = extendOn(plan, '2026-06-01');
+  const target = (p, iso) => JSON.stringify(Program.build({ ...p, days: {} }, iso, EXT_BM).exercises.map(ex => ex.prescribedTarget));
+  const uncut = p => ({ ...p, settings: { ...p.settings, earlyVolumeCuts: [] } });
+  const wk3 = '2026-05-23'; // the Saturday of week 3, as first scheduled
+  assert(target(plan, wk3) !== target(uncut(plan), wk3), 'fixture: the ramp steps up less after a cut week');
+  assertEq(target(after, addIsoDays(wk3, shift)), target(plan, wk3));
+});
+
+test('[IB-097] with nothing trained yet, extending moves the whole plan: there is no history to keep', () => {
+  const day = more => ({ sessionId: 'thu-limit', status: 'partial', exercises: [{ name: 'x', kind: 'boulder', actual: {}, notes: '' }], ...more });
+  for (const [msg, days] of [
+    ['nothing logged', {}],
+    ['a check-in is not training', { '2026-05-14': day({ readiness: { sleep: 2 } }) }],
+    ['the cycle before this one is over', { '2026-04-16': day({ status: 'completed' }) }]
+  ]) {
+    const plan = { createdAt: '2026-04-01', days, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, scheduleShiftDays: 7 } };
+    const [{ settings }] = extendOn(plan, '2026-05-28');
+    assertEq([settings.scheduleShiftDays, settings.extensions], [21, undefined], msg);
+    assertEq([Program.effectiveStart(settings), Program.resolveForSettings(settings, '2026-05-28').weekIdx], ['2026-05-25', 1], msg);
+  }
+});
+
+test('[IB-097] a comp date is fixed, so extensions left over from a start date change nothing', () => {
+  const comp = { anchorMode: 'compDate', compDate: '2026-07-25', cycleWeeks: 12 }, left = { ...comp, extensions: [{ from: '2026-06-15', days: 14 }] };
+  for (const iso of ['2026-05-04', '2026-06-20', '2026-07-25', '2026-07-26']) assertEq(Program.resolveForSettings(left, iso), Program.resolveForSettings(comp, iso), iso);
+  assertEq(Program.effectiveEnd(left), '2026-07-25');
+  // Nothing readable in the field is no extension either.
+  for (const extensions of [null, undefined, 'x', {}]) assertEq(Program.effectiveEnd({ anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, extensions }), '2026-07-26');
+});
+
+// Stores the plan as the active one and opens a tab on that day.
+function onExtendedPlan(plan, todayIso, fn) {
+  withToday(todayIso, () => {
+    resetStorage();
+    const id = Storage.getActivePlan().id;
+    Storage.updatePlan(id, { focus: plan.focus, createdAt: EXT_START });
+    Storage.setPlanSettings(id, plan.settings);
+    Storage.setGlobalBenchmarks(EXT_BM);
+    for (const [iso, day] of Object.entries(plan.days)) Storage.setDay(iso, day);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { fn(root, id); } finally { root.remove(); }
+  });
+}
+const openDay = (root, iso) => { sessionStorage.setItem('todaySelectedDate', iso); renderToday(root); };
+const flat = el => el.textContent.replace(/\s+/g, ' ').trim();
+
+test('[IB-097] Today: after "Extend plan" the page carries on with the next week, and old days open as they were logged', () => {
+  const plan = trainedUntil('2026-05-30'); // weeks 1 to 4
+  onExtendedPlan(plan, '2026-06-15', root => {
+    renderToday(root);
+    assert(/Extend plan by 2 weeks/.test(flat(root)), 'fixture');
+    const titles = Object.keys(plan.days).map(iso => { openDay(root, iso); return [root.querySelector('.eyebrow').textContent, root.querySelector('.display-title').textContent]; });
+    openDay(root, '2026-06-15');
+    root.querySelector('[data-gap-extend]').click();
+    assert(/Week 5/.test(root.querySelector('.eyebrow').textContent), root.querySelector('.eyebrow').textContent);
+    assert(!root.querySelector('[data-gap-extend]'), 'asked and answered');
+    Object.keys(plan.days).forEach((iso, i) => {
+      openDay(root, iso);
+      assertEq([root.querySelector('.eyebrow').textContent, root.querySelector('.display-title').textContent], titles[i], iso);
+    });
+  });
+});
+
+test('[IB-097] Cycle and Log: an extended plan still shows and counts the weeks before the break', () => {
+  const [plan, shift] = extendOn(trainedUntil('2026-05-28'), '2026-06-16'); // to the Thursday of week 4, back on a Tuesday
+  assertEq(shift, 14, 'fixture');
+  const done = trainedUntil('2026-06-16', { from: '2026-06-15', settings: plan.settings, days: plan.days }); // Monday of week 5
+  onExtendedPlan(done, '2026-06-16', root => {
+    renderCalendar(root);
+    assertEq(root.querySelectorAll('.cyc-cell .cdot').length, Object.keys(done.days).length, 'a dot for every trained day');
+    assertEq([...root.querySelectorAll('.wk-row .rail')].slice(0, 9).map(r => r.textContent), ['1', '2', '3', '4', '5', '6', '5', '6', '7'], 'two missed weeks, then the plan goes on');
+    assertEq(root.querySelectorAll('.cyc-cell.out').length, 0);
+    assert(/4 May.*9 Aug/.test(flat(root.querySelector('.cycle-range'))), flat(root.querySelector('.cycle-range')));
+    const card = flat(root.querySelector('[data-cycle-summary]'));
+    assert(/Week 5 of 12/.test(card) && /1 \/ 5 sessions/.test(card), card);
+    renderLog(root);
+    root.querySelector('[data-log-tab="phases"]').click();
+    assert(new RegExp(`Base.*?${Object.keys(done.days).length}/18 sessions`).test(flat(root)), flat(root));
+  });
+});
+
+test('[IB-097] a new cycle starts on the date that was picked, also after an extended one', () => {
+  for (const settings of [{ extensions: [{ from: '2026-06-15', days: 14 }] }, { scheduleShiftDays: 14 }]) {
+    const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...settings } };
+    onExtendedPlan(plan, '2026-08-12', root => {
+      renderToday(root);
+      assert(/Cycle end: 2026-08-09/.test(flat(root)), flat(root).slice(0, 300));
+      root.querySelector('[data-cycle-open]').click();
+      root.querySelector('#newCycleStartDate').value = '2026-08-17';
+      root.querySelector('[data-cycle-start]').click();
+      assertEq([Program.effectiveStart(Storage.getActivePlan().settings), Program.effectiveEnd(Storage.getActivePlan().settings)], ['2026-08-17', '2026-11-08']);
+    });
+  }
+});
+
+test('[IB-097] Profile: a changed start date is the date the plan starts, and other edits leave an extension alone', () => {
+  const extensions = [{ from: '2026-06-15', days: 14 }];
+  const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', scheduleShiftDays: 7, extensions } };
+  const edit = change => onExtendedPlan(plan, '2026-06-20', (root, id) => {
+    renderProfile(root);
+    root.querySelector(`[data-action="edit"][data-pid="${id}"]`).click();
+    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 2026-05-11 → 2026-08-16 (12 wk)', 'the form shows the dates the plan has');
+    change(root);
+    root.querySelector('#pf-save').click();
+  });
+  edit(root => { root.querySelector('#pf-name').value = 'Spring'; });
+  let { name, settings } = Storage.getActivePlan();
+  assertEq([name, settings.startDate, settings.scheduleShiftDays, settings.extensions], ['Spring', EXT_START, 7, extensions]);
+  edit(root => {
+    root.querySelector('#pf-startDate-picker [data-date="2026-05-20"]').click(); // a Wednesday
+    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 2026-05-18 → 2026-08-09 (12 wk)');
+  });
+  settings = Storage.getActivePlan().settings;
+  assertEq([Program.effectiveStart(settings), Program.effectiveEnd(settings)], ['2026-05-18', '2026-08-09']);
 });

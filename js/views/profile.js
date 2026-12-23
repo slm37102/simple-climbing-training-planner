@@ -5,7 +5,7 @@ import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
 import { flash, escHtml, safeColor, confirmBelowZero } from '../ui.js';
-import { localIso as toLocalISO, addDays, daysBetween, mondayDow } from '../dates.js';
+import { localIso as toLocalISO, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
@@ -341,19 +341,8 @@ export function renderProfile(root) {
     const monthName = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long' });
     const todayISO  = toLocalISO(new Date());
 
-    const weeks = currentCycleWeeks();
-    const span  = Program.cycleDays(weeks) - 1;
-
-    let bandStart = null, bandEnd = null;
-    if (selectedISO) {
-      if (opts.mode === 'startDate') {
-        bandStart = selectedISO;
-        bandEnd   = addDays(selectedISO, span);
-      } else {
-        bandStart = Program.computeStartFromComp(selectedISO, weeks);
-        bandEnd   = selectedISO;
-      }
-    }
+    const next = formSettings(opts.mode);
+    const bandStart = Program.effectiveStart(next), bandEnd = Program.effectiveEnd(next);
 
     const offset = mondayDow(new Date(year, month - 1, 1));
     const cursor = new Date(year, month - 1, 1 - offset);
@@ -412,7 +401,6 @@ export function renderProfile(root) {
     const compHint  = document.getElementById('pf-comp-hint');
     const cycleHint = document.getElementById('pf-cycle-hint');
     const weeks = currentCycleWeeks();
-    const span  = Program.cycleDays(weeks) - 1;
     const pattern = Program.buildPhasePattern(weeks, document.getElementById('pf-peakType')?.value);
     const phaseCounts = { base: 0, build: 0, peak: 0, taper: 0 };
     pattern.forEach(p => { phaseCounts[p.phase]++; });
@@ -424,8 +412,8 @@ export function renderProfile(root) {
       cycleHint.textContent = parts.join(' · ');
     }
     if (startHint) {
-      const v = pickerState.startDate;
-      startHint.textContent = v ? `Cycle: ${v} → ${addDays(v, span)} (${weeks} wk)` : '';
+      const next = formSettings('startDate'), start = Program.effectiveStart(next);
+      startHint.textContent = start ? `Cycle: ${start} → ${Program.effectiveEnd(next)} (${weeks} wk)` : '';
     }
     if (compHint) {
       const v = pickerState.compDate;
@@ -441,26 +429,28 @@ export function renderProfile(root) {
     }
   }
 
-  function readForm() {
-    const anchorMode = document.querySelector('input[name="pf-anchor"]:checked')?.value || 'startDate';
+  // The plan's settings as saving the form would leave them, with this way to set its dates.
+  function formSettings(anchorMode) {
+    const stored = Storage.getPlan(formState.editId)?.settings ?? {};
+    const startDate = anchorMode === 'startDate' ? pickerState.startDate || null : null;
     return {
-      name:       document.getElementById('pf-name')?.value.trim() || '',
-      focus:      document.querySelector('input[name="pf-focus"]:checked')?.value || 'hybrid',
-      color:      document.querySelector('.color-swatch.swatch-sel')?.dataset.color || COLORS[0],
+      ...stored,
+      anchorMode, startDate,
+      compDate: anchorMode === 'compDate' ? pickerState.compDate || null : null,
       cycleWeeks: currentCycleWeeks(),
       peakType: document.getElementById('pf-peakType')?.value || 'comp',
-      anchorMode,
-      startDate:  (anchorMode === 'startDate') ? (pickerState.startDate || null) : null,
-      compDate:   (anchorMode === 'compDate')  ? (pickerState.compDate  || null) : null,
+      ...(startDate !== (stored.startDate ?? null) && Program.NEW_START)
     };
   }
 
   function saveForm() {
-    const { name, focus, color, cycleWeeks, peakType, anchorMode, startDate, compDate } = readForm();
+    const name  = document.getElementById('pf-name')?.value.trim() || '';
+    const focus = document.querySelector('input[name="pf-focus"]:checked')?.value || 'hybrid';
+    const color = document.querySelector('.color-swatch.swatch-sel')?.dataset.color || COLORS[0];
     if (!name) { flash('Please enter a plan name.'); return; }
     if (formState.mode === 'edit' && formState.editId) {
       Storage.updatePlan(formState.editId, { name, focus, color });
-      Storage.setPlanSettings(formState.editId, { anchorMode, startDate, compDate, cycleWeeks, peakType });
+      Storage.setPlanSettings(formState.editId, formSettings(document.querySelector('input[name="pf-anchor"]:checked')?.value || 'startDate'));
       flash('Plan updated.');
     }
     formState = { mode: null, editId: null };

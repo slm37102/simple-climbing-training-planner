@@ -1,6 +1,6 @@
 # Missed-session detection: gap banner, whole-week extend lever, layoff decay
 
-**Status:** Accepted — implemented 2026-07-08 (closes KG-A3/KG-D3).
+**Status:** Accepted — implemented 2026-07-08 (closes KG-A3/KG-D3). How an extension is stored changed on 2026-12-23, see the last addendum.
 
 ## Context
 
@@ -88,3 +88,17 @@ Full credit inside a 10-day grace window (absorbs one skipped instance of a week
 ## Addendum (2026-12-23) — a mid-range start is cut too (IB-013)
 
 The decay above only touched a load that was carried over from an earlier session. [ADR-0025](0025-cycle-start-strength-test.md) lets a newer max test set that load aside, which would also have set the protection aside. So a start in the middle of the range now takes the same decay, counted from the last time the lift was done in any form: sets in any session, or a test. If the plan's log does not reach back that far, nothing is cut. A load that is carried over still counts from its own session type, as decided here.
+
+## Addendum (2026-12-23) — extending moves the weeks to come, not the ones already trained (IB-097)
+
+"Resume where you left off" was right for the days ahead: the plan carried on with the next week. But the lever worked by moving the start of the whole plan, so it moved the past as well. With nine weeks trained and a three-week extension, 9 of the 27 logged days fell outside the cycle and another 16 opened as the session of a different week, with their results under the wrong exercises. The Cycle tab, the week and phase counts and the end-of-cycle card lost the weeks before the new start.
+
+An extension now has a date. `settings.extensions` holds `{from, days}`: from that Monday on the plan runs `days` later, and everything before it stays as it was. The days ahead are the same as before this change, apart from the last point below. The Cycle tab shows the break as the weeks that were missed, and then the same week numbers again.
+
+Three things follow from that:
+
+- **With nothing trained yet, the whole plan still moves.** There is no history to keep, and the first two weeks of a plan nobody started are not missed training. This is `scheduleShiftDays`, as before.
+- **A new start date is the date the plan starts on.** Starting a new cycle, or changing the start date in Profile, used to keep the old shift: after a two-week extension, a cycle set to start on 10 August started on the 24th. A new date now clears both fields.
+- **An early volume cut stays with its week.** The Base ramp skips the week a cut was taken in ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). When the plan moved, that week was lost, and the ramp stepped up as if nothing had been cut.
+
+A plan that was extended before this change keeps its moved start, because nothing in it says when it was extended. The next new start date clears it.

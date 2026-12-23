@@ -1499,7 +1499,18 @@ function finishSession(session, env) {
 // "26-05-04" or "NaN-NaN-NaN", which breaks the pages and never sorts after a plan's end.
 const readable = iso => (/^\d{4}-/.test(iso) ? iso : null);
 
+// How many days later than first scheduled the plan runs on dateISO, because it was
+// extended for a break (ADR-0008). Without a date, by the end of the plan. A comp date
+// is fixed, so a plan with one is never extended.
+function extendedBy(settings, dateISO = null) {
+  if (settings?.anchorMode === 'compDate' || !Array.isArray(settings?.extensions)) return 0;
+  return settings.extensions.reduce((sum, e) => sum + (!dateISO || e.from <= dateISO ? e.days : 0), 0);
+}
+
 export const Program = {
+  // Settings that go with a new start date: it is the date the plan starts on.
+  NEW_START: { scheduleShiftDays: 0, extensions: [] },
+
   PHASE_PATTERN,
   HANGBOARD,
   ANTAGONIST_BLOCK,
@@ -1538,10 +1549,11 @@ export const Program = {
     return (settings?.anchorMode === 'compDate' && settings.compDate) || null;
   },
 
-  // Resolve the effective cycle start date based on settings.anchorMode + cycleWeeks.
+  // The plan's first day, based on settings.anchorMode + cycleWeeks.
   // Always snapped to Monday so all days in a calendar week share the same weekIdx (C1).
-  // In startDate mode, settings.scheduleShiftDays (ADR-0008) pushes the start forward to
-  // absorb a missed-session gap; ignored in compDate mode where the goal date is fixed.
+  // In startDate mode, settings.scheduleShiftDays (ADR-0008) pushes the start forward when
+  // the plan began late; ignored in compDate mode where the goal date is fixed. Weeks don't
+  // count on from here once the plan was extended: ask resolveForSettings, or ctx.start.
   effectiveStart(settings) {
     if (!settings) return null;
     const goal = this.goalDateOf(settings);
@@ -1554,14 +1566,16 @@ export const Program = {
   },
 
   // The plan's last day: the comp (ADR-0028), or without one the Sunday of the last week.
-  // Never work it out from cycleWeeks: a comp plan ends up to three days before or after that.
+  // Never work it out from cycleWeeks: a comp plan ends up to three days before or after
+  // that, and an extended plan weeks later.
   effectiveEnd(settings) {
     const start = this.effectiveStart(settings);
     if (!start) return null;
-    return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1);
+    return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1 + extendedBy(settings));
   },
 
-  // Every date of the plan, first to last.
+  // Every date of the plan, first to last. An extended plan has the missed weeks in it, so
+  // a date's place in this list is not its week.
   planDays(settings) {
     const days = [], end = this.effectiveEnd(settings);
     for (let iso = this.effectiveStart(settings); iso && iso <= end; iso = addDays(iso, 1)) days.push(iso);
@@ -1592,9 +1606,12 @@ export const Program = {
   // split for trip/project plans, a bug class this wrapper retires). Returns
   // null when the plan has no anchor yet. Views and replan should call this;
   // the positional resolveDate below stays as the internal/test door.
+  // ctx.start is the Monday week 1 counts from on that date. After the plan was extended
+  // it is later than before, so the weeks already trained keep their dates (ADR-0008).
   resolveForSettings(settings, dateISO) {
-    const start = this.effectiveStart(settings);
-    if (!start) return null;
+    const first = this.effectiveStart(settings);
+    if (!first) return null;
+    const start = addDays(first, extendedBy(settings, dateISO));
     return this.resolveDate(dateISO, start, this.cycleWeeksOf(settings), settings?.peakType, this.goalDateOf(settings));
   },
 
@@ -1803,8 +1820,10 @@ export const Program = {
       .filter(r => r && r.from && r.to);
     const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
-    // yields an index no week has, so it is never matched.
-    const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(start, r.from) / 7) + 1));
+    // yields an index no week has, so it is never matched. Each is counted from the start
+    // of its own date: the plan may have been extended since (ADR-0008).
+    const startOn = iso => addDays(start, extendedBy(plan.settings, iso) - extendedBy(plan.settings, dateISO));
+    const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(startOn(r.from), r.from) / 7) + 1));
     // ADR-0026: a Thursday already done, or begun, without the hangs keeps the list it was
     // logged with. Results are matched by index, so a new first line would move them all
     // down one. That week's Saturday follows, because it was then not the third hard day.

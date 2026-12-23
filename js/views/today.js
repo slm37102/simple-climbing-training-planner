@@ -369,8 +369,7 @@ function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
   root.querySelectorAll('[data-gap-extend]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const cur = Number(activePlan.settings.scheduleShiftDays) || 0;
-      Storage.setPlanSettings(activePlan.id, { scheduleShiftDays: cur + gap.shiftDays, gapAcknowledgedThrough: todayIso() });
+      Storage.setPlanSettings(activePlan.id, Replan.extendPatch(activePlan, gap, todayIso()));
       renderToday(root);
     });
   });
@@ -908,7 +907,7 @@ function wireCycleComplete(root, activePlan) {
       return;
     }
 
-    const patch = { anchorMode, startDate, compDate };
+    const patch = { anchorMode, startDate, compDate, ...Program.NEW_START };
     Storage.setSettings(patch);
     const nextStart = Program.effectiveStart({ ...activePlan.settings, ...patch });
     if (nextStart) setSelectedDate(nextStart);

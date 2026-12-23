@@ -90,16 +90,13 @@ export function renderCalendar(root) {
   }
 
   function gridHtml() {
-    const weeks = Program.cycleWeeksOf(activePlan.settings);
     const todayIso = today();
     const days = activePlan?.days || {};
 
-    // One record per cycle day: Mon-based weekday column + training-week number
-    // (training weeks are 7-day blocks from the Monday-snapped cycle start, but the
-    // last one runs on until the comp — ADR-0028).
-    const dayRecords = Program.planDays(activePlan.settings).map((iso, i) => {
+    // One record per plan day: Mon-based weekday column + its place in the cycle.
+    const dayRecords = Program.planDays(activePlan.settings).map(iso => {
       const d = new Date(iso + 'T00:00:00');
-      return { iso, d, dow: mondayDow(d), trainingWeek: Math.min(Math.floor(i / 7) + 1, weeks) };
+      return { iso, d, dow: mondayDow(d), ctx: Program.resolveForSettings(activePlan.settings, iso) };
     });
 
     // Group by calendar month first — a training week can straddle two months, and
@@ -116,8 +113,7 @@ export function renderCalendar(root) {
     }
 
     function cellHtml(rec) {
-      const { iso, d } = rec;
-      const ctx = Program.resolveForSettings(activePlan.settings, iso);
+      const { iso, d, ctx } = rec;
       const classes = ['cyc-cell'];
       if (ctx && !ctx.outOfCycle) {
         classes.push(ctx.phase);
@@ -160,7 +156,7 @@ export function renderCalendar(root) {
       if (row.length) { while (row.length < 7) row.push(null); rows.push(row); }
 
       for (const cells of rows) {
-        const railWeek = cells.find(Boolean)?.trainingWeek ?? '';
+        const railWeek = cells.find(Boolean)?.ctx.weekIdx ?? '';
         html += `<div class="wk-row"><div class="rail">${railWeek}</div><div class="cells">`;
         html += cells.map(rec => rec ? cellHtml(rec) : '<div></div>').join('');
         html += `</div></div>`;
@@ -217,7 +213,8 @@ function summaryCardHtml(settings, days = {}) {
   const cycleEndIso = planDays.at(-1);
   const pattern    = Program.buildPhasePattern(cycleWeeks, settings?.peakType);
   const todayIso = today();
-  const now = Program.resolveForSettings(settings, todayIso);
+  const on = iso => Program.resolveForSettings(settings, iso);
+  const now = on(todayIso);
   const inCycle = !now.outOfCycle;
   const notStarted = todayIso < startIso;
   const weekIdx = inCycle ? now.weekIdx : 1; // only shown inside the cycle
@@ -228,10 +225,11 @@ function summaryCardHtml(settings, days = {}) {
   let bestHang = null;
   let bestPull = null;
 
-  // The last week runs on until the comp (ADR-0028).
-  for (const iso of planDays.slice((weekIdx - 1) * 7, weekIdx < cycleWeeks ? weekIdx * 7 : undefined)) {
-    const ctx = Program.resolveForSettings(settings, iso);
-    if (ctx.outOfCycle || ctx.isRest || ctx.slot === 'goal') continue;
+  // Not simply seven days: the last week runs on until the comp (ADR-0028). And after the
+  // plan was extended the same week number can come twice, first missed, then trained.
+  for (const iso of planDays) {
+    const ctx = on(iso);
+    if (ctx.start !== now.start || ctx.weekIdx !== now.weekIdx || ctx.isRest || ctx.slot === 'goal') continue;
     scheduledSessions++;
     if (days[iso]?.exercises?.some(ex => actualHasResult(ex?.actual))) loggedSessions++;
   }
