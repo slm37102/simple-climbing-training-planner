@@ -188,3 +188,20 @@ test('[IB-008] detectGap: answering "Belayer today?" is not training, so it does
   }
   assertEq(Replan.detectGap(planWith({ [thu]: { belayer: true, status: 'partial', exercises: [] } }), todayIso), null, 'a day that was also saved from still counts');
 });
+
+test('[IB-091] detectGap: nothing to replan on comp day', () => {
+  const plan = { createdAt: '2026-04-27', settings: { anchorMode: 'compDate', compDate: '2026-07-23', cycleWeeks: 12 }, days: {} };
+  assertEq(Replan.detectGap(plan, '2026-07-22')?.severity, 'major', 'fixture: nothing was logged');
+  assertEq(Replan.detectGap(plan, '2026-07-23'), null);
+});
+
+test('[IB-091] detectGap: the light days before the comp are not missed sessions', () => {
+  // Wednesday comp. After the last logged Saturday come Monday, Thursday and Saturday, and then
+  // a Monday that is only a light day.
+  const plan = comp => ({ createdAt: '2026-04-27', settings: { anchorMode: 'compDate', compDate: comp, cycleWeeks: 12 }, days: { '2026-07-11': { status: 'completed' } } });
+  const gap = Replan.detectGap(plan('2026-07-22'), '2026-07-21');
+  assertEq([gap.gapDays, gap.missedCount], [10, 3]);
+  // Friday comp: the Thursday before it is the full rest.
+  const friday = Replan.detectGap({ ...plan('2026-07-24'), days: { '2026-07-11': { status: 'completed' } } }, '2026-07-23');
+  assertEq([friday.gapDays, friday.missedCount], [12, 4], 'Monday, Thursday, Saturday, Monday');
+});

@@ -70,8 +70,9 @@ export function openOnboarding({ onDone } = {}) {
       return { anchorMode: 'compDate', startDate: null, compDate: state.endDate, weeks: w,
         derivedLabel: 'Cycle starts', derivedValue: pretty(start) };
     }
-    // start-end: derive weeks from the two dates; anchor on the comp date so the
-    // final taper day lands on it (start gets Monday-snapped by the engine).
+    // start-end: derive weeks from the two dates; anchor on the comp date so the plan
+    // ends on it. The engine rounds to the nearest week too, so a chosen Monday start
+    // is the start (ADR-0028).
     let weeks = null;
     if (state.startDate && state.endDate && state.endDate > state.startDate) {
       weeks = Program.clampCycleWeeks(Math.round((daysBetween(state.startDate, state.endDate) + 1) / 7));

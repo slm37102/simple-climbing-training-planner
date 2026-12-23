@@ -184,10 +184,13 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // day's stored entry (dismissals + the pain check-in both live there). A
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false }) {
+// compDay (ADR-0028): only the pain advice still counts on the comp. The others cut the
+// coming week, which is no longer this plan's, or ask for a max hang.
+export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, compDay = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
   const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
-  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, dismissed[k] === true || dismissed[k] === v?.key ? null : v]));
+  const hidden = (k, v) => (compDay && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }
 
 // Day-log patch recording a dismissal (persist with Storage.setDay). sig: the

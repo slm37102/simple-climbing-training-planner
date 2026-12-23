@@ -30,3 +30,7 @@ Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no hist
 [ADR-0025](0025-cycle-start-strength-test.md) starts every cycle with a test of both maxes, and the newest test now sets the loads. Before, a new cycle carried on from last cycle's loads, whatever this slot had measured. A lift measured here in the two weeks before the next cycle's first Monday is not tested again. In practice that is the hang: the optional pull-up has no field for its result (IB-092), so the next cycle tests it.
 
 The Build-Monday micro-retest is unchanged. It goes by the newest measured max hang, and a start-of-cycle test counts as one.
+
+## Addendum (2026-12-23) — the window opens after the comp, not before it (IB-091)
+
+The retest slot was meant for "the days immediately after the goal/comp day". A plan with a comp on Monday to Saturday ended the Sunday before, so the offer came during comp week and on comp day itself. Since [ADR-0028](0028-plan-ends-on-the-comp.md) such a plan ends on the comp, and the retest is offered on days 1 to 7 after it.

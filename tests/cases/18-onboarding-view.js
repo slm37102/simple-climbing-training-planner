@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday, stubConfirm } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -137,4 +137,45 @@ test('[IB-013] the maxes step says the first Monday measures them', () => {
     const text = w.wiz.textContent;
     assert(/estimate if unsure/i.test(text) && /first Monday/i.test(text) && /strength test/i.test(text), text);
   } finally { document.querySelector('.wizard')?.remove(); }
+});
+
+// ─── IB-091 / ADR-0028: a comp on any weekday ─────────────────────────────
+
+test('[IB-091] a chosen Monday start and end date keep that Monday, and Profile shows both dates', () => {
+  // Before, an end on a Thursday, Friday or Saturday moved the start a week earlier.
+  for (let i = 0; i < 7; i++) {
+    const end = addIsoDays('2026-07-20', i);
+    withToday('2026-05-01', () => {
+      const w = openAtMaxes({ bodyweight: 70 });
+      try {
+        w.next(); // maxes → schedule
+        w.click('[data-schmode="start-end"]');
+        w.click('[data-activefield="start"]');
+        w.click('[data-cal-date="2026-05-04"]');
+        w.click('[data-activefield="end"]');
+        for (let m = 0; m < 3 && !w.wiz.querySelector(`[data-cal-date="${end}"]`); m++) w.click('[data-cal-nav="1"]');
+        w.click(`[data-cal-date="${end}"]`);
+        w.next(); w.next(); // review → create
+        const { settings } = Storage.getActivePlan();
+        assertEq([Program.effectiveStart(settings), Program.effectiveEnd(settings)], ['2026-05-04', end]);
+        assertEq(settings.cycleWeeks, i < 3 ? 11 : 12, 'the nearest number of weeks');
+      } finally { document.querySelector('.wizard')?.remove(); }
+    });
+  }
+});
+
+test('[IB-091] Profile: a plan\'s dates and progress run to the comp', () => {
+  const at = (today, compDate) => withToday(today, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate, cycleWeeks: 12, peakType: 'comp' });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      renderProfile(root);
+      return [root.querySelector('.pl-sub').textContent.split(' · ')[0], root.querySelector('.pl-bar').style.width];
+    } finally { root.remove(); }
+  });
+  assertEq(at('2026-07-23', '2026-07-23'), ['2026-05-04 → 2026-07-23', '100%']);
+  assertEq(at('2026-07-19', '2026-07-22'), ['2026-04-27 → 2026-07-22', '97%'], 'the last Sunday is not the end');
+  assertEq(at('2026-07-22', '2026-07-22')[1], '100%');
 });

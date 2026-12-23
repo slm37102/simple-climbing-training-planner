@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -95,4 +95,58 @@ test('[IB-008] a day that only has a belayer answer is planned, not logged: Log 
     renderProfile(root);
     assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
   } finally { root.remove(); }
+});
+
+// ─── IB-091 / ADR-0028: a plan that ends on the comp ──────────────────────
+
+// Renders Today and then the Log on `today`, with a 12-week plan. comp: null for a start date.
+function onLogTab(comp, today, days, fn) {
+  withToday(today, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: comp ? 'compDate' : 'startDate', compDate: comp, startDate: comp ? null : '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+    for (const [iso, day] of Object.entries(days)) Storage.setDay(iso, day);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { fn(root); } finally { root.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+  });
+}
+
+test('[IB-091] Log: comp day is listed by its name and has no offer to cut the week', () => {
+  const comp = '2026-07-25';
+  const tired = Object.fromEntries(Array.from({ length: 28 }, (_, i) => {
+    const v = i < 7 ? 2 : 4;
+    return [addIsoDays(comp, -i), { readiness: { sleep: v, soreness: v, fatigue: v } }];
+  }));
+  onLogTab(comp, comp, tired, root => {
+    renderToday(root);
+    root.querySelector('#markCompleted').click();
+    renderLog(root);
+    const row = root.querySelector(`[data-log-toggle$=":${comp}"]`).textContent;
+    assert(/Comp day/.test(row) && !/goal-day/.test(row), row);
+    assertEq(root.querySelector('[data-log-signal]'), null);
+  });
+  onLogTab(addIsoDays(comp, 1), comp, tired, root => {
+    renderLog(root);
+    assert(root.querySelector('[data-log-signal-accept="readinessTrend"]'), 'fixture: the day before a comp still has it');
+  });
+});
+
+test('[IB-091] Log: the taper expects the sessions its last week has, and the comp is not one of them', () => {
+  const done = { status: 'completed', exercises: [{ kind: 'hangboard', name: 'Near-max hangs', actual: { kg: 25, sets: 2, rpe: 8 } }] };
+  const taperOn = (comp, days) => {
+    let text;
+    onLogTab(comp, '2026-07-27', days, root => {
+      renderLog(root);
+      root.querySelector('[data-log-tab="phases"]').click();
+      text = [...root.querySelectorAll('.badge.taper')].at(-1).parentElement.textContent;
+    });
+    return /\d+\/\d+ sessions/.exec(text)[0];
+  };
+  // Monday, Thursday and Saturday, less the comp, the full rest before it and the light day.
+  const expected = { '2026-07-20': 2, '2026-07-21': 3, '2026-07-22': 3, '2026-07-23': 1, '2026-07-24': 1, '2026-07-25': 2, '2026-07-26': 2 };
+  for (const [comp, n] of Object.entries(expected)) {
+    const monday = comp < '2026-07-23' ? '2026-07-13' : '2026-07-20';
+    assertEq(taperOn(comp, { [monday]: done, [comp]: { status: 'completed', sessionId: 'goal-day', phase: 'taper', exercises: [] } }), `1/${n} sessions`, comp);
+  }
+  assertEq(taperOn(null, { '2026-07-20': done }), '1/3 sessions', 'a plan with a start date');
 });

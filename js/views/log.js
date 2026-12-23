@@ -127,7 +127,8 @@ export function renderLog(root) {
       benchmarkHistory: Storage.get().benchmarks?.history,
       dayLog,
       asOfIso,
-      tweakArmed: tweakArmed(asOfIso)
+      tweakArmed: tweakArmed(asOfIso),
+      compDay: Program.resolveForSettings(activePlan.settings, asOfIso)?.slot === 'goal'
     });
     const active = Object.entries(signals).filter(([, sig]) => sig);
     if (!active.length) { el.innerHTML = ''; return; }
@@ -446,6 +447,11 @@ export function renderLog(root) {
         peak:  phaseWeekCount.peak  * 3,
         taper: phaseWeekCount.taper * 3,
       };
+      // A plan with a comp date ends on the comp, so its last week can have fewer (ADR-0028).
+      if (Program.goalDateOf(plan.settings)) {
+        const lastWeek = Program.planDays(plan.settings).slice((cycleWeeks - 1) * 7);
+        expectedSessions.taper += lastWeek.filter(iso => Program.resolveForSettings(plan.settings, iso).isMain).length - 3;
+      }
       const phaseRanges = rangesFromPattern(pattern);
 
       const loggedByPhase = { base: 0, build: 0, peak: 0, taper: 0 };
@@ -457,7 +463,7 @@ export function renderLog(root) {
         let ph = null;
         if (startISO) {
           const ctx = Program.resolveForSettings(plan.settings, date);
-          if (ctx && !ctx.outOfCycle) ph = ctx.phase;
+          if (ctx && !ctx.outOfCycle && ctx.slot !== 'goal') ph = ctx.phase; // the comp is no training session
         } else if (entry.phase && Object.prototype.hasOwnProperty.call(loggedByPhase, entry.phase)) {
           ph = entry.phase;
         }

@@ -502,6 +502,6 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Unseen-route touches — comp touch** — 2–3 routes, ideally unfamiliar · brief preview only (no beta rehearsal), one attempt each · full rest between · RPE 8–9 · target today: 2 routes (cut from 4)
 - **Fri** — Rest day
 - **Sat** — **Full rest — goal day tomorrow**
-- **Sun** — 🏁 **Goal / comp day** *(app renders this day as “Optional: easy open climb or rest”)*
+- **Sun** — 🏁 **Goal / comp day** *(with a comp date the app shows “Comp day” and no session, without one “Optional: easy open climb or rest”)*
 
-_Final cycle day (Week 12 Sunday) is the goal/comp day; the day before is always full rest (ADR-0007)._
+_Here the goal is the Sunday of week 12. With a comp on another weekday, the last week ends on the comp instead (ADR-0028). The day before is always full rest (ADR-0007)._

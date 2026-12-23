@@ -105,7 +105,7 @@ for (let wk = 1; wk <= WEEKS; wk++) {
     const dayIdx = (wk - 1) * 7 + d;
     const s = Program.build(plan, addDays(START, dayIdx));
     if (dayIdx === WEEKS * 7 - 1) {
-      out.push(`- **${DAY_NAMES[d]}** — 🏁 **Goal / comp day** *(app renders this day as “${s.label}”)*`);
+      out.push(`- **${DAY_NAMES[d]}** — 🏁 **Goal / comp day** *(with a comp date the app shows “Comp day” and no session, without one “${s.label}”)*`);
       continue;
     }
     out.push(...sessionBlock(DAY_NAMES[d], s));
@@ -113,7 +113,7 @@ for (let wk = 1; wk <= WEEKS; wk++) {
   out.push('');
 }
 
-out.push('_Final cycle day (Week 12 Sunday) is the goal/comp day; the day before is always full rest (ADR-0007)._');
+out.push('_Here the goal is the Sunday of week 12. With a comp on another weekday, the last week ends on the comp instead (ADR-0028). The day before is always full rest (ADR-0007)._');
 out.push('');
 
 const doc = readFileSync(DOC_PATH, 'utf8');

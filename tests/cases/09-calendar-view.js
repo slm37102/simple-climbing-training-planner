@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -167,4 +167,68 @@ test('[IB-013] Cycle: the first Monday opens as the strength test, and the next 
   Storage.setDay(first, { sessionId: 'mon-cycle-test', exercises: [{ name: HANG_TEST, kind: 'test', actual: { kg: 21 } }] });
   assert(/Hangboard/.test(titleOf(thisMonday)), 'tested last week');
   sessionStorage.removeItem('cycleSelectedDay');
+});
+
+// ─── IB-091 / ADR-0028: the cycle ends on the comp ────────────────────────
+
+// Renders the Cycle tab on `today` for a 12-week plan worked back from `compDate`.
+function onCycleTab(compDate, today, fn, days = {}) {
+  withToday(today, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate, cycleWeeks: 12, peakType: 'comp' });
+    for (const [d, day] of Object.entries(days)) Storage.setDay(d, day);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { renderCalendar(root); fn(root, root.textContent.replace(/\s+/g, ' ')); } finally { root.remove(); sessionStorage.removeItem('cycleSelectedDay'); }
+  });
+}
+
+test('[IB-091] Cycle: the grid runs from the first Monday to the comp, whatever weekday it is', () => {
+  for (const [comp, first, count, range] of [['2026-07-23', '2026-05-04', 81, 'Mon 4 May → Thu 23 Jul'], ['2026-07-22', '2026-04-27', 87, 'Mon 27 Apr → Wed 22 Jul']]) {
+    onCycleTab(comp, '2026-06-01', (root) => {
+      const cells = [...root.querySelectorAll('.cyc-cell')];
+      assertEq([cells.length, cells[0].dataset.date, cells.at(-1).dataset.date], [count, first, comp]);
+      assert(cells.at(-1).querySelector('.comp-mark'), 'the comp is marked');
+      assert(!cells.some(c => c.classList.contains('out')), 'no day is outside the cycle');
+      assertEq(cells.slice(-2).map(c => c.classList.contains('rest')), [true, false], 'only the day before the comp is greyed out as rest');
+      assertEq([...root.querySelectorAll('.wk-row .rail')].at(-1).textContent, '12', 'the last row belongs to week 12');
+      assertEq([...root.querySelectorAll('.cycle-range span')].slice(0, 3).map(s => s.textContent).join(' '), range);
+      cells.at(-1).click();
+      assertEq(root.querySelector('.detail-title').textContent, 'Comp day');
+      assert(/Wk 12 · 🏆 Comp/.test(root.querySelector('.detail-head').textContent));
+    });
+  }
+});
+
+test('[IB-091] Cycle: the last week runs on until the comp, and the day after it the cycle is complete', () => {
+  const done = { exercises: [{ kind: 'hangboard', name: 'Near-max hangs', actual: { kg: 25 } }] };
+  // Wednesday comp: week 12 is Monday 13 July to Wednesday 22 July. The comp and the full rest
+  // before it are not sessions to log.
+  for (const today of ['2026-07-14', '2026-07-19', '2026-07-20', '2026-07-22']) {
+    onCycleTab('2026-07-22', today, (_, text) => {
+      assert(text.includes('Wk 12 / 12') && text.includes('Week 12 of 12 · Taper'), `${today}: ${text.slice(0, 200)}`);
+      assert(text.includes('1 / 6 sessions'), `${today}: ${text.slice(0, 260)}`);
+    }, { '2026-07-13': done });
+  }
+  onCycleTab('2026-07-22', '2026-04-27', (_, text) => assert(text.includes('Wk 1 / 12') && text.includes('Week 1 of 12'), text.slice(0, 200)));
+  onCycleTab('2026-07-22', '2026-04-26', (_, text) => assert(text.includes('Starts 2026-04-27') && text.includes('Cycle not started'), text.slice(0, 200)));
+  onCycleTab('2026-07-23', '2026-07-23', (_, text) => assert(text.includes('Week 12 of 12') && text.includes('0 / 2 sessions'), text.slice(0, 260)));
+  for (const comp of ['2026-07-22', '2026-07-23']) {
+    onCycleTab(comp, addIsoDays(comp, 1), (root, text) => {
+      assert(/Macrocycle Complete/.test(text), text.slice(0, 120));
+      const card = root.querySelector('[data-cycle-summary]').textContent.replace(/\s+/g, ' ');
+      assert(card.includes(`→ ${comp}`) && card.includes(`Completed${comp}`), `it ended on the comp: ${card}`);
+    });
+  }
+});
+
+test('[IB-091] Cycle: a day logged before its plan moved a week later shows the session it was logged as', () => {
+  const monday = '2026-06-08'; // by the new dates this is week 6, the retest
+  const cardOf = root => {
+    root.querySelector(`[data-date="${monday}"]`).click();
+    return [root.querySelector('.detail-title').textContent, /Wk (\d+)/.exec(root.querySelector('.detail-head').textContent)?.[1]];
+  };
+  const logged = { week: 7, sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 14 } }] };
+  onCycleTab('2026-07-25', '2026-06-20', root => assertEq(cardOf(root), ['Hangboard (build) + S&C', '7']), { [monday]: logged });
+  onCycleTab('2026-07-25', '2026-06-20', root => assertEq(cardOf(root), ['Re-test benchmarks', '6']));
 });

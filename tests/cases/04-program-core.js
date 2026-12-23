@@ -772,3 +772,244 @@ test('[IB-013] on the test day a rest swap and an early volume cut still work, a
   assert(cut.exercises[2].prescribed !== plain.exercises[2].prescribed, 'the core work is cut like on any Monday');
   assertEq(cut.notes, [cut.deloadNote, cut.testNote]);
 });
+
+// ─── IB-091 / ADR-0028: a plan with a comp date ends on the comp ──────────
+// 2026-07-20 is a Monday, so this is a comp on every weekday, Monday first.
+
+const COMPS = Array.from({ length: 7 }, (_, i) => addIsoDays('2026-07-20', i));
+const compPlan = (compDate, settings = {}, focus = 'hybrid') => ({
+  focus, days: {}, settings: { anchorMode: 'compDate', compDate, cycleWeeks: 12, peakType: 'comp', ...settings }
+});
+// Runs fn(plan, comp, settings) for a comp on every weekday, across lengths, goals and focuses.
+function eachCompPlan(fn) {
+  for (const comp of COMPS) for (const cycleWeeks of [8, 12, 13, 20, 21, 40]) for (const peakType of ['comp', 'trip', 'project']) {
+    for (const focus of ['hybrid', 'boulder', 'sport']) fn(compPlan(comp, { cycleWeeks, peakType }, focus), comp, { cycleWeeks, peakType, focus });
+  }
+}
+
+test('[IB-091] the last week of a comp plan ends on the Sunday nearest the comp', () => {
+  // Monday to Wednesday: the taper week is the week before. Thursday to Sunday: it is comp week.
+  assertEq(COMPS.map(c => Program.effectiveStart(compPlan(c).settings)),
+    ['2026-04-27', '2026-04-27', '2026-04-27', '2026-05-04', '2026-05-04', '2026-05-04', '2026-05-04']);
+  eachCompPlan(({ settings }, comp, { cycleWeeks }) => {
+    const start = Program.effectiveStart(settings);
+    assertEq(datesSnapToMonday(start), start, 'a plan starts on a Monday');
+    const off = daysBetween(addIsoDays(start, cycleWeeks * 7 - 1), comp);
+    assert(Math.abs(off) <= 3, `${cycleWeeks} weeks, comp ${comp}: ${off} days from the last Sunday`);
+  });
+});
+
+test('[IB-091] comp day has no training, the day before is a full rest, and the max-hang retest waits until after', () => {
+  eachCompPlan((plan, comp, { cycleWeeks, peakType, focus }) => {
+    const on = day => Program.build(plan, addIsoDays(comp, day), JUST_TESTED);
+    const msg = `${comp} ${cycleWeeks}wk ${peakType} ${focus}`;
+    const day = on(0);
+    assertEq([day.sessionId, day.label, day.exercises, !!day.isRest], ['goal-day', peakType === 'comp' ? 'Comp day' : 'Goal day', [], false], msg);
+    assertEq(day.notes, [day.goalNote], msg);
+    assert(/^No training today/.test(day.goalNote), day.goalNote);
+    assertEq(on(-1).sessionId, 'rest-pre-goal', msg);
+    for (let i = 1; i <= 7; i++) assertEq(on(i).sessionId, 'post-goal-retest', `${msg}, day +${i}`);
+    assertEq(on(8).sessionId, 'out-of-cycle', msg);
+  });
+});
+
+test('[IB-091] every day from the start to the comp is in the plan, and only the last week changes length', () => {
+  eachCompPlan(({ settings }, comp, { cycleWeeks, peakType, focus }) => {
+    if (focus !== 'hybrid') return; // the dates don't depend on it
+    const days = Program.planDays(settings), pattern = buildPhasePattern(cycleWeeks, peakType);
+    assertEq([days[0], days.at(-1)], [Program.effectiveStart(settings), comp]);
+    assertEq(Program.effectiveEnd(settings), comp);
+    days.forEach((iso, i) => {
+      const ctx = Program.resolveForSettings(settings, iso), week = Math.min(Math.floor(i / 7) + 1, cycleWeeks);
+      assertEq([ctx.outOfCycle, ctx.weekIdx, ctx.phase], [undefined, week, pattern[week - 1].phase], `${iso}, comp ${comp}`);
+      const left = days.length - 1 - i;
+      if (left < 2) assertEq(ctx.isRest, left === 1, `${iso}: the day before is a rest day, the comp itself is not`);
+    });
+    for (const iso of [addIsoDays(days[0], -1), addIsoDays(comp, 1)]) assert(Program.resolveForSettings(settings, iso).outOfCycle, iso);
+  });
+  assertEq(COMPS.map(c => Program.planDays(compPlan(c).settings).length), [85, 86, 87, 81, 82, 83, 84]);
+  assertEq([Program.planDays({}), Program.effectiveEnd({})], [[], null], 'no dates set');
+});
+
+test('[IB-091] two days before the comp there is no long session, whatever the weekday', () => {
+  // Comp on Monday, Tuesday, … Sunday. Before a Saturday comp it is Thursday's short taper session.
+  const dayTwo = [/^light$/, /^sun-optional$/, /^light$/, /^light$/, /^rest$/, /^thu-(comp-touch-boulder|comp-touch-sport|flash|projects)$/, /^rest$/];
+  eachCompPlan((plan, comp, { cycleWeeks, peakType, focus }) => {
+    const iso = addIsoDays(comp, -2);
+    for (const belayer of [null, true, false]) {
+      const s = Program.build({ ...plan, days: { [iso]: { belayer } } }, iso, JUST_TESTED);
+      const msg = `${comp} ${cycleWeeks}wk ${peakType} ${focus}, belayer ${belayer}`;
+      assert(dayTwo[COMPS.indexOf(comp)].test(s.sessionId), `${msg}: ${s.sessionId}`);
+      if (s.sessionId === 'light') assertEq(Program.asksForBelayer(s), false, msg);
+    }
+  });
+});
+
+test('[IB-091] the light day before the last rest has no strength work, and the last hard week ends 5 to 11 days before the comp', () => {
+  for (const [comp, iso] of [['2026-07-20', '2026-07-18'], ['2026-07-22', '2026-07-20']]) {
+    const s = Program.build(compPlan(comp), iso, JUST_TESTED);
+    assertEq([s.sessionId, s.label, s.exercises.map(e => e.kind), s.notes], ['light', 'Light: mobility or skill drills', ['mobility', 'skill'], []], iso);
+    assert(!/Tuesday/.test(JSON.stringify(s)), `${iso} is not a Tuesday`);
+  }
+  for (const comp of ['2026-07-21', '2026-07-22']) {
+    assertEq(['2026-07-18', '2026-07-19'].map(iso => Program.build(compPlan(comp), iso, JUST_TESTED).sessionId), ['sat-route-mileage', 'sun-optional'],
+      `${comp}: three days out and more, the taper week runs as usual`);
+  }
+  const tuesday = Program.build(compPlan('2026-07-26'), '2026-07-21', JUST_TESTED);
+  assertEq(tuesday.exercises.map(e => e.kind), ['mobility', 'skill', 'antagonist-block'], 'an ordinary light Tuesday keeps its block');
+
+  const gaps = COMPS.map(comp => {
+    const { settings } = compPlan(comp);
+    const lastPeak = Program.planDays(settings).filter(iso => Program.resolveForSettings(settings, iso).slot === 'sat-main'
+      && Program.resolveForSettings(settings, iso).phase === 'peak').at(-1);
+    return daysBetween(lastPeak, comp);
+  });
+  assertEq(gaps, [9, 10, 11, 5, 6, 7, 8]);
+});
+
+test('[IB-091] a plan with a start date still ends on its last Sunday and has no comp day', () => {
+  // A comp date left over from an earlier choice doesn't count.
+  const plain = cyclePlan(), leftover = cyclePlan({ compDate: '2026-07-22' });
+  assertEq([Program.effectiveEnd(plain.settings), Program.effectiveEnd(leftover.settings)], ['2026-07-26', '2026-07-26']);
+  assertEq([Program.goalDateOf(leftover.settings), Program.goalDateOf({ anchorMode: 'compDate', compDate: null }), Program.goalDateOf(null)], [null, null, null]);
+  for (let i = 0; i < 95; i++) {
+    const iso = addIsoDays(CYCLE_START, i);
+    assertEq(Program.build(leftover, iso, JUST_TESTED), Program.build(plain, iso, JUST_TESTED), iso);
+  }
+  // The last week, Monday to Sunday, and the day after it.
+  const lastWeek = Array.from({ length: 8 }, (_, i) => Program.build(plain, addIsoDays('2026-07-20', i)));
+  assertEq(lastWeek.map(s => s.sessionId),
+    ['mon-hangboard-taper', 'light', 'rest', 'thu-comp-touch-boulder', 'rest', 'rest-pre-goal', 'sun-optional', 'post-goal-retest']);
+  assertEq(lastWeek[1].exercises.map(e => e.kind), ['mobility', 'skill', 'antagonist-block'], 'its Tuesday keeps the strength block');
+});
+
+// Before ADR-0028 a plan with a comp had the dates of a plan with this start date: twelve whole
+// weeks, the last of them over up to six days before the comp. `logged` is what the app stored then.
+const oldPlan = (comp, settings = {}, focus = 'hybrid') => ({ ...cyclePlan({ startDate: datesSnapToMonday(addIsoDays(comp, 1 - 84)), ...settings }), focus });
+const ALL_DAYS = Array.from({ length: 95 }, (_, i) => addIsoDays('2026-04-20', i));
+function loggedBefore(old, dates, benchmarks = JUST_TESTED, readiness = null) {
+  return Object.fromEntries(dates.map(iso => [iso, Program.build(old, iso, benchmarks, readiness)]).filter(([, s]) => s.exercises?.length)
+    .map(([iso, s]) => [iso, { week: Program.resolveForSettings(old.settings, iso).weekIdx ?? null, sessionId: s.sessionId,
+      exercises: s.exercises.map(({ name, kind }) => ({ name, kind, actual: { sets: 3, rpe: 8 } })) }]));
+}
+const pageOf = (plan, iso, ...rest) => [Program.resolveDay(plan, iso).weekIdx ?? null, Program.build(plan, iso, ...rest)];
+
+test('[IB-091] every day logged before the dates of comp plans were fixed opens as it was logged', () => {
+  const cut = { earlyVolumeCuts: [{ from: '2026-05-11', to: '2026-05-18' }] }; // counted in weeks from the start
+  for (const [focus, peakType] of [['hybrid', 'comp'], ['hybrid', 'trip'], ['boulder', 'comp'], ['sport', 'comp']]) for (const comp of COMPS) for (const benchmarks of [JUST_TESTED, NEVER]) {
+    const old = oldPlan(comp, { peakType, ...cut }, focus), plan = compPlan(comp, { peakType, ...cut }, focus);
+    const days = loggedBefore(old, ALL_DAYS.filter(iso => iso <= comp), benchmarks);
+    const logged = Object.keys(days);
+    let other = 0;
+    for (const iso of logged) {
+      const [week, session] = pageOf({ ...old, days }, iso, benchmarks);
+      assertEq([week, session.sessionId], [days[iso].week, days[iso].sessionId], 'fixture');
+      assertEq(pageOf({ ...plan, days }, iso, benchmarks), [week, session], `${iso}, comp ${comp} ${focus} ${peakType}`);
+      if (Program.build(plan, iso, benchmarks).sessionId !== session.sessionId) other++;
+    }
+    // Thursday to Saturday moved the whole plan. Otherwise only the last days before the comp changed.
+    const moved = [3, 4, 5].includes(COMPS.indexOf(comp));
+    assert(moved ? other > 15 : other <= 4, `fixture: ${other} of ${logged.length} have another session by the new dates, comp ${comp}`);
+  }
+});
+
+test('[IB-091] a hard day swapped for a light one before the dates were fixed stays that light day', () => {
+  const comp = '2026-07-25', monday = '2026-06-08', swap = { label: 'suggestRest', acceptRestSwap: true };
+  const plan = compPlan(comp), days = loggedBefore(oldPlan(comp), [monday], JUST_TESTED, swap);
+  assertEq([days[monday].sessionId, days[monday].week], ['readiness-rest-swap', 7], 'fixture');
+  const [week, session] = pageOf({ ...plan, days }, monday, JUST_TESTED, swap);
+  assertEq([week, session.sessionId], [7, 'readiness-rest-swap']);
+  assertEq(Program.build(plan, monday, JUST_TESTED, swap).sessionId, 'mon-retest', 'by the new dates it is a test day');
+});
+
+test('[IB-091] only what was logged under the old dates keeps them', () => {
+  const comp = '2026-07-25', monday = '2026-06-08', plan = compPlan(comp);
+  const weekOf = (day, settings = plan.settings) => Program.resolveDay({ ...plan, settings, days: { [monday]: day } }, monday).weekIdx;
+  const build = { week: 7, sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', name: 'Max hangs', actual: { kg: 20 } }] };
+  assertEq([weekOf(undefined), weekOf(build), weekOf({ ...build, exercises: [], status: 'completed' })], [6, 7, 7]);
+  assertEq([weekOf({ ...build, exercises: [], readiness: { sleep: 3 } }), weekOf({ ...build, exercises: [], status: 'partial', sessionNotes: 'hi' })], [6, 6], 'nothing was trained');
+  assertEq([weekOf({ ...build, week: 6 }), weekOf({ ...build, week: undefined }), weekOf({ ...build, week: 9 })], [6, 6, 6], 'another week');
+  assertEq([weekOf({ ...build, sessionId: 'mon-hangboard-base' }), weekOf({ ...build, sessionId: undefined })], [6, 6], 'another session');
+  assertEq(weekOf(build, cyclePlan().settings), 6, 'a plan with a start date goes by its dates');
+  // The week before the new start was week 1. It is outside the plan now, except for what was done.
+  const first = '2026-04-27';
+  assertEq(Program.build(plan, first).sessionId, 'out-of-cycle');
+  assertEq(pageOf({ ...plan, days: loggedBefore(oldPlan(comp), [first]) }, first, JUST_TESTED)[0], 1);
+});
+
+test('[IB-091] a plan made a week shorter or longer never opens a training day as a test, or a test as training', () => {
+  const isTest = exercises => exercises.some(e => e.kind === 'test');
+  let kept = 0;
+  for (const comp of COMPS) for (const [from, to] of [[12, 11], [12, 13], [13, 12], [16, 15], [21, 20]]) {
+    const before = compPlan(comp, { cycleWeeks: from }), after = compPlan(comp, { cycleWeeks: to });
+    const days = Object.fromEntries(Program.planDays(before.settings).filter(iso => Program.build(before, iso, JUST_TESTED).exercises?.length).map(iso => {
+      const s = Program.build(before, iso, JUST_TESTED);
+      return [iso, { week: s.weekIdx, sessionId: s.sessionId, exercises: s.exercises.map(({ name, kind }) => ({ name, kind, actual: { sets: 3, rpe: 8 } })) }];
+    }));
+    for (const [iso, day] of Object.entries(days)) {
+      const byDates = Program.resolveForSettings(after.settings, iso), ctx = Program.resolveDay({ ...after, days }, iso);
+      if (ctx.weekIdx === byDates.weekIdx && ctx.slot === byDates.slot) continue; // as the plan has it now
+      kept++;
+      const s = Program.build({ ...after, days }, iso, JUST_TESTED);
+      assertEq([s.sessionId, isTest(s.exercises), ctx.weekIdx], [day.sessionId, isTest(day.exercises), day.week], `${iso}, comp ${comp}, ${from} to ${to} weeks`);
+    }
+  }
+  assert(kept > 100, `fixture: the old dates fit many of these days, got ${kept}`);
+});
+
+test('[IB-091] a retest done the Monday before is not asked again when the plan has moved a week', () => {
+  const plan = compPlan('2026-07-25'), monday = '2026-06-08', before = '2026-06-01'; // the end-of-Base retest, by the new and the old dates
+  const hang = { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 } }, pull = { kind: 'test', name: '1RM weighted pull-up', actual: {} };
+  const grade = { kind: 'test', name: 'Max boulder grade today', actual: { raw: 'V6' } };
+  const retest = { week: 6, sessionId: 'mon-retest', status: 'partial', exercises: [hang, pull] };
+  const on = (day, p = plan, more = {}) => Program.build({ ...p, days: { [before]: day, ...more } }, monday, NEVER);
+  // Never saved as a benchmark (NEVER), and still done.
+  for (const [msg, day] of [['one lift', retest], ['no numbers', { ...retest, status: 'completed', exercises: [{ ...hang, actual: {} }, pull] }]]) {
+    const s = on(day);
+    assertEq([s.sessionId, !!s.isRetest, s.deload], ['mon-hangboard-base', false, true], msg);
+    assert(s.notes.some(note => /volume cut/i.test(note)), 'still a recovery week: ' + JSON.stringify(s.notes));
+    assert(s.exercises.every(e => e.kind !== 'test'));
+    assertEq(Loads.holdProgressionFor({ ctx: Program.resolveForSettings(plan.settings, monday), session: s }), 'retest', 'the loads hold');
+  }
+  for (const [msg, day] of [['missed', { ...retest, status: 'missed', exercises: [{ ...hang, actual: {} }, pull] }], ['a note only', { ...retest, exercises: [{ ...hang, actual: {}, notes: 'skipped' }] }],
+    ['only a boulder grade', { ...retest, exercises: [grade] }], ['another session', { ...retest, sessionId: 'mon-hangboard-base' }], ['nothing', undefined]]) {
+    assertEq(on(day).sessionId, 'mon-retest', `${msg}: the test is still to come`);
+  }
+  assertEq(on(retest, { ...cyclePlan(), focus: 'hybrid' }).sessionId, 'mon-retest', 'a plan with a start date asks as before');
+  // Tested on both Mondays after all: the second one keeps its page.
+  assertEq(on(retest, plan, { [monday]: retest }).sessionId, 'mon-retest');
+  // The other days of that week, and the weeks around it, don't change.
+  for (let i = -6; i < 21; i++) {
+    if (i === 0) continue;
+    const iso = addIsoDays(monday, i);
+    assertEq(Program.build({ ...plan, days: { [before]: retest } }, iso, NEVER), Program.build(plan, iso, NEVER), iso);
+  }
+});
+
+test('[IB-091] a start-of-cycle test done the Monday before is not asked again either, saved or not', () => {
+  const plan = compPlan('2026-07-25'), week1 = Program.effectiveStart(plan.settings), before = addIsoDays(week1, -7), week2 = addIsoDays(week1, 7);
+  const days = loggedBefore(oldPlan('2026-07-25'), [before], NEVER), day = days[before];
+  assertEq([day.sessionId, day.week], ['mon-cycle-test', 1], 'fixture');
+  const on = (iso, d) => Program.build({ ...plan, days: d }, iso, NEVER, null, iso).sessionId;
+  assertEq([on(week1, days), on(week1, {})], ['mon-hangboard-base', 'mon-cycle-test']);
+  assertEq(on(week1, { [before]: { ...day, exercises: day.exercises.map(ex => ({ ...ex, actual: {} })) } }), 'mon-cycle-test', 'opened, but not done');
+  assertEq(on(week2, { ...days, [week1]: { week: 1, sessionId: 'mon-hangboard-base', status: 'completed' } }), 'mon-hangboard-base', 'week 2 does not ask for it either');
+});
+
+test('[IB-091] a mistyped year counts as no date, so every page still opens', () => {
+  for (const year of ['0026', '0206', '20266']) for (const anchorMode of ['startDate', 'compDate']) {
+    const settings = { anchorMode, startDate: null, compDate: null, [anchorMode]: `${year}-05-04`, scheduleShiftDays: 7 };
+    assertEq([Program.effectiveStart(settings), Program.effectiveEnd(settings), Program.planDays(settings)], [null, null, []], JSON.stringify(settings));
+    resetStorage();
+    Storage.setPlanSettings(Storage.getActivePlan().id, settings);
+    Storage.setDay('2026-06-08', { week: 6, exercises: [{ kind: 'hangboard', name: 'Max hangs', actual: { kg: 20 } }] });
+    assertEq(Program.resolveDay(Storage.getActivePlan(), '2026-06-08'), null, 'a logged day has no old dates to go by either');
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      for (const render of [renderToday, renderCalendar, renderLog, renderProfile]) render(root);
+      renderToday(root);
+      assert(/Set up your cycle/.test(root.textContent), root.textContent.slice(0, 200));
+    } finally { root.remove(); }
+  }
+});

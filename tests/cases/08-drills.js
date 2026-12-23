@@ -262,3 +262,12 @@ test('[Gym-ready] howto(): per-kind default, per-exercise override', () => {
   const overridden = howto({ kind: 'boulder', howto: 'custom cue' });
   assertEq(overridden, 'custom cue', 'a per-exercise howto override must win over the kind default');
 });
+
+test('[IB-091] comp day has the climbing warm-up, light no-hangs included, but no drill to practise', () => {
+  const settings = { anchorMode: 'compDate', compDate: '2026-07-22', cycleWeeks: 12, peakType: 'comp' };
+  const comp = Warmup.forSession(Program.build({ focus: 'hybrid', days: {}, settings }, '2026-07-22'));
+  const saturday = Warmup.forSession(warmDay('2026-06-20'));
+  assertEq([comp.warmup, comp.warmupKeys, comp.cooldown], [saturday.warmup, saturday.warmupKeys, saturday.cooldown]);
+  assertEq(comp.warmup.filter(line => /light no-hangs/i.test(line)).length, 1);
+  assert(saturday.skillDrills && !comp.skillDrills, 'drills are practice');
+});

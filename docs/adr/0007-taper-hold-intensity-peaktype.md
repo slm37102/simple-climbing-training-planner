@@ -63,3 +63,7 @@ Two claims above about the code were wrong. Neither changes the decision:
 
 - **The taper hang is not the only exercise that gets a kg.** Weighted pull-ups do too (`pctRange [0.87, 0.90]`), and they took the same step: 18 → 18.5 kg on the last Monday before a trip. The hold covers both.
 - **The comp path never raised the load above last cycle's.** The matching Monday is a whole cycle back, where layoff decay is already at its ×0.85 floor, so the step only softened that cut (22 → 19 instead of 18.5). Trip and project are where the load really climbed.
+
+## Addendum (2026-12-23) — the full rest is now the day before the comp on every weekday (IB-091)
+
+"Mandatory full rest day before the goal" only held for a comp on a Sunday. For any other weekday the plan ended the Sunday before the comp, and the rest came one to six days too soon. [ADR-0028](0028-plan-ends-on-the-comp.md) ends the plan on the comp and adds a comp day without training. The taper lengths stand: one week for a comp, two for a trip or project, give or take the days between the comp and the nearest Sunday.

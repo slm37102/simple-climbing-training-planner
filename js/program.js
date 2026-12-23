@@ -892,6 +892,18 @@ const PRE_GOAL_REST_DAY = {
   label: 'Full rest — goal day tomorrow',
   recoveryChecklist: [...RECOVERY_BASICS, 'No hangboard, no climbing']
 };
+// ADR-0028: the comp is the day's climbing, so the plan adds nothing to it.
+const GOAL_DAY = {
+  sessionId: 'goal-day',
+  label: 'Goal day',
+  exercises: [],
+  goalNote: 'No training today. Afterwards, note below how it went.'
+};
+// ADR-0028: two days before a comp on a Monday or a Wednesday. A light day, without its strength block.
+const LAST_LIGHT_DAY = {
+  ...LIGHT_DAY,
+  exercises: LIGHT_DAY.exercises.filter(ex => ex.kind !== 'antagonist-block')
+};
 
 // ============== Deload volume cut (Lattice-style) ==============
 // Lattice's published deload rule: "drop volume 40–60%, keep intensity."
@@ -1200,6 +1212,7 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   }
 
   if (tweakReturn) return null; // it is a max hang (ADR-0017)
+  if (testedLastMonday(plan, dateISO, 'mon-cycle-test')) return null;
   // The end-of-Base retest is next Monday and measures the same two lifts.
   if (buildPhasePattern(ctx.cycleWeeks, ctx.peakType)[ctx.weekIdx].retest) return null;
 
@@ -1225,6 +1238,15 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
   return due && isSore(day) ? 'sore' : due;
+}
+
+// A plan worked back from a comp date can have moved a week since its last test Monday
+// (ADR-0028), and then that Monday comes round again. Was this test done the Monday before?
+// Read off the logged day: a result counts even if it was never saved as a benchmark.
+function testedLastMonday(plan, dateISO, sessionId) {
+  const day = plan?.days?.[addDays(dateISO, -7)];
+  return !!Program.goalDateOf(plan?.settings) && day?.sessionId === sessionId
+    && (day.exercises || []).some(ex => liftOf(ex) && wasDone(day, ex));
 }
 
 function applyCycleTest(session, which) {
@@ -1329,10 +1351,10 @@ function applyTweakReturn(session) {
 //     a Lighter readiness day (ADR-0015) — so views must render the whole
 //     array.
 //
-// Rest / tue-light / sun-optional slots return before the pipeline runs —
-// they are pipeline-exempt by construction (a deload cut must never touch
-// Tuesday's antagonist block, and the readiness gate has no climbing kinds
-// to scale there).
+// Rest / tue-light / sun-optional slots, and a comp plan's goal / last-light,
+// return before the pipeline runs — they are pipeline-exempt by construction
+// (a deload cut must never touch Tuesday's antagonist block, and the readiness
+// gate has no climbing kinds to scale there).
 const PRESCRIPTION_PASSES = [
   {
     name: 'anti-style-cue', // KG-A10
@@ -1426,7 +1448,7 @@ const PRESCRIPTION_PASSES = [
 
 // Note fields collected into session.notes[], in pass order (sunHint last —
 // it's written by the sun-optional builder, not a pass).
-const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'testNote', 'tweakNote', 'sunHint'];
+const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'testNote', 'tweakNote', 'goalNote', 'sunHint'];
 
 // Single exit for prescribeForContext: every session leaves as a fresh copy
 // (shared constants like REST_DAY/LIGHT_DAY must not escape by reference),
@@ -1455,6 +1477,10 @@ function finishSession(session, env) {
 }
 
 // ===== Public API =====
+// A mistyped year ("0026", "20266") counts as no date. It would come out of the date math as
+// "26-05-04" or "NaN-NaN-NaN", which breaks the pages and never sorts after a plan's end.
+const readable = iso => (/^\d{4}-/.test(iso) ? iso : null);
+
 export const Program = {
   PHASE_PATTERN,
   HANGBOARD,
@@ -1479,12 +1505,19 @@ export const Program = {
     return buildPhasePattern(this.cycleWeeksOf(settings), settings?.peakType);
   },
 
-  // Given a comp/peak date (ISO YYYY-MM-DD) and cycle length (weeks), returns the
-  // cycle start date that places the final cycle day on the comp date.
+  // Given a comp/peak date (ISO YYYY-MM-DD) and cycle length (weeks), returns the cycle's
+  // start: the Monday that puts the end of the last week on the Sunday nearest the comp
+  // (ADR-0028). A comp from Thursday to Sunday is in the last week itself. One from Monday
+  // to Wednesday comes right after it.
   computeStartFromComp(compDateIso, cycleWeeks = DEFAULT_CYCLE_WEEKS) {
     if (!compDateIso) return null;
     // Snap to Monday so weekIdx always aligns with calendar weeks (C1).
-    return snapToMonday(addDays(compDateIso, -(cycleDays(cycleWeeks) - 1)));
+    return snapToMonday(addDays(compDateIso, -(cycleDays(cycleWeeks) - 4)));
+  },
+
+  // The comp date this plan is worked back from, or null for a plan with a start date.
+  goalDateOf(settings) {
+    return (settings?.anchorMode === 'compDate' && settings.compDate) || null;
   },
 
   // Resolve the effective cycle start date based on settings.anchorMode + cycleWeeks.
@@ -1493,19 +1526,51 @@ export const Program = {
   // absorb a missed-session gap; ignored in compDate mode where the goal date is fixed.
   effectiveStart(settings) {
     if (!settings) return null;
-    if (settings.anchorMode === 'compDate' && settings.compDate) {
-      return this.computeStartFromComp(settings.compDate, this.cycleWeeksOf(settings));
-    }
+    const goal = this.goalDateOf(settings);
+    if (goal) return readable(this.computeStartFromComp(goal, this.cycleWeeksOf(settings)));
     if (!settings.startDate) return null;
     const base = snapToMonday(settings.startDate);
     const shift = Number(settings.scheduleShiftDays) || 0;
     // Re-snap after shifting so C1 holds even if a non-multiple-of-7 shift is ever stored.
-    return shift > 0 ? snapToMonday(addDays(base, shift)) : base;
+    return readable(shift > 0 ? snapToMonday(addDays(base, shift)) : base);
+  },
+
+  // The plan's last day: the comp (ADR-0028), or without one the Sunday of the last week.
+  // Never work it out from cycleWeeks: a comp plan ends up to three days before or after that.
+  effectiveEnd(settings) {
+    const start = this.effectiveStart(settings);
+    if (!start) return null;
+    return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1);
+  },
+
+  // Every date of the plan, first to last. Count days with this, not with daysBetween, which
+  // is one short after a spring clock change (IB-093).
+  planDays(settings) {
+    const days = [], end = this.effectiveEnd(settings);
+    for (let iso = this.effectiveStart(settings); iso && iso <= end; iso = addDays(iso, 1)) days.push(iso);
+    return days;
+  },
+
+  // The context for the page of one day. Ask resolveForSettings about the plan itself.
+  //
+  // The two only differ for a day logged before ADR-0028 fixed the dates of plans with a comp.
+  // Results are matched to a session by position, so such a day keeps the old dates, but only if
+  // those give the week and the session it is stored with and the new ones don't. The plan can
+  // have been edited since, and then the old dates are as wrong as any.
+  resolveDay(plan, dateISO) {
+    const settings = plan?.settings, goal = this.goalDateOf(settings), day = plan?.days?.[dateISO];
+    const ctx = this.resolveForSettings(settings, dateISO);
+    if (!ctx || !goal || !wasTrained(day)) return ctx;
+    const weeks = this.cycleWeeksOf(settings);
+    const before = this.resolveDate(dateISO, snapToMonday(addDays(goal, 1 - cycleDays(weeks))), weeks, settings.peakType);
+    const swapped = day.sessionId === 'readiness-rest-swap' ? { label: 'suggestRest', acceptRestSwap: true } : null;
+    const isStored = c => (c.weekIdx ?? null) === (day.week ?? null) && this.sessionFor(c, plan, dateISO, null, swapped).sessionId === day.sessionId;
+    return !isStored(ctx) && isStored(before) ? before : ctx;
   },
 
   // The one public door for "what cycle context is this date in?" given a
-  // plan's settings: derives effectiveStart, the clamped cycleWeeks, and
-  // peakType so callers can't forget one of them (resolveDate's silently
+  // plan's settings: derives effectiveStart, the clamped cycleWeeks, peakType
+  // and the comp date so callers can't forget one of them (resolveDate's silently
   // defaulted peakType yields a comp-shaped pattern — the wrong Base/Build
   // split for trip/project plans, a bug class this wrapper retires). Returns
   // null when the plan has no anchor yet. Views and replan should call this;
@@ -1513,26 +1578,36 @@ export const Program = {
   resolveForSettings(settings, dateISO) {
     const start = this.effectiveStart(settings);
     if (!start) return null;
-    return this.resolveDate(dateISO, start, this.cycleWeeksOf(settings), settings?.peakType);
+    return this.resolveDate(dateISO, start, this.cycleWeeksOf(settings), settings?.peakType, this.goalDateOf(settings));
   },
 
   // Returns {weekIdx 1..N, dayIdx 0..6, phase, deload, retest, flavor, slot} for a given date relative to startDate.
   // cycleWeeks defaults to 12 for back-compat with callers that haven't been updated.
   // peakType (ADR-0007) shapes the taper length; omitted → 'comp'.
-  resolveDate(dateStr, startDateStr, cycleWeeks = DEFAULT_CYCLE_WEEKS, peakType = 'comp') {
+  // goalDate (ADR-0028) is the comp the plan ends on; omitted → it ends with its last week.
+  resolveDate(dateStr, startDateStr, cycleWeeks = DEFAULT_CYCLE_WEEKS, peakType = 'comp', goalDate = null) {
     if (!startDateStr) return null;
     const d = new Date(dateStr + 'T00:00:00');
     const diffDays = daysBetween(startDateStr, dateStr);
-    const totalDays = cycleDays(cycleWeeks);
+    const totalDays = goalDate ? daysBetween(startDateStr, goalDate) + 1 : cycleDays(cycleWeeks);
     // ADR-0012: totalDays/cycleWeeks carry through even when out of cycle so
     // prescribeForContext can detect the post-goal retest window (goal day
-    // +1..+7) without a second date resolve.
-    if (diffDays < 0 || diffDays >= totalDays) return { outOfCycle: true, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
+    // +1..+7) without a second date resolve. A comp plan is over once the comp is, by date.
+    if (diffDays < 0 || (goalDate ? dateStr > goalDate : diffDays >= totalDays)) return { outOfCycle: true, start: startDateStr, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
     const pattern = buildPhasePattern(cycleWeeks, peakType);
-    const weekIdx = Math.floor(diffDays / 7) + 1;
+    // The last week runs on until the comp, so it can hold up to ten days (ADR-0028).
+    const weekIdx = Math.min(Math.floor(diffDays / 7) + 1, pattern.length);
     const dayInWeek = diffDays % 7; // 0=Mon
     const dow = d.getDay();
-    const slot = DOW_TO_SLOT[dow];
+    // The weekday picks the slot, except on the last days before a comp (ADR-0028): the comp
+    // itself, the full rest before it and, two days before, a Saturday's long climbing session
+    // or a Monday's hangs. Thursday's session stays: the taper has already made it short. Told by
+    // date, because after a spring clock change diffDays is one short (IB-093).
+    const slot = !goalDate ? DOW_TO_SLOT[dow]
+      : dateStr === goalDate ? 'goal'
+      : dateStr === addDays(goalDate, -1) ? 'rest'
+      : dateStr === addDays(goalDate, -2) && (dow === 6 || dow === 1) ? 'last-light'
+      : DOW_TO_SLOT[dow];
     const ph = pattern[weekIdx - 1];
     // Coach-review §8: on a Sunday, look ahead to tomorrow's (Monday's) phase
     // slot so the sun-optional session can carry a "heavy fingers tomorrow"
@@ -1549,7 +1624,9 @@ export const Program = {
       dayInWeek,
       dow,
       slot,
+      start: startDateStr,
       diffDays,
+      preGoalRest: goalDate ? dateStr === addDays(goalDate, -1) : diffDays === totalDays - 2,
       phase: ph.phase,
       deload: !!ph.deload,
       retest: !!ph.retest,
@@ -1578,6 +1655,7 @@ export const Program = {
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put the test off (ADR-0025).
+  // { retestDone }: this retest was already done the Monday before (ADR-0028).
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1595,7 +1673,8 @@ export const Program = {
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
     }
-    const { phase, flavor, slot, deload, retest } = ctx;
+    const { phase, flavor, slot, deload } = ctx;
+    const retest = ctx.retest && !overrides?.retestDone;
     const resolvedFlavor = focus === 'hybrid' ? flavor : focus;
     // Full weeks remaining after the current one (final week → 0) — drives the
     // ADR-0006 density progression inside the final 4 weeks.
@@ -1622,9 +1701,11 @@ export const Program = {
 
     // ADR-0007: mandatory full rest the day before the goal/comp day, whatever
     // weekday it lands on — arrive fresh.
-    if (ctx.diffDays === ctx.totalDays - 2) return finishSession(PRE_GOAL_REST_DAY, env);
+    if (ctx.preGoalRest) return finishSession(PRE_GOAL_REST_DAY, env);
 
     // Pipeline-exempt slots (see PRESCRIPTION_PASSES header).
+    if (slot === 'goal') return finishSession(ctx.peakType === 'comp' ? { ...GOAL_DAY, label: 'Comp day' } : GOAL_DAY, env);
+    if (slot === 'last-light') return finishSession(LAST_LIGHT_DAY, env);
     if (slot === 'rest') return finishSession(REST_DAY, env);
     if (slot === 'tue-light') return finishSession(LIGHT_DAY, env);
     if (slot === 'sun-optional') {
@@ -1695,8 +1776,12 @@ export const Program = {
   // todayISO (ADR-0025, optional): the real date, so a start-of-cycle test that week 1
   // missed can move to week 2. Pages pass it; without it you get the plan as scheduled.
   build(plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {
-    const start = this.effectiveStart(plan?.settings);
-    const ctx = this.resolveDate(dateISO, start, this.cycleWeeksOf(plan?.settings), plan?.settings?.peakType);
+    return this.sessionFor(this.resolveDay(plan, dateISO), plan, dateISO, benchmarks, readinessCtx, todayISO);
+  },
+
+  // build() for a context that is already known.
+  sessionFor(ctx, plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {
+    const start = ctx?.start ?? null, day = plan?.days?.[dateISO];
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
       .filter(r => r && r.from && r.to);
     const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
@@ -1720,7 +1805,9 @@ export const Program = {
       tweakReturn,
       thursdayWithoutHang: (thursday?.status === 'completed' || thursdayList.some(hasEntry)) && !thursdayList.some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn })
+      cycleTest: cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
+      // A test already on the day stays on its page.
+      retestDone: testedLastMonday(plan, dateISO, 'mon-retest') && !(wasTrained(day) && testsOn(day).length)
     });
   },
 

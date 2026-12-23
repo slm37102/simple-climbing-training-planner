@@ -26,15 +26,13 @@ const ANGLE_READ = { slab: 'slab', vert: 'vertical', 'slight-overhang': 'slight 
 function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 'No dates set';
-  const weeks = Program.cycleWeeksOf(plan.settings);
-  const end = plan.settings.compDate || addDays(start, Program.cycleDays(weeks) - 1);
-  return `${start} → ${end} · ${weeks}wk`;
+  return `${start} → ${Program.effectiveEnd(plan.settings)} · ${Program.cycleWeeksOf(plan.settings)}wk`;
 }
 
 function planProgressPct(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 0;
-  const total = Program.cycleDays(Program.cycleWeeksOf(plan.settings));
+  const total = Program.planDays(plan.settings).length;
   const idx = daysBetween(start, toLocalISO(new Date())) + 1;
   return Math.max(0, Math.min(100, Math.round((idx / total) * 100)));
 }

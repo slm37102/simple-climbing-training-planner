@@ -580,3 +580,129 @@ test('[IB-008] Today: an accepted light day hides the question, and Saturday rea
     });
   }
 });
+
+// ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────
+
+// Opens Today on `iso` with a 12-week plan worked back from `compDate`.
+function onCompPlan(compDate, iso, { days = {}, peakType = 'comp' } = {}, fn) {
+  onDay(iso, { days }, root => {
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', startDate: null, compDate, peakType });
+    renderToday(root);
+    fn(root);
+  });
+}
+const POOR = { readiness: { sleep: 1, soreness: 1, fatigue: 1 } };
+
+test('[IB-091] Today: comp day has nothing to train, swap or answer, and the cycle is not complete yet', () => {
+  for (const comp of ['2026-07-20', '2026-07-22', '2026-07-23', '2026-07-25', '2026-07-26']) {
+    onCompPlan(comp, comp, { days: { [comp]: POOR } }, root => {
+      assertEq(title(root), 'Comp day', comp);
+      const text = root.textContent;
+      assert(/No training today/.test(text), 'the page says so');
+      assert(!/tap to open/.test(text) && !root.querySelector('[data-ex]'), `${comp}: an empty list of exercises`);
+      for (const sel of ['[data-cycle-complete]', '[data-post-goal-retest]', '[data-readiness-swap-accept]', '[data-belayer-box]']) {
+        assert(!root.querySelector(sel), `${comp}: ${sel} has no place on comp day`);
+      }
+      assert(/Week 12 · Taper/.test(text), text.slice(0, 200));
+      assert(!root.querySelector('[class*="badge focus-"]'), `${comp}: the plan can't know if it is a boulder or a sport comp`);
+    });
+  }
+  onCompPlan('2026-07-25', '2026-07-25', { peakType: 'trip' }, root => assertEq(title(root), 'Goal day'));
+});
+
+test('[IB-091] Today: how the comp went can be noted, and the day shows as done', () => {
+  onCompPlan('2026-07-25', '2026-07-25', {}, root => {
+    const notes = root.querySelector('#sessionNotes');
+    notes.value = 'Fourth, two flashes';
+    notes.dispatchEvent(new Event('change', { bubbles: true }));
+    root.querySelector('#markCompleted').click();
+    const day = Storage.getDay('2026-07-25');
+    assertEq([day.sessionId, day.label, day.status, day.sessionNotes, day.exercises], ['goal-day', 'Comp day', 'completed', 'Fourth, two flashes', []]);
+    renderToday(root);
+    assertEq(root.querySelector('#sessionNotes').value, 'Fourth, two flashes');
+    assert(/✓ Completed/.test(root.querySelector('#markCompleted').textContent));
+  });
+});
+
+// Four weeks of check-ins up to `iso`, the last week's much lower: the trend warning, which
+// offers to cut the coming week.
+const tiredUpTo = iso => Object.fromEntries(Array.from({ length: 28 }, (_, i) => {
+  const v = i < 7 ? 2 : 4;
+  return [addIsoDays(iso, -i), { readiness: { sleep: v, soreness: v, fatigue: v } }];
+}));
+
+test('[IB-091] Today: on comp day only the pain advice can warn, and the last light day has no swap to offer', () => {
+  const comp = '2026-07-25', sore = tiredUpTo(comp);
+  sore[comp] = { readiness: { ...sore[comp].readiness, pain: { value: 7, settledByMorning: false } } };
+  const banners = root => [...root.querySelectorAll('[data-signal-banner]')].map(b => b.dataset.signalBanner);
+  onCompPlan('2026-08-01', comp, { days: sore }, root => assertEq(banners(root), ['painCheckIn', 'readinessTrend'], 'fixture: a week before the comp'));
+  onCompPlan(comp, comp, { days: sore }, root => assertEq(banners(root), ['painCheckIn']));
+  onCompPlan(comp, comp, { days: tiredUpTo(comp) }, root => assertEq(banners(root), []));
+
+  // Comp on Monday: Thursday is the last session, Saturday is only a light day.
+  for (const [iso, offered] of [['2026-07-16', true], ['2026-07-18', false]]) {
+    onCompPlan('2026-07-20', iso, { days: { [iso]: POOR } }, root => assertEq(!!root.querySelector('[data-readiness-swap-accept]'), offered, iso));
+  }
+});
+
+// A comp on Thursday to Saturday moved the plans that were running a week later. Results are
+// matched to a session by position, so a day logged before that has to open as it was logged.
+test('[IB-091] Today: a day logged before its plan moved opens as it was logged, and a note leaves it alone', () => {
+  const iso = '2026-06-08', lifts = [['Max-Weight 10s', 'hangboard', 14], ['Weighted pull-ups', 'pullup', 21]];
+  const logged = { week: 7, phase: 'build', weekFlavor: 'boulder', isDeload: false, sessionId: 'mon-hangboard-build', status: 'partial',
+    exercises: lifts.map(([name, kind, kg]) => ({ name, kind, actual: { kg, sets: 4, reps: 5, rpe: 8.5 } })) };
+  onCompPlan('2026-07-25', iso, { days: { [iso]: logged } }, root => {
+    assertEq(title(root), 'Hangboard + S&C');
+    assert(/Week 7 · Build/.test(root.textContent), root.textContent.slice(0, 200));
+    assert(!root.querySelector('[data-retest-benchmark]'), 'training loads are not a strength test to save');
+    const notes = root.querySelector('#sessionNotes');
+    notes.value = 'Skin was thin';
+    notes.dispatchEvent(new Event('change', { bubbles: true }));
+    const day = Storage.getDay(iso);
+    assertEq([day.week, day.phase, day.sessionId, day.sessionNotes], [7, 'build', 'mon-hangboard-build', 'Skin was thin']);
+    assertEq(day.exercises.slice(0, 2).map(e => [e.name, e.kind, e.actual.kg]), lifts);
+  });
+  onCompPlan('2026-07-25', iso, {}, root => assertEq(title(root), 'Re-test benchmarks', 'not logged, so it follows the new dates'));
+});
+
+// The plan used to end on a Sunday up to six days before the comp, and asked for a max test in
+// the days after that. It still had a climb on the day before a comp on Monday.
+test('[IB-091] Today: a test or a climb logged in the last days before the comp still opens there', () => {
+  const monday = '2026-07-20';
+  const tested = { week: null, phase: 'post-goal', isDeload: false, sessionId: 'post-goal-retest', status: 'partial',
+    exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 26 } }] };
+  onCompPlan('2026-07-25', monday, { days: { [monday]: tested } }, root => {
+    const card = root.querySelector('[data-post-goal-retest]');
+    assertEq(card?.querySelector('#ex-0-kg')?.value, '26');
+    assert(!/outside the/i.test(root.textContent) && !root.querySelector('[data-cycle-complete]'), 'the comp is still to come: ' + root.textContent.slice(0, 200));
+    const note = card.querySelector('[data-ex-notes="0"]');
+    note.value = 'Felt strong';
+    note.dispatchEvent(new Event('change', { bubbles: true }));
+    const day = Storage.getDay(monday), [hang] = day.exercises;
+    assertEq([day.week, day.phase, day.sessionId, hang.name, hang.actual.kg, hang.notes], [null, 'post-goal', 'post-goal-retest', 'Max 10s hang on 20mm edge', 26, 'Felt strong']);
+  });
+  onCompPlan('2026-07-25', monday, {}, root => assertEq(title(root), 'Hangboard + S&C', 'not logged, so it is the taper week'));
+
+  const sunday = '2026-07-19', climbed = { week: 12, phase: 'taper', sessionId: 'sun-optional', status: 'completed', exercises: [] };
+  onCompPlan('2026-07-20', sunday, { days: { [sunday]: climbed } }, root => assert(/Optional/.test(title(root)), title(root)));
+  onCompPlan('2026-07-20', sunday, {}, root => assert(/Full rest/.test(title(root)), title(root)));
+});
+
+test('[IB-091] Today: the cycle is complete from the day after the comp, counted up to the comp', () => {
+  const hang = kg => ({ exercises: [{ kind: 'hangboard', name: 'Max hangs', actual: { kg } }] });
+  const days = { '2026-07-13': hang(20), '2026-07-20': hang(25), '2026-07-23': hang(40) };
+  onCompPlan('2026-07-22', '2026-07-23', { days }, root => {
+    const card = root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
+    assert(/Cycle end: 2026-07-22/.test(card), card);
+    assert(/2 \/ 87 days/.test(card) && /Best hang ?25 kg/.test(card), `the day after the comp doesn't count: ${card}`);
+    assert(root.querySelector('[data-post-goal-retest]'), 'and the retest is on offer');
+  });
+  onCompPlan('2026-07-22', '2026-07-21', {}, root => {
+    assert(/Full rest/.test(title(root)), title(root));
+    assert(!root.querySelector('[data-cycle-complete]'), 'the comp is still to come');
+  });
+  // Without a comp date nothing changed: complete from the last Sunday.
+  for (const [iso, complete] of [['2026-07-25', false], ['2026-07-26', true], ['2026-07-27', true]]) {
+    onDay(iso, {}, root => assertEq(!!root.querySelector('[data-cycle-complete]'), complete, iso));
+  }
+});

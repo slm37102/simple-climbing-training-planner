@@ -6,7 +6,7 @@ import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
-import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
+import { today as todayIso, addDays as addDaysIso } from '../dates.js';
 import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
@@ -107,18 +107,12 @@ function tomorrowIso() {
   return addDaysIso(todayIso(), 1);
 }
 
-function cycleEndIso(settings) {
-  const start = Program.effectiveStart(settings);
-  if (!start) return null;
-  return addDaysIso(start, Program.cycleDays(Program.cycleWeeksOf(settings)) - 1);
-}
-
+// A plan without a comp counts as complete from its last Sunday. On comp day the comp is
+// still to come, so there it counts from the day after (ADR-0028).
 function isCycleComplete(settings, isoDate = todayIso()) {
-  const endIso = cycleEndIso(settings);
+  const endIso = Program.effectiveEnd(settings);
   if (!endIso) return false;
-  const d = new Date(isoDate + 'T00:00:00');
-  const cycleEnd = new Date(endIso + 'T00:00:00');
-  return d >= cycleEnd;
+  return Program.goalDateOf(settings) ? isoDate > endIso : isoDate >= endIso;
 }
 
 function formatKgStat(v) {
@@ -127,19 +121,13 @@ function formatKgStat(v) {
 }
 
 function cycleStats(plan) {
-  const start = Program.effectiveStart(plan?.settings);
-  if (!start) return { bestHang: null, bestPull: null, totalSessions: 0, cycleEnd: null, totalDays: 0 };
-
-  const totalDays = Program.cycleDays(Program.cycleWeeksOf(plan?.settings));
+  const planDays = Program.planDays(plan?.settings);
   let bestHang = null;
   let bestPull = null;
   let totalSessions = 0;
 
-  for (const [iso, entry] of Object.entries(plan.days || {})) {
-    const dayIdx = daysBetween(start, iso);
-    if (dayIdx < 0 || dayIdx >= totalDays) continue;
-
-    const exList = entry?.exercises || [];
+  for (const iso of planDays) {
+    const exList = plan.days?.[iso]?.exercises || [];
     if (exList.some(ex => actualHasResult(asActualObj(ex?.actual)))) totalSessions++;
 
     for (const ex of exList) {
@@ -153,7 +141,7 @@ function cycleStats(plan) {
     }
   }
 
-  return { bestHang, bestPull, totalSessions, cycleEnd: cycleEndIso(plan?.settings), totalDays };
+  return { bestHang, bestPull, totalSessions, cycleEnd: planDays.at(-1), totalDays: planDays.length };
 }
 
 function cycleCompleteHtml(plan) {
@@ -227,7 +215,8 @@ function headerHtml(date, ctx, session) {
   // IB-052: prefer the session's day-level content-flavor over the week-level
   // ctx.flavor, so the badge names the session actually prescribed. Falls back to
   // ctx.flavor (e.g. the post-goal retest card, which carries no session flavor).
-  const dayFlavor = session?.styleFlavor ?? ctx.flavor;
+  // Comp day names none: the plan can't know which kind of comp it is.
+  const dayFlavor = ctx.slot === 'goal' ? null : session?.styleFlavor ?? ctx.flavor;
   const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'hybrid' ? 'hybrid' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${dayFlavor}</span>` : '';
   return `<div>
     <div class="eyebrow">
@@ -546,7 +535,8 @@ const TOP_BANNERS = [
     // Only where a swap is actionable: a suggest-rest readiness tier on a
     // non-rest session the athlete hasn't already answered. (The pre-registry
     // code rendered this on rest days too, where its buttons went unwired.)
-    model: env => env.readinessGateLabel === 'suggestRest' && !env.session.isRest
+    // Nor on comp day, or the light day before the last rest: nothing there to swap.
+    model: env => env.readinessGateLabel === 'suggestRest' && !env.session.isRest && !['goal', 'last-light'].includes(env.ctx.slot)
       && !env.dayLog.acceptedReadinessSwap && !env.dayLog.declinedReadinessSwap,
     html: () => readinessSwapBannerHtml(),
     wire: (root, _m, env) => wireReadinessSwapBanner(root, env.date)
@@ -556,7 +546,7 @@ const TOP_BANNERS = [
 // What the banners decide from: the page's fixed facts plus the day's log and
 // signals, read fresh because the region also redraws by itself.
 function bannerEnv(page) {
-  const { activePlan, date, session } = page;
+  const { activePlan, date, ctx, session } = page;
   const dayLog = Storage.getDay(date) || {};
   // ADR-0014: monitoring signals — same real-current-date restriction as the
   // gap banner; dismissed-today signals stay hidden until they re-fire.
@@ -566,7 +556,8 @@ function bannerEnv(page) {
         benchmarkHistory: Storage.get().benchmarks?.history,
         dayLog,
         asOfIso: date,
-        tweakArmed: tweakArmed(date)
+        tweakArmed: tweakArmed(date),
+        compDay: ctx.slot === 'goal'
       })
     : null;
   return { ...page, dayLog, signals };
@@ -647,13 +638,15 @@ export function renderToday(root) {
     return;
   }
 
-  const ctx = Program.resolveForSettings(activePlan.settings, date);
+  const ctx = Program.resolveDay(activePlan, date);
   if (ctx?.outOfCycle) {
     // ADR-0012: post-goal retest offer, goal day +1..+7 — composes with the
     // existing Cycle Complete celebration below rather than replacing it (in
     // practice the two windows always coincide: showCycleComplete is true
-    // for every date on/after cycle end, exactly the window this can ever
+    // for every date after the cycle's end, exactly the window this can ever
     // be true in; it's false only when browsing before the cycle's start).
+    // One exception: a retest that was logged before the comp, when the app still
+    // offered it there (ADR-0028). It keeps its page, without the celebration.
     const postGoalSession = Program.build(activePlan, date, Storage.get().benchmarks);
     const postGoalHtml = postGoalSession?.isRetest ? postGoalRetestCardHtml(postGoalSession, date) : '';
     const wirePostGoal = () => {
@@ -662,7 +655,7 @@ export function renderToday(root) {
       wireTweakStart(root, () => renderToday(root));
     };
 
-    if (showCycleComplete) {
+    if (showCycleComplete || postGoalHtml) {
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml + postGoalHtml;
       wireDateNav(root);
       wireTopBanners(root, noSessionEnv);
@@ -708,7 +701,7 @@ export function renderToday(root) {
   const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
   const env = bannerEnv({
-    activePlan, date, gap, readinessGateLabel, session,
+    activePlan, date, ctx, gap, readinessGateLabel, session,
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
@@ -784,11 +777,13 @@ export function renderToday(root) {
     </details></div>`;
   }
 
-  // Exercises — accordion cards, first open
-  body += `<div style="display:flex;flex-direction:column;gap:10px">
+  // Exercises — accordion cards, first open. Comp day has none.
+  if (session.exercises.length) {
+    body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
     ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session)).join('')}
   </div>`;
+  }
 
   // Session feel + notes + status
   body += `<div class="card"><h2>Session</h2>
@@ -1264,6 +1259,8 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     return {
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
+      // The Log lists a day without results by its id. Comp day gets its name instead.
+      ...(ctx.slot === 'goal' && { label: session.label }),
       status: cur.status || 'partial',
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.

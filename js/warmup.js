@@ -67,7 +67,8 @@ export const Warmup = {
     if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
     const isHangboard = id.startsWith('mon-hangboard') || id === 'mon-cycle-test' || id === 'mon-retest';
-    const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-');
+    const isGoalDay   = id === 'goal-day';
+    const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-') || isGoalDay;
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     // By what the session holds: a finger-tweak return takes Thursday's hangs away again.
     const hangsFirst = isClimbing && !!session.exercises?.some(ex => ex.kind === 'hangboard');
@@ -86,7 +87,7 @@ export const Warmup = {
       cooldown: COOLDOWN_GENERIC,
       // Optional technique-drill picker (KG-A9 addendum), Thu/Sat only — narrowed
       // to footwork+positioning so it doesn't clutter the pre-session checklist.
-      skillDrills: isClimbing ? WARMUP_DRILLS : null
+      skillDrills: isClimbing && !isGoalDay ? WARMUP_DRILLS : null
     };
   },
   MICRO_RETEST_STALE_DAYS,

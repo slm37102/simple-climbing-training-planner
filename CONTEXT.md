@@ -17,7 +17,9 @@ A **single periodised training block** with a configurable length (8–40 weeks,
 
 For cycles longer than 20 weeks the schedule switches to a **double block** (two base → build cycles, then a single peak + taper) because empirically single-block adaptations plateau. See `docs/adr/0002-configurable-cycle-length.md`.
 
-The macrocycle is anchored either by a chosen **start date** or by a **competition date** (in which case start = comp − (cycleWeeks × 7 − 1) days, so the final taper day = comp day). The day before the final cycle day is always a **forced rest day** (`rest-pre-goal`), whatever weekday it lands on.
+The macrocycle is anchored either by a chosen **start date** or by a **competition date**. With a start date it ends on the Sunday of its last week. With a comp date it ends on the comp, whatever weekday that is (`docs/adr/0028`): its last week is the one whose Sunday is nearest, so a comp from Thursday to Sunday falls in the taper week, which ends with it, and one from Monday to Wednesday comes right after that week. The day before the end is always a **forced rest day** (`rest-pre-goal`), whatever weekday it lands on.
+
+**Comp day** (`goal-day`; "Goal day" for a trip or project) is the last day of a plan with a comp date. It has no training. The cycle counts as complete from the day after.
 
 ## Peak type
 
@@ -62,6 +64,8 @@ One of the seven weekly slots, determined by day-of-week (not cycle day index):
 - `wed`, `fri` — rest
 - `thu-main`, `sat-main` — climbing session (boulder or sport flavor, or lead with a belayer). In Base and Build, Thursday opens with max hangs and is a hard fingerboard day too
 - `sun-optional` — open climbing, on easy lead routes when there is a belayer
+
+The last days of a plan with a comp date are the exception (`docs/adr/0028`): the comp is `goal`, the day before it is rest, and two days before it a Saturday or a Monday is light (`last-light`).
 
 ## Hard fingerboard day
 

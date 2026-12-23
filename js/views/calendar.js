@@ -5,7 +5,7 @@ import { Program } from '../program.js';
 import { actualHasResult } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
-import { localIso, today, addDays, daysBetween, mondayDow } from '../dates.js';
+import { today, mondayDow } from '../dates.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -65,16 +65,14 @@ export function renderCalendar(root) {
 
   function currentWeekLabel() {
     const weeks = Program.cycleWeeksOf(activePlan.settings);
-    const idx = daysBetween(start, today());
-    const total = Program.cycleDays(weeks);
-    if (idx < 0) return `Starts ${start}`;
-    if (idx >= total) return 'Complete';
-    return `Wk ${Math.floor(idx / 7) + 1} / ${weeks}`;
+    if (today() < start) return `Starts ${start}`;
+    const ctx = Program.resolveForSettings(activePlan.settings, today());
+    return ctx.outOfCycle ? 'Complete' : `Wk ${ctx.weekIdx} / ${weeks}`;
   }
 
   function rangeBarHtml() {
     const weeks = Program.cycleWeeksOf(activePlan.settings);
-    const endIso = addDays(start, Program.cycleDays(weeks) - 1);
+    const endIso = Program.effectiveEnd(activePlan.settings);
     return `<div class="cycle-range">
       <span>${pretty(start)}</span><span class="arrow">→</span><span>${pretty(endIso)}</span>
       <span class="len">${weeks} weeks</span>
@@ -95,17 +93,14 @@ export function renderCalendar(root) {
     const weeks = Program.cycleWeeksOf(activePlan.settings);
     const todayIso = today();
     const days = activePlan?.days || {};
-    const totalDays = Program.cycleDays(weeks);
 
     // One record per cycle day: Mon-based weekday column + training-week number
-    // (training weeks are always 7-day blocks from the Monday-snapped cycle start).
-    const dayRecords = [];
-    const cursor = new Date(start + 'T00:00:00');
-    for (let i = 0; i < totalDays; i++) {
-      const d = new Date(cursor);
-      dayRecords.push({ iso: localIso(d), d, dow: mondayDow(d), trainingWeek: Math.floor(i / 7) + 1 });
-      cursor.setDate(cursor.getDate() + 1);
-    }
+    // (training weeks are 7-day blocks from the Monday-snapped cycle start, but the
+    // last one runs on until the comp — ADR-0028).
+    const dayRecords = Program.planDays(activePlan.settings).map((iso, i) => {
+      const d = new Date(iso + 'T00:00:00');
+      return { iso, d, dow: mondayDow(d), trainingWeek: Math.min(Math.floor(i / 7) + 1, weeks) };
+    });
 
     // Group by calendar month first — a training week can straddle two months, and
     // each side needs to land in its own month's block rather than the row's month.
@@ -176,7 +171,7 @@ export function renderCalendar(root) {
   }
 
   function detailCardHtml(iso) {
-    const ctx = Program.resolveForSettings(activePlan.settings, iso);
+    const ctx = Program.resolveDay(activePlan, iso);
     if (!ctx || ctx.outOfCycle) {
       return `<div class="card detail-card"><p class="muted">${pretty(iso)} — outside the cycle window.</p></div>`;
     }
@@ -218,31 +213,30 @@ function summaryCardHtml(settings, days = {}) {
   }
 
   const cycleWeeks = Program.cycleWeeksOf(settings);
-  const totalDays  = Program.cycleDays(cycleWeeks);
+  const planDays   = Program.planDays(settings);
+  const cycleEndIso = planDays.at(-1);
   const pattern    = Program.buildPhasePattern(cycleWeeks, settings?.peakType);
   const todayIso = today();
-  const rawDayIndex = daysBetween(startIso, todayIso);
-  const clampedDayIndex = Math.max(0, Math.min(totalDays - 1, rawDayIndex));
-  const weekIdx = Math.floor(clampedDayIndex / 7);
-  const phaseInfo = pattern[weekIdx] || pattern[pattern.length - 1] || {};
-  const weekStartIso = addDays(startIso, weekIdx * 7);
-  const cycleEndIso = addDays(startIso, totalDays - 1);
+  const now = Program.resolveForSettings(settings, todayIso);
+  const inCycle = !now.outOfCycle;
+  const notStarted = todayIso < startIso;
+  const weekIdx = inCycle ? now.weekIdx : 1; // only shown inside the cycle
+  const phaseInfo = pattern[weekIdx - 1] || {};
 
   let scheduledSessions = 0;
   let loggedSessions = 0;
   let bestHang = null;
   let bestPull = null;
 
-  for (let i = 0; i < 7; i++) {
-    const iso = addDays(weekStartIso, i);
+  // The last week runs on until the comp (ADR-0028).
+  for (const iso of planDays.slice((weekIdx - 1) * 7, weekIdx < cycleWeeks ? weekIdx * 7 : undefined)) {
     const ctx = Program.resolveForSettings(settings, iso);
-    if (!ctx || ctx.outOfCycle || ctx.isRest) continue;
+    if (ctx.outOfCycle || ctx.isRest || ctx.slot === 'goal') continue;
     scheduledSessions++;
     if (days[iso]?.exercises?.some(ex => actualHasResult(ex?.actual))) loggedSessions++;
   }
 
-  for (let i = 0; i < totalDays; i++) {
-    const iso = addDays(startIso, i);
+  for (const iso of planDays) {
     const exercises = days[iso]?.exercises || [];
     for (const ex of exercises) {
       const kg = numericKg(ex?.actual?.kg);
@@ -254,14 +248,13 @@ function summaryCardHtml(settings, days = {}) {
   }
 
   const phaseLabel = titleCase(phaseInfo.name || phaseInfo.phase || '');
-  const inCycle = rawDayIndex >= 0 && rawDayIndex < totalDays;
   const title = inCycle
-    ? `Week ${weekIdx + 1} of ${cycleWeeks} · ${phaseLabel}`
-    : rawDayIndex < 0 ? 'Cycle not started' : 'Cycle complete';
-  const statusLabel = inCycle ? 'This week' : rawDayIndex < 0 ? 'Starts' : 'Completed';
+    ? `Week ${weekIdx} of ${cycleWeeks} · ${phaseLabel}`
+    : notStarted ? 'Cycle not started' : 'Cycle complete';
+  const statusLabel = inCycle ? 'This week' : notStarted ? 'Starts' : 'Completed';
   const statusValue = inCycle
     ? `${loggedSessions} / ${scheduledSessions} sessions`
-    : rawDayIndex < 0 ? startIso : cycleEndIso;
+    : notStarted ? startIso : cycleEndIso;
   const windowHtml = inCycle
     ? ''
     : `<div class="muted" style="margin-bottom:8px">${startIso} → ${cycleEndIso}</div>`;

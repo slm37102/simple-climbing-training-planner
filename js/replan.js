@@ -25,7 +25,7 @@ export const Replan = {
     const start = Program.effectiveStart(settings);
     if (!start) return null;
     const ctx = Program.resolveForSettings(settings, todayISO);
-    if (!ctx || ctx.outOfCycle) return null;
+    if (!ctx || ctx.outOfCycle || ctx.slot === 'goal') return null; // comp day: nothing left to replan
 
     // Anchor = the latest signal that the schedule was on track: last touched
     // main-slot day, cycle start, plan creation (a fresh plan whose computed
@@ -48,7 +48,7 @@ export const Replan = {
     // Main-slot days inside the gap with no log entry — for the banner copy only.
     let missedCount = 0;
     for (let d = addDays(anchor, 1); d < todayISO; d = addDays(d, 1)) {
-      if (isMainDow(d) && !touched(d)) missedCount++;
+      if (Program.resolveForSettings(settings, d).isMain && !touched(d)) missedCount++;
     }
 
     return {
