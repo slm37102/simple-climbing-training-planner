@@ -64,6 +64,10 @@ Both directions of the deviation are consequences of that arithmetic rather than
 
 Base-phase hangboard work emphasises half-crimp (or half-crimp + open-crimp mixed sessions). Lattice's published research (the public summary of their member-data analysis) found half-crimp max strength is the single best predictor of climbing grade for intermediate climbers, plausibly because most edges encountered on V4–V8 / 6c–7b terrain are best held in half-crimp. Full-crimp work is omitted at this athlete's level on injury-risk grounds — full-crimp loading dramatically increases A2 pulley strain (Schweizer 2001; Vigouroux 2006).
 
+## Lead climbing when there is a belayer
+
+For the 7b goal, some of the climbing has to happen on a rope. Lattice's advice is that power-endurance sessions should match the project's style, length, intensity and rests (`research/verified-findings.md` L1015), and that route climbers should lean towards aerobic power (L1007). Pacing, clipping, resting on the route and falling are skills that wall intervals don't train. So on a day with a belayer, Thursday and Saturday become lead sessions; without one they are bouldering ([ADR-0027](adr/0027-lead-or-bouldering-by-belayer.md)). This is coaching consensus, not trial evidence, and it costs bouldering time, so the plan never assumes a belayer.
+
 ## Peer-reviewed support and gaps
 
 **Supported by controlled trials:**

@@ -292,3 +292,267 @@ test('[IB-052] REGRESSION: Today badge on a sport-parity Thursday reads "boulder
     assert(!/may not match the label/i.test(root.innerHTML), 'the retired IB-042 caveat must be gone');
   } finally { root.remove(); }
 });
+
+// ─── ADR-0027 / IB-008: "Belayer today?" picks lead or bouldering ─────────
+// Same 2026-05-04 anchor as above. The answer lives on the day record, so these go
+// through Program.build(plan), the way Today and the Calendar read it.
+const belayerPlan = ({ focus = 'hybrid', days = {}, ...settings } = {}) => ({
+  focus, days, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp', ...settings }
+});
+const weekDay = (week, offset) => addIsoDays('2026-05-04', (week - 1) * 7 + offset); // 0 = Mon, 3 = Thu, 5 = Sat
+// One day of a plan, with that week's Thursday and Saturday answered.
+const answered = (opts, week, offset, thu, sat, ...rest) => Program.build(belayerPlan({ ...opts, days: {
+  [weekDay(week, 3)]: { belayer: thu }, [weekDay(week, 5)]: { belayer: sat }
+} }), weekDay(week, offset), ...rest);
+const ASKING = ['hybrid', 'sport'];
+const YES = true, NO = false;
+// The day's climbing, whatever finger work comes before it.
+const climbing = s => s.exercises.find(e => e.kind !== 'hangboard');
+const FINGER_KINDS = new Set(['hangboard', 'limit-boulder', 'campus', 'boulder', 'route', 'circuit']);
+const nearMax = s => (s.exercises || []).some(e => FINGER_KINDS.has(e.kind) && e.rpeRange?.[1] >= 9);
+
+test('[IB-008] with a belayer the day is its lead session, without one its bouldering session, in every phase', () => {
+  const expected = {
+    comp: {
+      base:  { thu: ['thu-route-pyramid', 'thu-projecting-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
+      build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
+      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-comp-sim-sport', 'sat-comp-sim-boulder'] },
+      taper: { thu: ['thu-comp-touch-sport', 'thu-comp-touch-boulder'], sat: ['rest-pre-goal', 'rest-pre-goal'] }
+    },
+    trip: {
+      base:  { thu: ['thu-route-pyramid', 'thu-projecting-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
+      build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
+      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-redpoint-peak', 'sat-proj-boulder'] },
+      taper: { thu: ['thu-projects', 'thu-flash'], sat: ['sat-route-mileage', 'sat-volume-down'] }
+    }
+  };
+  for (const peakType of ['comp', 'trip']) {
+    const pattern = buildPhasePattern(12, peakType);
+    for (const focus of ASKING) {
+      for (let w = 1; w <= 12; w++) {
+        const want = expected[peakType][pattern[w - 1].phase];
+        for (const [slot, offset] of [['thu', 3], ['sat', 5]]) {
+          [YES, NO].forEach((answer, i) => {
+            const got = answered({ focus, peakType }, w, offset, answer, answer).sessionId;
+            const goalEve = peakType === 'trip' && w === 12 && slot === 'sat'; // the last Saturday is always full rest
+            assertEq(got, goalEve ? 'rest-pre-goal' : want[slot][i], `${focus} ${peakType} wk${w} ${slot}, belayer ${answer}`);
+          });
+        }
+      }
+    }
+  }
+});
+
+test('[IB-008] an unanswered day is exactly the plan\'s own session, and a boulder plan ignores the answer', () => {
+  const same = (a, b, msg) => assertEq(JSON.stringify(a), JSON.stringify(b), msg);
+  for (const focus of ['hybrid', 'sport', 'boulder']) {
+    for (const peakType of ['comp', 'trip']) {
+      for (let w = 1; w <= 12; w++) {
+        for (let offset = 0; offset < 7; offset++) {
+          const plain = Program.build(belayerPlan({ focus, peakType }), weekDay(w, offset));
+          const noDays = belayerPlan({ focus, peakType });
+          delete noDays.days;
+          same(Program.build(noDays, weekDay(w, offset)), plain, 'a plan with no days record at all');
+          // null = cleared, undefined = an older record, the rest = nothing this app ever stores
+          for (const v of [null, undefined, 'yes', 1, 0, '']) same(answered({ focus, peakType }, w, offset, v, v), plain, `${focus} wk${w} day ${offset}: ${String(v)} is not an answer`);
+          if (focus === 'boulder') for (const v of [YES, NO]) same(answered({ focus, peakType }, w, offset, v, v), plain, 'boulder focus has nothing to choose');
+          if (offset !== 3 && offset !== 5) for (const v of [YES, NO]) same(answered({ focus, peakType }, w, offset, v, v), plain, `day ${offset} is not a lead-or-boulder day`);
+        }
+      }
+    }
+  }
+});
+
+test('[IB-008] a reused sport session keeps every number: leading only changes the how-to', () => {
+  for (const peakType of ['comp', 'trip']) {
+    const pattern = buildPhasePattern(12, peakType);
+    for (let w = 1; w <= 12; w++) {
+      for (const offset of [3, 5]) {
+        const lead = answered({ focus: 'sport', peakType }, w, offset, YES, YES);
+        if (/^(thu|sat)-lead-/.test(lead.sessionId) || lead.isRest) continue;
+        const sport = Program.build(belayerPlan({ focus: 'sport', peakType }), weekDay(w, offset));
+        const strip = s => ({ ...s, styleFlavor: null, exercises: s.exercises.map(({ howto: _h, ...ex }) => ex) });
+        assertEq(strip(lead), strip(sport), `${peakType} wk${w} (${pattern[w - 1].phase}) day ${offset}`);
+        lead.exercises.forEach((ex, i) => {
+          const own = sport.exercises[i].howto;
+          assert(!own || ex.howto.startsWith(own), `${lead.sessionId}: the session's own how-to must stay`);
+        });
+      }
+    }
+  }
+});
+
+test('[IB-008] every lead session tells the athlete how to lead it, and Build covers pacing, clipping, resting and falling', () => {
+  const seen = {};
+  for (const peakType of ['comp', 'trip']) {
+    for (let w = 1; w <= 12; w++) {
+      for (const offset of [3, 5]) {
+        const s = answered({ peakType }, w, offset, YES, YES);
+        if (!s.isRest) seen[s.sessionId] = s.exercises.map(ex => ex.howto || '').join(' ');
+      }
+    }
+  }
+  assertEq(Object.keys(seen).sort(), ['sat-arc', 'sat-comp-sim-sport', 'sat-lead-laps', 'sat-redpoint-peak', 'sat-route-mileage',
+    'thu-comp-touch-sport', 'thu-lead-redpoint', 'thu-projects', 'thu-route-pyramid'], 'fixture: every lead session there is');
+  for (const [id, text] of Object.entries(seen)) {
+    assert(/clip/i.test(text) && /\brests?\b|shake out/i.test(text), `${id}: clipping and resting cues, got "${text}"`);
+    assert(text.split(/\s+/).length <= 55, `${id}: a how-to is read between goes, keep it short`);
+    // Durability first: no cue may send the athlete into a fall without this condition.
+    if (/\bfall\b|commit to/i.test(text)) assert(/when the fall is clean/i.test(text), `${id}: falling needs a clean fall, got "${text}"`);
+  }
+  assert(/fast/i.test(seen['thu-lead-redpoint']) && /when the fall is clean and your belayer is ready/i.test(seen['thu-lead-redpoint']), 'Build Thursday: pacing and falling');
+  assert(/lap/i.test(seen['sat-lead-laps']) && /pump/i.test(seen['sat-lead-laps']), 'Build Saturday: how to pace the second lap');
+});
+
+test('[IB-008] the Build lead days stay inside the bands Build already has', () => {
+  const goes = climbing(answered({}, 7, 3, YES, YES));
+  assertEq(goes.kind, 'route');
+  assertEq(goes.rpeRange, climbing(Program.build(belayerPlan(), weekDay(7, 3))).rpeRange, 'Thursday keeps the band of the limit bouldering it replaces');
+  // Volume and rest are the shipped Peak redpoint session's, not new numbers.
+  const peakRedpoint = Program.prescribeForContext({ cycleWeeks: 12, peakType: 'trip', phase: 'peak', flavor: 'sport', slot: 'sat-main', weekIdx: 10, diffDays: 60, totalDays: 84 }, 'sport');
+  const [shipped] = peakRedpoint.exercises;
+  assertEq(peakRedpoint.sessionId, 'sat-redpoint-peak', 'fixture');
+  assertEq([goes.prescribed, goes.prescribedTarget], [shipped.prescribed, shipped.originalTarget || shipped.prescribedTarget]);
+  assertEq(climbing(answered({}, 10, 3, YES, YES)).rpeRange, shipped.rpeRange, 'in Peak the same session runs at the Peak band');
+
+  // Lattice's double route laps: 5 sets, at least 10 min rest, 1–2 grades under onsight.
+  const sat = answered({}, 7, 5, YES, YES);
+  const [laps] = sat.exercises;
+  assertEq(sat.exercises.length, 1);
+  assertEq(laps.kind, 'route');
+  assertEq(laps.prescribedTarget, { value: 5, unit: 'sets' });
+  assert(/lower/i.test(laps.prescribed) && /again/i.test(laps.prescribed), laps.prescribed);
+  assert(/at least 10 min rest/i.test(laps.prescribed), laps.prescribed);
+  assert(/1–2 grades below your onsight/i.test(laps.prescribed), laps.prescribed);
+  assertEq(laps.rpeRange, [7, 8.5], 'the 60/60 band: below the deep pump');
+  assertEq(sat.energySystem, 'Aerobic power');
+});
+
+test('[IB-008] both answers keep the week-level flavor and name the day\'s own content', () => {
+  for (const w of [1, 2, 7, 8, 10, 11]) {
+    for (const offset of [3, 5]) {
+      const plain = Program.build(belayerPlan(), weekDay(w, offset));
+      const lead = answered({}, w, offset, YES, YES), boulder = answered({}, w, offset, NO, NO);
+      assertEq([lead.flavor, boulder.flavor], [plain.flavor, plain.flavor], `wk${w}: flavor is the week's`);
+      assertEq([lead.styleFlavor, boulder.styleFlavor], ['lead', 'boulder'], `wk${w}: styleFlavor is the day's`);
+    }
+  }
+});
+
+test('[IB-008] the anti-style cue follows the session: on a bouldering day of any plan, never on a rope', () => {
+  const style = { dominantStyle: 'crimp', dominantAngle: 'steep' };
+  for (const focus of ASKING) {
+    for (const w of [1, 2, 7, 8]) {
+      for (const offset of [3, 5]) {
+        assert(answered({ focus }, w, offset, NO, NO, style).styleNote, `${focus} wk${w} day ${offset}: bouldering in Base/Build carries the cue`);
+        assert(!answered({ focus }, w, offset, YES, YES, style).styleNote, `${focus} wk${w} day ${offset}: no "anti-style problems" on a route`);
+      }
+    }
+  }
+  assert(!answered({}, 10, 3, NO, NO, style).styleNote, 'Peak never carried it');
+});
+
+test('[IB-008] the Base ramp and the deload cut reach whichever session was picked', () => {
+  const target = (opts, w, offset, a) => climbing(answered(opts, w, offset, a, a)).prescribedTarget.value;
+  // wk3 is Base hard week 3 (+20%), wk4 the deload (×0.6)
+  assertEq([target({}, 1, 3, YES), target({}, 3, 3, YES), target({}, 4, 3, YES)], [10, 12, 6], 'lead route pyramid');
+  assertEq([target({}, 1, 5, NO), target({}, 3, 5, NO), target({}, 4, 5, NO)], [18, 22, 10], 'boulder flash pyramid');
+  assertEq([target({}, 1, 3, NO), target({}, 3, 3, NO)], [75, 75], 'projecting is not aerobic, so it never ramped');
+  const deloadWk = buildPhasePattern(24, 'comp').findIndex(x => x.phase === 'build' && x.deload) + 1;
+  const cut = { thu: answered({ cycleWeeks: 24 }, deloadWk, 3, YES, YES), sat: answered({ cycleWeeks: 24 }, deloadWk, 5, YES, YES) };
+  assertEq([cut.thu.sessionId, cut.sat.sessionId], ['thu-lead-redpoint', 'sat-lead-laps'], 'fixture');
+  assert(cut.thu.deloadNote && cut.sat.deloadNote, 'both carry the deload note');
+  assertEq([climbing(cut.thu).prescribedTarget.value, climbing(cut.sat).prescribedTarget.value], [1, 3], 'floor(3 × 0.6), floor(5 × 0.6)');
+});
+
+test('[IB-008] the density guard reads this week\'s stored Thursday answer', () => {
+  // Saturday gives way exactly when Monday, Thursday and Saturday, as answered, are all hard days.
+  for (const focus of ASKING) {
+    for (const w of [7, 8, 10, 11]) {
+      for (const thu of [null, YES, NO]) {
+        for (const sat of [null, YES, NO]) {
+          const week = [0, 3, 5].map(offset => answered({ focus }, w, offset, thu, sat));
+          assertEq(!!week[2].densityNote, week.every(nearMax), `${focus} wk${w}, Thu ${thu}, Sat ${sat}`);
+        }
+      }
+    }
+  }
+  const saturday = (opts, thu, sat) => answered(opts, 8, 5, thu, sat);
+  assert(saturday({ focus: 'sport' }, YES, null).densityNote, 'a redpoint Thursday makes the 4×4 a third hard day');
+  assert(saturday({ focus: 'sport' }, NO, null).densityNote, 'so does a limit-bouldering Thursday');
+  assert(!saturday({}, YES, YES).densityNote, 'route laps top out at 8.5, so they are never the third');
+  // Only this week's Thursday counts.
+  const sport = days => Program.build(belayerPlan({ focus: 'sport', days }), weekDay(8, 5));
+  assertEq(sport({ [weekDay(7, 3)]: { belayer: NO } }), sport({}), 'last week\'s answer must not leak into this one');
+});
+
+test('[IB-008] whatever is answered, a week has at most two full-volume near-max days and no session is cut twice', () => {
+  const cuts = s => [s.deloadNote, s.taperNote, s.densityNote].filter(Boolean).length;
+  for (const focus of ASKING) {
+    for (const [cycleWeeks, peakType] of [[8, 'trip'], [12, 'comp'], [16, 'project'], [24, 'comp'], [24, 'trip']]) {
+      for (let w = 1; w <= cycleWeeks; w++) {
+        for (const thu of [null, YES, NO]) {
+          for (const sat of [null, YES, NO]) {
+            const week = [0, 3, 5].map(offset => answered({ focus, cycleWeeks, peakType }, w, offset, thu, sat));
+            const where = `${focus} ${cycleWeeks}wk ${peakType} wk${w}, Thu ${thu}, Sat ${sat}`;
+            assert(week.filter(s => nearMax(s) && !cuts(s)).length <= 2, `${where}: three full hard days`);
+            assert(week.every(s => cuts(s) <= 1), `${where}: cut twice`);
+            assert(!week[1].densityNote, `${where}: only Saturday gives way`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('[IB-008] a Lighter day, a rest swap and a finger-tweak return work the same on either version', () => {
+  const lighter = { label: 'lighter' };
+  const redpoint = answered({}, 10, 3, YES, YES, null, lighter);
+  assertEq(redpoint.sessionId, 'thu-lead-redpoint', 'the 30/30 → 60/60 swap is for intervals, not for a rope');
+  assertEq(redpoint.exercises[0].prescribedTarget, { value: 2, unit: 'attempts' }, 'floor(3 × 0.85)');
+  assert(/≤8\.5/.test(redpoint.exercises[0].readinessCapNote), 'and the intensity cap');
+  assertEq(answered({}, 7, 5, YES, YES, null, lighter).exercises[0].prescribedTarget, { value: 4, unit: 'sets' }, 'floor(5 × 0.85)');
+  for (const a of [YES, NO]) {
+    assertEq(answered({}, 7, 3, a, a, null, { label: 'suggestRest', acceptRestSwap: true }).sessionId, 'readiness-rest-swap', 'a day off wins over the answer');
+  }
+  const tweaked = { bodyweight: 70, maxHang20mm: 20, fingerTweak: { armedAt: '2026-05-04', ceilingPct: 0.85, lastRampIso: '2026-05-04', redFlagsAckAt: '2026-05-04' } };
+  const lead = answered({}, 10, 3, YES, YES, tweaked), boulder = answered({}, 10, 3, NO, NO, tweaked);
+  assert(/doesn't scale down your climbing/.test(lead.tweakNote) && /doesn't scale down your climbing/.test(boulder.tweakNote), 'both say the climbing is not scaled');
+  assert(boulder.exercises.some(e => e.kind === 'switched-off') && !/campus/i.test(boulder.label), 'campus is off on the bouldering version');
+});
+
+test('[IB-008] the question is asked only where there is something to choose', () => {
+  const asks = (opts, w, offset, ...rest) => Program.asksForBelayer(Program.build(belayerPlan(opts), weekDay(w, offset), ...rest));
+  for (const focus of ASKING) {
+    assertEq([0, 1, 2, 3, 4, 5, 6].map(d => asks({ focus }, 7, d)), [false, false, false, true, false, true, false], `${focus}: Thursday and Saturday`);
+  }
+  assertEq([3, 5].map(d => asks({ focus: 'boulder' }, 7, d)), [false, false], 'a boulder plan has no lead version');
+  assert(!asks({}, 12, 5), 'the day before the goal is full rest');
+  assert(!asks({}, 7, 3, null, { label: 'suggestRest', acceptRestSwap: true }), 'an accepted light day has nothing to choose');
+  assert(!asks({}, 13, 3) && !Program.asksForBelayer(null), 'nor has a day outside the cycle');
+});
+
+test('[IB-008] Sunday can be the third lead day, and stays easy and optional', () => {
+  const plain = Program.build(belayerPlan({ focus: 'boulder' }), weekDay(7, 6)).exercises[0];
+  assertEq(plain.howto, undefined, 'a boulder plan keeps the default text');
+  for (const focus of ASKING) {
+    const s = Program.build(belayerPlan({ focus }), weekDay(7, 6));
+    const { howto: text, ...rest } = s.exercises[0];
+    assert(/belayer/i.test(text) && /lead/i.test(text) && /easy/i.test(text), text);
+    assertEq(rest, plain, 'only the how-to differs: same RPE 4–6, same target, still optional');
+  }
+});
+
+test('[IB-008] an answer counts for the day it was given on, also after the clocks change', () => {
+  // Only bites where the clocks change, e.g. TZ=Europe/London node tools/run-tests.mjs. From
+  // 29 March the cycle's day count is one short there (`daysBetween` rounds down), but the
+  // weekday is not.
+  const settings = { anchorMode: 'startDate', startDate: '2026-03-02', cycleWeeks: 12, peakType: 'trip' };
+  for (let week = 0; week < 11; week++) {
+    for (const offset of [3, 5]) {
+      const iso = addIsoDays('2026-03-02', week * 7 + offset);
+      const flavor = belayer => Program.build({ focus: 'hybrid', settings, days: { [iso]: { belayer } } }, iso).styleFlavor;
+      assertEq([flavor(YES), flavor(NO)], ['lead', 'boulder'], iso);
+    }
+  }
+});

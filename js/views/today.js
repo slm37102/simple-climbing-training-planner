@@ -223,7 +223,7 @@ function displayTitle(session) {
 // "boulder" to match the limit-bouldering session, instead of contradicting it. The
 // old "may not match the label" caveat is retired because it now does match.
 function flavorLabel(flavor) {
-  const name = { boulder: 'bouldering', sport: 'sport / route climbing', hybrid: 'hybrid — both disciplines' }[flavor] || flavor;
+  const name = { boulder: 'bouldering', sport: 'sport / route climbing', lead: 'lead climbing', hybrid: 'hybrid — both disciplines' }[flavor] || flavor;
   return `This session's focus: ${name}. On a hybrid plan the emphasis alternates week to week and each session is labelled by what it actually trains.`;
 }
 
@@ -236,7 +236,7 @@ function headerHtml(date, ctx, session) {
   // ctx.flavor, so the badge names the session actually prescribed. Falls back to
   // ctx.flavor (e.g. the post-goal retest card, which carries no session flavor).
   const dayFlavor = session?.styleFlavor ?? ctx.flavor;
-  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'sport' ? 'sport' : 'hybrid'}" title="${esc(flavorLabel(dayFlavor))}">${dayFlavor}</span>` : '';
+  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'hybrid' ? 'hybrid' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${dayFlavor}</span>` : '';
   return `<div>
     <div class="eyebrow">
       <span>${prettyDate(date)}</span>
@@ -431,6 +431,41 @@ function wirePainRow(root, save) {
   root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
     save({ settledByMorning: !e.target.checked });
   });
+}
+
+// ADR-0027: "Belayer today?" picks the lead or the bouldering version of the session.
+// syncBelayerBox fills in the lock and the hint, because a save can change both.
+function belayerBoxHtml(date, belayer) {
+  const pill = (answer, value, text) =>
+    `<button type="button" class="pill ${belayer === value ? 'active' : ''}" data-belayer="${answer}" aria-pressed="${belayer === value}">${text}</button>`;
+  return `<div class="card" data-belayer-box>
+    <label id="pill-lbl-belayer">${date === todayIso() ? 'Belayer today?' : 'Belayer this day?'}</label>
+    <div class="pill-group" role="group" aria-labelledby="pill-lbl-belayer" aria-describedby="belayer-hint">
+      ${pill('yes', true, 'Yes · lead')}
+      ${pill('no', false, 'No · boulder')}
+    </div>
+    <p class="muted" id="belayer-hint" style="margin:8px 0 0"></p>
+  </div>`;
+}
+
+// Entries are matched to exercises by position, so once there is one the session must
+// stay the one it was made on. "Completed" counts: the athlete did what was on screen.
+function belayerLocked(day) {
+  return day.status === 'completed' || (day.exercises || []).some(hasEntry);
+}
+
+// Updates the buttons in place. Redrawing them would swallow a tap that is also what
+// ends (and so saves) an edit in another field.
+function syncBelayerBox(root, date) {
+  const box = root.querySelector('[data-belayer-box]');
+  if (!box) return;
+  const day = Storage.getDay(date) || {};
+  const locked = belayerLocked(day);
+  box.querySelectorAll('.pill').forEach(p => { p.disabled = locked; });
+  box.querySelector('#belayer-hint').textContent =
+    locked ? 'Already logged, so this stays as it is.'
+      : typeof day.belayer === 'boolean' ? "Tap it again for the plan's own session."
+      : "Leave it open for the plan's own session.";
 }
 
 // A phone can keep this page open overnight, still labelled "Today". A morning
@@ -677,7 +712,10 @@ export function renderToday(root) {
     activePlan, date, gap, readinessGateLabel, session,
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
-  let body = dateNavHtml + planSwitcherHtml + completionHtml + headerHtml(date, ctx, session) + topBannersRegionHtml(env);
+  // Like the date and the plan, the belayer picks the session, so it sits above the title.
+  // Nothing above the buttons depends on the answer, which keeps them under the thumb.
+  const belayerHtml = Program.asksForBelayer(session) ? belayerBoxHtml(date, dayLog.belayer) : '';
+  let body = dateNavHtml + planSwitcherHtml + completionHtml + belayerHtml + headerHtml(date, ctx, session) + topBannersRegionHtml(env);
 
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
@@ -1258,6 +1296,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   function persist(patch) {
     const d = getOrInitDay();
     Storage.setDay(date, { ...d, ...patch });
+    syncBelayerBox(root, date);
   }
 
   // Re-render, keeping the tapped pill under the athlete's thumb and focused. A
@@ -1272,6 +1311,29 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   }
 
   const movedToNewDay = newDayGuard(root, date);
+
+  // ===== Belayer today? (ADR-0027) =====
+  syncBelayerBox(root, date);
+  root.querySelectorAll('button[data-belayer]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (movedToNewDay()) return;
+      // iOS leaves focus in a field when a button is tapped. End that edit first: it was
+      // made on the session on screen, and it may be the entry that locks the answer.
+      if (root.contains(document.activeElement)) document.activeElement.blur();
+      const day = Storage.getDay(date) || {};
+      if (!belayerLocked(day)) {
+        const answer = btn.dataset.belayer === 'yes';
+        Storage.setDay(date, {
+          belayer: day.belayer === answer ? null : answer,
+          // An earlier save (a check-in) stored the name of the session being left. Nothing
+          // is logged on it, so clear it; the next save stores the one now on screen.
+          ...(day.exercises && { sessionId: null, exercises: [] })
+        });
+      }
+      renderToday(root);
+      root.querySelector(`[data-belayer="${btn.dataset.belayer}"]`).focus({ preventScroll: true });
+    });
+  });
 
   // ===== Pill selectors =====
   root.querySelectorAll('.pill[data-pill]').forEach(p => {

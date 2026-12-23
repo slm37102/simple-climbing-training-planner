@@ -34,3 +34,7 @@ Scope and boundaries:
 - Build limit work and band-1 PE go weekly; the ADR-0009 targets-hit progression and Base aerobic ramp now touch every week's sessions instead of alternating ones. The added weekly finger load is the flagged risk to watch — the monitoring model (KG-A4, in adjudication) is the guardrail.
 - Ticket #37's caveat (flash-pyramid slot might move) resolves: the session lands exactly where built — Base Saturday, odd weeks.
 - Implementation is a substantial `buildThuMain`/`buildSatMain` restructure — it goes through a `/to-spec` pass before tickets are cut (per the map's standing note), not straight to code.
+
+## Addendum (2026-12-23) — a belayer can change the day (IB-008)
+
+The table above is what a day gets when nobody answers "Belayer today?". Since [ADR-0027](0027-lead-or-bouldering-by-belayer.md), a yes gives that Thursday or Saturday its lead version and a no its bouldering version, whatever the table says. In Build, a lead Thursday skips that week's limit bouldering. The athlete decides that one day at a time.

@@ -52,8 +52,8 @@ One of the seven weekly slots, determined by day-of-week (not cycle day index):
 - `mon-main` — Hangboard + S&C
 - `tue-light` — mobility / skill drills
 - `wed`, `fri` — rest
-- `thu-main`, `sat-main` — climbing session (boulder or sport flavor)
-- `sun-optional` — open climbing
+- `thu-main`, `sat-main` — climbing session (boulder or sport flavor, or lead with a belayer)
+- `sun-optional` — open climbing, on easy lead routes when there is a belayer
 
 ## Week flavor
 
@@ -66,3 +66,11 @@ Each week is biased toward either **boulder** or **sport** climbing. The plan's 
 This affects Thu/Sat sessions only — Monday's hangboard protocol is determined by phase, not flavor.
 
 **In Base and Build, hybrid mixes within the week instead (ADR-0010):** the energy system is fixed per slot and `weekFlavor` just picks the format alternating inside it, not the identity of the whole week. Base needs no special case (its Thu/Sat templates already alternate two aerobic-appropriate formats every week). In Build, Thursday is always limit bouldering (`thu-limit`); Saturday alternates boulder triples (odd weeks) with the 60/60 threshold session (even weeks, `sat-6060-threshold` — the same content that serves sport-focus Thursday). `sat-4x4-build` (route 4×4) no longer appears in hybrid mode at all.
+
+## Belayer answer
+
+The athlete's yes or no to **"Belayer today?"** on a Thursday or Saturday (`docs/adr/0027-lead-or-bouldering-by-belayer.md`). Yes makes the day a **lead session**, no a bouldering session, whatever the week flavor or the Build mix says. An unanswered day follows the plan. The answer belongs to that one day, locks once something is logged on it, and does not exist in boulder-focus plans.
+
+## Lead session
+
+A session climbed on a rope, clipping on the way up. Not the same as **sport** flavor, which also covers route-style training done without a belayer, such as 60/60 intervals.

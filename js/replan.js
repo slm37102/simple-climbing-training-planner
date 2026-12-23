@@ -4,6 +4,7 @@
 // *detects* — any schedule change is a user action wired in the Today view.
 import { Program } from './program.js';
 import { daysBetween, addDays } from './dates.js';
+import { isAnswerOnly } from './exercise-inputs.js';
 
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
@@ -36,8 +37,9 @@ export const Replan = {
     const ack = settings.gapAcknowledgedThrough;
     if (ack && ack > anchor) anchor = ack;
     const days = plan.days || {};
+    const touched = d => !!days[d] && !isAnswerOnly(days[d]);
     for (const d of Object.keys(days)) {
-      if (d < todayISO && d > anchor && isMainDow(d)) anchor = d;
+      if (d < todayISO && d > anchor && isMainDow(d) && touched(d)) anchor = d;
     }
 
     const gapDays = daysBetween(anchor, todayISO);
@@ -46,7 +48,7 @@ export const Replan = {
     // Main-slot days inside the gap with no log entry — for the banner copy only.
     let missedCount = 0;
     for (let d = addDays(anchor, 1); d < todayISO; d = addDays(d, 1)) {
-      if (isMainDow(d) && !days[d]) missedCount++;
+      if (isMainDow(d) && !touched(d)) missedCount++;
     }
 
     return {

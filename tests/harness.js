@@ -32,6 +32,18 @@ export function resetStorage() {
   Storage.reset();
 }
 
+// Runs fn with "today" pinned, so view cases don't depend on the weekday the suite
+// happens to run on. Every module reads the global Date at call time.
+export function withToday(iso, fn) {
+  const RealDate = globalThis.Date;
+  const fixed = new RealDate(iso + 'T12:00:00').getTime();
+  globalThis.Date = class extends RealDate {
+    constructor(...args) { if (args.length) super(...args); else super(fixed); }
+    static now() { return fixed; }
+  };
+  try { return fn(); } finally { globalThis.Date = RealDate; }
+}
+
 // Answers window.confirm() for one test and records what was asked: each question
 // takes the next answer, and the last one repeats. Call restore() in a finally.
 export function stubConfirm(...answers) {
