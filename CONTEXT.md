@@ -43,6 +43,8 @@ The most a hang may load during a finger-tweak return, as a percentage of **tota
 
 Every `loadPctRange`/`pctRange` in the session library is a percentage of **total system load** — bodyweight plus the stored added-kg benchmark — not the added weight alone (`docs/adr/0013-total-load-intensity-convention.md`). `added = pct × (bodyweight + benchmark) − bodyweight`. Bodyweight is therefore required to compute a kg range at all; the app never falls back to the older added-only math.
 
+A result below zero is an **assisted load**: weight taken off, so more negative is easier. It comes from a negative benchmark, and also from a small positive one in a light phase. Lighter days and layoffs add help to it, and progression takes help away (`docs/adr/0021-signed-load-autoregulation.md`).
+
 ## Session slot
 
 One of the seven weekly slots, determined by day-of-week (not cycle day index):
