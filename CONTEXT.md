@@ -45,6 +45,10 @@ Every `loadPctRange`/`pctRange` in the session library is a percentage of **tota
 
 A result below zero is an **assisted load**: weight taken off, so more negative is easier. It comes from a negative benchmark, and also from a small positive one in a light phase. Lighter days and layoffs add help to it, and progression takes help away (`docs/adr/0021-signed-load-autoregulation.md`).
 
+## Progression step
+
+What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain, on a Lighter day, and on the first session after a break. After a break, steps lead back to the load from before it before they go past it.
+
 ## Session slot
 
 One of the seven weekly slots, determined by day-of-week (not cycle day index):
