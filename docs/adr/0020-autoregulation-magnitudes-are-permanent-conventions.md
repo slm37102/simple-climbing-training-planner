@@ -1,6 +1,6 @@
 # The autoregulation magnitudes are permanent, honestly-labeled conventions — not a calibration backlog
 
-**Status:** Accepted — decided 2026-08-09 via `/grill-queue` ([issue #75](https://github.com/slm37102/simple-climbing-training-planner/issues/75)). Graduated from IB-029; adjudicates KG-B21. Documents-only — **no behaviour change**.
+**Status:** Implemented — decided 2026-08-09 via `/grill-queue` ([issue #75](https://github.com/slm37102/simple-climbing-training-planner/issues/75)); comments reworded 2026-12-23, see the [build note](#build-note-2026-12-23). Graduated from IB-029; adjudicates KG-B21. Documents-only — **no behaviour change**.
 
 ## Context
 
@@ -77,3 +77,18 @@ The IB-029 row was tagged `P2 | G1, G3`. **The G3 tag is retired** — the audit
 ## Build
 
 **None.** This is the rare grill-queue item that ships as documentation: the decision *is* the deliverable. The only repo edits are the ADR, the KG row, the ledger rows, and the three comment rewordings in `js/loads.js`. Since no prescribed value changes, the load-chain trip-wire is satisfied by inspection — but the comment edits still touch `js/loads.js`, so they ride a normal PR with `sw.js` regenerated (`node tools/generate-sw.mjs`).
+
+## Build note (2026-12-23)
+
+All three comments in `js/loads.js` now state the permanent posture and cite this ADR. With comments removed, the file is identical before and after, token for token, so no prescribed kg can have moved.
+
+Two details above were off. Neither changes the decision:
+
+- The layoff note sat at `:294-295`, not `:255-256`.
+- §2 says all three upward levers are suppressed on every hold week. Two are, the +2.5% step and the readiness Push, and only since the IB-056 and IB-064 builds (2026-12-23). The thermostat's ×1.05 keeps running on a hold by design ([ADR-0019](0019-hold-weeks-clamp-readiness-push.md)), so the +5% cap alone contains it.
+
+Other text still echoes the old promise and was left alone, because this ADR covers only the three comments:
+
+- Dated records: ADR-0008's load-decay section, ADR-0009's deferred +5% step, ADR-0014's last consequence, the KG-C7 entry in the gaps archive, and a user story in `specs/remaining-goal-gaps-spec.md`.
+- `end-of-cycle-review.md`, which tells the athlete to revise its own heuristics from their data and cites KG-C7.
+- On screen, Today's "About these numbers", which tells the athlete to "adjust" a multiplier the app has no control for.
