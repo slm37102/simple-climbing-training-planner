@@ -27,6 +27,8 @@ Then open `http://127.0.0.1:8765/` and click **"Use locally only"** on the auth 
 
 ## Deploy
 
+**Push finished, tested work straight to `main`, without a pull request.** Every push to `main` goes live and nothing runs the tests on the way, so the suite has to be green first (`node tools/run-tests.mjs`).
+
 Static host anywhere; canonical target is Firebase Hosting. See the `deploy` skill for the command, auto-deploy pipeline, and hosting URL.
 
 ## Architecture
