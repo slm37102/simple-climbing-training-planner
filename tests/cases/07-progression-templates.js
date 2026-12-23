@@ -506,9 +506,12 @@ test('[KG-A7] Tuesday light day carries a short antagonist/shoulder block (2x/we
   const sess = Program.prescribeForContext(ctx, 'hybrid');
   const block = sess.exercises.find(e => e.kind === 'antagonist-block');
   assert(block, 'Tuesday light-day session should carry an antagonist-block exercise');
-  assert(block.name && block.name !== 'S&C antagonist block', `Tuesday block should be named distinctly from Monday's, got "${block.name}"`);
   const monCtx = Program.resolveDate('2026-05-04', '2026-05-04', 12); // wk1 Mon, base, hard week
   const monBlock = Program.prescribeForContext(monCtx, 'hybrid').exercises.find(e => e.kind === 'antagonist-block');
+  // Compared with Monday's live name, not a copied string: a literal goes stale
+  // on a rename and then passes for the wrong reason (IB-024).
+  assert(block.name && monBlock.name && block.name !== monBlock.name,
+    `Tuesday block should be named distinctly from Monday's "${monBlock.name}", got "${block.name}"`);
   assert(Array.isArray(block.items) && block.items.length >= 1 && block.items.length < monBlock.items.length,
     `Tuesday block should be a shorter ~10-min block than Monday's ${monBlock.items.length}-exercise block, got ${block.items && block.items.length}`);
 });
@@ -523,6 +526,11 @@ test('[KG-A7] Monday antagonist block is present (not dropped) on a deload week,
   for (const item of block.items) {
     assert(/deload/i.test(item.prescribed), `deload-week antagonist item "${item.name}" should carry a deload note, got "${item.prescribed}"`);
   }
+  // IB-024: the vertical press takes the cut by being a block item — it has no
+  // deload logic of its own — and takes it exactly once.
+  const pike = block.items.find(i => i.name === 'Pike push-ups');
+  assert(pike, `deload-week block should still carry the press, got ${JSON.stringify(block.items.map(i => i.name))}`);
+  assertEq(pike.prescribed.match(/Deload: drop ~40% volume/g)?.length, 1, 'the press carries the deload note exactly once');
 });
 
 test('[KG-A7] Monday antagonist block is unchanged (full volume, no deload note) on a hard week', () => {
@@ -531,11 +539,72 @@ test('[KG-A7] Monday antagonist block is unchanged (full volume, no deload note)
   const sess = Program.prescribeForContext(ctx, 'hybrid');
   const block = sess.exercises.find(e => e.kind === 'antagonist-block');
   assert(block, 'Monday session should have an antagonist-block on a hard week');
-  assertEq(block.name, 'S&C antagonist block', 'Monday block name should be unchanged on a hard week');
+  assertEq(block.name, 'S&C / press & shoulder block', 'Monday block name should be unchanged on a hard week');
   assert(block.items.length >= 4, `Monday block should keep its full item count on a hard week, got ${block.items.length}`);
   for (const item of block.items) {
     assert(!/deload/i.test(item.prescribed), `hard-week antagonist item "${item.name}" should NOT carry a deload note, got "${item.prescribed}"`);
   }
+});
+
+// ─── IB-024 / ADR-0018 (KG-B16): a vertical press in the Monday block ─────
+// Balanced-development completeness at coaching-consensus strength — not an
+// injury-prevention claim. These pin the decision, so a later edit can't
+// quietly restore the pull, lose the press, or spread it onto Tuesday.
+
+test('[IB-024] every phase\'s Monday block carries a vertical press, standalone band cactus, and no inverted rows', () => {
+  const start = '2026-05-04';
+  // One hard-week Monday per phase, all non-deload/non-retest.
+  const mondays = { base: '2026-05-04', build: '2026-06-15', peak: '2026-07-06', taper: '2026-07-20' };
+  for (const [phase, iso] of Object.entries(mondays)) {
+    for (const focus of ['hybrid', 'boulder', 'sport']) {
+      const at = `${phase}/${focus}`;
+      const plan = { focus, settings: { cycleWeeks: 12, peakType: 'comp', anchorMode: 'startDate', startDate: start } };
+      const sess = Program.build(plan, iso);
+      assertEq([sess.phase, sess.deload, sess.retest], [phase, false, false], `${at}: fixture must be a hard ${phase} week`);
+      const blocks = sess.exercises.filter(e => e.kind === 'antagonist-block');
+      assertEq(blocks.length, 1, `${at}: Monday carries exactly one S&C block`);
+      const [block] = blocks;
+      assertEq(block.name, 'S&C / press & shoulder block', `${at}: display label`);
+      // The whole list, in order: the two presses sit together, and the count is
+      // five — the spec's "stays four" miscounted, because dropping "Inverted
+      // rows" leaves band cactus standing in that slot rather than freeing it.
+      assertEq(block.items.map(i => i.name),
+        ['Push-ups', 'Pike push-ups', 'Band cactus (external rotation)', 'Wrist extensor curls', "Farmer's carry"],
+        `${at}: block items`);
+      assert(!block.items.some(i => /inverted row/i.test(i.name + i.prescribed)), `${at}: the redundant pull is gone`);
+    }
+  }
+});
+
+test('[IB-024] pike push-ups prescribe dose, rest, reserve, the serratus cue, and a feet-elevation progression', () => {
+  const sess = Program.prescribeForContext(Program.resolveDate('2026-05-04', '2026-05-04', 12), 'hybrid'); // wk1 Mon, base, hard week
+  const items = sess.exercises.find(e => e.kind === 'antagonist-block').items;
+  const pike = items.find(i => i.name === 'Pike push-ups');
+  assert(pike, `expected a "Pike push-ups" item, got ${JSON.stringify(items.map(i => i.name))}`);
+  const has = (re, what) => assert(re.test(pike.prescribed), `pike push-ups should state ${what}, got "${pike.prescribed}"`);
+  has(/3 × 8–12/, 'sets and reps');
+  has(/60–90s rest between sets/, 'rest between sets');
+  has(/1–2 reps in reserve/, 'the effort cap');
+  has(/reach\/shrug tall at the top \(serratus\)/, 'the scapular cue folded in instead of a separate card');
+  has(/progress by elevating the feet toward a wall handstand push-up/, 'the progression path');
+  // Shaped like its neighbours: no load band, RPE or target field of its own for
+  // the load chain or the numeric volume cuts to act on.
+  assertEq(Object.keys(pike), Object.keys(items.find(i => i.name === 'Push-ups')), 'the press is a plain block item');
+});
+
+test('[IB-024] Tuesday keeps its prehab-only pair: no press, and band cactus reads the same as Monday\'s', () => {
+  const blockOn = iso => Program.prescribeForContext(Program.resolveDate(iso, '2026-05-04', 12), 'hybrid')
+    .exercises.find(e => e.kind === 'antagonist-block');
+  const mon = blockOn('2026-05-04'), tue = blockOn('2026-05-05'); // wk1, base
+  assertEq(tue.name, 'Tuesday antagonist/shoulder block');
+  assertEq(tue.items.length, 2, 'Tuesday stays the two-item ~10-min subset');
+  assert(!tue.items.some(i => /push-up|press/i.test(i.name)), `pressing is Monday-only (ADR-0018 §3), got ${JSON.stringify(tue.items.map(i => i.name))}`);
+  const monCactus = mon.items.find(i => /cactus/i.test(i.name));
+  const tueCactus = tue.items.find(i => /cactus/i.test(i.name));
+  assert(monCactus && tueCactus, 'both days carry the external-rotation prehab');
+  assertEq(tueCactus.name, monCactus.name, 'one movement, one name on both days');
+  assertEq(monCactus.prescribed, '3 × 10–15 · 60–90s rest between sets', 'Monday keeps its full-block dose');
+  assertEq(tueCactus.prescribed, '2 × 12–15 · 45–60s rest between sets', 'Tuesday keeps its lighter dose');
 });
 
 test('[Gym-ready] retest max-effort tests specify rest between attempts', () => {

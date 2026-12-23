@@ -1,6 +1,6 @@
 # A vertical press in the Monday S&C block, framed as balanced development — not injury prevention
 
-**Status:** Decided — 2026-08-05. Decision only; the build runs as its own `/to-spec → /to-tickets` pass. Graduated from **IB-024** (P1) via the grill queue ([#61](https://github.com/slm37102/simple-climbing-training-planner/issues/61)); source finding [`deep-audit.md` §26](../deep-audit.md) (recommendation #10). Tracked as **KG-B16**.
+**Status:** Implemented — decided 2026-08-05; built 2026-12-23 via [issue #74](https://github.com/slm37102/simple-climbing-training-planner/issues/74) (spec [#72](https://github.com/slm37102/simple-climbing-training-planner/issues/72)). See the build note at the end for two corrections. Graduated from **IB-024** (P1) via the grill queue ([#61](https://github.com/slm37102/simple-climbing-training-planner/issues/61)); source finding [`deep-audit.md` §26](../deep-audit.md) (recommendation #10). Tracked as **KG-B16**.
 
 ## Context
 
@@ -74,7 +74,7 @@ The display label `"S&C antagonist block"` → **`"S&C / press & shoulder block"
 - **Deload** — pike push-ups is a block item, so it is volume-cut per-item automatically by the existing `antagonist-block` branch (`applyDeloadToExercise`, `js/program.js:805`). No new deload logic; the "exactly one volume-cut pass per session" contract is untouched.
 - **Phases** — the press is a plain accessory, constant across phases like push-ups and farmer's carry. It is **not** phase-shaped (unlike hangboard/core); no per-phase variants.
 - **Tuesday, warm-up, load chain, storage schema** — untouched. No migration, no `js/loads.js` change, no new prescription pass.
-- `sw.js` will need the routine `node tools/generate-sw.mjs --bump` after the `js/program.js` edit lands (build-time concern, noted for the build pass).
+- `sw.js` will need the routine `node tools/generate-sw.mjs` after the `js/program.js` edit lands (build-time concern, noted for the build pass).
 
 ### 7. Evidence posture
 
@@ -97,7 +97,7 @@ The *direction* (train a pressing pattern this pull-heavy plan omits) is coachin
 - **The "no scapular push" gap closes** via the folded serratus cue, with no new card.
 - **The G3 tag on IB-024 is retired.** The finding was verified down to consensus-level completeness; the KG-B16 row and the code comment must both say so, so the tag does not drift back.
 - **`TUE_ANTAGONIST_BLOCK` stays a clean prehab subset** — the design intent behind the Monday-full / Tuesday-subset split (KG-A7) is preserved.
-- **Build touch-points:** `ANTAGONIST_BLOCK` array + its display label in `js/program.js`, then `node tools/generate-sw.mjs --bump`, then a smoke-test pass. No schema/migration, no load-chain change.
+- **Build touch-points:** `ANTAGONIST_BLOCK` array + its display label in `js/program.js`, then `node tools/generate-sw.mjs`, then a smoke-test pass. No schema/migration, no load-chain change.
 - **`training-philosophy.md:57`** stays accurate — it already frames antagonist work as consensus; this decision does not over-claim past it.
 
 ## Sources
@@ -108,3 +108,12 @@ The *direction* (train a pressing pattern this pull-heavy plan omits) is coachin
 - [ADR-0001](0001-soften-peak-phase-for-intermediate-athlete.md) (connective-tissue conservatism for this cohort), [ADR-0005](0005-base-build-hangboard-protocols.md) (phase-shaping precedent, deliberately *not* applied here).
 - KG-A7 ([#40](https://github.com/slm37102/simple-climbing-training-planner/issues/40)) — the 2×/week antagonist dosing decision and the Monday-full / Tuesday-subset design this decision preserves.
 - Grill record: [#61](https://github.com/slm37102/simple-climbing-training-planner/issues/61).
+
+## Build note (2026-12-23)
+
+Built as decided: the `ANTAGONIST_BLOCK` items and the display label in `js/program.js`, nothing else in the app. Tuesday's block, the deload logic, the prescription passes, the load chain and the schema are untouched. The `[IB-024]` cases in `tests/cases/07-progression-templates.js` pin the item list in every phase and focus, the press's prescription, and Tuesday staying press-free.
+
+Two claims made on the way to the build were wrong:
+
+1. **The block has five items, not four.** Spec [#72](https://github.com/slm37102/simple-climbing-training-planner/issues/72) and ticket [#74](https://github.com/slm37102/simple-climbing-training-planner/issues/74) both say the count is unchanged, counting one pull out and one press in. But `"Inverted rows / band cactus"` was one either/or item, so dropping the rows leaves band cactus holding that slot (§4) and the press is a net addition: Push-ups · Pike push-ups · Band cactus (external rotation) · Wrist extensor curls · Farmer's carry. The named items were built, because dropping one to reach four would have reversed §1 or §4. The cost is three more sets on the heaviest S&C day, in a block that is back to the length it had before Core moved to its own card.
+2. **`generate-sw.mjs` has no `--bump` flag.** IB-055 replaced the hand-bumped cache counter with a content hash, so the two mentions above now name the plain command.

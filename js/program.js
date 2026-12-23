@@ -236,9 +236,20 @@ const HANGBOARD = {
 // only Monday and get dropped entirely on deloads. It now also runs a short
 // ~10-min version on Tuesday's light day, and Monday's is volume-cut (not
 // dropped) on deload weeks like every other exercise.
+//
+// ADR-0018 / KG-B16: pike push-ups are here because nothing else in the cycle
+// presses vertically. This is balanced-development completeness at
+// coaching-consensus strength — explicitly NOT a G3 safety fix: no climber
+// trial shows that pressing work prevents injury. What carries the durability
+// weight is the cuff external-rotation prehab, whose trials are at least in
+// adjacent overhead sports: band cactus (here and on Tuesday) plus the Y-T-W
+// warm-up in js/warmup.js. Monday only by decision, so Tuesday stays a short
+// prehab touch-up (§3); the serratus work is the top-of-rep cue rather than a
+// card of its own (§2); "Inverted rows" left because it was more pulling (§4).
 const ANTAGONIST_BLOCK = [
   { name: 'Push-ups', prescribed: '3 × 15–25 · 60–90s rest between sets' },
-  { name: 'Inverted rows / band cactus', prescribed: '3 × 10–15 · 60–90s rest between sets' },
+  { name: 'Pike push-ups', prescribed: '3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled' },
+  { name: 'Band cactus (external rotation)', prescribed: '3 × 10–15 · 60–90s rest between sets' },
   { name: 'Wrist extensor curls', prescribed: '3 × 20 · 60s rest between sets' },
   { name: "Farmer's carry", prescribed: '3 × 20–30 steps · 60–90s rest between sets' }
 ];
@@ -380,7 +391,7 @@ function buildMonHangboard(phase, isDeload, focus = 'hybrid') {
   // deload note instead of dropping it entirely (isDeload param kept for
   // call-site clarity even though it's no longer read here).
   exercises.push({ ...(phase === 'base' ? CORE_BASE : CORE_TENSION) });
-  exercises.push({ kind: 'antagonist-block', name: 'S&C antagonist block', items: ANTAGONIST_BLOCK });
+  exercises.push({ kind: 'antagonist-block', name: 'S&C / press & shoulder block', items: ANTAGONIST_BLOCK });
   return {
     sessionId: `mon-hangboard-${phase}`,
     label: `Hangboard (${phase}) + S&C`,
