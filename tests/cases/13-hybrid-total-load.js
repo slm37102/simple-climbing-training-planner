@@ -250,7 +250,7 @@ test('[ADR-0013] REGRESSION: Today tab shows a "set bodyweight" hint when bodywe
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: null, maxHang20mm: 20, pullup1RM: 30 });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04'); // Mon wk1, base — hangboard exercises present
+  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base — hangboard exercises present
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

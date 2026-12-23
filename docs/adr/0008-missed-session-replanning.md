@@ -84,3 +84,7 @@ Full credit inside a 10-day grace window (absorbs one skipped instance of a week
 - `css/styles.css`: `.gap-note` / `.gap-note.major`.
 - `sw.js`: `js/replan.js` added to `SHELL`; `CACHE` bumped.
 - `tests/index.html`: `[ADR-0008]` cases for `detectGap` thresholds/anchor/shift rounding, `effectiveStart` shift + re-snap, and `layoffDecay` boundaries.
+
+## Addendum (2026-12-23) — a mid-range start is cut too (IB-013)
+
+The decay above only touched a load that was carried over from an earlier session. [ADR-0025](0025-cycle-start-strength-test.md) lets a newer max test set that load aside, which would also have set the protection aside. So a start in the middle of the range now takes the same decay, counted from the last time the lift was done in any form: sets in any session, or a test. If the plan's log does not reach back that far, nothing is cut. A load that is carried over still counts from its own session type, as decided here.

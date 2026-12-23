@@ -27,7 +27,7 @@ In week 5:
 
 - **One full Peak week for one hard Base week.** There are five hard weeks before and after. The full Peak week that stays is week 6, right before the taper.
 - **Four hard weeks in a row, now weeks 1–4** (they were weeks 3–6). That is still the outer edge of Hörst's "every 3–4 weeks" bound, but the recovery now comes before the Peak instead of the taper having to provide it.
-- **Weeks 2–4 run on the max you started with**, which used to be retested in week 2. If it is over four weeks old, the warm-up on the first Build Monday, week 3, asks for a quick max-hang test ([ADR-0012](0012-benchmark-refresh-slots.md)).
+- **Weeks 2–4 run on the max you started with**, which used to be retested in week 2. Since [ADR-0025](0025-cycle-start-strength-test.md), week 1's Monday measures it. If that test did not happen and the max is over four weeks old, the warm-up on the first Build Monday, week 3, asks for a quick max-hang test ([ADR-0012](0012-benchmark-refresh-slots.md)).
 
 ## Considered and rejected
 

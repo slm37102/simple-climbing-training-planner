@@ -38,7 +38,7 @@ test('Cycle: summary card shows week progress + cycle bests', () => {
     exercises: [{ name: 'Hangboard', kind: 'hangboard', actual: { kg: 25, rpe: 8 } }]
   });
   Storage.setDay(addIsoDays(startIso, 1), {
-    exercises: [{ name: 'Retest', kind: 'test', actual: { kg: 30, reps: 1, rpe: 9 } }]
+    exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 30, reps: 1, rpe: 9 } }]
   });
   Storage.setDay(addIsoDays(startIso, 3), {
     exercises: [{ name: 'Pull-ups', kind: 'pullup', actual: { kg: 42.5, reps: 3, rpe: 9 } }]
@@ -135,4 +135,36 @@ test('[IB-008] Calendar: the day card shows the session the belayer answer picke
     Storage.setDay(thu, { belayer: false });
     shows(thu, 'Limit Bouldering (Build)', '');
   } finally { root.remove(); sessionStorage.removeItem('cycleSelectedDay'); }
+});
+
+// ─── IB-013 / ADR-0025: the start-of-cycle strength test ──────────────────
+
+const HANG_TEST = 'Max 10s hang on 20mm edge', PULL_TEST = '1RM weighted pull-up';
+
+test('[IB-013] Cycle: a 1RM test counts as the best pull, not as a hang', () => {
+  resetStorage();
+  const monday = datesSnapToMonday(datesToday());
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: monday });
+  Storage.setDay(monday, { exercises: [{ name: HANG_TEST, kind: 'test', actual: { kg: 21 } }, { name: PULL_TEST, kind: 'test', actual: { kg: 34 } }] });
+  const root = document.createElement('div');
+  renderCalendar(root);
+  const text = root.querySelector('[data-cycle-summary]').textContent.replace(/\s+/g, ' ');
+  assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+});
+
+test('[IB-013] Cycle: the first Monday opens as the strength test, and the next one only if that was missed', () => {
+  resetStorage();
+  const thisMonday = datesSnapToMonday(datesToday()), first = addIsoDays(thisMonday, -7);
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: first, cycleWeeks: 12 });
+  const titleOf = iso => {
+    const root = document.createElement('div');
+    renderCalendar(root);
+    root.querySelector(`[data-date="${iso}"]`).click();
+    return root.querySelector('.detail-title').textContent;
+  };
+  assertEq([titleOf(first), titleOf(thisMonday)], ['Strength test + S&C', 'Strength test + S&C'], 'last week went by unlogged');
+  assert(/Hangboard/.test(titleOf(addIsoDays(thisMonday, 7))));
+  Storage.setDay(first, { sessionId: 'mon-cycle-test', exercises: [{ name: HANG_TEST, kind: 'test', actual: { kg: 21 } }] });
+  assert(/Hangboard/.test(titleOf(thisMonday)), 'tested last week');
+  sessionStorage.removeItem('cycleSelectedDay');
 });

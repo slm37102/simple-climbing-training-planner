@@ -156,7 +156,7 @@ export function openOnboarding({ onDone } = {}) {
 
   function s2Html() {
     return `<div style="display:flex;flex-direction:column;gap:18px;padding-top:6px">
-      <div><div class="wiz-h">Your current maxes</div><div class="wiz-sub">We set your starting loads from these. Estimate if unsure.</div></div>
+      <div><div class="wiz-h">Your current maxes</div><div class="wiz-sub">We set your starting loads from these. Estimate if unsure: the first Monday is normally a strength test that measures both lifts.</div></div>
       <div style="display:flex;flex-direction:column;gap:13px">
         ${maxRow('Max-hang added load', 'kg · best 10s hang on 20mm', 'hangAddKg', 1, -30)}
         ${maxRow('1RM weighted pull-up', 'kg added', 'pullMaxKg', 1, -30)}

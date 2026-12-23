@@ -46,6 +46,10 @@ Concretely, a Base week's three loaded sessions are one easy (Saturday) and two 
 
 For longer cycles the planner switches to a **double-block** structure above 20 weeks (ADR 0002). This mirrors Lattice's stated preference for repeating base→build mesocycles in annual plans over a single long base period.
 
+## Loads follow the newest max
+
+A cycle opens by measuring both maxes instead of trusting last cycle's numbers. Week 1's Monday is a strength test ([ADR-0025](adr/0025-cycle-start-strength-test.md)), and the retest later in the cycle measures them again. The newest test sets the loads. That puts a lot of weight on two numbers, and the finger one can carry it: max finger strength on a fixed edge of 20–23 mm is consistently a reliable measurement (median ICC 0.85–0.99 in 12 of 15 studies, [`research/verified-findings.md`](research/verified-findings.md)).
+
 ## Deload cadence (3:1 — every 4th week, with a remainder into the Base retest)
 
 Three weeks hard, one week deload — across Base and Build. The last Base deload is also a **retest** (re-measure max hang, weighted pull-up 1RM, current best boulder grade). The exception is an 8-week trip or project cycle, whose Base is too short to give up a week: it recovers and retests in week 5, the first Peak week ([ADR-0024](adr/0024-eight-week-trip-recovery-week.md)). Updated benchmarks reset the load prescriptions from then on. This 3:1 cadence matches Lattice's published default and sits inside Hörst's "every 3–4 weeks of hard training" bound. Decided in [ADR-0004](adr/0004-deload-cadence-3-to-1.md) and implemented 2026-07-04 (`(i+1)%4` in `buildPhasePattern`) — the code previously deloaded every 3rd week, a 2:1 cadence mislabeled "3:1" (see [KG-B3](knowledge-gaps-archive.md#kg-b3--deload-cadence-code-is-21-doc-says-31-lattices-31-is-every-4th-week-p2-g1g3), Closed).

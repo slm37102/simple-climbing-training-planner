@@ -180,7 +180,7 @@ With RPE on target the step is +2.5% of *added* kg, and below 10 kg added that r
 
 | Question | Built | Why |
 |---|---|---|
-| Max-hang tests | Off, like campus: the retest Monday's hang test, the post-goal retest, the Build micro-retest and the forearm repeater test. Boulder and pull-up tests stay, and a pull-up result saves on its own: the saved max hang stands and the retest history records the hang as not tested (`null`) | A ceiling cannot cap a test that asks for the maximum |
+| Max-hang tests | Off, like campus: the retest Monday's hang test, the post-goal retest, the Build micro-retest and the forearm repeater test. The test that opens a cycle ([ADR-0025](0025-cycle-start-strength-test.md), added later) isn't scheduled at all: that Monday is the usual capped one. Boulder and pull-up tests stay, and a pull-up result saves on its own: the saved max hang stands and the retest history records the hang as not tested (`null`) | A ceiling cannot cap a test that asks for the maximum |
 | Where a Base return ends | At Build's 92% | Base's own band tops out at the 85% start, so a return would end the day it began |
 | Where it ends between cycles | At Peak's 96% | No phase to rejoin, so the highest band applies |
 | Where it ends with more than one plan | At the heaviest band any of them asks for today; archived plans and cycles that aren't running don't count | Switching to a new Base plan would otherwise take the cap off a Peak plan |

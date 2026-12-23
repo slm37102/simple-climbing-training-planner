@@ -220,14 +220,21 @@ function migrate(s) {
 // Union two append-only retest-history arrays by date (IB-059). globalBenchmarks
 // `history` is append-only (ADR-0014, v6), but mergeRemote used to LWW-replace
 // the whole globalBenchmarks object, which dropped snapshots logged on another
-// device. Union by date instead — same-date entries dedupe (b/remote wins),
-// result sorted ascending so the retest-trajectory signal reads chronologically.
-function mergeBenchmarkHistory(a, b) {
+// device. Union by date instead, sorted ascending so the retest-trajectory signal
+// reads chronologically. Results of the same day become one entry (IB-013).
+function mergeBenchmarkHistory(earlier, later) {
   const byDate = new Map();
-  for (const e of [...(a || []), ...(b || [])]) {
-    if (e && e.date) byDate.set(e.date, e);
+  for (const e of [...(earlier || []), ...(later || [])]) {
+    if (e && e.date) byDate.set(e.date, byDate.has(e.date) ? joinTestDay(byDate.get(e.date), e) : e);
   }
   return [...byDate.values()].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+}
+
+// Two saves of one test day. A later value replaces an earlier one, but a lift the later
+// save leaves out (null) keeps the result it had.
+function joinTestDay(earlier, later) {
+  const tested = Object.fromEntries(Object.entries(later).filter(([, v]) => v != null));
+  return { ...later, ...earlier, ...tested };
 }
 
 let state = null;
@@ -447,15 +454,17 @@ export const Storage = {
   // appends a dated snapshot to globalBenchmarks.history before applying the
   // patch, feeding the retest-trajectory monitoring signal. date defaults to
   // "now" but callers logging a past day's retest can pass that day's ISO.
-  saveRetestBenchmarks(patch, date = today()) {
+  // cycleStart marks the test that opens a cycle (ADR-0025). One day is one entry, so
+  // saving again corrects it.
+  saveRetestBenchmarks(patch, date = today(), { cycleStart = false } = {}) {
     const s = state || this.init();
     if (!s.globalBenchmarks) s.globalBenchmarks = {};
-    if (!Array.isArray(s.globalBenchmarks.history)) s.globalBenchmarks.history = [];
-    s.globalBenchmarks.history.push({
+    s.globalBenchmarks.history = mergeBenchmarkHistory(s.globalBenchmarks.history, [{
       date,
       maxHang20mm: patch.maxHang20mm ?? null,
-      pullup1RM: patch.pullup1RM ?? null
-    });
+      pullup1RM: patch.pullup1RM ?? null,
+      ...(cycleStart && { cycleStart: true })
+    }]);
     Object.assign(s.globalBenchmarks, patch, { updatedAt: new Date().toISOString() });
     this._save(); emit();
   },
@@ -546,16 +555,17 @@ export const Storage = {
     // Merge globalBenchmarks: scalar fields LWW on updatedAt, but `history` is
     // append-only (ADR-0014) so union it by date (IB-059) — a wholesale replace
     // would drop retest snapshots logged on another device, regardless of which
-    // side's updatedAt is newer.
+    // side's updatedAt is newer. That only decides who wins when both sides have a
+    // result for the same lift on the same day.
     if (remote.globalBenchmarks) {
-      const mergedHistory = mergeBenchmarkHistory(
-        state.globalBenchmarks?.history, remote.globalBenchmarks.history
-      );
-      if (newer(remote.globalBenchmarks.updatedAt, state.globalBenchmarks?.updatedAt)) {
+      const local = state.globalBenchmarks?.history, theirs = remote.globalBenchmarks.history;
+      const theirsIsNewer = newer(remote.globalBenchmarks.updatedAt, state.globalBenchmarks?.updatedAt);
+      const mergedHistory = theirsIsNewer ? mergeBenchmarkHistory(local, theirs) : mergeBenchmarkHistory(theirs, local);
+      if (theirsIsNewer) {
         state.globalBenchmarks = { ...remote.globalBenchmarks }; changed = true;
       }
       if (!state.globalBenchmarks) { state.globalBenchmarks = { ...remote.globalBenchmarks }; changed = true; }
-      if ((state.globalBenchmarks.history || []).length !== mergedHistory.length) changed = true;
+      if (JSON.stringify(state.globalBenchmarks.history || []) !== JSON.stringify(mergedHistory)) changed = true;
       state.globalBenchmarks.history = mergedHistory;
     }
 

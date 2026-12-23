@@ -30,7 +30,7 @@ Deloads land every **4th** week (3 hard : 1 deload — `adr/0004-deload-cadence-
 
 | Wk | Phase | Deload | Notes |
 |----|-------|--------|-------|
-| 1 | **Base** | — | |
+| 1 | **Base** | — | Monday is the **strength test** → sets the cycle's loads |
 | 2 | **Base** | — | |
 | 3 | **Base** | — | |
 | 4 | **Base** | ✓ Deload | |
@@ -164,6 +164,21 @@ Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 
 ---
 
+## Strength Test (first Monday of a cycle)
+
+Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/0025-cycle-start-strength-test.md`). Record both results → tap **"Save as Benchmark"**, and they set the loads from that Thursday's hangs on.
+
+| Test | Protocol |
+|------|----------|
+| Max 10s hang on 20mm edge | Find heaviest 10s hold (RPE 9.5 cap; after 10+ days without hangs, stop at RPE 8.5) |
+| 1RM weighted pull-up | Work up to 1 hard rep (after 10+ days without pull-ups, keep one in reserve) |
+
+- A lift tested in the two weeks before is not tested again.
+- A test that did not happen moves to the second Monday, once.
+- There is no test while a finger-tweak return runs, on a day with finger or elbow pain of 3 or more, or a week before the Base retest.
+
+---
+
 ## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout, wk 5 in an 8-week trip or project cycle)
 
 Replaces the normal Mon hangboard session. Record results → tap **"Save as Benchmark"** to auto-recalculate all future loads.
@@ -208,6 +223,8 @@ Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp th
 
 Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/program.js`, see the Deload Rules above).
 
+A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`). A midpoint start is also cut after more than 10 days without that lift, like a load that is carried over (`adr/0008-missed-session-replanning.md`).
+
 Each step is shown in the "reason" tooltip next to the suggested load on the Today tab.
 
 ---
@@ -222,6 +239,8 @@ Each step is shown in the "reason" tooltip next to the suggested load on the Tod
 
 Update via the **Retest session** at the end of each Base block (week 6 in the default layout; week 5 in an 8-week trip or project cycle), or manually in Profile.
 
+The **Strength Test** on the first Monday of a cycle updates the first two as well.
+
 ---
 
 ## Generated 12-Week Schedule (hybrid focus, comp peak)
@@ -233,10 +252,9 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
 
 ### Week 1 — Base · boulder-flavor week
 
-- **Mon** — Hangboard (base) + S&C *(Strength / alactic)*
-  - **7/3 Repeaters** — 7s × 6 reps, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
-  - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
+- **Mon** — Strength test + S&C *(Test)* — _strength test — sets this cycle's loads_
+  - **Max 10s hang on 20mm edge** — find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)
+  - **1RM weighted pull-up** — work up to 1 hard rep · 3–5 min rest between attempts · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills

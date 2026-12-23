@@ -357,7 +357,7 @@ test('Today: kg exercise with no benchmarks shows an empty load field + a hint n
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: null, maxHang20mm: null, pullup1RM: null });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04'); // wk1 Mon — hangboard
+  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // wk3 Mon — hangboard (wk1 is the strength test)
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

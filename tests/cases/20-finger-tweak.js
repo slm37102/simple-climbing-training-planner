@@ -61,7 +61,7 @@ const screenEl = () => document.querySelector('[data-tweak-screen]');
 // ─── the state ────────────────────────────────────────────────────────────
 
 test('[IB-014] arming starts at the Base intro band top in every phase; the exit is the phase\'s own hang band', () => {
-  const baseMon = Program.build(planOf(), START);
+  const baseMon = Program.build(planOf(), addIsoDays(START, 7)); // wk1 is the strength test
   const intro = baseMon.exercises.find(e => e.name === 'Max hangs (intro)');
   assertEq(Program.TWEAK_START_PCT, intro.loadPctRange[1], 'the start is a band the app already ships, not a new number');
   assertEq(TweakReturn.arm('2026-06-15', Program.TWEAK_START_PCT),
@@ -181,10 +181,12 @@ test('[IB-014] every armed hangboard exercise is open-hand, in every phase, with
   let hangs = 0;
   // Repeaters count their sets per grip, and a return folds two grips into one.
   const totalSets = ex => ex.prescribedSets * (/per grip/.test(ex.sets) ? 2 : 1);
+  // Tested the day before, so that wk1's Monday is hangs in both plans (ADR-0025).
+  const tested = { ...BM, history: [{ date: addIsoDays(START, -1), maxHang20mm: 20, pullup1RM: 30 }] };
   for (const focus of ['boulder', 'sport', 'hybrid']) {
     for (let d = 0; d < 84; d++) {
       const iso = addIsoDays(START, d);
-      const free = Program.build(planOf({}, focus), iso, BM);
+      const free = Program.build(planOf({}, focus), iso, tested);
       const armed = Program.build(planOf({}, focus), iso, armedBm());
       armed.exercises?.forEach((ex, i) => {
         if (ex.kind !== 'hangboard') return;
@@ -846,7 +848,7 @@ test('[IB-014] Today: the grip field finally reaches the athlete, armed or not',
 });
 
 test('[IB-014] Today: bodyweight repeaters say how much to take off when bodyweight is above the cap', () => {
-  const baseMon = '2026-05-11'; // wk2 Mon
+  const baseMon = '2026-05-18'; // wk3 Mon
   const loadRow = root => [...root.querySelectorAll('[data-ex="0"] .rx-row')].find(r => /^load/i.test(r.textContent.trim()));
   onDay(baseMon, { benchmarks: armedBm({}, { ...BM, maxHang20mm: 5 }) }, root => {
     assert(/repeaters/i.test(root.querySelector('[data-ex="0"] .acc-title').textContent), 'fixture');
@@ -896,6 +898,40 @@ test('[IB-014] Log: the signals panel opens the same screen', () => {
     assert(!panel.querySelector('[data-log-signal-accept="painCheckIn"]'), 'the panel refreshes');
     assert(panel.querySelector('[data-log-signal="painCheckIn"]'), 'red pain is still red pain');
   });
+});
+
+// ─── IB-013 / ADR-0025: the start-of-cycle test, during a return and by date ─
+
+test('[IB-013] while a return runs the cycle opens with the normal capped Monday, not a strength test', () => {
+  assertEq(Program.build(planOf(), START, BM).sessionId, 'mon-cycle-test', 'fixture');
+  const armed = Program.build(planOf(), START, armedBm({ armedAt: addIsoDays(START, -3) }));
+  assertEq([armed.sessionId, armed.isRetest, armed.testNote], ['mon-hangboard-base', undefined, undefined]);
+  assert(armed.exercises.filter(e => e.kind === 'hangboard').every(e => e.grip === 'open-hand') && armed.tweakNote);
+  // Over by the second Monday: that one is the test, because the first was not done.
+  const over = armedBm({ armedAt: addIsoDays(START, -30), endedAt: addIsoDays(START, 5) });
+  assertEq(Program.build(planOf(), addIsoDays(START, 7), over, null, addIsoDays(START, 7)).sessionId, 'mon-cycle-test');
+});
+
+test('[IB-013] a return started after the test was logged keeps the page, and never mentions a boulder test', () => {
+  const tested = { [START]: { sessionId: 'mon-cycle-test', exercises: [
+    { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: {} }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: 32 } }
+  ] } };
+  const s = Program.build({ ...planOf(), days: tested }, START, armedBm());
+  assertEq(s.sessionId, 'mon-cycle-test');
+  assert(inputVisibility(s.exercises[0]).none && /off/.test(s.exercises[0].name), 'the hang test is off');
+  assert(/hang tests are off/.test(s.tweakNote) && !/boulder/.test(s.tweakNote), s.tweakNote);
+  assert(/boulder test/.test(Program.build(planOf(), RETEST_MON, armedBm()).tweakNote), 'the end-of-Base retest has one');
+});
+
+test('[IB-013] Profile suggests no working pull-up load on the day the pull-up is tested', () => {
+  const suggests = (iso, days) => {
+    let text;
+    onDay(iso, { render: renderProfile, days }, root => { text = root.textContent; });
+    return /Suggested pull-up work load/.test(text);
+  };
+  const secondMonday = addIsoDays(START, 7);
+  assertEq([suggests(START), suggests(secondMonday)], [false, false], 'the first Monday, and the next one when that was missed');
+  assertEq(suggests(secondMonday, { [START]: { sessionId: 'mon-cycle-test', status: 'completed', exercises: [] } }), true, 'an ordinary Monday');
 });
 
 // ─── the athlete's, not the plan's ────────────────────────────────────────

@@ -8,6 +8,8 @@ import { daysBetween } from './dates.js';
 // loads → monitoring and must stay that way (monitoring depends on dates alone).
 import { painCheckInSignal } from './monitoring.js';
 import { armedOn, ceilingKg } from './tweak-return.js';
+import { wasDone } from './exercise-inputs.js';
+import { liftOf, lastTested } from './max-tests.js';
 
 export const Loads = {
   // ===== readiness =====
@@ -38,6 +40,8 @@ export const Loads = {
   // Decay a previous-actual seed for time off *that session type*: full credit
   // within the grace window, then −3% per week, floored at ×0.85 (~5 weeks off).
   // Guards the classic pulley-injury trigger of resuming at full load after a layoff.
+  // A load that starts mid-band takes the same cut, counted from the last time the lift
+  // was done at all (ADR-0025).
   layoffDecay(daysSincePrevious) {
     if (daysSincePrevious == null || daysSincePrevious <= LAYOFF_GRACE_DAYS) return 1.0;
     return Math.max(LAYOFF_FLOOR, 1 - LAYOFF_DECAY_PER_WEEK * (daysSincePrevious - LAYOFF_GRACE_DAYS) / 7);
@@ -196,7 +200,9 @@ export const Loads = {
   // preBreakKg (ADR-0023): the load from before a break, when the previous session was
   // the first one back from it.
   // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null }) {
+  // testedOn (ADR-0025): the day of a max test that set the previous actual aside, or
+  // null. Only the trail reads it; the caller has already dropped the actual.
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -291,6 +297,12 @@ export const Loads = {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
       reason.push(`midpoint of range ${range[0]}–${range[1]}kg`);
+      if (testedOn) reason.push(`you tested your max on ${testedOn}, after your last session like this (ADR-0025)`);
+      const cut = this.layoffDecay(daysSincePrevious);
+      if (cut < 1) {
+        reason.push(`layoff decay ${kg < 0 ? `→ ${assistanceChange(cut)}` : `×${cut.toFixed(2)}`} (${daysSincePrevious} days since you last did this lift)`);
+        kg = scaleLoad(kg, cut);
+      }
     }
 
     // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
@@ -368,21 +380,28 @@ export const Loads = {
       if (actual?.kg == null) continue;
       done.push({ date: d, actual });
     }
-    const [prev, before] = done;
+    // ADR-0025: a max tested since a session says more than its load does, so the load
+    // starts again mid-band. On the day of the test the logged sets stand.
+    const lift = liftOf(exercise);
+    const tested = lastTested(benchmarks ?? Storage.get().benchmarks, lift, dateISO);
+    const [prev, before] = done.filter(({ date }) => !(tested > date));
+    const testedOn = done.length && !prev ? tested : null;
     const prevActual = prev?.actual ?? {};
     const firstBack = !!before && this.layoffDecay(daysBetween(before.date, prev.date)) < 1;
+    const lastDone = prev ? prev.date : lastLifted(list, lift, tested, dateISO);
     return this.resolveEffective({
       exercise,
       previousActualKg: prevActual.kg ?? null,
       previousAvgRpe: prevActual.rpe ?? null,
       previousActualSets: prevActual.sets ?? null,
       previousActualReps: prevActual.reps ?? null,
-      daysSincePrevious: prev ? daysBetween(prev.date, dateISO) : null,
+      daysSincePrevious: lastDone ? daysBetween(lastDone, dateISO) : null,
       preBreakKg: firstBack ? before.actual.kg : null,
       readinessMultiplier,
       benchmarks,
       holdProgression,
-      tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks })
+      tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
+      testedOn
     });
   },
 
@@ -399,10 +418,27 @@ export const Loads = {
 // Thursday sessions, and finding only every second one would read as a two-week layoff.
 function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
   if (exercise?.matchByName) return entry?.exercises?.find(e => e.name === exercise.name && e.actual?.kg != null) || null;
-  return entry?.sessionId === sessionId && entry.exercises ? entry.exercises[exerciseIndex] || {} : null;
+  const stored = entry?.sessionId === sessionId ? entry.exercises?.[exerciseIndex] : null;
+  return stored && sameKind(stored, exercise) ? stored : null;
 }
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
+
+// ADR-0025: a pull-up test sits where that Monday's pull-ups usually do, and its result is
+// a max, not a working load. Days stored without a kind still match.
+function sameKind(stored, exercise) {
+  return !stored?.kind || stored.kind === exercise.kind;
+}
+
+// The last day before dateISO on which a lift was done in any form: sets in any session,
+// or a test (`tested`). Null when this plan's log doesn't go back that far, because it
+// can't show what was trained under another plan since then.
+function lastLifted(days, lift, tested, dateISO) {
+  const done = days.filter(([d, entry]) => d < dateISO && entry?.exercises?.some(ex =>
+    liftOf(ex) === lift && wasDone(entry, ex))).map(([d]) => d);
+  const last = [...done, tested].filter(Boolean).sort().pop();
+  return last && days.length && days[0][0] <= last ? last : null;
+}
 
 // ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
 // load is assistance, and multiplying it directly inverts the lever: ×0.85 after

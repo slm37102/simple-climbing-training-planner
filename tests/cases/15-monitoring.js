@@ -103,6 +103,24 @@ test('[ADR-0014] retestTrajectorySignal fires on 2 flat-or-down retests, not on 
   assertEq(Monitoring.retestTrajectorySignal([]), null);
 });
 
+test('[IB-013] retestTrajectorySignal compares like with like: start tests with start tests, other retests with other retests', () => {
+  const start = (date, maxHang20mm, pullup1RM) => ({ date, maxHang20mm, pullup1RM, cycleStart: true });
+  const retest = (date, maxHang20mm, pullup1RM) => ({ date, maxHang20mm, pullup1RM });
+  const signal = (...history) => Monitoring.retestTrajectorySignal(history);
+  const first = start('2026-05-04', 20, 30), endOfBase = retest('2026-06-08', 20, 30);
+  assertEq(signal(first, endOfBase), null, 'two flat tests of one cycle are one flat block, not two flat cycles');
+
+  const flatStart = signal(first, retest('2026-06-08', 24, 33), start('2026-08-03', 20, 30));
+  assertEq(flatStart?.key, 'retest-plateau');
+  assert(/start-of-cycle tests/.test(flatStart.message), flatStart.message);
+  const flatRetest = signal(first, endOfBase, start('2026-08-03', 22, 32), retest('2026-09-07', 20, 30));
+  assertEq(flatRetest?.key, 'retest-plateau', 'the start test in between does not hide it');
+  assert(/last two retests/.test(flatRetest.message), flatRetest.message);
+
+  assertEq(signal(first, endOfBase, start('2026-08-03', 21, 30)), null, 'a better start than last time');
+  assertEq(signal(first, endOfBase, start('2026-08-03', null, 31)), null, 'only the lift tested both times is compared');
+});
+
 test('[ADR-0014] painCheckInSignal: green/amber/red per the Silbernagel gate, including the worse-next-morning red trigger', () => {
   assertEq(Monitoring.painCheckInSignal(null), null);
   assertEq(Monitoring.painCheckInSignal({ value: 2 }), null, 'green (<3) must not flag');
@@ -573,6 +591,45 @@ test('[IB-059] mergeRemote unions retest history by date — a local snapshot th
   const before = JSON.stringify(Storage.get().benchmarks.history);
   Storage.mergeRemote(remote);
   assertEq(JSON.stringify(Storage.get().benchmarks.history), before, 'second identical merge is a no-op');
+});
+
+test('[IB-013] a start test is marked in the history, and a day saved twice stays one entry', () => {
+  resetStorage();
+  const history = () => Storage.get().benchmarks.history;
+  Storage.saveRetestBenchmarks({ maxHang20mm: 20, pullup1RM: 30 }, '2026-05-04', { cycleStart: true });
+  Storage.saveRetestBenchmarks({ maxHang20mm: 22, pullup1RM: 31 }, '2026-06-08');
+  const first = { date: '2026-05-04', maxHang20mm: 20, pullup1RM: 30, cycleStart: true };
+  assertEq(history(), [first, { date: '2026-06-08', maxHang20mm: 22, pullup1RM: 31 }], 'other entries keep their shape');
+
+  // Correcting a result, or adding the second lift later the same day.
+  Storage.saveRetestBenchmarks({ pullup1RM: 33 }, '2026-06-08');
+  assertEq(history()[1], { date: '2026-06-08', maxHang20mm: 22, pullup1RM: 33 }, 'the hang result stands');
+  Storage.saveRetestBenchmarks({ maxHang20mm: 21, pullup1RM: 33 }, '2026-06-08');
+  assertEq(history(), [first, { date: '2026-06-08', maxHang20mm: 21, pullup1RM: 33 }], 'the last value saved wins, up or down');
+  assertEq([Storage.get().benchmarks.maxHang20mm, Storage.get().benchmarks.pullup1RM], [21, 33]);
+});
+
+test('[IB-013] mergeRemote joins one test day split over two devices, and the side saved last wins a clash', () => {
+  const day = '2026-05-04';
+  const merge = (mine, theirs, theyAreNewer) => {
+    resetStorage();
+    Storage.saveRetestBenchmarks(mine, day, { cycleStart: true });
+    const remote = {
+      version: 6, activePlanId: Storage.activeId(), plans: {}, globalSettings: {},
+      globalBenchmarks: { bodyweight: 70, history: [{ date: day, ...theirs }], updatedAt: new Date(Date.now() + (theyAreNewer ? 60000 : -60000)).toISOString() }
+    };
+    const changed = Storage.mergeRemote(remote);
+    return { changed, entries: Storage.get().benchmarks.history, again: Storage.mergeRemote(remote) };
+  };
+  for (const newer of [true, false]) {
+    const { entries, again } = merge({ maxHang20mm: 20 }, { maxHang20mm: null, pullup1RM: 30 }, newer);
+    assertEq(entries, [{ date: day, maxHang20mm: 20, pullup1RM: 30, cycleStart: true }], 'one lift from each device');
+    assertEq(again, false, 'merging the same remote again is a no-op');
+  }
+  assertEq(merge({ maxHang20mm: 20 }, { maxHang20mm: 24, pullup1RM: 30 }, true).entries[0].maxHang20mm, 24);
+  const older = merge({ maxHang20mm: 20 }, { maxHang20mm: 24, pullup1RM: 30 }, false);
+  assertEq(older.entries[0].maxHang20mm, 20);
+  assertEq(older.changed, true, 'the pull-up it added is a change, though the history is no longer');
 });
 
 test('[ADR-0014] REGRESSION: pain check-in persists value + worse-this-morning flag on the Today tab', () => {

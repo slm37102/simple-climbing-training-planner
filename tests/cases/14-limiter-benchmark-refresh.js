@@ -554,3 +554,143 @@ test('[IB-084] REGRESSION: one tap on Save as Benchmark saves once and asks once
     assertEq(c.asked.length, 1, 'one tap, one question');
   } finally { c.restore(); root.remove(); }
 });
+
+// ─── IB-013 / ADR-0025: the start-of-cycle test, from page to next loads ──
+// 2026-05-04 is a Monday. "tested" = days from the cycle start, max hang, pull-up.
+
+function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], days = {} } = {}) {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: start, cycleWeeks: 12, peakType: 'comp' });
+  Storage.setGlobalBenchmarks({
+    bodyweight: 70, maxHang20mm: 15, pullup1RM: 25, ...benchmarks,
+    history: tested.map(([day, maxHang20mm, pullup1RM]) => ({ date: addIsoDays(start, day), maxHang20mm, pullup1RM }))
+  });
+  for (const [d, log] of Object.entries(days)) Storage.setDay(d, log);
+  sessionStorage.setItem('todaySelectedDate', iso);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  renderToday(root);
+  return {
+    root,
+    kg: i => root.querySelector(`#ex-${i}-kg`),
+    log(i, v) { this.kg(i).value = String(v); this.kg(i).dispatchEvent(new Event('change', { bubbles: true })); },
+    save: () => root.querySelector('[data-retest-benchmark]'),
+    title: () => root.querySelector('.display-title').textContent,
+    badges: () => [...root.querySelectorAll('.badge')].map(b => b.textContent),
+    open(d) { sessionStorage.setItem('todaySelectedDate', d); renderToday(root); }
+  };
+}
+
+test('[IB-013] the first Monday is a test page: saving both results sets the maxes and next Monday\'s loads', () => {
+  const p = mountDay('2026-05-04');
+  try {
+    assert(/Strength test/.test(p.title()), p.title());
+    assert(p.badges().includes('Test') && !p.badges().includes('Retest'), JSON.stringify(p.badges()));
+    assert(/Check your bodyweight in Profile/.test(p.root.textContent));
+    p.log(0, 23);
+    assert(!p.save(), 'one result is not the test yet');
+    p.log(1, 33);
+    // The button only appears now, so the note has to name it: a max that is logged but not saved sets nothing.
+    const buttonName = p.save().textContent.replace(/[^\w ]/g, '').trim();
+    assert(p.root.textContent.includes(`tap "${buttonName}"`), `the note must name the button "${buttonName}"`);
+    p.save().click();
+    assertEq(savedMaxes(), [23, 33, 1]);
+    assertEq(Storage.get().benchmarks.history[0], { date: '2026-05-04', maxHang20mm: 23, pullup1RM: 33, cycleStart: true });
+    p.open('2026-05-04');
+    assert(/Strength test/.test(p.title()), 'the page stays the test it was');
+
+    p.open('2026-05-11');
+    assert(/Hangboard/.test(p.title()), p.title());
+    const mid = i => { // the middle of the band this page prescribes, from the maxes just saved
+      const ex = Program.build(Storage.getActivePlan(), '2026-05-11', Storage.get().benchmarks).exercises[i];
+      const [lo, hi] = Loads.prescribeLoadKg(ex).addedKgRange;
+      return Math.round((lo + hi)) / 2;
+    };
+    assertEq([Number(p.kg(1).value), Number(p.kg(2).value)], [mid(1), mid(2)]);
+    assert(mid(1) > 0 && mid(2) > 0, 'fixture: real loads');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-013] in the next cycle the test replaces last cycle\'s loads: up when stronger, down when weaker', () => {
+  const lastCycle = { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [
+    { kind: 'hangboard', name: '7/3 Repeaters', actual: { rpe: 8 } },
+    { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5, rpe: 8.5, sets: 2, reps: 3 } },
+    { kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 14, rpe: 8, sets: 5, reps: 5 } }
+  ] };
+  const nextMonday = (hang, pull) => {
+    const p = mountDay('2026-08-03', { start: '2026-08-03', days: { '2026-05-25': lastCycle } });
+    try {
+      p.log(0, hang); p.log(1, pull); p.save().click();
+      p.open('2026-08-10');
+      return [Number(p.kg(1).value), Number(p.kg(2).value)];
+    } finally { p.root.remove(); }
+  };
+  const [strongHang, strongPull] = nextMonday(25, 40), [weakHang, weakPull] = nextMonday(5, 15);
+  assert(strongHang > 5 && strongPull > 14, `stronger: got ${strongHang} and ${strongPull}`);
+  assert(weakHang < 5 * 0.85 && weakPull < 14 * 0.85, `weaker: below even the old load with its layoff cut, got ${weakHang} and ${weakPull}`);
+});
+
+test('[IB-013] after a post-goal retest that skipped the pull-up, the next cycle asks for the pull-up only', () => {
+  const p = mountDay('2026-07-29'); // goal day + 3
+  try {
+    assert(/within two weeks/.test(p.root.querySelector('[data-post-goal-retest]').textContent), 'the card says what a new cycle will do with this');
+    p.log(0, 24);
+    p.save().click();
+    assertEq(savedMaxes(), [24, 25, 1]);
+    assertEq(Storage.get().benchmarks.history[0], { date: '2026-07-29', maxHang20mm: 24, pullup1RM: null }, 'not tested is not a repeat of the old max');
+
+    Storage.setPlanSettings(Storage.getActivePlan().id, { startDate: '2026-08-03' });
+    p.open('2026-08-03');
+    assert(/Hangboard/.test(p.title()) && p.badges().includes('Test'), p.title());
+    assert(p.kg(1) && Number(p.kg(1).value) > 0, 'the hangs run as usual, from the new max');
+    p.log(1, 7);
+    assert(!p.save(), 'a hang set is not a test result');
+    p.log(2, 36);
+    p.save().click();
+    assertEq(savedMaxes(), [24, 36, 2]);
+    assertEq(Storage.get().benchmarks.history[1], { date: '2026-08-03', maxHang20mm: null, pullup1RM: 36, cycleStart: true });
+  } finally { p.root.remove(); }
+});
+
+test('[IB-013] a first Monday that was missed puts the test on the next Monday\'s page', () => {
+  const p = mountDay('2026-05-11');
+  try {
+    assert(/Strength test/.test(p.title()), p.title());
+    Storage.setDay('2026-05-04', { sessionId: 'mon-cycle-test', status: 'completed', exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 21 } }] });
+    p.open('2026-05-11');
+    assert(/Hangboard/.test(p.title()), p.title());
+  } finally { p.root.remove(); }
+});
+
+test('[IB-013] a sore finger takes the strength test off the page at once, and a corrected check-in brings it back', () => {
+  const p = mountDay('2026-05-04');
+  const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  try {
+    pain(4);
+    assert(/Hangboard/.test(p.title()), p.title());
+    assert(/No strength test today/.test(p.root.textContent), 'the page says why');
+    pain(1);
+    assert(/Strength test/.test(p.title()), p.title());
+    p.log(0, 21);
+    pain(7);
+    assert(/Strength test/.test(p.title()), 'a result is logged, so the page stays');
+    assertEq(p.kg(0).value, '21');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s best hang and best pull', () => {
+  const testMonday = { exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 21 } }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: 34 } }] };
+  const p = mountDay('2026-08-10', { days: { '2026-05-04': testMonday } });
+  try {
+    const text = p.root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
+    assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+  } finally { p.root.remove(); }
+});
+
+test('[IB-013] a new cycle a week after both lifts were tested opens with a normal Monday', () => {
+  const p = mountDay('2026-05-04', { tested: [[-7, 22, 33]] });
+  try {
+    assert(/Hangboard/.test(p.title()), p.title());
+    assert(!p.badges().includes('Test') && !p.root.querySelector('#retestBenchmarkBox'));
+  } finally { p.root.remove(); }
+});

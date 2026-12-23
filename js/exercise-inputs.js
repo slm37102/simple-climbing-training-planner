@@ -72,7 +72,8 @@ export function howto(ex) {
 }
 
 // Has the athlete entered anything on this stored exercise? Looser than actualHasResult
-// on purpose (a note counts): where this is false, a save may replace the stored list.
+// on purpose (a note counts): a false here lets a save replace the exercise, and lets
+// program.js give the day another session (ADR-0025).
 export function hasEntry(ex) {
   return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
 }
@@ -82,6 +83,12 @@ export function hasEntry(ex) {
 // so the Log, Profile's day count and the missed-session check skip it.
 export function isAnswerOnly(day) {
   return !!day && 'belayer' in day && !day.status;
+}
+
+// Was this exercise done that day? A session marked completed counts without numbers.
+// A note alone does not: it may well say "skipped".
+export function wasDone(day, ex) {
+  return day?.status === 'completed' || !!actualHasResult(ex?.actual);
 }
 
 // Returns true when an actual object has at least one logged value.

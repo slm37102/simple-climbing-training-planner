@@ -44,7 +44,8 @@ function planProgressPct(plan) {
 function suggestedPullupKg() {
   try {
     const plan = Storage.getActivePlan();
-    const session = Program.build(plan, toLocalISO(new Date()), Storage.get().benchmarks);
+    const todayISO = toLocalISO(new Date());
+    const session = Program.build(plan, todayISO, Storage.get().benchmarks, null, todayISO);
     const pull = (session?.exercises || []).find(e => e.kind === 'pullup');
     if (!pull) return null;
     const base = Loads.prescribeLoadKg(pull, Storage.get().benchmarks);
@@ -121,7 +122,7 @@ export function renderProfile(root) {
         <h2 style="margin:0">Benchmarks</h2>
         <button class="mini-btn ${benchEditing ? '' : 'ghost-mini'}" data-bench-toggle>${benchEditing ? 'Done' : 'Edit'}</button>
       </div>
-      <p class="muted" style="margin:0 0 14px;font-size:.75rem">Drives every prescribed load. You'll usually only change these at a retest.</p>
+      <p class="muted" style="margin:0 0 14px;font-size:.75rem">Drives every prescribed load. Strength tests and retests update the first two; keep your bodyweight current.</p>
       <div class="bench-rows">
         ${benchRow('maxHang20mm', 'Max-hang added load', 'kg · best 10s hang on 20mm', 1, -30)}
         ${benchRow('pullup1RM', '1RM weighted pull-up', 'kg · added weight', 1, -30)}

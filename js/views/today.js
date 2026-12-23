@@ -8,6 +8,7 @@ import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
 import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../exercise-inputs.js';
+import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import {
@@ -63,9 +64,9 @@ function retestBenchmarkValues(session, date = getSelectedDate()) {
   // ADR-0012: the post-goal retest's pull-up test is optional (max hang is
   // the only mandatory measurement there) — don't block the save on a
   // skipped optional pull-up, but still require both on the Base-block
-  // retest, where pull-up isn't optional. ADR-0017: a finger-tweak return
-  // switches the hang test off, so the pull-up is then the only result and
-  // saves on its own.
+  // retest, where pull-up isn't optional. A finger-tweak return switches the
+  // hang test off (ADR-0017), and a start-of-cycle test can be the pull-up
+  // alone (ADR-0025): then it is the only result and saves on its own.
   if (hangTested && !Number.isFinite(maxHang20mm)) return null;
   if (!(hangTested && pullupOptional) && !Number.isFinite(pullup1RM)) return null;
   return { maxHang20mm, pullup1RM: Number.isFinite(pullup1RM) ? pullup1RM : null };
@@ -93,7 +94,7 @@ function postGoalRetestCardHtml(session, date) {
   const dayLog = Storage.getDay(date) || {};
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark.</p>
+    <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask for the hang test again.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
       ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
     </div>
@@ -146,12 +147,9 @@ function cycleStats(plan) {
       const kg = Number(actual.kg);
       if (!Number.isFinite(kg)) continue;
 
-      const name = String(ex?.name || '').toLowerCase();
-      const isHang = ex?.kind === 'hangboard' || (ex?.kind === 'test' && /\bhang\b/.test(name));
-      const isPull = ex?.kind === 'pullup' || (ex?.kind === 'test' && /pull[\s-]?up/.test(name));
-
-      if (isHang) bestHang = Math.max(bestHang ?? kg, kg);
-      if (isPull) bestPull = Math.max(bestPull ?? kg, kg);
+      const lift = liftOf(ex);
+      if (lift === 'maxHang20mm') bestHang = Math.max(bestHang ?? kg, kg);
+      if (lift === 'pullup1RM') bestPull = Math.max(bestPull ?? kg, kg);
     }
   }
 
@@ -224,7 +222,7 @@ function flavorLabel(flavor) {
 function headerHtml(date, ctx, session) {
   const phaseName = ctx.phase.charAt(0).toUpperCase() + ctx.phase.slice(1);
   const deloadBadge = ctx.deload ? `<span class="badge deload">Deload</span>` : '';
-  const retestBadge = session?.isRetest ? `<span class="badge taper">Retest</span>` : '';
+  const retestBadge = session?.isRetest ? `<span class="badge taper">${session.cycleStart ? 'Test' : 'Retest'}</span>` : '';
   const energyTip = session?.energySystem ? infoBadge('Energy system: ' + session.energySystem) : '';
   // IB-052: prefer the session's day-level content-flavor over the week-level
   // ctx.flavor, so the badge names the session actually prescribed. Falls back to
@@ -484,12 +482,17 @@ function newDayGuard(root, date) {
 // A pain check-in can raise or clear a warning, and can move the ceiling of a
 // finger-tweak return. Only the banners are redrawn, so open cards and
 // half-typed notes are left alone, unless the ceiling moved: then the loads on
-// the page are out of date as well.
+// the page are out of date as well. Pain also takes a start-of-cycle test off the
+// page, or puts it back (ADR-0025).
 function afterPainCheckIn(root, page) {
   if (applyPainCheckIn(page.date)) { renderToday(root); return; }
-  const env = bannerEnv(page);
-  root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
-  wireTopBanners(root, env);
+  if (page.session?.testNote) {
+    renderToday(root);
+  } else {
+    const env = bannerEnv(page);
+    root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
+    wireTopBanners(root, env);
+  }
   // The pain row sits well below the banners, so say where the advice went.
   const advice = root.querySelector('[data-signal-banner="painCheckIn"]');
   if (advice && advice.getBoundingClientRect().bottom < 0) flash('Pain logged — see the advice at the top', 3000);
@@ -694,7 +697,7 @@ export function renderToday(root) {
   const session = Program.build(activePlan, date, Storage.get().benchmarks, {
     label: readinessGateLabel,
     acceptRestSwap: dayLog.acceptedReadinessSwap === true
-  });
+  }, realToday);
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
 
@@ -1633,13 +1636,13 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.
     Storage.saveRetestBenchmarks({
       bodyweight: benchmarks.bodyweight ?? null,
-      // ADR-0017: no hang test today, so leave it out. The saved max stands and
-      // the history entry reads null (not tested), not a repeat of the old max.
+      // A lift not tested today is left out: its saved max stands, and the history
+      // entry reads null (not tested), not a repeat of the old max. That is the hang
+      // during a finger-tweak return (ADR-0017) or when it is still fresh (ADR-0025),
+      // and the pull-up when it was skipped after the goal (ADR-0012).
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
-      // ADR-0012: a skipped optional pull-up (post-goal retest) must not
-      // erase the last known pull-up benchmark with null.
-      pullup1RM: values.pullup1RM != null ? values.pullup1RM : (benchmarks.pullup1RM ?? null)
-    }, getSelectedDate());
+      ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
+    }, getSelectedDate(), { cycleStart: !!session.cycleStart });
     refreshRetestBenchmarkBox(true);
   });
 }

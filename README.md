@@ -16,7 +16,7 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
    ```
 2. Open the URL in a browser.
 3. On the auth gate, click **"Use locally only"**.
-4. A 5-step onboarding wizard walks a new plan through goal (discipline + target grade), current maxes, and schedule (anchor mode, calendar, cycle length). Or fill in **Benchmarks** (bodyweight, max 10s hang on 20mm, 1RM weighted pull-up, grades, dominant style/angle) directly on the **Profile** tab.
+4. A 5-step onboarding wizard walks a new plan through goal (discipline + target grade), current maxes, and schedule (anchor mode, calendar, cycle length). Or fill in **Benchmarks** (bodyweight, max 10s hang on 20mm, 1RM weighted pull-up, grades, dominant style/angle) directly on the **Profile** tab. Estimates will do: the first Monday is a strength test that measures both maxes.
 5. The **Today** tab is your default view. Each main day (Mon/Thu/Sat) gets a session with calculated load ranges and an explicit suggested kg. Use the ◀ / ▶ arrows above the session card to log a day you missed; tap **Jump to today** to return. Today is read/write; **Log** is a read-only feed of past days — to correct a past entry, navigate Today to that date instead.
 6. The **Cycle** tab shows the whole macrocycle as a month-grouped week grid with phase colors, deload hatching, and a comp-day marker. Tap any day for its session detail, then open it in Today. Benchmarks, plans, and app settings live in the **Profile** tab, which also shows the limiter readout (how your strength benchmarks compare to norms for your target grade) when enough data is present.
 
@@ -65,6 +65,7 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Hybrid focus mixes within the week, not across it**, in Base/Build (`docs/adr/0010`) — e.g. Saturday alternates a boulder format with a sport format week to week rather than the whole week flipping identity.
 - **Lead or bouldering, day by day** (`docs/adr/0027`): in hybrid and sport plans, Today asks "Belayer today?" on Thursdays and Saturdays. Yes gives a lead session, no a bouldering one, and an unanswered day follows the plan. Sunday's optional climb can be a third, easy lead day.
 - **Loads are % of total system load** (bodyweight + benchmark), not added weight alone (`docs/adr/0013`) — a set bodyweight benchmark is required before hangboard/pull-up kg can be computed.
+- **Start-of-cycle strength test** (`docs/adr/0025`): the first Monday of a cycle tests the max hang and the 1RM pull-up instead of training them. A lift tested in the two weeks before is skipped, a missed test moves to the second Monday, and there is none on a sore finger or during a finger-tweak return. **The newest test sets the loads**: the next session of that kind starts mid-range from the new max instead of carrying on from an old load.
 - **Load resolution**: prev-actual → layoff decay (guards against resuming at full load after a break) → adjust by last week's effort: one step up after a week that hit every target, one step back after one that felt too hard, where a step is 2.5% of bodyweight plus added kg and never goes past the top of the phase's range (`docs/adr/0023`); ±5% of the added kg otherwise → readiness multiplier (×0.85/1.0/1.05, or a rest suggestion), capped upward at one step or +5% per session → the finger-tweak cap, if a return is running. While progression is held (on a deload week or with amber finger pain, for example), neither reward applies (the step up, the ×1.05); the correction by effort still runs (`docs/adr/0019`). No deload step here — deload is a volume cut, not an intensity cut.
 - **Readiness gating** (`docs/adr/0015`) can scale down or swap a finger-loading session based on the day's readiness check-in, independent of the deload cadence — both can apply to the same day, but volume is cut only once.
 - **Finger-tweak return** (`docs/adr/0017`): a red pain check-in offers a state that caps hangs at 85% of max total load, open-hand, and switches campus, max-hang tests and Thursday's hangs off. The cap rises one point a week while pain check-ins stay clear. A red-flag check comes first, and it can also be started by hand.
@@ -95,6 +96,7 @@ css/styles.css           Mobile-first styles
 js/app.js                Entry, router, SW registration, auth gate
 js/program.js            Macrocycle (configurable length), phase patterns, session library
 js/loads.js              Load ranges → kg, auto-adjust, readiness, layoff decay
+js/max-tests.js          Max tests: which lift an exercise is, and when it was last tested
 js/monitoring.js         Reactive drift signals (readiness trend, retest trajectory, pain-gate frequency, ...)
 js/tweak-return.js       Finger-tweak return state: the hang ceiling and its pain-gated ramp
 js/limiter.js            Informational benchmark-vs-norm readout for the Profile tab

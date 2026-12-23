@@ -86,6 +86,99 @@ test('[IB-009] the Thursday hang continues from the last Thursday it was done, w
   from(resolve(2, [logged(1, 5), logged(3, 9)]), 'prev 5kg');
 });
 
+// ─── IB-013 / ADR-0025: a max test sets the loads that come after it ─────
+// At 70 kg bodyweight, a +24 kg max hang puts the Build band (87–92% of 94 kg) at
+// 12–16.5 kg added, middle 14.5. A +40 kg pull-up puts Base (75–82% of 110) at 12.5–20.
+
+const BUILD_HANG = { kind: 'hangboard', loadPctRange: [0.87, 0.92], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 4 };
+const BASE_PULL = { kind: 'pullup', pctRange: [0.75, 0.82], rpeRange: [7, 8.5], prescribedSets: 5, prescribedReps: 5 };
+const hung = (kg, sessionId = 'mon-hangboard-build') => ({ sessionId, exercises: [{ kind: 'hangboard', actual: { kg, rpe: 8.5, sets: 2, reps: 4 } }] });
+const testDay = kg => ({ sessionId: 'mon-cycle-test', exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg } }] });
+const hangTest = (date, maxHang20mm = 24, pullup1RM = null) => ({ date, maxHang20mm, pullup1RM });
+const buildHang = (dateISO, days, history = [], benchmarks = {}) => Loads.resolveForDay({
+  exercise: BUILD_HANG, exerciseIndex: 0, sessionId: 'mon-hangboard-build', dateISO, days: Object.entries(days),
+  benchmarks: { bodyweight: 70, maxHang20mm: 24, pullup1RM: 40, history, ...benchmarks }
+});
+const trail = eff => eff.reason.join(' | ');
+
+test('[IB-013] a max tested since the last session like this replaces its load: start mid-range from the new max', () => {
+  const lastCycle = { '2026-06-15': hung(9) };
+  const seeded = eff => /prev 9kg/.test(trail(eff));
+  const fresh = buildHang('2026-09-14', { ...lastCycle, '2026-09-07': testDay(24) }, [hangTest('2026-09-07')]);
+  assertEq(fresh.suggestedKg, 14.5);
+  assert(!seeded(fresh) && /midpoint of range 12–16\.5kg/.test(trail(fresh)) && /tested your max on 2026-09-07/.test(trail(fresh)), trail(fresh));
+
+  for (const [history, why] of [
+    [[], 'never tested'],
+    [[hangTest('2026-06-08')], 'tested before that session'],
+    [[hangTest('2026-06-15')], 'tested the same day: the logged work is newer than the max'],
+    [[hangTest('2026-09-07', null, 40)], 'only the pull-up was tested'],
+    [[hangTest('2026-09-21')], 'tested later than the day shown'],
+  ]) {
+    const eff = buildHang('2026-09-14', lastCycle, history);
+    assert(seeded(eff) && !/tested your max/.test(trail(eff)), `${why}: ${trail(eff)}`);
+  }
+  assertEq(buildHang('2026-09-14', lastCycle, [hangTest('2026-09-07', 24, 40), hangTest('2026-09-10', null, 41)]).suggestedKg, 14.5,
+    'a later pull-up test does not hide the hang test');
+});
+
+test('[IB-013] a test sets the Thursday hangs too, and the load from before a break no longer stops the steps', () => {
+  // Thursday's hangs find their own last load by name (ADR-0026).
+  const THURSDAY = { ...BUILD_HANG, name: 'Thursday max hangs', matchByName: true };
+  const lastThursday = { sessionId: 'thu-limit', exercises: [{ ...hung(9).exercises[0], name: THURSDAY.name }] };
+  const thursday = history => Loads.resolveForDay({
+    exercise: THURSDAY, exerciseIndex: 0, sessionId: 'thu-limit', dateISO: '2026-09-10', days: [['2026-06-18', lastThursday], ['2026-09-07', testDay(24)]],
+    benchmarks: { bodyweight: 70, maxHang20mm: 24, pullup1RM: 40, history }
+  });
+  assert(/prev 9kg/.test(trail(thursday([]))), trail(thursday([])));
+  assertEq(thursday([hangTest('2026-09-07')]).suggestedKg, 14.5, 'three days after the test');
+
+  // After a break the steps first stop at the load from before it (ADR-0023). A test in between sets that load aside as well.
+  const days = { '2026-06-15': hung(15), '2026-09-07': testDay(24), '2026-09-14': hung(14.5) };
+  assertEq(buildHang('2026-09-21', days).suggestedKg, 15, 'not tested: back to 15 kg first');
+  assertEq(buildHang('2026-09-21', days, [hangTest('2026-09-07')]).suggestedKg, 16.5, 'tested: a whole step, up to the top of the range');
+});
+
+test('[IB-013] a mid-range start takes the layoff cut too, counted from the last time the lift was done at all', () => {
+  const days = { '2026-06-15': hung(9), '2026-09-07': testDay(24) }, history = [hangTest('2026-09-07')];
+  const on = (iso, more = {}, h = history, bm) => buildHang(iso, { ...days, ...more }, h, bm);
+  assertEq(on('2026-09-17').suggestedKg, 14.5, 'ten days is not a layoff');
+  const back = on('2026-10-05'); // 28 days: 3% a week after the first ten days
+  assertEq(back.suggestedKg, 13);
+  assert(/layoff decay ×0\.92 \(28 days since you last did this lift\)/.test(trail(back)), trail(back));
+  assertEq(on('2026-10-05', { '2026-09-28': hung(5, 'mon-hangboard-base') }).suggestedKg, 14.5, 'hangs in another session count');
+  assertEq(on('2026-10-05', { '2026-09-28': { ...hung(5, 'mon-hangboard-base'), exercises: [{ kind: 'pullup', actual: { kg: 20 } }] } }).suggestedKg, 13, 'pull-ups do not');
+  assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'missed', exercises: [{ kind: 'hangboard', actual: {} }] } }).suggestedKg, 13, 'nor does a day that was only opened');
+  assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'partial', exercises: [{ kind: 'hangboard', actual: {}, notes: 'skipped, finger sore' }] } }).suggestedKg, 13, 'nor a note');
+  assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ kind: 'hangboard', actual: {} }] } }).suggestedKg, 14.5, 'a session marked completed does');
+
+  // No test and no last load either: the first Build hangs ever, after a month off.
+  assertEq(buildHang('2026-10-05', { '2026-09-07': hung(5, 'mon-hangboard-base') }).suggestedKg, 13);
+  // This plan's log starts after the test, so nobody can say what was done in between.
+  assertEq(buildHang('2026-10-05', { '2026-09-24': { sessionId: 'thu-limit', exercises: [] } }, history).suggestedKg, 14.5);
+  assertEq(buildHang('2026-10-05', {}, history).suggestedKg, 14.5);
+  // Assisted: less load means more help.
+  const help = iso => on(iso, {}, [hangTest('2026-09-07', -10)], { maxHang20mm: -10 }).suggestedKg;
+  assert(help('2026-10-05') < help('2026-09-14'), `${help('2026-10-05')} must be more help than ${help('2026-09-14')}`);
+});
+
+test('[IB-013] a 1RM logged where the pull-ups usually sit is never next week\'s working load', () => {
+  const day = (kind, kg) => ({ sessionId: 'mon-hangboard-base', exercises: [
+    { kind: 'hangboard', actual: { rpe: 8 } }, { kind: 'hangboard', actual: { kg: 6, rpe: 8.5, sets: 2, reps: 3 } },
+    { kind, name: kind === 'test' ? '1RM weighted pull-up' : 'Weighted pull-ups', actual: { kg, rpe: 8, sets: 5, reps: 5 } }
+  ] });
+  const next = (days, history = [], exercise = BASE_PULL, exerciseIndex = 2) => Loads.resolveForDay({
+    exercise, exerciseIndex, sessionId: 'mon-hangboard-base', dateISO: '2026-09-14', days: Object.entries(days),
+    benchmarks: { bodyweight: 70, maxHang20mm: 24, pullup1RM: 40, history }
+  });
+  const testWeek = { '2026-09-07': day('test', 40) };
+  assertEq(next(testWeek, [hangTest('2026-09-07', null, 40)]).suggestedKg, 16.5, 'the middle of the Base band');
+  const unsaved = next({ '2026-05-25': day('pullup', 14), ...testWeek });
+  assert(/prev 14kg/.test(trail(unsaved)), `logged but not saved as a max: the last real pull-ups still count, got ${trail(unsaved)}`);
+  assert(/prev 6kg/.test(trail(next(testWeek, [], { kind: 'hangboard', loadPctRange: [0.8, 0.85], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 3 }, 1))),
+    'the hangs of that day do carry over');
+});
+
 test('Program.resolveForSettings derives peakType — trip plans keep their 2-week taper shape', () => {
   const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'trip' };
   // Wk 11 Monday: trip taper spans wks 11–12 (ADR-0007); the positional
