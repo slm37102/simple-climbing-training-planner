@@ -170,6 +170,8 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
 5. **Upward cap** — the total upward move is capped at **+5% per session** (stacked multipliers can't exceed the evidence band; downward moves are never capped — `adr/0009`)
 
+While progression is **held** (on a deload week or with an amber finger-pain check-in, for example), the two reward steps are skipped: the +2.5% in step 3 and the ×1.05 in step 4. The ±5% RPE correction and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`).
+
 Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp their volume target ×1.1 per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
 Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/program.js`, see the Deload Rules above).

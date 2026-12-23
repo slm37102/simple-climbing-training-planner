@@ -181,6 +181,167 @@ test('[IB-028] the reason trail names the cause, and a non-pain hold never claim
   }
 });
 
+// ─── IB-064 (ADR-0019): a hold also clamps the readiness Push ─────────────
+// Two REWARD levers can raise a load: the +2.5% targets-hit step (above) and
+// the readiness Push (×1.05). Only the first used to respect the hold, so
+// sleeping well on a deload week, or on a day the athlete logged amber finger
+// pain, still added 5%. The ±5% RPE thermostat is CORRECTIVE, not a reward, and
+// deliberately keeps running on every kind of hold.
+
+// The ADR's own trace: a Base deload Monday (sets already cut 2 → 1), 20 kg at
+// an in-range RPE last time, all targets hit.
+const IB064_ARGS = {
+  exercise: { kind: 'hangboard', loadPctRange: [0.80, 0.85], rpeRange: [8, 9], prescribedSets: 1, prescribedReps: 3 },
+  benchmarks: { maxHang20mm: 30, bodyweight: 70 },
+  previousActualKg: 20, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 3, daysSincePrevious: 7
+};
+const IB064_PUSH = () => Loads.computeReadinessMultiplier({ sleep: 5, soreness: 5, fatigue: 4 });
+
+test('[IB-064] REGRESSION: every kind of hold clamps a readiness Push, and one cause-neutral line says so', () => {
+  const push = IB064_PUSH();
+  assertEq([push.key, push.multiplier], ['push', 1.05], 'fixture: 5/5/4 must read as a Push');
+
+  const pushLines = new Set();
+  for (const cause of ['pain-amber', 'deload', 'retest', 'taper', true, 'not-a-known-cause']) {
+    const held = Loads.resolveEffective({ ...IB064_ARGS, readinessMultiplier: push.multiplier, holdProgression: cause });
+    assertEq(held.suggestedKg, 20, `holdProgression=${JSON.stringify(cause)} must hold 20 kg through a Push, not add 5%`);
+    const lines = held.reason.filter(r => /Push held/.test(r));
+    assertEq(lines.length, 1, `holdProgression=${JSON.stringify(cause)} must explain the held Push exactly once (trail: ${held.reason.join(' | ')})`);
+    pushLines.add(lines[0]);
+    assert(!held.reason.some(r => /^readiness ×/.test(r)), 'a multiplier that was not applied must not be listed as if it was');
+    assert(!held.reason.some(r => /capped at \+5%/.test(r)), 'nothing moved up, so the +5% cap has nothing to report');
+  }
+  // The same line shows on a deload, a taper and a sore-finger day in a normal
+  // week, so naming any one of them would be wrong on the others.
+  assertEq(pushLines.size, 1, 'the Push line must not vary with the cause');
+  assert(!/deload|retest|taper|recovery|week|pain/i.test([...pushLines][0]), `the Push line must not claim a cause (got "${[...pushLines][0]}")`);
+});
+
+test('[IB-064] a hold blocks only the Push: Lighter, rest and the RPE correction all still apply', () => {
+  const run = extra => Loads.resolveEffective({ ...IB064_ARGS, holdProgression: 'deload', ...extra });
+  const noPushLine = (r, what) => assert(!r.reason.some(l => /Push held/.test(l)), `${what}: no Push was clamped, so none may be reported`);
+
+  const lighter = run({ readinessMultiplier: 0.85 });
+  assertEq(lighter.suggestedKg, 17, 'Lighter still lightens a held load (20 × 0.85)');
+  assert(lighter.reason.includes('readiness ×0.85'), 'the Lighter step is still reported as applied');
+  noPushLine(lighter, 'Lighter');
+
+  const rest = run({ readinessMultiplier: 0 });
+  assertEq([rest.restSuggested, rest.suggestedKg], [true, null], 'a rest-level check-in still suggests rest on a hold week');
+
+  const normal = run({ readinessMultiplier: 1.0 });
+  assertEq(normal.suggestedKg, 20, 'Normal readiness is unchanged');
+  noPushLine(normal, 'Normal');
+
+  // Corrective, not a reward: a below-range RPE means the last load was too
+  // light for the band, so the thermostat walks it back up, Push or no Push.
+  const push = IB064_PUSH().multiplier;
+  assertEq(run({ previousAvgRpe: 7 }).suggestedKg, 21, 'a below-range RPE still earns ×1.05 on a hold');
+  assertEq(run({ previousAvgRpe: 7, readinessMultiplier: push }).suggestedKg, 21, 'the correction alone moves it to 21; the Push adds nothing on top');
+  assertEq(run({ previousAvgRpe: 9.5, readinessMultiplier: push }).suggestedKg, 19, 'an above-range RPE still backs off ×0.95 and a Push cannot cancel that');
+});
+
+test('[IB-064] with no hold, a Push still adds 5%', () => {
+  const pushed = Loads.resolveEffective({ ...IB064_ARGS, readinessMultiplier: IB064_PUSH().multiplier });
+  assertEq(pushed.suggestedKg, 21, '20 kg with targets hit and a Push still lands on the +5% session cap');
+  assert(pushed.reason.includes('readiness ×1.05'), 'the applied Push is still reported');
+  assert(!pushed.reason.some(r => /Push held/.test(r)), 'nothing was held');
+});
+
+test('[IB-064] a hold clamps the Push on a first-ever session too, where no +5% cap applies', () => {
+  // With no previous actual the seed is the range midpoint (12.5 for 10–15) and
+  // the per-session cap is skipped, so the clamp is the only thing in the way.
+  const first = { exercise: IB064_ARGS.exercise, benchmarks: IB064_ARGS.benchmarks, readinessMultiplier: IB064_PUSH().multiplier };
+  assertEq(Loads.resolveEffective(first).suggestedKg, 13, 'fixture: an unheld Push lifts the 12.5 kg midpoint to 13');
+  assertEq(Loads.resolveEffective({ ...first, holdProgression: 'deload' }).suggestedKg, 12.5, 'a held Push leaves the midpoint alone');
+});
+
+// The case the ADR calls worst, end to end through the real chain: finger pain
+// and general wellness are separate check-ins, so "sore finger, slept great" is
+// an ordinary morning. Wk3 is a normal loading week, so pain is the only hold.
+test('[IB-064] REGRESSION: amber finger pain plus a great check-in no longer adds 5% finger load', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 });
+  const build = iso => Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks);
+
+  const prev = build('2026-05-11');
+  const kgIdx = prev.exercises.findIndex(e => e.loadPctRange);
+  Storage.setDay('2026-05-11', {
+    sessionId: prev.sessionId,
+    exercises: prev.exercises.map((e, i) => i === kgIdx
+      ? { kind: e.kind, actual: { kg: 20, rpe: 8.5, sets: 2, reps: 3 } }
+      : { kind: e.kind })
+  });
+
+  const today = '2026-05-18';
+  const session = build(today);
+  const ctx = Program.resolveForSettings(Storage.getActivePlan().settings, today);
+  assert(!ctx.deload && !ctx.retest, 'fixture: wk3 must be an ordinary loading week');
+  const suggest = readiness => Loads.resolveForDay({
+    exercise: session.exercises[kgIdx], exerciseIndex: kgIdx, sessionId: session.sessionId, dateISO: today,
+    days: Storage.listDays(), benchmarks: Storage.get().benchmarks,
+    readinessMultiplier: Loads.computeReadinessMultiplier(readiness).multiplier,
+    holdProgression: Loads.holdProgressionFor({ ctx, dayLog: { readiness } })
+  });
+
+  const great = { sleep: 5, soreness: 5, fatigue: 4 };
+  assertEq(suggest(great).suggestedKg, 21, 'fixture: the same check-in with no pain is a real Push (20 → 21)');
+
+  const sore = suggest({ ...great, pain: { value: 4, settledByMorning: true } });
+  assertEq(sore.suggestedKg, 20, 'amber finger pain must hold the load at 20 kg however well the athlete slept');
+  assert(sore.reason.some(r => /pain amber — progression held/.test(r)), 'the trail still names the pain as the reason for the hold');
+  assert(sore.reason.some(r => /Push held/.test(r)), 'and says what happened to the Push');
+
+  const soreAndTired = suggest({ sleep: 3, soreness: 3, fatigue: 3, pain: { value: 4, settledByMorning: true } });
+  assertEq(soreAndTired.suggestedKg, 17, 'a sore finger on a poor morning can still go lighter');
+});
+
+test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday the athlete feels great', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 });
+  const prev = Program.build(Storage.getActivePlan(), '2026-05-18', Storage.get().benchmarks);
+  Storage.setDay('2026-05-18', {
+    sessionId: prev.sessionId,
+    exercises: prev.exercises.map(e => e.loadPctRange
+      ? { kind: e.kind, actual: { kg: 20, rpe: 8.5, sets: 2, reps: 3 } }
+      : { kind: e.kind })
+  });
+  // A logged kg that differs from the suggestion is what makes Today render the
+  // "Suggested: … kg" button, which the readiness pills below update live.
+  Storage.setDay('2026-05-25', {
+    readiness: { sleep: 5, soreness: 5, fatigue: 4 },
+    exercises: prev.exercises.map(e => ({ kind: e.kind, actual: e.loadPctRange ? { kg: 15 } : {} }))
+  });
+  assert(Program.resolveForSettings(Storage.getActivePlan().settings, '2026-05-25').deload, 'fixture: wk4 Mon must be a deload');
+
+  sessionStorage.setItem('todaySelectedDate', '2026-05-25');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    const m = root.textContent.match(/([\d.]+) kg suggested/);
+    assert(m, 'the deload Monday must still render a kg suggestion');
+    assertEq(Number(m[1]), 20, 'a Push must not lift a deload Monday above last week');
+    const trail = [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').find(t => /Why this load/.test(t)) || '';
+    assert(/deload week — progression held/.test(trail), `the trail must account for the held step (trail: ${trail})`);
+    assert(/Push held/.test(trail), `the trail must account for the held Push too (trail: ${trail})`);
+
+    // The live path: tapping a readiness pill recomputes the button through the
+    // second resolveForDay call site, so it has to hold there as well.
+    root.querySelector('button.pill[data-pill="fatigue"][data-val="5"]').click();
+    const btn = root.querySelector('[data-suggest-btn]');
+    assert(btn, 'fixture: a differing logged kg must render the suggestion button');
+    assertEq(btn.dataset.suggestKg, '20', 'tapping up to 5/5/5 must not lift the held load either');
+    root.querySelector('button.pill[data-pill="sleep"][data-val="1"]').click();
+    root.querySelector('button.pill[data-pill="fatigue"][data-val="3"]').click();
+    assertEq(btn.dataset.suggestKg, '17', 'tapping down to a Lighter check-in must still lighten it');
+  } finally { root.remove(); }
+});
+
 // ─── IB-028 (2/2): the hold rule itself ───────────────────────────────────
 // One domain predicate owns "is progression held for this day, and why".
 // Previously the condition lived inline at both Today call sites, where it

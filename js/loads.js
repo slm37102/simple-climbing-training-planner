@@ -139,7 +139,8 @@ export const Loads = {
   //
   // A recovery week does not *progress*, but it still *autoregulates* — the ±5%
   // RPE thermostat is deliberately deload-unaware (grilled and decided; see the
-  // addendum). Only the earned overload step is suppressed.
+  // addendum). Only the reward levers stop: the earned +2.5% step, and the
+  // readiness Push (ADR-0019).
   //
   // NOTE: the 'retest' branch is currently unreachable via the load chain — no
   // retest-week session carries a `loadPctRange` exercise, so `resolveEffective`
@@ -171,9 +172,9 @@ export const Loads = {
   // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
   // Every multiplier goes through scaleLoad, never a bare `*`: added kg is SIGNED,
   // and below zero (assistance) a bare multiply inverts the lever (ADR-0021).
-  // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30): holds the
-  // ADR-0009 targets-hit progression for the day — the ±5% RPE thermostat still
-  // runs; only the deliberate overload step pauses. Any truthy value holds; pass
+  // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30, + ADR-0019):
+  // holds the day's two REWARD levers, the targets-hit step and the readiness
+  // Push. The CORRECTIVE ±5% RPE thermostat still runs. Any truthy value holds; pass
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
@@ -233,6 +234,15 @@ export const Loads = {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
       reason.push(`midpoint of range ${range[0]}–${range[1]}kg`);
+    }
+
+    // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
+    // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
+    // still applies (rest has already returned). The line names no cause because
+    // it also shows on a sore-finger day in an ordinary loading week.
+    if (holdProgression && readinessMultiplier > 1.0) {
+      reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
+      readinessMultiplier = 1.0;
     }
 
     if (readinessMultiplier !== 1.0) {
