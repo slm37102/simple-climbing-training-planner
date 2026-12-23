@@ -166,11 +166,16 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 
 1. **Benchmark %** — load range set from `maxHang20mm` or `pullup1RM`
 2. **Seed** — previous actual kg if logged; else range midpoint
-3. **Auto-adjust** ±5% based on previous session's avg RPE vs target RPE; when RPE was **in range and all prescribed sets/reps were completed**, the load progresses **+2.5%** instead of holding (targets-hit rule, `adr/0009-intra-phase-progression.md`)
+3. **Adjust by last session's effort** (`adr/0009-intra-phase-progression.md`, `adr/0023-progression-step-of-total-load.md`). A **step** is **2.5% of bodyweight plus added kg**, about 2 kg at 70 kg bodyweight:
+   - **All sets and reps done, RPE on target or easier** → one step up, but not past the top of the phase's range. A load already above the range stays where it is
+   - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load
+   - **RPE above target** → one step back
+   - **RPE on target but a set or rep short** → same load
+   - **RPE below target, with a set short or already at the top** → +5% of the added kg
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
-5. **Upward cap** — the total upward move is capped at **+5% per session** (stacked multipliers can't exceed the evidence band; downward moves are never capped — `adr/0009`)
+5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 
-While progression is **held** (on a deload week or with an amber finger-pain check-in, for example), the two reward steps are skipped: the +2.5% in step 3 and the ×1.05 in step 4. The ±5% RPE correction and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`).
+While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut. After a break, the next steps go back to the load from before it first, and only then past it (`adr/0023`).
 
 Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp their volume target ×1.1 per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 

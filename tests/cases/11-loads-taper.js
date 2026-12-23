@@ -143,8 +143,8 @@ test('[IB-084] REGRESSION: every lever moves an assisted load the way it means t
   assertEq(resolveFrom(-20).suggestedKg, -20, 'nothing to adjust → mirror the previous load');
   assertEq(resolveFrom(-20, { daysSincePrevious: 60 }).suggestedKg, -23, '60-day layoff ×0.85 → 15% MORE help (was -18: harder after time off)');
   assertEq(resolveFrom(-20, { readinessMultiplier: 0.85 }).suggestedKg, -23, 'Lighter ×0.85 → 15% more help');
-  assertEq(resolveFrom(-20, { previousAvgRpe: 9.8 }).suggestedKg, -21, 'RPE too high ×0.95 → 5% more help');
-  assertEq(resolveFrom(-20, TARGETS_HIT).suggestedKg, -19.5, 'targets hit ×1.025 → 2.5% less help');
+  assertEq(resolveFrom(-20, { previousAvgRpe: 9.8 }).suggestedKg, -21, 'RPE too high → more help, by a full step (IB-086: 2.5% of the 50 kg held)');
+  assertEq(resolveFrom(-20, TARGETS_HIT).suggestedKg, -19, 'targets hit → less help, a step that stops at the top of the −22…−19 range');
   assertEq(resolveFrom(-20, { readinessMultiplier: 1.05 }).suggestedKg, -19, 'Push ×1.05 → 5% less help');
   assertEq(resolveFrom(-20, { previousAvgRpe: 5 }).suggestedKg, -19, 'RPE too low ×1.05 → 5% less help');
 });
@@ -186,7 +186,8 @@ test('[IB-084] no input combination ever makes an assisted load harder when it m
     for (const push of [{ previousAvgRpe: 5 }, TARGETS_HIT, { readinessMultiplier: 1.05 }, { previousAvgRpe: 5, readinessMultiplier: 1.05 }]) {
       const kg = at(push);
       assert(kg >= mirror, `${seed}: ${JSON.stringify(push)} must not add help, got ${kg}`);
-      assert(kg <= seed * 0.95 + 0.25 + 1e-9, `${seed}: ${JSON.stringify(push)} moved past the 5% cap (beyond 0.5kg rounding), got ${kg}`);
+      const most = push === TARGETS_HIT ? seed + 0.025 * (70 + seed) : seed * 0.95; // a step (IB-086), else the +5% cap
+      assert(kg <= most + 0.25 + 1e-9, `${seed}: ${JSON.stringify(push)} moved past its cap (beyond 0.5kg rounding), got ${kg}`);
     }
   }
 });
@@ -214,16 +215,17 @@ test('[IB-084] REGRESSION: a small POSITIVE benchmark still yields assisted Base
 test('[IB-084] the reason trail tells an assisted athlete what actually happened', () => {
   const trail = over => resolveFrom(-20, over).reason;
   const has = (over, re) => assert(trail(over).some(r => re.test(r)), `expected ${re} in ${JSON.stringify(trail(over))}`);
-  has({ previousAvgRpe: 9.8 }, /^prev -20kg, auto-adj → 5% more assistance \(RPE 9\.8\)$/);
+  has({ previousAvgRpe: 9.8 }, /^RPE above target → −2\.5% of total load$/);
   has({ previousAvgRpe: 5 }, /^prev -20kg, auto-adj → 5% less assistance \(RPE 5\)$/);
-  has(TARGETS_HIT, /^targets hit → 2\.5% less assistance$/);
+  has(TARGETS_HIT, /^targets hit → \+2\.5% of total load, up to the top of the range$/);
   has({ daysSincePrevious: 60 }, /^layoff decay → 15% more assistance \(60 days since this session type\)$/);
   has({ readinessMultiplier: 0.85 }, /^readiness ×0\.85 → 15% more assistance$/);
   has({ previousAvgRpe: 5, readinessMultiplier: 1.05 }, /^capped at 5% less assistance per session$/);
   has({}, /^prev -20kg × auto-adj 1\.000 \(RPE 8\.5\)$/);
-  // "+2.5%" / "+5%" describe added load; on an assisted load they are false.
+  // A bare "+5%" describes added load; on an assisted load it is false. A share of
+  // total load (IB-086) reads the same on both signs.
   for (const over of [{ previousAvgRpe: 9.8 }, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, TARGETS_HIT, { daysSincePrevious: 60 }]) {
-    assert(!trail(over).some(r => /\+\d/.test(r)), `no added-load wording on an assisted load, got ${JSON.stringify(trail(over))}`);
+    assert(!trail(over).some(r => /\+\d/.test(r) && !/of total load/.test(r)), `no added-load wording on an assisted load, got ${JSON.stringify(trail(over))}`);
   }
 });
 
@@ -231,13 +233,166 @@ test('[IB-084] positive control: added-weight loads and their trail are unchange
   const layoff = resolveFrom(12, { daysSincePrevious: 60 }, 20);
   assertEq(layoff.suggestedKg, 10);
   assertEq(layoff.reason.slice(-2), ['prev 12kg × auto-adj 1.000 (RPE 8.5)', 'layoff decay ×0.85 (60 days since this session type)']);
-  const progressed = resolveFrom(12, TARGETS_HIT, 20);
-  assertEq(progressed.suggestedKg, 12.5);
-  assertEq(progressed.reason.slice(-2), ['targets hit → +2.5%', 'prev 12kg × auto-adj 1.025 (RPE 8.5)']);
   const stacked = resolveFrom(12, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, 20);
   assertEq(stacked.suggestedKg, 12.5);
-  assertEq(stacked.reason.slice(-3), ['prev 12kg × auto-adj 1.050 (RPE 5)', 'readiness ×1.05', 'capped at +5% per session']);
+  assertEq(stacked.reason.slice(-3), ['prev 12kg × auto-adj 1.050 (RPE 5)', 'readiness ×1.05', 'capped at +5% of the added kg per session']);
   assertEq(resolveFrom(0, { daysSincePrevious: 60, readinessMultiplier: 0.85 }, 20).suggestedKg, 0, 'bodyweight exactly: nothing to scale either way');
+});
+
+// ─── IB-086 (ADR-0023): one step is 2.5% of the load HELD ─────────────────
+// It was 2.5% of the added kilos: 0.3 kg at +12 kg, which is 0.4% of the 82 kg a
+// 70 kg athlete is holding. Under 10 kg added, rounding to 0.5 kg left nothing of it.
+
+// A range wide enough that its top never decides, except where a case says so.
+const STEP_HANG = { kind: 'hangboard', loadPctRange: [0.5, 0.99], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 4 };
+const stepFrom = (kg, over = {}) => Loads.resolveEffective({
+  exercise: STEP_HANG, benchmarks: { maxHang20mm: 60, bodyweight: 70 }, previousActualKg: kg, previousAvgRpe: 8.5,
+  previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 7, ...over
+});
+const TOO_HARD = { previousAvgRpe: 9.5 }, TOO_EASY = { previousAvgRpe: 7 }, MISSED_A_SET = { previousActualSets: 1 };
+// The Build hang of an athlete with a +20 kg max: 8.5–13 kg.
+const buildFrom = (kg, over = {}) => stepFrom(kg, { exercise: { ...STEP_HANG, loadPctRange: [0.87, 0.92] }, benchmarks: { maxHang20mm: 20, bodyweight: 70 }, ...over });
+const eachLoad = check => { for (let kg = -20; kg <= 40; kg += 0.5) check(kg); };
+
+test('[IB-086] REGRESSION: an on-target week adds 2.5% of bodyweight plus added kg, whatever the load', () => {
+  assertEq(stepFrom(12).suggestedKg, 14, '82 kg held → +2.05 kg (was +0.5)');
+  assertEq(stepFrom(5).suggestedKg, 7, '75 kg held → +1.9 kg (was stuck at 5)');
+  assertEq(stepFrom(0).suggestedKg, 2, 'bodyweight only → +1.75 kg (was stuck at 0)');
+  assertEq(stepFrom(-10).suggestedKg, -8.5, 'assisted, 60 kg held → 1.5 kg less help');
+  for (const bodyweight of [50, 70, 90]) eachLoad(kg => {
+    const moved = stepFrom(kg, { benchmarks: { maxHang20mm: 60, bodyweight } }).suggestedKg - kg;
+    assert(Math.abs(moved - 0.025 * (bodyweight + kg)) <= 0.25 + 1e-9, `${bodyweight} kg + ${kg} kg: moved ${moved}, not 2.5% of the total (beyond 0.5kg rounding)`);
+  });
+  const pullup = stepFrom(15, { exercise: { ...STEP_HANG, kind: 'pullup' }, benchmarks: { pullup1RM: 60, bodyweight: 70 } });
+  assertEq(pullup.suggestedKg, 17, 'pull-ups take the same step');
+});
+
+test('[IB-086] steps climb to the top of the range and stop there', () => {
+  const weeks = [8.5];
+  for (let i = 0; i < 52; i++) weeks.push(buildFrom(weeks[i]).suggestedKg);
+  assertEq(weeks.slice(0, 5), [8.5, 10.5, 12.5, 13, 13], 'a year of on-target weeks, starting at the bottom of 8.5–13');
+  assertEq(weeks[52], 13, 'and it never passes the top');
+  assertEq(buildFrom(16).suggestedKg, 16, 'a load already above the range is neither raised nor lowered');
+  assertEq(buildFrom(16, TOO_EASY).suggestedKg, 17, 'an easy RPE up there still gets its ×1.05');
+
+  const says = (r, line) => assert(r.reason.includes(line), `expected "${line}" in ${JSON.stringify(r.reason)}`);
+  says(buildFrom(12), 'targets hit → +2.5% of total load, up to the top of the range');
+  says(buildFrom(13), 'targets hit, but steps stop at the top of this phase\'s range');
+
+  // Easy at the top: the ×1.05 is all that is left, and on a light load it rounds to
+  // nothing (Base with a +10 kg max tops out at −2 kg). The trail names the real cause.
+  const outOfDate = r => r.reason.some(l => /saved max may be out of date/.test(l));
+  const light = stepFrom(-2, { ...TOO_EASY, exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, benchmarks: { maxHang20mm: 10, bodyweight: 70 } });
+  assertEq([light.range[1], light.suggestedKg], [-2, -2], 'fixture: at the top of a light range an easy week adds nothing');
+  assert(outOfDate(light) && outOfDate(buildFrom(13, TOO_EASY)), `an easy week at the top points at the max, got ${JSON.stringify(light.reason)}`);
+  assert(!outOfDate(buildFrom(12, TOO_EASY)) && !outOfDate(buildFrom(13)), 'but not while the load can still rise, nor when the effort was on target');
+  assert(!outOfDate(buildFrom(16, TOO_EASY)), 'nor above the range, where the ADR-0013 line already says so');
+  // A max test is what a finger-tweak return exists to prevent.
+  const inReturn = { tweakCeiling: { pct: 0.92, kg: 13 } };
+  for (const last of [{}, TOO_EASY]) assert(!buildFrom(13, { ...last, ...inReturn }).reason.some(l => /\bmax\b(?!imum)/.test(l.replace(/total max/g, ''))), 'no talk of a max test during a return');
+});
+
+test('[IB-086] a week at the very top of the RPE target repeats the load', () => {
+  // A step costs most of an RPE point. From the top it would land above the target, be
+  // taken back, and come round again: 4.5, 6.5 (too hard), 4.5, 4.5, 6.5 (too hard).
+  assertEq([8, 8.5, 9, 9.5].map(previousAvgRpe => stepFrom(12, { previousAvgRpe }).suggestedKg), [14, 14, 12, 10], 'target 8–9: step, step, same again, back off');
+  assertEq(stepFrom(12, { previousAvgRpe: 9 }).reason[1], 'targets hit, but at the top of the RPE target — same load again');
+  assertEq(stepFrom(12, { previousAvgRpe: 9, readinessMultiplier: 1.05 }).suggestedKg, 12.5, 'a Push still adds its 5% of the added kg');
+});
+
+test('[IB-086] the easier a week felt, the more the next one adds', () => {
+  eachLoad(kg => {
+    const [easy, onTarget, missed, hard] = [TOO_EASY, {}, MISSED_A_SET, TOO_HARD].map(o => stepFrom(kg, o).suggestedKg);
+    assert(easy >= onTarget, `${kg}: too easy adds up to ${easy}, less than on target (${onTarget})`);
+    assert(onTarget > missed, `${kg}: hitting every target must beat missing a set (${onTarget} vs ${missed})`);
+    assertEq(missed, kg, `${kg}: an on-target RPE with a missed set repeats the load`);
+    assert(hard < missed, `${kg}: too hard must lower the load, got ${hard}`);
+  });
+  assertEq(stepFrom(12, { ...TOO_EASY, ...MISSED_A_SET }).suggestedKg, 12.5, 'too easy but a set short: still only the ×1.05');
+  assertEq(stepFrom(12, { previousAvgRpe: null }).suggestedKg, 12, 'every set done but no effort logged: repeat the load');
+});
+
+test('[IB-086] a step that turns out too hard is taken back in full the next week', () => {
+  eachLoad(kg => {
+    const up = stepFrom(kg).suggestedKg;
+    const back = stepFrom(up, TOO_HARD).suggestedKg;
+    assert(back <= kg, `${kg} stepped to ${up}, then only came back to ${back}`);
+  });
+  assertEq(stepFrom(5, TOO_HARD).suggestedKg, 3, 'and at light loads the back-off is real (×0.95 of 5 kg rounded to 5)');
+  assertEq(stepFrom(-30, TOO_HARD).suggestedKg, -31.5, 'with a lot of help, 5% more help is the bigger back-off, so it stays');
+});
+
+test('[IB-086] a break holds the step, so it cannot refund the layoff cut', () => {
+  assertEq(stepFrom(12, { daysSincePrevious: 60 }).suggestedKg, 10, '12 × 0.85 = 10.2; a step on top would suggest 12 again');
+  assertEq(stepFrom(12, { daysSincePrevious: 14 }).suggestedKg, 12, 'one missed week repeats the load');
+  assertEq(stepFrom(12, { daysSincePrevious: 10 }).suggestedKg, 14, 'inside the 10-day grace window the step is earned as usual');
+  for (const daysSincePrevious of [11, 14, 21, 60, 200]) eachLoad(kg => {
+    const back = stepFrom(kg, { daysSincePrevious });
+    assert(back.suggestedKg <= kg, `${kg} after ${daysSincePrevious} days off came back heavier: ${back.suggestedKg}`);
+    assert(back.reason.some(r => /first time back at this session — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
+  });
+  assertEq(buildFrom(13, { ...TOO_HARD, daysSincePrevious: 60 }).suggestedKg, 9, 'too hard, then a break: both cuts count (13 × 0.85 = 11, less a step), not just the bigger');
+});
+
+test('[IB-086] after a break, steps lead back to the load from before it, and only then past it', () => {
+  // Same session every time, on target every time. `off`: days away after the first one.
+  const loadsAfter = (off, first, back = null) => {
+    const log = kg => ({ sessionId: 's', exercises: [{ actual: { kg, rpe: 8.5, sets: 2, reps: 4 } }] });
+    const days = [['2026-01-05', log(first)]], out = [];
+    for (let i = 0; i < 4; i++) {
+      const dateISO = addIsoDays('2026-01-05', off + 7 * i);
+      const r = Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, exerciseIndex: 0, sessionId: 's', dateISO, days, benchmarks: { maxHang20mm: 20, bodyweight: 70 } });
+      out.push({ kg: r.suggestedKg, why: r.reason });
+      days.push([dateISO, log(i === 0 && back != null ? back : r.suggestedKg)]);
+    }
+    return out;
+  };
+  const kgs = (...a) => loadsAfter(...a).map(x => x.kg);
+  assertEq(kgs(56, 4.5), [4, 4.5, 6.5, 6.5], 'eight weeks off: a plain step would make the second session back 6 kg, heavier than before the break');
+  assertEq(kgs(14, 4.5), [4.5, 6.5, 6.5, 6.5], 'one missed week costs one repeat, not two');
+  assertEq(kgs(7, 4.5, 4), [6.5, 6, 6.5, 6.5], 'no break: a lighter week is followed by a plain step, past the load before it');
+  assertEq(kgs(56, 4.5, 5), [4, 6.5, 6.5, 6.5], 'the athlete went past the old load on day one, so it no longer limits anything');
+  assertEq(kgs(56, 7), [6, 6.5, 6.5, 6.5], 'the top of the range still comes first');
+  assert(loadsAfter(56, 4.5)[1].why.includes('targets hit → +2.5% of total load, up to the load before your break'), 'the trail names the limit');
+  assert(loadsAfter(56, 4.5)[2].why.includes('targets hit → +2.5% of total load'), 'and stops naming it once it is passed');
+});
+
+test('[IB-086] REGRESSION: a Monday that was opened but not logged does not wipe the last load', () => {
+  const log = actual => ({ sessionId: 's', exercises: [{ actual }] });
+  const next = days => Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.87, 0.92] }, exerciseIndex: 0, sessionId: 's', dateISO: '2026-06-22', days, benchmarks: { maxHang20mm: 20, bodyweight: 70 } }).suggestedKg;
+  const tooHard = ['2026-06-08', log({ kg: 9, rpe: 9.5, sets: 2, reps: 4 })];
+  assertEq(next([tooHard]), 7, 'fixture: two weeks after a hard 9 kg');
+  for (const unlogged of [{}, { rpe: 8 }, undefined]) assertEq(next([tooHard, ['2026-06-15', log(unlogged)]]), 7, `the Monday between has no load (${JSON.stringify(unlogged)}), so it changes nothing (was 11)`);
+  assertEq(next([['2026-06-15', log({})]]), 11, 'with no load anywhere, start mid-range as before');
+});
+
+test('[IB-086] a Lighter check-in holds the step, so the day really is lighter', () => {
+  const LIGHTER = { readinessMultiplier: 0.85 };
+  assertEq(stepFrom(12, LIGHTER).suggestedKg, 10, '12 × 0.85 = 10.2; a step on top would suggest 12 again');
+  eachLoad(kg => {
+    for (const last of [{}, TOO_EASY]) assert(stepFrom(kg, { ...last, ...LIGHTER }).suggestedKg <= kg, `${kg}: a Lighter day went up`);
+  });
+  const held = r => r.reason.some(l => /Lighter check-in — progression held/.test(l));
+  assert(held(stepFrom(12, LIGHTER)), 'the trail says the step was held');
+  assert(!held(stepFrom(12, { ...LIGHTER, ...MISSED_A_SET })), 'but not when no step was earned');
+});
+
+test('[IB-086] a Push never stacks on a step', () => {
+  const PUSH = { readinessMultiplier: 1.05 };
+  eachLoad(kg => assertEq(stepFrom(kg, PUSH).suggestedKg, stepFrom(kg).suggestedKg, `${kg}: one step is the most a day may add`));
+  assertEq(stepFrom(12, PUSH).reason.slice(-2), ['readiness ×1.05', 'capped at one step per session']);
+  assertEq(stepFrom(12, { ...PUSH, ...MISSED_A_SET }).suggestedKg, 12.5, 'with no step earned, a Push still adds its 5% of the added kg');
+  // Just under the top of a 17–22 kg range the step is cut short, and the Push still counts.
+  const nearTop = [21.5, 22].map(kg => buildFrom(kg, { benchmarks: { maxHang20mm: 30, bodyweight: 70 }, ...PUSH }).suggestedKg);
+  assertEq(nearTop, [22.5, 23], 'a Push must not be worth less just below the top than at it');
+});
+
+test('[IB-086] the trail names the step, its unit and nothing that did not happen', () => {
+  const trail = over => stepFrom(12, over).reason.slice(1); // [0] is the range note
+  assertEq(trail(), ['targets hit → +2.5% of total load', 'prev 12kg (RPE 8.5)']);
+  assertEq(trail(TOO_EASY), ['targets hit → +2.5% of total load', 'prev 12kg (RPE 7)']);
+  assertEq(trail(TOO_HARD), ['RPE above target → −2.5% of total load', 'prev 12kg (RPE 9.5)']);
+  assertEq(trail(MISSED_A_SET), ['prev 12kg × auto-adj 1.000 (RPE 8.5)']);
 });
 
 // ─── KG-B13: single-layer taper volume cut + pluralization ───────────────

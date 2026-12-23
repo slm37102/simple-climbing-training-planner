@@ -125,7 +125,7 @@ test('[ADR-0014] amber pain check-in holds the ADR-0009 targets-hit progression 
   const benchmarks = { maxHang20mm: 20, bodyweight: 70 };
   const args = { exercise, previousActualKg: 12, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks };
   const normal = Loads.resolveEffective(args);
-  assertEq(normal.suggestedKg, 12.5, 'sanity: targets hit normally progresses +2.5% (12 × 1.025 = 12.3 → 12.5 after rounding)');
+  assertEq(normal.suggestedKg, 13, 'sanity: targets hit normally progresses (12 + 2.5% of 82 kg = 14.05, stopping at 13, the top of the range)');
   const held = Loads.resolveEffective({ ...args, holdProgression: true });
   assertEq(held.suggestedKg, 12, 'amber holds the progression — load mirrors');
   assert(held.reason.some(r => /progression held/i.test(r)), 'reason trail must record the hold');
@@ -142,7 +142,7 @@ test('[IB-028] holdProgression accepts a cause, and every cause holds the +2.5% 
   const benchmarks = { maxHang20mm: 20, bodyweight: 70 };
   const args = { exercise, previousActualKg: 12, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks };
 
-  assertEq(Loads.resolveEffective(args).suggestedKg, 12.5, 'sanity: targets hit normally progresses +2.5%');
+  assertEq(Loads.resolveEffective(args).suggestedKg, 13, 'sanity: targets hit normally progresses, here to the top of the range');
 
   // Recognised causes, a bare boolean, and an unrecognised value all hold.
   for (const cause of ['pain-amber', 'deload', 'retest', 'taper', true, 'not-a-known-cause']) {
@@ -151,7 +151,7 @@ test('[IB-028] holdProgression accepts a cause, and every cause holds the +2.5% 
   }
   // Falsy values are not a hold.
   for (const cause of [false, null, undefined, '']) {
-    assertEq(Loads.resolveEffective({ ...args, holdProgression: cause }).suggestedKg, 12.5,
+    assertEq(Loads.resolveEffective({ ...args, holdProgression: cause }).suggestedKg, 13,
       `holdProgression=${JSON.stringify(cause)} must NOT hold the load`);
   }
 });
@@ -240,7 +240,7 @@ test('[IB-064] a hold blocks only the Push: Lighter, rest and the RPE correction
   const push = IB064_PUSH().multiplier;
   assertEq(run({ previousAvgRpe: 7 }).suggestedKg, 21, 'a below-range RPE still earns ×1.05 on a hold');
   assertEq(run({ previousAvgRpe: 7, readinessMultiplier: push }).suggestedKg, 21, 'the correction alone moves it to 21; the Push adds nothing on top');
-  assertEq(run({ previousAvgRpe: 9.5, readinessMultiplier: push }).suggestedKg, 19, 'an above-range RPE still backs off ×0.95 and a Push cannot cancel that');
+  assertEq(run({ previousAvgRpe: 9.5, readinessMultiplier: push }).suggestedKg, 18, 'an above-range RPE still backs off a full step (20 − 2.25) and a Push cannot cancel that');
 });
 
 test('[IB-064] with no hold, a Push still adds 5%', () => {
@@ -370,6 +370,18 @@ test('[IB-028] REGRESSION: holdProgressionFor returns a cause per hold condition
   assertEq(Loads.holdProgressionFor({ ctx: deload, dayLog: {} }), 'deload');
   assertEq(Loads.holdProgressionFor({ ctx: retest, dayLog: {} }), 'retest', 'retest is the more specific fact on a retest-deload week');
   assertEq(Loads.holdProgressionFor({ ctx: loading, dayLog: amber }), 'pain-amber');
+
+  // IB-086: red pain fell through to "no hold", so 7/10 stepped up where 4/10 did not.
+  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }]) {
+    assertEq(Loads.holdProgressionFor({ ctx: loading, dayLog: { readiness: { pain } } }), 'pain-red', JSON.stringify(pain));
+  }
+  // An accepted early cut makes the week a recovery week (ADR-0022), which the calendar can't see.
+  const cut = { ...settings, earlyVolumeCuts: [{ from: '2026-05-14', to: '2026-05-21' }] };
+  const holdOn = (s, iso) => Loads.holdProgressionFor({ ctx: Program.resolveForSettings(s, iso), dayLog: {}, session: Program.build({ settings: s, focus: 'hybrid' }, iso) });
+  assertEq(holdOn(cut, '2026-05-18'), 'early-cut');
+  assertEq(holdOn(settings, '2026-05-18'), null, 'the same Monday without the cut');
+  assertEq(holdOn(settings, '2026-05-25'), 'deload', 'a calendar deload keeps its own name');
+  assertEq(holdOn(settings, '2026-07-20'), 'taper', 'and so does a taper');
 });
 
 test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the week, and every cause it returns is one the trail names', () => {
@@ -382,6 +394,8 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
   // thing that matters most rather than "deload week".
   assertEq(Loads.holdProgressionFor({ ctx: deload, dayLog: amber }), 'pain-amber', 'pain outranks deload');
   assertEq(Loads.holdProgressionFor({ ctx: retest, dayLog: amber }), 'pain-amber', 'pain outranks retest');
+  const red = { readiness: { pain: { value: 7 } } };
+  assertEq(Loads.holdProgressionFor({ ctx: deload, dayLog: red }), 'pain-red', 'and so does red pain');
 
   // Null-safety: an out-of-cycle or missing ctx must not throw.
   assert(!Loads.holdProgressionFor({ ctx: null, dayLog: null }), 'null ctx and dayLog → no hold, no throw');
@@ -395,10 +409,12 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
   const exercise = { kind: 'hangboard', loadPctRange: [0.87, 0.92], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 4 };
   const args = { exercise, benchmarks: { maxHang20mm: 20, bodyweight: 70 }, previousActualKg: 12, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5 };
   const EXPECTED_LINE = {
+    'pain-red': 'pain red — progression held (ADR-0014)',
     'pain-amber': 'pain amber — progression held (ADR-0014)',
     deload: 'deload week — progression held (ADR-0009)',
     retest: 'retest week — progression held (ADR-0009)',
-    taper: 'taper week — progression held (ADR-0007)'
+    taper: 'taper week — progression held (ADR-0007)',
+    'early-cut': 'early volume cut — progression held (ADR-0022)'
   };
   for (const [cause, line] of Object.entries(EXPECTED_LINE)) {
     const reason = Loads.resolveEffective({ ...args, holdProgression: cause }).reason;
@@ -412,7 +428,9 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
     Loads.holdProgressionFor({ ctx: deload, dayLog: {} }),
     Loads.holdProgressionFor({ ctx: retest, dayLog: {} }),
     Loads.holdProgressionFor({ ctx: Program.resolveForSettings(settings, '2026-07-20'), dayLog: {} }), // wk12 Mon — taper
-    Loads.holdProgressionFor({ ctx: Program.resolveForSettings(settings, '2026-05-18'), dayLog: amber })
+    Loads.holdProgressionFor({ ctx: Program.resolveForSettings(settings, '2026-05-18'), dayLog: amber }),
+    Loads.holdProgressionFor({ ctx: deload, dayLog: red }),
+    Loads.holdProgressionFor({ session: { deloadNote: 'cut' } })
   ]);
   for (const c of causes) {
     assert(EXPECTED_LINE[c], `holdProgressionFor returned cause '${c}' with no named trail line — it would render as the vague fallback`);

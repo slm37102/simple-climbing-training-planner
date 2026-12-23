@@ -92,3 +92,9 @@ Other text still echoes the old promise and was left alone, because this ADR cov
 - Dated records: ADR-0008's load-decay section, ADR-0009's deferred +5% step, ADR-0014's last consequence, the KG-C7 entry in the gaps archive, and a user story in `specs/remaining-goal-gaps-spec.md`.
 - `end-of-cycle-review.md`, which tells the athlete to revise its own heuristics from their data and cites KG-C7.
 - On screen, Today's "About these numbers", which tells the athlete to "adjust" a multiplier the app has no control for.
+
+## Addendum (2026-12-23) — one constant changed its unit, and one lever grew (IB-086)
+
+[ADR-0023](0023-progression-step-of-total-load.md) replaces `TARGETS_HIT_PROGRESS = 1.025` with `LOAD_STEP = 0.025`. It is the same 2.5%, taken from total load instead of the added kilos, so §4 stands: nothing was recalibrated.
+
+Two things above do change. The ×0.95 back-off is now at least one whole step, which is an explicit exception to "no constant moves", in the protective direction. And §2 names the +5% cap as what contains the upward levers. A step can pass that cap, so for the step the containment is the top of the phase's range, the bigger back-off and the holds.
