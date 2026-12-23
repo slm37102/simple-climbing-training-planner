@@ -169,6 +169,8 @@ export const Loads = {
   //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust, (4) readiness,
   //   and last of all (5) the finger-tweak ceiling, when a return is running.
   // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
+  // Every multiplier goes through scaleLoad, never a bare `*`: added kg is SIGNED,
+  // and below zero (assistance) a bare multiply inverts the lever (ADR-0021).
   // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30): holds the
   // ADR-0009 targets-hit progression for the day — the ±5% RPE thermostat still
   // runs; only the deliberate overload step pauses. Any truthy value holds; pass
@@ -207,6 +209,7 @@ export const Loads = {
     let decay = 1.0;
 
     if (previousActualKg != null) {
+      const assisted = previousActualKg < 0;
       decay = this.layoffDecay(daysSincePrevious);
       let adj = this.autoAdjust(previousAvgRpe, exercise.rpeRange);
       // ADR-0009: in-range RPE used to mean "mirror the load forever" — the
@@ -218,12 +221,14 @@ export const Loads = {
           reason.push(holdProgressionReason(holdProgression));
         } else {
           adj = TARGETS_HIT_PROGRESS;
-          reason.push('targets hit → +2.5%');
+          reason.push(assisted ? `targets hit → ${assistanceChange(adj)}` : 'targets hit → +2.5%');
         }
       }
-      kg = previousActualKg * decay * adj;
-      reason.push(`prev ${previousActualKg}kg × auto-adj ${adj.toFixed(3)} (RPE ${previousAvgRpe ?? '—'})`);
-      if (decay < 1) reason.push(`layoff decay ×${decay.toFixed(2)} (${daysSincePrevious} days since this session type)`);
+      kg = scaleLoad(scaleLoad(previousActualKg, decay), adj);
+      const autoText = assisted && adj !== 1 ? `, auto-adj → ${assistanceChange(adj)}` : ` × auto-adj ${adj.toFixed(3)}`;
+      const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
+      reason.push(`prev ${previousActualKg}kg${autoText} (RPE ${previousAvgRpe ?? '—'})`);
+      if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
     } else {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
@@ -231,27 +236,31 @@ export const Loads = {
     }
 
     if (readinessMultiplier !== 1.0) {
-      kg *= readinessMultiplier;
-      reason.push(`readiness ×${readinessMultiplier}`);
+      kg = scaleLoad(kg, readinessMultiplier);
+      reason.push(`readiness ×${readinessMultiplier}${kg < 0 ? ` → ${assistanceChange(readinessMultiplier)}` : ''}`);
     }
 
     // ADR-0009 guardrail: cap the total upward move at +5% of the (decayed)
     // previous actual per session — auto-adjust ×1.05 stacking with "Push"
     // readiness ×1.05 used to allow +10.25% single-session jumps, above the
     // verified +2.5–10% progression band. Downward moves are never capped.
+    // On an assisted load "upward" means LESS help, so the cap is reflected too. A
+    // bare multiply put it on the MORE-help side, where it overrode the moves it
+    // should allow: RPE too high, too low, Lighter and Push all gave one answer
+    // (ADR-0021).
     if (previousActualKg != null) {
-      const cap = previousActualKg * decay * MAX_SESSION_PROGRESS;
+      const cap = scaleLoad(scaleLoad(previousActualKg, decay), MAX_SESSION_PROGRESS);
       if (kg > cap) {
         kg = cap;
-        reason.push('capped at +5% per session');
+        reason.push(cap < 0 ? `capped at ${assistanceChange(MAX_SESSION_PROGRESS)} per session` : 'capped at +5% per session');
       }
     }
 
     // KG-B11a: the same negative-benchmark safety cap applies to the final kg,
     // not just the initial range — progression/readiness multipliers can walk a
     // negative-benchmark suggestion past the tested max in the harder direction
-    // even when the initial range was clamped correctly (e.g. layoff decay or a
-    // "too hard" auto-adjust shrinking a negative previousActualKg toward zero).
+    // even when the initial range was clamped correctly (e.g. a Push day taking
+    // 5% of the help away from a previous actual already at the max).
     const clampedKg = clampToBenchmark(kg, base.baseMax);
     if (clampedKg !== kg) {
       kg = clampedKg;
@@ -314,6 +323,25 @@ export const Loads = {
 };
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
+
+// ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
+// load is assistance, and multiplying it directly inverts the lever: ×0.85 after
+// a layoff would hand back 15% of the help. So a negative load takes the
+// reflected factor — "15% less load" lands as "15% more assistance" — and every
+// constant keeps its percentage-point meaning on both signs (ADR-0020).
+// Keyed on the LOAD's sign, not the benchmark's: a light band on a small
+// positive benchmark is an assisted load too (+10kg max-hang at 70kg → -6…-2kg
+// in Base).
+function scaleLoad(kg, multiplier) {
+  return kg < 0 ? kg * (2 - multiplier) : kg * multiplier;
+}
+
+// The trail is shown to the athlete (IB-041), and on an assisted load "×0.85" or
+// "+5%" would describe arithmetic that didn't happen — so name the effect.
+function assistanceChange(multiplier) {
+  const pct = Number((Math.abs(1 - multiplier) * 100).toFixed(1));
+  return `${pct}% ${multiplier < 1 ? 'more' : 'less'} assistance`;
+}
 
 // KG-B11a: negative benchmarks (assisted hangs/pull-ups) are inverted — more
 // negative = more assisted = easier; less-negative = less assisted = harder.

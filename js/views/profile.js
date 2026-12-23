@@ -4,7 +4,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor } from '../ui.js';
+import { flash, escHtml, safeColor, confirmBelowZero } from '../ui.js';
 import { localIso as toLocalISO, addDays, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -525,7 +525,12 @@ export function renderProfile(root) {
     // Benchmarks
     document.querySelector('[data-bench-toggle]')?.addEventListener('click', () => {
       if (benchEditing) {
-        // Commit
+        // Commit. A below-zero value the athlete says is a mistake goes back to the
+        // stored one and the editor stays open to retype it. The rest still saves,
+        // so a below-zero value they did accept isn't asked about again.
+        const stored = Storage.get().benchmarks;
+        const declined = ['maxHang20mm', 'pullup1RM'].filter(f => !confirmBelowZero(f, stored[f], benchDraft[f]));
+        declined.forEach(f => { benchDraft[f] = stored[f]; });
         Storage.setGlobalBenchmarks({
           bodyweight:   benchDraft.bodyweight ?? null,
           maxHang20mm:  benchDraft.maxHang20mm ?? null,
@@ -533,8 +538,8 @@ export function renderProfile(root) {
           dominantStyle: benchDraft.dominantStyle,
           dominantAngle: benchDraft.dominantAngle,
         });
-        flash('Benchmarks saved');
-        benchEditing = false;
+        flash(declined.length ? 'Below-zero value not saved' : 'Benchmarks saved');
+        benchEditing = declined.length > 0;
       } else {
         benchEditing = true;
       }

@@ -8,7 +8,7 @@ import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../exercise-inputs.js';
-import { escHtml as esc, safeColor, flash } from '../ui.js';
+import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import {
   tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
@@ -1514,12 +1514,19 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     const btn = root.querySelector('#markMissed');
     if (btn) btn.textContent = '✗ Missed';
   });
-  root.addEventListener('click', (e) => {
+  // On the box, not on root: root outlives every re-render, so a listener there
+  // stacks, and one tap saved the retest once per render (IB-084). The box is
+  // rebuilt each render; refreshRetestBenchmarkBox only swaps its contents.
+  root.querySelector('#retestBenchmarkBox')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-retest-benchmark]');
     if (!btn) return;
     const values = retestBenchmarkValues(session, getSelectedDate());
     if (!values) return;
     const { benchmarks } = Storage.get();
+    // ADR-0021 §4. Declining either one saves neither: a retest is a single
+    // history entry, and saving half of it now would add a second one later.
+    if (!confirmBelowZero('maxHang20mm', benchmarks.maxHang20mm, values.maxHang20mm)
+      || !confirmBelowZero('pullup1RM', benchmarks.pullup1RM, values.pullup1RM)) return;
     // ADR-0014: the retest-save path appends a dated history snapshot
     // (feeding the retest-trajectory monitoring signal) rather than the
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.
