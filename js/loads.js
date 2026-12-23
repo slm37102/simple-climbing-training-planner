@@ -307,16 +307,17 @@ export const Loads = {
   // days: Storage.listDays()-shaped ascending [[iso, day], ...] entries.
   // exerciseIndex: today's exercise position — the previous session's exercise
   // at the same index is the continuity match (builders keep kg-kind exercise
-  // order stable within a sessionId).
+  // order stable within a sessionId). See carriesOnFrom for the exception.
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
     let prev = null, prevDate = null;
     const list = days || [];
     for (let i = list.length - 1; i >= 0; i--) {
       const [d, entry] = list[i];
       if (d >= dateISO) continue;
-      if (entry?.sessionId === sessionId && entry.exercises) { prev = entry; prevDate = d; break; }
+      prev = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId });
+      if (prev) { prevDate = d; break; }
     }
-    const a = prev?.exercises?.[exerciseIndex]?.actual;
+    const a = prev?.actual;
     const prevActual = (a && typeof a === 'object') ? a : {};
     return this.resolveEffective({
       exercise,
@@ -338,6 +339,15 @@ export const Loads = {
     return `${range[0]}–${range[1]} ${unit}`;
   }
 };
+
+// The stored exercise on an earlier day that today's exercise carries on from, or null.
+// Normally the same place in the same session. A matchByName exercise (the Thursday hangs,
+// ADR-0026) keeps its own history whatever session it sat in: hybrid Base alternates two
+// Thursday sessions, and finding only every second one would read as a two-week layoff.
+function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
+  if (exercise?.matchByName) return entry?.exercises?.find(e => e.name === exercise.name && e.actual?.kg != null) || null;
+  return entry?.sessionId === sessionId && entry.exercises ? entry.exercises[exerciseIndex] || {} : null;
+}
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
 

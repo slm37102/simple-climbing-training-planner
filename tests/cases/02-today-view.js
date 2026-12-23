@@ -197,6 +197,41 @@ test('Today: stepper +/- click clears data-default and persists', () => {
   } finally { root.remove(); }
 });
 
+test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
+  const thu = '2026-06-18'; // wk 7, Build
+  const open = (day, fn) => {
+    resetStorage();
+    const plan = Storage.getActivePlan();
+    Storage.updatePlan(plan.id, { focus: 'sport' });
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    Storage.setDay(thu, day);
+    sessionStorage.setItem('todaySelectedDate', thu);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { renderToday(root); fn(root); } finally { root.remove(); }
+  };
+  const set = (root, sel, v) => { const el = root.querySelector(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const titles = root => [...root.querySelectorAll('[data-ex] .acc-title')].map(t => t.textContent);
+  const stored = actual => ({ sessionId: 'thu-6060-threshold', status: 'partial', exercises: [
+    { name: '60/60 intervals', kind: 'circuit', prescribedTarget: { value: 20, unit: 'min' }, rpeRange: [7, 8.5], actual, notes: '' }] });
+
+  open(stored({ reps: 24, rpe: 8 }), root => {
+    assertEq(titles(root), ['60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, '60/60 threshold intervals');
+    assertEq(root.querySelector('#ex-0-reps').value, '24');
+    set(root, '#ex-0-rpe', '7.5');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps, e.actual.rpe]), [['60/60 intervals', 24, 7.5]]);
+  });
+  // Opened and checked in before the update, nothing logged yet: the new session, both lines.
+  open(stored({}), root => {
+    assertEq(titles(root), ['Thursday max hangs', '60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, 'Max hangs + 60/60 threshold intervals');
+    set(root, '#ex-1-reps', '20');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps]), [['Thursday max hangs', undefined], ['60/60 intervals', 20]]);
+  });
+});
+
 test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
   resetStorage();
   Storage.setDay('2026-05-25', { // Monday

@@ -201,6 +201,10 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 - The state travels with the benchmarks, which sync as one object, last write wins (§6). A benchmark edit on a second device that hasn't synced yet can therefore overwrite a return, or bring back one that was stopped.
 - Every change to the state counts as a benchmark edit. With no retest on record, the Build micro-retest is timed from the last such edit, so after a return it can come later than it would have. That is the safe direction, so it was left.
 
+## Addendum (2026-12-23) — Thursday's hangs are off too (IB-009)
+
+[ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) gives Base and Build a second hard fingerboard day, on Thursday. A return switches it off in place, like campus, so a sore finger has one hard hang day a week. §2 still holds for the sessions that stay: none of them loses a set. The light no-hangs stay as well, with their "stop if it hurts". The density guard still counts that Thursday, so a sport-focus Saturday doesn't get its volume back for being injured, which is why the pass runs last (§4).
+
 ## Sources
 
 - [`return-from-tweak.md`](../return-from-tweak.md) — §1 pain gate (Silbernagel, EXTRAPOLATION), §2 grip mechanism (**VALIDATED**) and ladder (CONVENTION), §3 reload ramp (CONVENTION), §4 red flags. Evidence mapping: [`research/return-from-tweak-evidence.md`](../research/return-from-tweak-evidence.md).

@@ -296,6 +296,90 @@ test('[ADR-0005] Build max-weight dose ≤8 total hangs at RPE 8–9 with margin
   assert(/reserve/i.test(hang.sets), 'margin cue ("leave 1–2s in reserve") missing');
 });
 
+// ─── ADR-0026: a second hard fingerboard day in Base and Build (IB-009) ───
+// 12-wk comp cycle from Mon 2026-05-04: Base wk1–6 (wk4 deload, wk6 retest),
+// Build wk7–9, Peak wk10–11, Taper wk12.
+const FB_START = '2026-05-04';
+const fbPlan = ({ focus = 'hybrid', days, ...over } = {}) => ({
+  focus, days, settings: { anchorMode: 'startDate', startDate: FB_START, cycleWeeks: 12, peakType: 'comp', ...over }
+});
+const fbDay = (week, offset) => addIsoDays(FB_START, (week - 1) * 7 + offset);
+// Hangs with a load, or the retest's own max hang. Repeaters are bodyweight capacity work.
+const hangsHard = s => s.exercises?.some(e => (e.kind === 'hangboard' && e.loadPctRange) || e.edgeTest) || false;
+const FB_SHAPES = [8, 12, 16, 20, 21, 24, 32, 40].flatMap(cycleWeeks => ['comp', 'trip'].flatMap(peakType =>
+  ['boulder', 'sport', 'hybrid'].map(focus => ({ cycleWeeks, peakType, focus }))));
+
+test('[IB-009] hard fingerboard days: two a week in Base and Build, one in Peak and Taper, in every cycle', () => {
+  for (const shape of FB_SHAPES) {
+    const plan = fbPlan(shape);
+    buildPhasePattern(shape.cycleWeeks, shape.peakType).forEach(({ phase }, i) => {
+      const hard = [0, 1, 2, 3, 4, 5, 6].filter(d => hangsHard(Program.build(plan, fbDay(i + 1, d))));
+      assertEq(hard, phase === 'base' || phase === 'build' ? [0, 3] : [0], `${JSON.stringify(shape)} wk${i + 1} ${phase}`);
+    });
+  }
+});
+
+test('[IB-009] a Base or Build Thursday opens with 2 × 3 max hangs in the same band as that phase\'s Monday', () => {
+  for (const focus of ['boulder', 'sport', 'hybrid']) {
+    for (const [week, monday] of [[1, 'Max hangs (intro)'], [2, 'Max hangs (intro)'], [7, 'Max-Weight 10s'], [8, 'Max-Weight 10s']]) {
+      const thu = Program.build(fbPlan({ focus }), fbDay(week, 3));
+      const mon = Program.build(fbPlan({ focus }), fbDay(week, 0)).exercises.find(e => e.name === monday);
+      const [hang, ...climbing] = thu.exercises;
+      const at = `${focus} wk${week}`;
+      assertEq([hang.kind, hang.hang, hang.prescribedSets, hang.prescribedReps], ['hangboard', '10s weighted', 2, 3], at);
+      assertEq([hang.loadPctRange, hang.rpeRange, hang.rest], [mon.loadPctRange, mon.rpeRange, mon.rest], `${at}: same band and effort`);
+      assert(/^3 hangs × 2 sets/.test(hang.sets), `${at}: the text must match the numbers: ${hang.sets}`);
+      assert(hang.name !== monday && /thursday/i.test(hang.name), `${at}: its own name, its own history: ${hang.name}`);
+      assert(climbing.length && climbing.every(e => e.kind !== 'hangboard'), `${at}: the climbing follows`);
+      assert(/^Max hangs \+ /.test(thu.label), `${at}: the title says so: ${thu.label}`);
+    }
+  }
+});
+
+test('[IB-009] the climbing on a Base or Build Thursday is the same as before, ramp and energy system included', () => {
+  const climbing = (week, focus) => Program.build(fbPlan({ focus }), fbDay(week, 3)).exercises.slice(1);
+  assertEq(climbing(1, 'boulder').map(e => [e.name, e.prescribedTarget.value]), [['Projecting (mid-grade)', 75]]);
+  assertEq(climbing(7, 'boulder').map(e => [e.name, e.prescribedTarget.value]), [['Limit boulders', 4]]);
+  assertEq(climbing(8, 'sport').map(e => [e.name, e.prescribedTarget.value]), [['60/60 intervals', 20]]);
+  const ramped = Program.build(fbPlan({ focus: 'sport' }), fbDay(2, 3));
+  assertEq(ramped.energySystem, 'Aerobic capacity', 'the Base ramp finds its sessions by this');
+  assertEq(ramped.exercises[1].prescribedTarget, { value: 11, unit: 'routes' }, 'week 2 still ramps 10 → 11');
+  assert(!ramped.exercises[0].rampedFrom && ramped.exercises[0].prescribedSets === 2, 'and never the hangs');
+});
+
+test('[IB-009] a recovery week cuts the Thursday hangs like everything else', () => {
+  for (const week of [4, 6]) { // deload, and the deload that carries the retest
+    const thu = Program.build(fbPlan(), fbDay(week, 3));
+    assertEq(thu.exercises[0].prescribedSets, 1, `wk${week}`);
+    assert(/deload/i.test(thu.exercises[0].sets) && thu.deloadNote, `wk${week}: and says why`);
+  }
+  const cut = Program.build(fbPlan({ earlyVolumeCuts: [{ from: fbDay(7, 0), to: fbDay(8, 0) }] }), fbDay(7, 3));
+  assertEq(cut.exercises[0].prescribedSets, 1, 'an accepted early cut as well');
+});
+
+// Stored results are matched by their place in the list, so a hang put in front of a day
+// already logged would show Thursday's climbing under "max hangs".
+test('[IB-009] a Thursday logged before the hangs existed keeps the list it was logged with', () => {
+  const thu = fbDay(8, 3), sat = fbDay(8, 5);
+  const circuit = over => ({ sessionId: 'thu-6060-threshold', exercises: [{ name: '60/60 intervals', kind: 'circuit', actual: {}, notes: '', ...over }] });
+  const build = (day, iso = thu) => Program.build(fbPlan({ focus: 'sport', days: { [thu]: day } }), iso);
+  const names = s => s.exercises.map(e => e.name);
+  for (const logged of [{ actual: { reps: 20, rpe: 8 } }, { notes: 'felt good' }, { actual: '20 min RPE 8' }]) {
+    const s = build(circuit(logged));
+    assertEq([names(s), s.label], [['60/60 intervals'], '60/60 threshold intervals (Build)'], JSON.stringify(logged));
+    assert(!build(circuit(logged), sat).densityNote, 'only two hard days that week, so Saturday keeps its volume');
+  }
+  assertEq(names(build({ ...circuit({}), status: 'completed' })), ['60/60 intervals'], 'marked completed without numbers is done as well');
+  const both = ['Thursday max hangs', '60/60 intervals'];
+  assertEq(names(build(circuit({}))), both, 'opened or checked in, but nothing logged: the new session');
+  assertEq(names(build(undefined)), both);
+  assertEq(names(build({ readiness: { sleep: 4 } })), both);
+  const withHang = name => ({ exercises: [{ name, kind: 'hangboard', actual: {}, notes: '' }, circuit({ actual: { reps: 20 } }).exercises[0]] });
+  assertEq(names(build(withHang('Thursday max hangs'))), both, 'hangs skipped, climbing logged: still two lines');
+  assertEq(names(build(withHang('Thursday max hangs — off'))), both, 'logged during a finger-tweak return: still two lines');
+  assertEq(names(build(circuit({ actual: { reps: 20 } }), addIsoDays(thu, 7))), both, 'and the next Thursday is not affected');
+});
+
 // ─── ADR-0006: PE two-band model (closes KG-C5) ──────────────────────────
 // Band 1 (aerobic power / anaerobic capacity) lives in Build; band 2
 // (anaerobic lactic, RPE 9.5–10) only inside the final ≤4 weeks, with

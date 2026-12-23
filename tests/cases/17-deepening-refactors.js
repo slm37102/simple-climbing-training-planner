@@ -41,6 +41,51 @@ test('Loads.resolveForDay owns the previous-same-session scan — ADR-0009 progr
   assert(eff.reason.some(r => /targets hit/.test(r)), 'progression step must appear in the reason trail');
 });
 
+// The hang's own history (ADR-0026). Asserted on the reason trail and on a set missed, so that
+// these don't depend on how big a progression step is.
+test('[IB-009] the Thursday hang continues from the last Thursday it was done, whatever climbing came after it', () => {
+  const plan = focus => ({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } });
+  const benchmarks = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }; // Base band 2–6.5 kg, Build 8.5–13 kg
+  const thursday = n => datesAddDays('2026-05-07', (n - 1) * 7);
+  const at = (n, focus = 'hybrid') => Program.build(plan(focus), thursday(n));
+  // A stored Thursday: the hang (kg, or null when skipped), then the climbing.
+  const logged = (n, kg) => {
+    const { sessionId, exercises: [hang, climb] } = at(n);
+    return [thursday(n), { sessionId, exercises: [
+      { name: hang.name, kind: hang.kind, actual: kg == null ? {} : { kg, rpe: 8.5, sets: 1, reps: 3 } },
+      { name: climb.name, kind: climb.kind, actual: { reps: 5, rpe: 8 } }
+    ] }];
+  };
+  const resolve = (n, days) => {
+    const s = at(n);
+    return Loads.resolveForDay({ exercise: s.exercises[0], exerciseIndex: 0, sessionId: s.sessionId, dateISO: thursday(n), days, benchmarks });
+  };
+  const from = (r, text) => assert(r.reason.some(x => x.includes(text)), `expected "${text}" in ${JSON.stringify(r.reason)}`);
+
+  assert(at(1).sessionId !== at(2).sessionId, 'fixture: hybrid Base alternates two Thursday sessions');
+  const next = resolve(2, [logged(1, 5)]);
+  assertEq(next.suggestedKg, 5);
+  from(next, 'prev 5kg');
+  assert(!next.reason.some(r => /layoff/.test(r)), 'seven days is no layoff, even though this session was last climbed never');
+
+  const two = resolve(3, [logged(1, 5), logged(2, null)]);
+  from(two, 'prev 5kg');
+  from(two, '14 days'); // a skipped hang is not a load, and it does not restart the clock
+
+  from(resolve(2, []), 'midpoint');
+  const monday = ['2026-05-11', { sessionId: 'mon-hangboard-base', exercises: [
+    { name: '7/3 Repeaters', kind: 'hangboard', actual: { kg: 0, rpe: 8 } }, { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 3, rpe: 8.5 } }] }];
+  from(resolve(2, [logged(1, 5), monday]), 'prev 5kg');
+  from(resolve(2, [monday]), 'midpoint');
+  // Build is a heavier band under its own name, so it starts from that band like Monday's does.
+  from(resolve(7, [logged(5, 6)]), 'midpoint');
+  from(resolve(8, [logged(7, 10)]), 'prev 10kg');
+  // A Thursday from before the hangs: its first line is the climbing, not a hang.
+  from(resolve(8, [[thursday(7), { sessionId: 'thu-limit', exercises: [{ name: 'Limit boulders', kind: 'limit-boulder', actual: { reps: 4, rpe: 9 } }] }]]), 'midpoint');
+  // Future entries never count.
+  from(resolve(2, [logged(1, 5), logged(3, 9)]), 'prev 5kg');
+});
+
 test('Program.resolveForSettings derives peakType — trip plans keep their 2-week taper shape', () => {
   const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'trip' };
   // Wk 11 Monday: trip taper spans wks 11–12 (ADR-0007); the positional

@@ -33,7 +33,7 @@ A **deload Monday session at the end of the Base phase** that replaces the norma
 
 ## Finger-tweak return
 
-A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus and max-hang tests are switched off, and volume is left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
+A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus, max-hang tests and Thursday's hangs are switched off, and the sets that stay are left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
 
 ## Tweak ceiling
 
@@ -49,11 +49,19 @@ A result below zero is an **assisted load**: weight taken off, so more negative 
 
 One of the seven weekly slots, determined by day-of-week (not cycle day index):
 
-- `mon-main` — Hangboard + S&C
+- `mon-main` — Hangboard + S&C (a hard fingerboard day)
 - `tue-light` — mobility / skill drills
 - `wed`, `fri` — rest
-- `thu-main`, `sat-main` — climbing session (boulder or sport flavor)
+- `thu-main`, `sat-main` — climbing session (boulder or sport flavor). In Base and Build, Thursday opens with max hangs and is a hard fingerboard day too
 - `sun-optional` — open climbing
+
+## Hard fingerboard day
+
+A day with near-maximal hangs (RPE 8–9 or more): Monday and Thursday in Base and Build, Monday only in Peak and Taper (`docs/adr/0026-light-no-hangs-daily-second-hard-hang-day.md`). Two a week is the limit. Thursday's hangs keep their own loads, separate from Monday's. Not the same thing as a *near-maximal finger day* (`docs/adr/0016-weekly-finger-density-guard.md`), which also counts hard climbing.
+
+## Light no-hangs
+
+The daily finger warm-up: repeaters at 20–30% effort with the feet on the floor. On every training day and rest day, never on the day before the goal. They are a checklist line, not an exercise: no load, no log, and they don't count as a hard fingerboard day.
 
 ## Week flavor
 
@@ -63,6 +71,6 @@ Each week is biased toward either **boulder** or **sport** climbing. The plan's 
 - `focus: 'sport'` → all Thu/Sat sessions are sport-flavored
 - `focus: 'hybrid'` → odd weeks boulder, even weeks sport (alternating) — **in Peak and Taper only**
 
-This affects Thu/Sat sessions only — Monday's hangboard protocol is determined by phase, not flavor.
+This affects what Thu/Sat climb. The hangs, Monday's and Thursday's, are determined by phase, not flavor.
 
 **In Base and Build, hybrid mixes within the week instead (ADR-0010):** the energy system is fixed per slot and `weekFlavor` just picks the format alternating inside it, not the identity of the whole week. Base needs no special case (its Thu/Sat templates already alternate two aerobic-appropriate formats every week). In Build, Thursday is always limit bouldering (`thu-limit`); Saturday alternates boulder triples (odd weeks) with the 60/60 threshold session (even weeks, `sat-6060-threshold` — the same content that serves sport-focus Thursday). `sat-4x4-build` (route 4×4) no longer appears in hybrid mode at all.
