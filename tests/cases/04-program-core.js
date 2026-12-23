@@ -537,7 +537,7 @@ test('[ADR-0007] resolveDate peakType=trip stretches taper to 2 wks', () => {
 test('[ADR-0007] day before the goal is a forced rest day (rest-pre-goal)', () => {
   // 12-wk cycle from 2026-05-04 ends 2026-07-26 → day before = Sat 2026-07-25
   const ctx = Program.resolveDate('2026-07-25', '2026-05-04', 12);
-  assertEq(ctx.slot, 'sat-main', 'fixture: totalDays−2 lands on a Saturday main slot');
+  assertEq([ctx.dow, ctx.slot, ctx.isMain], [6, 'rest', false], 'a Saturday, but not one of the main sessions to log (IB-101)');
   const sess = Program.prescribeForContext(ctx, 'hybrid');
   assertEq(sess.sessionId, 'rest-pre-goal');
   assert(sess.isRest, 'must be a rest day');

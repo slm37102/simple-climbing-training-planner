@@ -6,7 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today } from '../dates.js';
-import { isAnswerOnly } from '../exercise-inputs.js';
+import { isAnswerOnly, isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
@@ -418,26 +418,19 @@ export function renderLog(root) {
 
     const html = plans.map(plan => {
       const startISO = Program.effectiveStart(plan.settings);
-      const cycleWeeks = Program.cycleWeeksOf(plan.settings);
-      const pattern = Program.buildPhasePattern(cycleWeeks, plan.settings?.peakType);
+      const phaseRanges = rangesFromPattern(Program.phasePattern(plan.settings));
 
-      // Expected main sessions per phase (3 main days/week × weeks in phase) — per-plan.
-      const phaseWeekCount = { base: 0, build: 0, peak: 0, taper: 0 };
-      pattern.forEach(p => { phaseWeekCount[p.phase]++; });
-      const expectedSessions = {
-        base:  phaseWeekCount.base  * 3,
-        build: phaseWeekCount.build * 3,
-        peak:  phaseWeekCount.peak  * 3,
-        taper: phaseWeekCount.taper * 3,
-      };
-      // A plan with a comp date ends on the comp, so its last week can have fewer (ADR-0028).
-      if (Program.goalDateOf(plan.settings)) {
-        const lastWeek = Program.planDays(plan.settings).slice((cycleWeeks - 1) * 7);
-        expectedSessions.taper += lastWeek.filter(iso => Program.resolveForSettings(plan.settings, iso).isMain).length - 3;
+      // The plan's main sessions and those done, by week and slot: after "Extend plan" a week
+      // can run twice (ADR-0008), and it still is the same three sessions.
+      const planned = { base: new Set(), build: new Set(), peak: new Set(), taper: new Set() };
+      const done    = { base: new Set(), build: new Set(), peak: new Set(), taper: new Set() };
+      for (const iso of Program.planDays(plan.settings)) {
+        const { isMain, phase, weekIdx, slot } = Program.resolveForSettings(plan.settings, iso);
+        if (!isMain) continue;
+        planned[phase].add(`${weekIdx} ${slot}`);
+        if (isSessionDone(plan.days?.[iso])) done[phase].add(`${weekIdx} ${slot}`);
       }
-      const phaseRanges = rangesFromPattern(pattern);
 
-      const loggedByPhase = { base: 0, build: 0, peak: 0, taper: 0 };
       const rpeByPhase    = { base: [], build: [], peak: [], taper: [] };
       const setsByPhase   = { base: 0, build: 0, peak: 0, taper: 0 };
 
@@ -447,11 +440,10 @@ export function renderLog(root) {
         if (startISO) {
           const ctx = Program.resolveForSettings(plan.settings, date);
           if (ctx && !ctx.outOfCycle && ctx.slot !== 'goal') ph = ctx.phase; // the comp is no training session
-        } else if (entry.phase && Object.prototype.hasOwnProperty.call(loggedByPhase, entry.phase)) {
+        } else if (PHASES.includes(entry.phase)) {
           ph = entry.phase;
         }
         if (!ph) continue;
-        loggedByPhase[ph]++;
         for (const ex of (entry.exercises || [])) {
           const a = ex.actual;
           if (a && typeof a === 'object') {
@@ -462,8 +454,8 @@ export function renderLog(root) {
       }
 
       const phaseRows = PHASES.map(ph => {
-        const logged   = loggedByPhase[ph];
-        const expected = expectedSessions[ph];
+        const logged   = done[ph].size;
+        const expected = planned[ph].size;
         const pct      = expected ? Math.min(100, Math.round((logged / expected) * 100)) : 0;
         const rpes     = rpeByPhase[ph];
         const avgRpe   = rpes.length

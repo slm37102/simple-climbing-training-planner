@@ -101,8 +101,13 @@ export function wasDone(day, ex) {
   return day?.status === 'completed' || !!actualHasResult(ex?.actual);
 }
 
+// Does the day count as a session done, for every count and dot (IB-101)? Marked completed, or
+// a result on some exercise. A check-in or a note alone is not a session.
+export function isSessionDone(day) {
+  return day?.status === 'completed' || !!day?.exercises?.some(ex => actualHasResult(ex?.actual));
+}
+
 // Returns true when an actual object has at least one logged value.
-// Used by Today (progress count) and Calendar (day-completed indicator).
 export function actualHasResult(actual) {
   if (!actual || typeof actual !== 'object') return false;
   return actual.kg != null || actual.sets != null || actual.reps != null ||

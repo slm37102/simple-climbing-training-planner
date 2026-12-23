@@ -87,6 +87,15 @@ test('[IB-094] REGRESSION: Log charts keep assisted loads inside the frame, and 
   }
 });
 
+test('[IB-097] Log charts: after "Extend plan" the weeks go on from where they were', async () => {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', extensions: [{ from: '2026-06-15', days: 14 }] });
+  // Weeks 1, 4 and, two weeks later than first planned, 5.
+  for (const iso of ['2026-05-04', '2026-05-25', '2026-06-15']) Storage.setDay(iso, { status: 'completed', exercises: [{ name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 10, rpe: 8 } }] });
+  const [w1, w4, w5] = (await drawnCharts()).chartHangboard.dots.map(d => d.x);
+  assert(Math.abs((w5 - w1) - (w4 - w1) * 4 / 3) < 0.5, `${w1} ${w4} ${w5}`);
+});
+
 test('[IB-094] Log: opening another tab before the charts are drawn leaves that tab alone', async () => {
   const errors = [], note = e => errors.push(e.message);
   window.addEventListener('error', note);
@@ -237,5 +246,33 @@ test('[IB-091] Log: the taper expects the sessions its last week has, and the co
     const monday = comp < '2026-07-23' ? '2026-07-13' : '2026-07-20';
     assertEq(taperOn(comp, { [monday]: done, [comp]: { status: 'completed', sessionId: 'goal-day', phase: 'taper', exercises: [] } }), `1/${n} sessions`, comp);
   }
-  assertEq(taperOn(null, { '2026-07-20': done }), '1/3 sessions', 'a plan with a start date');
+  assertEq(taperOn(null, { '2026-07-20': done }), '1/2 sessions', 'with a start date the last Saturday is the full rest before the last day');
+});
+
+test('[IB-101] REGRESSION: Log Phases counts the main sessions that were done, each once, and nothing else', () => {
+  const day = (status, actual = {}, more = {}) => ({ status, sessionId: 'x', exercises: [{ kind: 'boulder', name: 'Session', actual }], ...more });
+  const base = (days, settings = {}) => {
+    let text;
+    onLogTab(null, '2026-06-20', days, root => {
+      Storage.setPlanSettings(Storage.getActivePlan().id, settings);
+      renderLog(root);
+      root.querySelector('[data-log-tab="phases"]').click();
+      text = root.querySelector('.badge.base').parentElement.textContent;
+    });
+    return /\d+\/\d+ sessions/.exec(text)[0];
+  };
+  const week1 = {
+    '2026-05-04': day('completed', { rpe: 8 }),                     // Monday
+    '2026-05-05': day('completed', { done: true }),                 // Tuesday: a light day
+    '2026-05-06': { status: 'rest', readiness: { pain: { value: 1 } } },
+    '2026-05-07': day('partial', {}, { readiness: { sleep: 3 } }),  // Thursday: a check-in, nothing trained
+    '2026-05-09': day('completed'),                                 // Saturday: marked completed, no numbers
+    '2026-05-10': day('partial', { done: true }),                   // Sunday: optional
+    '2026-05-11': day('partial', { rpe: 7 }),                       // Monday: half logged
+    '2026-05-14': day('missed')
+  };
+  assertEq(base(week1), '3/18 sessions');
+  // Week 5 was half done when the break came, and runs again after it.
+  const again = { '2026-06-01': day('completed'), '2026-06-15': day('completed'), '2026-06-18': day('completed') };
+  assertEq(base(again, { extensions: [{ from: '2026-06-15', days: 14 }] }), '2/18 sessions');
 });

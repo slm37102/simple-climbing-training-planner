@@ -56,6 +56,22 @@ test('Cycle: summary card shows week progress + cycle bests', () => {
   assert(text.includes('42.5 kg'), text);
 });
 
+test('[IB-101] REGRESSION: Cycle: a session marked completed counts and has its dot, also without numbers', () => {
+  const plan = { anchorMode: 'startDate', startDate: '2026-05-04', compDate: null };
+  const day = (status, actual = {}) => ({ status, exercises: [{ kind: 'boulder', name: 'Session', actual }] });
+  const days = { '2026-05-04': day('completed'), '2026-05-05': day('partial'), '2026-05-07': day('partial', { rpe: 8 }), '2026-05-09': day('missed') };
+  onCycleTab(null, '2026-05-10', (root, text) => {
+    assertEq([...root.querySelectorAll('.cyc-cell .cdot:not(.missed)')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-04', '2026-05-07']);
+    assertEq([...root.querySelectorAll('.cyc-cell .cdot.missed')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-09']);
+    assert(text.includes('2 / 5 sessions'), text.slice(0, 260));
+  }, days, plan);
+  // The last Saturday is the full rest before the last day, so that week has one session less.
+  onCycleTab(null, '2026-07-21', (root, text) => {
+    assert(text.includes('Week 12 of 12') && text.includes('0 / 4 sessions'), text.slice(0, 260));
+    assert(root.querySelector('[data-date="2026-07-25"]').classList.contains('rest'));
+  }, {}, plan);
+});
+
 test('Cycle: summary card shows future-cycle messaging', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
@@ -172,10 +188,10 @@ test('[IB-013] Cycle: the first Monday opens as the strength test, and the next 
 // ─── IB-091 / ADR-0028: the cycle ends on the comp ────────────────────────
 
 // Renders the Cycle tab on `today` for a 12-week plan worked back from `compDate`.
-function onCycleTab(compDate, today, fn, days = {}) {
+function onCycleTab(compDate, today, fn, days = {}, settings = {}) {
   withToday(today, () => {
     resetStorage();
-    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate, cycleWeeks: 12, peakType: 'comp' });
+    Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate, cycleWeeks: 12, peakType: 'comp', ...settings });
     for (const [d, day] of Object.entries(days)) Storage.setDay(d, day);
     const root = document.createElement('div');
     document.body.appendChild(root);

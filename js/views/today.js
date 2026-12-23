@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, actualHasResult, hasEntry, wasTrained, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isSessionDone, hasEntry, wasTrained, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -120,10 +120,10 @@ function cycleStats(plan) {
   let totalSessions = 0;
 
   for (const iso of planDays) {
-    const exList = plan.days?.[iso]?.exercises || [];
-    if (exList.some(ex => actualHasResult(asActualObj(ex?.actual)))) totalSessions++;
+    const day = plan.days?.[iso];
+    if (isSessionDone(day) && iso !== Program.goalDateOf(plan.settings)) totalSessions++; // the comp is no training session
 
-    for (const ex of exList) {
+    for (const ex of day?.exercises || []) {
       const actual = asActualObj(ex?.actual);
       const kg = Number(actual.kg);
       if (!Number.isFinite(kg)) continue;

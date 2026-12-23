@@ -1651,14 +1651,14 @@ export const Program = {
     const weekIdx = Math.min(Math.floor(diffDays / 7) + 1, pattern.length);
     const dayInWeek = diffDays % 7; // 0=Mon
     const dow = d.getDay();
-    // The weekday picks the slot, except on the last days before a comp (ADR-0028): the comp
-    // itself, the full rest before it and, two days before, a Saturday's long climbing session
-    // or a Monday's hangs. Thursday's session stays: the taper has already made it short.
+    // The weekday picks the slot, except for the full rest before the plan's last day (ADR-0007)
+    // and on the last days before a comp (ADR-0028): the comp itself and, two days before it, a
+    // Saturday's long climbing session or a Monday's hangs. Thursday's session stays: the taper
+    // has already made it short.
     const daysLeft = totalDays - 1 - diffDays;
-    const slot = !goalDate ? DOW_TO_SLOT[dow]
-      : daysLeft === 0 ? 'goal'
-      : daysLeft === 1 ? 'rest'
-      : daysLeft === 2 && (dow === 6 || dow === 1) ? 'last-light'
+    const slot = daysLeft === 1 ? 'rest'
+      : goalDate && daysLeft === 0 ? 'goal'
+      : goalDate && daysLeft === 2 && (dow === 6 || dow === 1) ? 'last-light'
       : DOW_TO_SLOT[dow];
     const ph = pattern[weekIdx - 1];
     // Coach-review §8: on a Sunday, look ahead to tomorrow's (Monday's) phase

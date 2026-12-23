@@ -2,7 +2,7 @@
 // phase-tinted day cells, logged dots, comp marker, tap → day detail card.
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
-import { actualHasResult } from '../exercise-inputs.js';
+import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
@@ -126,7 +126,7 @@ export function renderCalendar(root) {
       if (iso === selectedIso) classes.push('selected');
 
       const entry = days[iso];
-      const logged = entry?.exercises?.some(ex => actualHasResult(ex?.actual));
+      const logged = isSessionDone(entry);
       const missed = !logged && entry?.status === 'missed';
       const dot = logged ? '<span class="cdot"></span>' : missed ? '<span class="cdot missed"></span>' : '';
       const comp = activePlan.settings?.compDate === iso ? '<span class="comp-mark"></span>' : '';
@@ -231,7 +231,7 @@ function summaryCardHtml(settings, days = {}) {
     const ctx = on(iso);
     if (ctx.start !== now.start || ctx.weekIdx !== now.weekIdx || ctx.isRest || ctx.slot === 'goal') continue;
     scheduledSessions++;
-    if (days[iso]?.exercises?.some(ex => actualHasResult(ex?.actual))) loggedSessions++;
+    if (isSessionDone(days[iso])) loggedSessions++;
   }
 
   for (const iso of planDays) {
