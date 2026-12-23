@@ -1026,11 +1026,12 @@ function targetCalloutHtml(ex) {
   const label = unitLabel(value, unit);
   // ADR-0015 readiness scaling runs last in the prescription pipeline, so it
   // owns the callout when present. Show the immediate pre-readiness value,
-  // plus the original template when a ramp/cut also ran — without this, a
-  // ramp that readiness cancels out renders as "30 ↑ from 30".
+  // plus the original template when a ramp also ran — without this, a ramp
+  // that readiness cancels out renders as "30 ↑ from 30". Never set together
+  // with originalTarget: readiness leaves an already-cut target alone.
   if (ex.readinessScaledFrom) {
     const { value: rv, unit: ru } = ex.readinessScaledFrom;
-    const base = ex.originalTarget || ex.rampedFrom;
+    const base = ex.rampedFrom;
     if (rv !== value || base) {
       const fromTxt = rv !== value ? `↓ from ${rv} ${unitLabel(rv, ru)}` : '';
       const baseTxt = base && base.value !== rv ? `${fromTxt ? ' · ' : ''}template ${base.value} ${unitLabel(base.value, base.unit)}` : '';

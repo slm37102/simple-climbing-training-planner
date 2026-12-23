@@ -125,7 +125,8 @@ test('[IB-032] REGRESSION: every tier Loads can mint maps to a label the readine
   assertEq(seen.size, 4, 'fixture should exercise all four readiness tiers');
 });
 
-test('[ADR-0015] composes with an existing deload cut (readiness scaling applies on top of the already-cut value)', () => {
+test('[ADR-0015] a deload day that is also Lighter keeps the deload target and both notes', () => {
+  // Was 18 → 10 → 8 until the 2026-08-05 addendum (IB-030): volume is cut once.
   const plan = { settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' }, focus: 'boulder' };
   const ctx = Program.resolveDate('2026-05-30', '2026-05-04', 12); // wk4 Sat, natural deload
   assert(ctx.deload && !ctx.retest, 'fixture must be a natural deload week');
@@ -133,10 +134,101 @@ test('[ADR-0015] composes with an existing deload cut (readiness scaling applies
   assertEq(lighter.sessionId, 'sat-flash-pyramid');
   const pyramid = lighter.exercises.find(e => e.kind === 'boulder');
   assertEq(pyramid.originalTarget, { value: 18, unit: 'problems' }, 'deload records the pre-cut template value');
-  assertEq(pyramid.readinessScaledFrom, { value: 10, unit: 'problems' }, 'readiness scaling composes on top of the deload-cut value: floor(18×0.6)=10');
-  assertEq(pyramid.prescribedTarget, { value: 8, unit: 'problems' }, 'floor(10 × 0.85) = 8');
+  assertEq(pyramid.prescribedTarget, { value: 10, unit: 'problems' }, 'floor(18 × 0.6) = 10, and no second cut');
+  assert(!pyramid.readinessScaledFrom, 'readiness must not claim a cut it did not make');
   assert(lighter.deloadNote, 'the natural deload note must still be present');
   assert(lighter.readinessNote, 'the readiness note must also be present, composing rather than replacing');
+});
+
+// ─── IB-030 / ADR-0015 addendum (2026-08-05): volume is cut once ──────────
+// A Lighter check-in on a day whose volume was already cut used to cut it again,
+// and both cuts round down: limit boulders went 4 → 2 → 1. It now caps intensity
+// only on those days.
+const lighterPlan = (focus, settings) => ({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp', ...settings } });
+const LIGHTER = { label: 'lighter' };
+const NOTE_SCALED = 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
+const NOTE_CAP_ONLY = 'Readiness: lighter — cap on higher-intensity work.';
+
+for (const [cut, noteField, date, settings, from, to] of [
+  ['deload',               'deloadNote',  '2026-05-28', {}, { value: 75, unit: 'min' }, { value: 45, unit: 'min' }],          // wk4 Thu projecting
+  ['taper',                'taperNote',   '2026-07-23', {}, { value: 6, unit: 'problems' }, { value: 3, unit: 'problems' }],  // wk12 Thu comp touch
+  ['accepted early cut',   'deloadNote',  '2026-06-18', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] },
+    { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }],                                                          // wk7 Thu limit boulders
+  ['finger-density guard', 'densityNote', '2026-06-20', {}, { value: 4, unit: 'sets' }, { value: 2, unit: 'sets' }],          // wk7 Sat triples
+]) {
+  test(`[IB-030] ${cut} + Lighter: volume is cut once, the ≤8.5 cap still applies`, () => {
+    const plan = lighterPlan('boulder', settings);
+    const normal = Program.build(plan, date);
+    const lighter = Program.build(plan, date, null, LIGHTER);
+    assert(normal[noteField], `fixture: the ${cut} must have fired`);
+    assertEq(lighter.exercises[0].originalTarget, from);
+    assertEq(lighter.exercises[0].prescribedTarget, to, 'the first cut stands as it is');
+    assertEq(lighter.exercises.map(e => e.prescribedTarget), normal.exercises.map(e => e.prescribedTarget), 'every target matches the same day at Normal');
+    assert(!lighter.exercises.some(e => e.readinessScaledFrom), 'readiness made no volume cut, so it must not record one');
+    assert(lighter.exercises[0].rpeRange[1] > 8.5 && lighter.exercises[0].readinessCapNote, 'the intensity cap is what Lighter still does here');
+    assertEq(lighter.notes, [normal[noteField], NOTE_CAP_ONLY], 'one note about volume, one about intensity');
+  });
+}
+
+test('[IB-030] a cut Monday has no climbing target, and the note no longer claims one was scaled', () => {
+  const monday = Program.build(lighterPlan('sport'), '2026-05-25', null, LIGHTER); // wk4 Mon, deload
+  assert(monday.deloadNote && !monday.exercises.some(e => e.prescribedTarget), 'fixture: a deload Monday of hangs and pull-ups');
+  assertEq(monday.readinessNote, NOTE_CAP_ONLY);
+});
+
+test('[IB-030] uncut and ramped Lighter days still scale ×0.85, with the full note', () => {
+  const plan = lighterPlan('boulder');
+  const uncut = Program.build(plan, '2026-05-09', null, LIGHTER); // wk1 Sat
+  assertEq(uncut.exercises[0].readinessScaledFrom, { value: 18, unit: 'problems' });
+  assertEq(uncut.exercises[0].prescribedTarget, { value: 15, unit: 'problems' });
+  assertEq(uncut.notes, [NOTE_SCALED]);
+  const ramped = Program.build(plan, '2026-05-16', null, LIGHTER); // wk2 Sat: the ramp stamps rampedFrom, which is not a cut
+  assertEq(ramped.exercises[0].rampedFrom, { value: 18, unit: 'problems' });
+  assertEq(ramped.exercises[0].readinessScaledFrom, { value: 20, unit: 'problems' });
+  assertEq(ramped.exercises[0].prescribedTarget, { value: 17, unit: 'problems' });
+  assertEq(ramped.notes, [ramped.rampNote, NOTE_SCALED]);
+});
+
+test('[IB-030] a suggest-rest morning on a cut day: declining cuts once too, accepting still swaps', () => {
+  const plan = lighterPlan('boulder'); // wk4 Sat, deload
+  const declined = Program.build(plan, '2026-05-30', null, { label: 'suggestRest' });
+  assertEq(declined.exercises[0].prescribedTarget, { value: 10, unit: 'problems' });
+  const accepted = Program.build(plan, '2026-05-30', null, { label: 'suggestRest', acceptRestSwap: true });
+  assertEq(accepted.sessionId, 'readiness-rest-swap');
+});
+
+test('[IB-030] no target is cut twice in any plan shape', () => {
+  for (const focus of ['hybrid', 'boulder', 'sport']) {
+    for (const cycleWeeks of [8, 12, 16, 20, 24, 32, 40]) {
+      for (const peakType of ['comp', 'trip']) {
+        for (const earlyVolumeCuts of [[], [{ from: '2026-05-04', to: addIsoDays('2026-05-04', cycleWeeks * 7) }]]) {
+          const plan = lighterPlan(focus, { cycleWeeks, peakType, earlyVolumeCuts });
+          for (let day = 0; day < cycleWeeks * 7; day++) {
+            const date = addIsoDays('2026-05-04', day);
+            const twice = (Program.build(plan, date, null, LIGHTER).exercises || []).filter(e => e?.originalTarget && e?.readinessScaledFrom);
+            assertEq(twice.map(e => e.name), [], `${focus}/${cycleWeeks}wk/${peakType} ${date}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('[IB-030] Today shows the deload target, not a readiness target, on a deload day that is also Lighter', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.updatePlan(plan.id, { focus: 'boulder' });
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  sessionStorage.setItem('todaySelectedDate', '2026-05-30'); // wk4 Sat, natural deload
+  Storage.setDay('2026-05-30', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }); // avg 3.0 → Lighter
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    assertEq(root.querySelector('.callout').textContent.replace(/\s+/g, ' ').trim(), 'Deload target10 problems 18 problems');
+    assert(!/Readiness target/.test(root.textContent), 'readiness did not set this target');
+    assert(root.textContent.includes(NOTE_CAP_ONLY) && !/targets scaled/.test(root.textContent), 'only the deload note may claim a volume cut');
+  } finally { root.remove(); }
 });
 
 test('[ADR-0015] REGRESSION: suggest-rest banner renders on Today with accept/decline, and accept persists + renders the swap', () => {

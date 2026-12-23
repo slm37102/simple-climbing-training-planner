@@ -969,6 +969,11 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // climbing-kind siblings don't run that hot outside Peak/PE work). Hangboard/
 // pullup are untouched here; their readiness modulation is already the
 // existing kg-side readinessMultiplier in Loads.resolveEffective.
+//
+// Volume is cut once (ADR-0015 addendum 2026-08-05): a target some volume cut has
+// already lowered carries originalTarget and is left alone, because both cuts
+// round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
+// which is not a cut, so a ramped target still scales.
 function applyReadinessLighter(session) {
   if (!session?.exercises) return session;
   const out = {
@@ -976,7 +981,7 @@ function applyReadinessLighter(session) {
     exercises: session.exercises.map(ex => {
       if (!ex || !CLIMBING_KINDS.has(ex.kind)) return ex;
       const next = { ...ex };
-      if (next.prescribedTarget) {
+      if (next.prescribedTarget && !next.originalTarget) {
         next.readinessScaledFrom = next.prescribedTarget;
         next.prescribedTarget = scaleTarget(next.prescribedTarget, READINESS_LIGHTER_MULTIPLIER);
       }
@@ -986,7 +991,12 @@ function applyReadinessLighter(session) {
       return next;
     })
   };
-  out.readinessNote = 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
+  // The cut's own note already covers volume, so this one drops that claim. Read
+  // off the notes, not originalTarget: a cut Monday has no climbing target to stamp.
+  const alreadyCut = session.deloadNote || session.taperNote || session.densityNote;
+  out.readinessNote = alreadyCut
+    ? 'Readiness: lighter — cap on higher-intensity work.'
+    : 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
   return out;
 }
 
@@ -1121,7 +1131,8 @@ function applyTweakReturn(session) {
 //     where that chain applies its ceiling (ADR-0017).
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
-//     pre-cut and only display correctly if the cut runs exactly once.
+//     pre-cut and only display correctly if the cut runs exactly once. The
+//     readiness gate keeps to it too: it never scales a target already cut.
 //   • A pass that scales a prescribedTarget records provenance on the
 //     exercise: originalTarget (cuts), rampedFrom (ramp), readinessScaledFrom
 //     (readiness gate). Views render target provenance from these.
