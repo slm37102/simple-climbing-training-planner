@@ -34,3 +34,7 @@ The grill also ran a **total-dose check** (see `docs/research/` briefs): with th
 - `docs/training-philosophy.md`: retitle the deload section to "every 4th week", remove the KG-B3 divergence note.
 - `sw.js`: bump `CACHE`.
 - **Effective-from:** apply from the **next** cycle. `buildPhasePattern` is a pure derivation, so shipping this mid-cycle would silently shift the in-flight (Firebase-logged) cycle's deload weeks — note it in the release.
+
+## Addendum (2026-12-23) — one plan shape recovers in Peak (IB-002)
+
+Deloads sit inside Base and Build, with one exception since [ADR-0024](0024-eight-week-trip-recovery-week.md): an 8-week trip or project cycle has a single recovery week, week 5, the first Peak week. The four hard weeks before it are one more than 3:1 asks for, at the outer edge of Hörst's bound.

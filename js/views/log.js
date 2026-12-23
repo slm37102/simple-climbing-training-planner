@@ -315,8 +315,11 @@ export function renderLog(root) {
         const startISO = Program.effectiveStart(plan.settings);
         const cycleWeeks = Program.cycleWeeksOf(plan.settings);
         const color    = plan.color || '#5FD4E8';
-        const hbPts = [], puPts = [];
+        const puPts = [];
         const rpeMap = {};
+        // One point a week, the heaviest hang: Base and Build weeks hold two hang sessions
+        // with a load each (ADR-0026), and both would draw as a zigzag.
+        const bestHang = {};
 
         // Current week index for this plan (clamped into cycle) — the range window's right edge.
         let curWeek = cycleWeeks;
@@ -336,7 +339,7 @@ export function renderLog(root) {
           for (const ex of (entry.exercises || [])) {
             const a = ex.actual;
             if (!a || typeof a !== 'object') continue;
-            if (ex.kind === 'hangboard' && a.kg != null) hbPts.push({ x: w, y: a.kg });
+            if (ex.kind === 'hangboard' && a.kg != null) bestHang[w] = Math.max(bestHang[w] ?? -Infinity, a.kg);
             if (ex.kind === 'pullup'    && a.kg != null) puPts.push({ x: w, y: a.kg });
             if (a.rpe != null) { (rpeMap[w] = rpeMap[w] || []).push(a.rpe); }
           }
@@ -345,7 +348,7 @@ export function renderLog(root) {
         const rpePts = Object.entries(rpeMap).map(([w, arr]) =>
           ({ x: +w, y: arr.reduce((s, v) => s + v, 0) / arr.length }));
 
-        hbSeries.push({ label: plan.name, color, points: hbPts });
+        hbSeries.push({ label: plan.name, color, points: Object.entries(bestHang).map(([w, kg]) => ({ x: +w, y: kg })) });
         puSeries.push({ label: plan.name, color, points: puPts });
         rpeSeries.push({ label: plan.name, color, points: rpePts });
       }

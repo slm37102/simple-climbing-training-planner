@@ -11,11 +11,12 @@
 // globalBenchmarks.history) -> flags. Nothing here mutates anything — the
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
-import { daysBetween, addDays } from './dates.js';
+import { daysBetween, addDays, mondayDow } from './dates.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
 const READINESS_DROP_THRESHOLD = 0.5; // 1-5 scale points, app convention
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function readinessScore(r) {
   if (!r) return null;
@@ -54,8 +55,9 @@ export function readinessTrendSignal(days, asOfIso) {
   };
 }
 
-// The last two logged occurrences of a given exercise kind across all days,
-// in chronological order — each needs both kg and rpe logged to count.
+// The last logged occurrence of a given exercise kind, and the one before it on the same
+// weekday, in chronological order — each needs both kg and rpe logged to count. Monday's
+// and Thursday's hangs have their own loads (ADR-0026), so only the weekday is like for like.
 function lastTwoOccurrences(days, kind, asOfIso) {
   const occ = [];
   for (const [iso, day] of days || []) {
@@ -67,8 +69,12 @@ function lastTwoOccurrences(days, kind, asOfIso) {
     }
   }
   occ.sort((a, b) => a.iso.localeCompare(b.iso));
-  return occ.slice(-2);
+  const latest = occ.pop();
+  const prev = occ.filter(o => o.iso < latest.iso && weekday(o.iso) === weekday(latest.iso)).pop();
+  return [prev, latest];
 }
+
+const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 
 // 2 consecutive load-matched hangboard/pullup sessions with avg RPE above
 // the target range at non-increased kg. Requires the logged exercise to
@@ -87,7 +93,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
     if (prevAbove && latestAbove && kgNotIncreased) {
       return {
         key: 'rpe-drift',
-        message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 sessions in a row at the same load.`,
+        message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row at the same load.`,
         ...(tweakArmed && kind === 'hangboard'
           ? { action: 'No max test during your finger-tweak return — go lighter until the RPE is back on target', actionKey: 'go-lighter' }
           : { action: 'Confirm with a micro-retest before adjusting anything', actionKey: 'confirm-retest' })

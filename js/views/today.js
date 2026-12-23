@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
-import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import {
@@ -39,12 +39,6 @@ function asActualObj(a) {
     return { raw: a };
   }
   return a;
-}
-
-// Has the athlete entered anything on this stored exercise? Looser than
-// actualHasResult on purpose (a note counts): a false here lets a save replace it.
-function hasEntry(e) {
-  return !!e?.notes || Object.keys(asActualObj(e?.actual)).length > 0;
 }
 
 function n(v) { return v == null || v === '' ? '' : v; }
@@ -101,7 +95,7 @@ function postGoalRetestCardHtml(session, date) {
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
     <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
-      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session.sessionId)).join('')}
+      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
     </div>
     ${retestBenchmarkSection(session, date)}
     ${tweakStartHtml(date)}
@@ -450,8 +444,10 @@ function belayerBoxHtml(date, belayer) {
 
 // Entries are matched to exercises by position, so once there is one the session must
 // stay the one it was made on. "Completed" counts: the athlete did what was on screen.
+// Thursday's hangs don't: every version opens with the same ones (ADR-0026), and they are
+// often logged before the belayer turns up.
 function belayerLocked(day) {
-  return day.status === 'completed' || (day.exercises || []).some(hasEntry);
+  return day.status === 'completed' || (day.exercises || []).some(ex => ex.kind !== 'hangboard' && hasEntry(ex));
 }
 
 // Updates the buttons in place. Redrawing them would swallow a tap that is also what
@@ -706,7 +702,7 @@ export function renderToday(root) {
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks: Storage.get().benchmarks, dateISO: date });
-  const { warmup, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
+  const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
   const env = bannerEnv({
     activePlan, date, gap, readinessGateLabel, session,
@@ -719,7 +715,7 @@ export function renderToday(root) {
 
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
-      <ul class="checklist">${Warmup.restRecoveryChecklist().map((t,i) =>
+      <ul class="checklist">${Warmup.restRecoveryChecklist(session).map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)"><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
       <p class="muted">Recovered well? It will improve tomorrow's readiness.</p>
       ${tweakStartHtml(date)}</div>`;
@@ -761,10 +757,11 @@ export function renderToday(root) {
       <p class="muted" data-readiness-summary style="margin:4px 0 0">Avg ${rdAvg ? rdAvg.toFixed(1) : '—'} → <b>${rdLabel}</b> ${multiplier ? `(×${multiplier})` : ''}</p>
       <details class="muted" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
-        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest) and the ±5% RPE
-        step are an app convention, not clinical thresholds — the direction is
-        sound, the exact numbers aren't validated. Trust your own logged trends
-        over the multiplier, and adjust it if it consistently reads wrong for you.
+        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
+        logged effort moves the next load, are an app convention, not clinical
+        thresholds — the direction is sound, the exact numbers aren't validated.
+        Trust your own logged trends over the multiplier, and adjust it if it
+        consistently reads wrong for you.
       </details>
     </div>
     <div class="card" style="margin-top:10px">
@@ -775,11 +772,11 @@ export function renderToday(root) {
 
   // Warm-up — collapsed
   if (warmup.length) {
-    const checkedCount = Object.values(dayLog?.warmup || {}).filter(Boolean).length;
+    const ticked = key => !!dayLog?.warmup?.[key];
     body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details>
-      <summary>Warm-up <span class="count">${checkedCount}/${warmup.length}</span></summary>
+      <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
       <ul class="checklist">${warmup.map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${i}" ${dayLog?.warmup?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
+        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
       ${warmupDrillPickerHtml(skillDrills, dayLog?.warmupDrill)}
     </details></div>`;
   }
@@ -787,7 +784,7 @@ export function renderToday(root) {
   // Exercises — accordion cards, first open
   body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
-    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session.sessionId)).join('')}
+    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session)).join('')}
   </div>`;
 
   // Session feel + notes + status
@@ -1137,7 +1134,7 @@ function warmupDrillPickerHtml(drills, selectedKey) {
   </div>`;
 }
 
-function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
+function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
   const stored = (dayLog.exercises || [])[i] || {};
   const actual = asActualObj(stored.actual);
   const notes = stored.notes || '';
@@ -1165,14 +1162,13 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
     suggestion = Loads.resolveForDay({
       exercise: ex,
       exerciseIndex: i,
-      sessionId,
+      sessionId: session.sessionId,
       dateISO: date,
       days: Storage.listDays(),
       readinessMultiplier: readinessMult,
-      // ADR-0014: an amber pain check-in holds the ADR-0009 progression.
-      // IB-028: the hold condition (amber pain / retest / deload / taper, in that
-      // precedence) is Loads' — the view only supplies the day's context.
-      holdProgression: Loads.holdProgressionFor({ ctx, dayLog }),
+      // IB-028: when progression is held (pain, a recovery week, a taper) is Loads'
+      // to say. The view only supplies the day.
+      holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session }),
     });
     const [lo, hi] = suggestion?.range || [];
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
@@ -1261,6 +1257,7 @@ function notesField(i, value, openByDefault) {
 function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   function getOrInitDay() {
     const cur = Storage.getDay(date) || {};
+    const logged = (cur.exercises || []).some(hasEntry) ? cur.exercises : [];
     return {
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
@@ -1282,10 +1279,11 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // IB-058: frozen once something is entered on an exercise, not at the first
       // save. That first save is usually a readiness tap, made before the gate has
       // acted, so a Lighter Peak-sport day would log its 60/60 as "30/30".
-      exercises: (cur.exercises || []).some(hasEntry) ? cur.exercises : session.exercises.map(ex => ({
+      // A changed belayer answer leaves only the hangs (ADR-0027), so add what comes after.
+      exercises: [...logged, ...session.exercises.slice(logged.length).map(ex => ({
         name: ex.name, kind: ex.kind, optional: ex.optional,
         prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual:{}, notes:''
-      })),
+      }))],
       sessionNotes: cur.sessionNotes || '',
       warmup: cur.warmup || {},
       cooldown: cur.cooldown || {},
@@ -1325,9 +1323,9 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
         const answer = btn.dataset.belayer === 'yes';
         Storage.setDay(date, {
           belayer: day.belayer === answer ? null : answer,
-          // An earlier save (a check-in) stored the name of the session being left. Nothing
-          // is logged on it, so clear it; the next save stores the one now on screen.
-          ...(day.exercises && { sessionId: null, exercises: [] })
+          // An earlier save (a check-in, a hang) stored the name of the session being left.
+          // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
+          ...(day.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) })
         });
       }
       renderToday(root);
@@ -1377,7 +1375,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
           dateISO: date,
           days: Storage.listDays(),
           readinessMultiplier: multiplier,
-          holdProgression: Loads.holdProgressionFor({ ctx, dayLog: d }),
+          holdProgression: Loads.holdProgressionFor({ ctx, dayLog: d, session }),
         });
         if (eff && eff.suggestedKg != null) {
           btn.textContent = `Suggested: ${eff.suggestedKg} kg → tap to use`;

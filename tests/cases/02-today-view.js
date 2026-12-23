@@ -197,6 +197,41 @@ test('Today: stepper +/- click clears data-default and persists', () => {
   } finally { root.remove(); }
 });
 
+test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
+  const thu = '2026-06-18'; // wk 7, Build
+  const open = (day, fn) => {
+    resetStorage();
+    const plan = Storage.getActivePlan();
+    Storage.updatePlan(plan.id, { focus: 'sport' });
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    Storage.setDay(thu, day);
+    sessionStorage.setItem('todaySelectedDate', thu);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { renderToday(root); fn(root); } finally { root.remove(); }
+  };
+  const set = (root, sel, v) => { const el = root.querySelector(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const titles = root => [...root.querySelectorAll('[data-ex] .acc-title')].map(t => t.textContent);
+  const stored = actual => ({ sessionId: 'thu-6060-threshold', status: 'partial', exercises: [
+    { name: '60/60 intervals', kind: 'circuit', prescribedTarget: { value: 20, unit: 'min' }, rpeRange: [7, 8.5], actual, notes: '' }] });
+
+  open(stored({ reps: 24, rpe: 8 }), root => {
+    assertEq(titles(root), ['60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, '60/60 threshold intervals');
+    assertEq(root.querySelector('#ex-0-reps').value, '24');
+    set(root, '#ex-0-rpe', '7.5');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps, e.actual.rpe]), [['60/60 intervals', 24, 7.5]]);
+  });
+  // Opened and checked in before the update, nothing logged yet: the new session, both lines.
+  open(stored({}), root => {
+    assertEq(titles(root), ['Thursday max hangs', '60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, 'Max hangs + 60/60 threshold intervals');
+    set(root, '#ex-1-reps', '20');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps]), [['Thursday max hangs', undefined], ['60/60 intervals', 20]]);
+  });
+});
+
 test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
   resetStorage();
   Storage.setDay('2026-05-25', { // Monday
@@ -465,6 +500,31 @@ test('[IB-008] Today: the first entry locks the answer, so nothing logged can mo
   onDay(BUILD_THU, { days: { [BUILD_THU]: old } }, root => {
     assert(locked(root) && pressed(root).length === 0, 'locked with neither answer pressed');
     shows(root, 'Limit Bouldering');
+  });
+});
+
+// The hangs come first in every version (ADR-0026), often before anyone knows about a belayer.
+test('[IB-008] Today: logged hangs don\'t lock the answer, and stay when it changes', () => {
+  const set = (root, sel, v) => { const el = root.querySelector(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const stored = () => { const d = Storage.getDay(BUILD_THU); return [d.sessionId, d.exercises.map(e => [e.name, e.kind, e.actual.kg ?? e.actual.reps ?? null])]; };
+  onDay(BUILD_THU, {}, root => {
+    set(root, '#ex-0-kg', '10');
+    assertEq(stored(), ['thu-limit', [['Thursday max hangs', 'hangboard', 10], ['Limit boulders', 'limit-boulder', null]]]);
+    assert(!belayer(root, 'yes').disabled && !/Already logged/.test(hint(root)), 'the hangs are the same in every version');
+    tapBelayer(root, 'yes');
+    shows(root, 'Redpoint practice on lead');
+    assertEq(root.querySelector('#ex-0-kg').value, '10', 'the hang is still there');
+    tapBelayer(root, 'no');
+    tapBelayer(root, 'yes');
+    set(root, '#ex-1-reps', '3');
+    assertEq(stored(), ['thu-lead-redpoint', [['Thursday max hangs', 'hangboard', 10], ['Redpoint attempts', 'route', 3]]], 'each result under its own exercise');
+    assert(belayer(root, 'no').disabled, 'the first climbing entry locks it');
+  });
+  onDay(BUILD_THU, {}, root => {
+    const el = root.querySelector('[data-ex="0"] [data-ex-notes]');
+    el.value = 'left ring finger stiff'; el.dispatchEvent(new Event('change', { bubbles: true }));
+    tapBelayer(root, 'yes');
+    assertEq(Storage.getDay(BUILD_THU).exercises.map(e => [e.name, e.notes]), [['Thursday max hangs', 'left ring finger stiff']], 'a note on the hangs is kept too');
   });
 });
 

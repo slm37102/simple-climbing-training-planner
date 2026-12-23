@@ -55,3 +55,17 @@ Stated precisely, because the original defect was a rule the code didn't deliver
 - **Not** a monitoring signal: this is proactive prescription shaping, so it belongs in the program pipeline, not in `js/monitoring.js` (which stays reactive per ADR-0014).
 
 The RPE ≥ 9.0 near-max threshold, the two-day-per-week cap, and the choice to spend the reduction on volume rather than intensity are **app conventions, unvalidated** (KG-C7 posture) — the 48–72h recovery window they operationalize is coaching consensus, but these specific cut points are this app's own operationalization of it.
+
+## Addendum (2026-12-23) — Thursday's hangs count too (IB-009)
+
+[ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) opens Base and Build Thursdays with max hangs that top out at RPE 9, so the day counts as near-maximal whatever it climbs. The rule and its numbers stand. What that changes, counted over every cycle length from 8 to 40 weeks:
+
+| Week | Near-max days before | Now | Saturday |
+|------|------|------|------|
+| Base | 1 in sport focus, 2 in boulder focus, 1 or 2 in hybrid | 2 | never cut |
+| **Build, sport focus** | 2 | **3** | **4×4 now cut from 3 sets to 1** |
+| Build, boulder focus | 3 | 3 | cut, as before |
+| Build, hybrid | 2, or 3 in the weeks with boulder triples | the same | as before |
+| Peak | 3 | 3 | cut, as before |
+
+So "guard never fires" in the table above no longer holds for Build Saturdays in a sport-focus plan. (Its "0–1" for Base was already off, because Base projecting tops out at RPE 9.)

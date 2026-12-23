@@ -23,7 +23,7 @@ A fixed lead day doesn't solve it. Lead needs a second person, and the plan can'
 - **Only the bold sessions are new.** The others are the app's own sport sessions. They keep every number and gain a line or two on how to lead them.
 - **Sunday can be the third lead day**, still easy and optional. Only its how-to changes, not its effort or length.
 - **A week still has at most two hard days at full volume.** The finger-density guard ([ADR-0016](0016-weekly-finger-density-guard.md)) counts Thursday as it was answered.
-- **Logging locks the answer.** Results are matched to exercises by their place in the list, so switching afterwards would file a redpoint go under limit boulders. Clearing the entries unlocks it.
+- **Logging locks the answer.** Results are matched to exercises by their place in the list, so switching afterwards would file a redpoint go under limit boulders. Clearing the entries unlocks it. Thursday's hangs ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)) don't lock it: every version opens with the same ones, so they keep their place when the answer changes.
 
 ## Where the content comes from
 

@@ -71,6 +71,12 @@ export function howto(ex) {
   return ex.howto ?? HOWTO_BY_KIND[ex.kind] ?? '';
 }
 
+// Has the athlete entered anything on this stored exercise? Looser than actualHasResult
+// on purpose (a note counts): where this is false, a save may replace the stored list.
+export function hasEntry(ex) {
+  return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
+}
+
 // A day where "Belayer today?" was answered and nothing was saved from the session
 // (ADR-0027): saving from a session always stores a status. It was planned, not trained,
 // so the Log, Profile's day count and the missed-session check skip it.

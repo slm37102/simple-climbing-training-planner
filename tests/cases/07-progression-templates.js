@@ -52,10 +52,11 @@ test('[ADR-0009] Base aerobic ramp: wk2 pyramid 10 → 11 routes, ARC 30 → 35 
 test('[ADR-0009] ramp caps at ×1.3 (hard week 4 = wk5) and is absent in hard week 1', () => {
   const wk5 = Program.prescribeForContext(Program.resolveDate('2026-06-04', '2026-05-04', 12), 'sport');
   assertEq(wk5.sessionId, 'thu-route-pyramid');
-  assertEq(wk5.exercises[0].prescribedTarget, { value: 13, unit: 'routes' }, 'round(10 × 1.3) = 13');
+  const routes = s => s.exercises.find(e => e.kind === 'route').prescribedTarget;
+  assertEq(routes(wk5), { value: 13, unit: 'routes' }, 'round(10 × 1.3) = 13');
 
   const wk1 = Program.prescribeForContext(Program.resolveDate('2026-05-07', '2026-05-04', 12), 'sport');
-  assertEq(wk1.exercises[0].prescribedTarget, { value: 10, unit: 'routes' }, 'hard week 1 = template volume');
+  assertEq(routes(wk1), { value: 10, unit: 'routes' }, 'hard week 1 = template volume');
   assert(!wk1.rampNote, 'no rampNote in hard week 1');
 });
 
@@ -85,14 +86,14 @@ test('[ADR-0009] ramp is aerobic-only and Base-only: hangboard, projecting, and 
   assert(!satBuild.rampNote, 'Build sessions must not ramp (ramp is Base-only)');
   // wk3 Thu projecting (Skill / Strength) must not ramp
   const proj = Program.prescribeForContext(Program.resolveDate('2026-05-21', '2026-05-04', 12), 'boulder');
-  assertEq(proj.exercises[0].prescribedTarget, { value: 75, unit: 'min' });
+  assertEq(proj.exercises.find(e => e.kind === 'boulder').prescribedTarget, { value: 75, unit: 'min' });
   // wk8 Thu Build must not ramp (ramp is Base-only). ADR-0010: hybrid Build
   // Thursday is now always thu-limit (was thu-6060-threshold on this
   // even/sport-parity week) — the load-bearing assertion the mixing spec
   // calls out.
   const thuBuild = Program.prescribeForContext(Program.resolveDate('2026-06-25', '2026-05-04', 12), 'hybrid');
   assertEq(thuBuild.sessionId, 'thu-limit');
-  assertEq(thuBuild.exercises[0].prescribedTarget, { value: 4, unit: 'problems' });
+  assertEq(thuBuild.exercises.find(e => e.kind === 'limit-boulder').prescribedTarget, { value: 4, unit: 'problems' });
   assert(!thuBuild.rampNote, 'Build sessions must not carry a rampNote');
 });
 
@@ -125,11 +126,12 @@ test('[IB-085] an accepted early cut scales the authored template, to the depth 
   ]) {
     const plan = acceptCut(rampPlan(focus), cutDay(6, MON));
     const session = Program.build(plan, cutDay(6, dow));
-    const [ex] = session.exercises;
+    const climbing = s => s.exercises.find(e => e.kind !== 'hangboard');
+    const ex = climbing(session);
     assertEq(ex.prescribedTarget, { value: cut, unit: authored.unit }, `${session.sessionId}: cut target`);
     assertEq(ex.originalTarget, authored, `${session.sessionId}: the struck-through original must be the authored template`);
     assert(!ex.rampedFrom, `${session.sessionId}: a cut exercise must not also be ramped`);
-    const [deloaded] = Program.build(plan, cutDay(4, dow)).exercises; // wk4: scheduled deload
+    const deloaded = climbing(Program.build(plan, cutDay(4, dow))); // wk4: scheduled deload
     assertEq(ex.prescribedTarget, deloaded.prescribedTarget, `${session.sessionId}: same depth as a scheduled deload`);
   }
 });
@@ -158,8 +160,9 @@ test('[IB-085] a mid-week acceptance drops ONE week from the ramp, and its spill
   const plan = acceptCut(rampPlan('sport'), cutDay(2, FRI));
   const spill = Program.build(plan, cutDay(3, THU));
   assert(/early volume cut/i.test(spill.deloadNote), 'a day inside the accepted range still gets its cut');
-  assertEq(spill.exercises[0].prescribedTarget, { value: 6, unit: 'routes' }, 'cut from the authored 10, not from a ramped 11 or 12');
-  assertEq(spill.exercises[0].originalTarget, { value: 10, unit: 'routes' });
+  const routes = spill.exercises.find(e => e.kind === 'route');
+  assertEq(routes.prescribedTarget, { value: 6, unit: 'routes' }, 'cut from the authored 10, not from a ramped 11 or 12');
+  assertEq(routes.originalTarget, { value: 10, unit: 'routes' });
   assertEq(spill.notes, [spill.deloadNote], 'no ramp note on a spill-over day either');
 
   // wk3 keeps its own place in the count: only the week holding the start date
@@ -351,18 +354,19 @@ test('[ADR-0009] targetsHit: sets and reps compared against today\'s prescriptio
   assert(!Loads.targetsHit({}, 2, 4), 'no prescribedSets on the exercise → never hit');
 });
 
-test('[ADR-0009] in-range RPE + targets hit progresses +2.5% (was: mirror forever)', () => {
+test('[ADR-0009] in-range RPE + targets hit progresses +2.5% of total load (was: mirror forever)', () => {
+  // 70 kg + 6 kg = 76 kg held, so one step is 1.9 kg (IB-086). The range is 2–11 kg.
   const exercise = { kind: 'hangboard', loadPctRange: [0.8, 0.9], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 4 };
   const benchmarks = { maxHang20mm: 20, bodyweight: 70 };
-  const hit = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks });
-  assertEq(hit.suggestedKg, 20.5, '20 × 1.025 = 20.5');
+  const hit = Loads.resolveEffective({ exercise, previousActualKg: 6, previousAvgRpe: 8.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks });
+  assertEq(hit.suggestedKg, 8, '6 + 1.9 = 7.9');
   assert(hit.reason.some(r => /targets hit/i.test(r)), 'reason should state the progression');
 
-  const noSets = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks });
-  assertEq(noSets.suggestedKg, 20, 'without set/rep data the old mirror behavior holds');
+  const noSets = Loads.resolveEffective({ exercise, previousActualKg: 6, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks });
+  assertEq(noSets.suggestedKg, 6, 'without set/rep data the old mirror behavior holds');
 
-  const overRpe = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 9.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks });
-  assertEq(overRpe.suggestedKg, 19, 'RPE above range still backs off ×0.95 even with targets hit');
+  const overRpe = Loads.resolveEffective({ exercise, previousActualKg: 6, previousAvgRpe: 9.5, previousActualSets: 2, previousActualReps: 4, daysSincePrevious: 5, benchmarks });
+  assertEq(overRpe.suggestedKg, 4, 'RPE above range still backs off, by a full step (6 − 1.9 = 4.1), even with targets hit');
 });
 
 test('[ADR-0009] total upward move capped at +5%/session; downward moves never capped', () => {
@@ -502,7 +506,7 @@ test('[IB-028] REGRESSION: a deload week still autoregulates — below-range RPE
     'the hold line only appears when the targets-hit step was the thing suppressed — the thermostat is a different lever');
   // And the downward direction is likewise untouched.
   const over = Loads.resolveEffective({ ...args, previousAvgRpe: 9.5, holdProgression: 'deload' });
-  assertEq(over.suggestedKg, 19, 'RPE above range still backs off ×0.95 on a deload week');
+  assertEq(over.suggestedKg, 18, 'RPE above range still backs off on a deload week, by a full step (20 − 2.25 = 17.75)');
 });
 
 // ─── IB-056 (ADR-0007 addendum): taper weeks hold the step too ────────────
@@ -513,7 +517,8 @@ test('[IB-028] REGRESSION: a deload week still autoregulates — below-range RPE
 // Logs `prev` as a Monday with every target hit, then returns what Today shows
 // for `iso`: the kg suggestions and load trails, in card order. The previous
 // Monday may belong to an earlier cycle, so each date carries its own settings.
-function ib056Today({ prev, iso, settings }) {
+// linkedByName: Thursday's hangs find their last load by name, not by session (ADR-0026).
+function ib056Today({ prev, iso, settings, today = {}, tapFirst = null, linkedByName = false }) {
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 });
@@ -524,20 +529,26 @@ function ib056Today({ prev, iso, settings }) {
   const before = buildIn(prev.settings || settings, prev.iso);
   Storage.setDay(prev.iso, {
     sessionId: before.sessionId,
-    exercises: before.exercises.map(e => ({ kind: e.kind, actual: prev.actual[e.kind] || {} }))
+    exercises: before.exercises.map(e => ({ name: e.name, kind: e.kind, actual: prev.actual[e.kind] || {} }))
   });
   const session = buildIn(settings, iso);
-  assertEq(session.sessionId, before.sessionId, 'fixture: both Mondays must be the same session type, or nothing links them');
+  if (!linkedByName) assertEq(session.sessionId, before.sessionId, 'fixture: both Mondays must be the same session type, or nothing links them');
   // Straight 4s read Normal; the default 3s would add an unrelated ×0.85.
-  Storage.setDay(iso, { readiness: { sleep: 4, soreness: 4, fatigue: 4 } });
+  Storage.setDay(iso, {
+    readiness: { sleep: 4, soreness: 4, fatigue: 4, ...today },
+    // The "Suggested" button only shows beside a typed load that differs from it.
+    ...(tapFirst && { sessionId: session.sessionId, exercises: session.exercises.map(e => ({ kind: e.kind, actual: e.kind === 'hangboard' || e.kind === 'pullup' ? { kg: 1 } : {} })) })
+  });
 
   sessionStorage.setItem('todaySelectedDate', iso);
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
     renderToday(root);
+    if (tapFirst) root.querySelector(tapFirst).click();
     return {
       session,
+      buttons: [...root.querySelectorAll('[data-suggest-btn]')].map(b => Number(b.dataset.suggestKg)),
       kg: [...root.textContent.matchAll(/([\d.]+) kg suggested/g)].map(m => Number(m[1])),
       trails: [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').filter(t => /Why this load/.test(t))
     };
@@ -588,7 +599,7 @@ test('[IB-056] Peak still earns the +2.5% step — only the taper holds', () => 
     iso: '2026-07-13'
   });
   assertEq(session.phase, 'peak', 'fixture: wk11 Mon of a comp plan must be Peak');
-  assertEq(kg[0], 24.5, '24 × 1.025 = 24.6 → 24.5');
+  assertEq(kg[0], 26, '24 + 2.5% of the 94 kg held = 26.35, stopping at 26, the top of the 22–26 range');
   assert(/targets hit/.test(trails[0]) && !/progression held/.test(trails[0]), `Peak must still be credited with the step (trail: ${trails[0]})`);
 });
 
@@ -598,17 +609,50 @@ test('[IB-056] a taper week still autoregulates — an off-target RPE moves the 
   const easy = after(7.5);
   assertEq(easy.kg[0], 23, 'RPE under the 8.5–9 target still earns the ×1.05 correction (23.1 → 23)');
   assert(!/progression held/.test(easy.trails[0]), 'the hold line belongs to the +2.5% step, which was not in play');
-  assertEq(after(9.5).kg[0], 21, 'RPE over the target still backs off ×0.95 (20.9 → 21)');
+  assertEq(after(9.5).kg[0], 19.5, 'RPE over the target still backs off, by a full step (22 − 2.3 = 19.7)');
 });
 
-// The second ADR-0009 addendum records that the retest leg of the IB-028
-// rationale is currently unreachable: the load chain never consults
-// holdProgression in a retest week, because nothing in one carries a
-// loadPctRange. That claim is load-bearing — it is the reason no end-to-end
-// retest hold is asserted anywhere, in this ticket or in 2/2 — so pin it rather
-// than leaving it as prose in an ADR. If a retest session ever gains a weighted
-// exercise, this fails and both the addendum and 2/2's retest leg need revisiting.
-test('[IB-028] ADR addendum pinned: no retest-week day yields a kg-bearing exercise, and retest never occurs without deload', () => {
+// IB-086 (ADR-0023), end to end: an ordinary Base week after an on-target one. The
+// pull-ups are the stuck case: 2.5% of 6 added kilos rounded to no change, every week.
+test('[IB-086] REGRESSION: an on-target Monday moves next Monday\'s hang and pull-ups by a real 2.5%', () => {
+  const { session, kg, trails } = ib056Today({
+    settings: { startDate: '2026-05-04', peakType: 'comp' },
+    prev: { iso: '2026-05-11', actual: { hangboard: { kg: 11, rpe: 8.5, sets: 2, reps: 3 }, pullup: { kg: 6, rpe: 8, sets: 5, reps: 5 } } },
+    iso: '2026-05-18'
+  });
+  assertEq([session.phase, !!session.deloadNote], ['base', false], 'fixture: wk3 Mon must be an ordinary loading week');
+  assertEq(kg, [13, 8], '81 kg and 76 kg held, so 2.5% is 2 kg on each (they went to 11.5 and 6)');
+  assertEq(trails.length, 2, 'fixture: a Base Monday carries two weighted lifts');
+  for (const t of trails) assert(/targets hit → \+2\.5% of total load/.test(t), `the trail must say what the 2.5% is of (trail: ${t})`);
+});
+
+// The same Monday on the two kinds of day that used to slip past the hold. With a step
+// of half a kilo it hardly showed; with a real one the load jumps on a sore finger.
+test('[IB-086] REGRESSION: red finger pain and an accepted early cut hold the step on Today', () => {
+  const settings = { startDate: '2026-05-04', peakType: 'comp' };
+  const prev = { iso: '2026-05-11', actual: { hangboard: { kg: 11, rpe: 8.5, sets: 2, reps: 3 }, pullup: { kg: 6, rpe: 8, sets: 5, reps: 5 } } };
+  const on = (today, extra = {}, tapFirst = null) => ib056Today({ settings: { ...settings, ...extra }, prev, iso: '2026-05-18', today, tapFirst });
+  assertEq(on({}).kg, [13, 8], 'fixture: with neither, both lifts step up');
+  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }]) {
+    const { kg, trails } = on({ pain });
+    assertEq(kg, [11, 6], `pain ${JSON.stringify(pain)} must hold both loads`);
+    for (const t of trails) assert(/pain red — progression held/.test(t), `the trail must name the pain (trail: ${t})`);
+  }
+  const cut = on({}, { earlyVolumeCuts: [{ from: '2026-05-14', to: '2026-05-21' }] });
+  assert(/Early volume cut/.test(cut.session.deloadNote), 'fixture: the Monday must be inside the accepted cut');
+  assertEq(cut.kg, [11, 6], 'a recovery week the athlete asked for must not add load');
+  for (const t of cut.trails) assert(/early volume cut — progression held/.test(t), `the trail must name the cut (trail: ${t})`);
+  // A readiness tap that stays in the same tier rewrites the buttons without a redraw.
+  const sameTier = '[data-pill="sleep"][data-val="4"]';
+  assertEq(on({}, {}, sameTier).buttons, [13, 8], 'fixture: the tap leaves an ordinary week as it was');
+  assertEq(on({}, { earlyVolumeCuts: [{ from: '2026-05-14', to: '2026-05-21' }] }, sameTier).buttons, [11, 6], 'and must not bring the step back in a cut week');
+});
+
+// The second ADR-0009 addendum recorded that nothing in a retest week carried a
+// loadPctRange, so the retest hold had nothing to hold. The Thursday hangs (ADR-0026)
+// ended that: the case after this one asserts the hold end to end. This one keeps them
+// the only weighted exercise there. Another would need the same check.
+test('[IB-028] ADR addendum pinned: a retest week\'s only kg-bearing exercise is the Thursday hang, and retest never occurs without deload', () => {
   const benchmarks = { bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 };
   const kgInRetestWeek = [];
   for (const weeks of [8, 12, 16, 24]) {
@@ -622,14 +666,14 @@ test('[IB-028] ADR addendum pinned: no retest-week day yields a kg-bearing exerc
             const iso = addIsoDays('2026-05-04', i * 7 + d);
             const s = Program.build(plan, iso, benchmarks);
             for (const e of s.exercises || []) {
-              if (e.loadPctRange) kgInRetestWeek.push(`${weeks}wk/${peakType}/${focus} ${iso} ${s.sessionId} — ${e.name}`);
+              if (e.loadPctRange && !(d === 3 && e.kind === 'hangboard')) kgInRetestWeek.push(`${weeks}wk/${peakType}/${focus} ${iso} ${s.sessionId} — ${e.name}`);
             }
           }
         });
       }
     }
   }
-  assertEq(kgInRetestWeek, [], 'a kg-bearing retest-week exercise would make the ADR-0009 addendum stale and 2/2\'s retest leg live-but-untested');
+  assertEq(kgInRetestWeek, [], 'a second kg-bearing retest-week exercise would be held by a rule nothing checks for it');
 
   // The other half of the same addendum: `ctx.deload || ctx.retest` is
   // equivalent to `ctx.deload` today, because retest always sets deload too.
@@ -642,6 +686,17 @@ test('[IB-028] ADR addendum pinned: no retest-week day yields a kg-bearing exerc
     }
   }
   assertEq(retestWithoutDeload, [], 'every retest week must also carry the deload flag');
+});
+
+test('[IB-009] a retest-week Thursday holds the hang\'s load from the week before', () => {
+  const settings = { startDate: '2026-05-04', peakType: 'comp' };
+  // wk6 Thu follows wk5's, which hit every target. In hybrid Base the two are different sessions.
+  const after = (iso, prevIso) => ib056Today({ settings, prev: { iso: prevIso, actual: { hangboard: { kg: 12, rpe: 8.5, sets: 2, reps: 3 } } }, iso, linkedByName: true });
+  const retest = after('2026-06-11', '2026-06-04');
+  assertEq([retest.session.exercises[0].prescribedSets, retest.kg], [1, [12]], 'one set, same load');
+  assert(/retest week — progression held \(ADR-0009\)/.test(retest.trails[0]), `and it says why (trail: ${retest.trails[0]})`);
+  const loading = after('2026-05-14', '2026-05-07'); // wk1 → wk2, an ordinary week
+  assert(loading.kg[0] > 12 && /targets hit/.test(loading.trails[0]), `fixture: an ordinary week earns the step (${loading.trails[0]})`);
 });
 
 test('[Gym-ready] hangboard and pull-up exercises carry a rest field + a well-formed rpeRange across all phases', () => {
@@ -848,7 +903,7 @@ test('[KG-B10] retest-week Thursday session still gets the deload volume cut', (
   assertEq(ctx.slot, 'thu-main');
   const sess = Program.prescribeForContext(ctx, 'boulder');
   assertEq(sess.sessionId, 'thu-projecting-base');
-  const ex = sess.exercises[0];
+  const ex = sess.exercises.find(e => e.kind === 'boulder');
   assertEq(ex.originalTarget, { value: 75, unit: 'min' }, 'deload must record the pre-cut template value');
   assertEq(ex.prescribedTarget, { value: 45, unit: 'min' }, 'round(75 × 0.6 / 5) × 5 = 45');
   assert(sess.deloadNote, 'retest-week Thursday must carry the deload note like any other deload week');
@@ -879,7 +934,7 @@ test('[KG-B10] normal (non-retest) deload-week Thursday is unaffected by the Mon
   assert(ctx.deload && !ctx.retest, `fixture must be a natural deload week, got deload=${ctx.deload} retest=${ctx.retest}`);
   const sess = Program.prescribeForContext(ctx, 'boulder');
   assertEq(sess.sessionId, 'thu-projecting-base');
-  const ex = sess.exercises[0];
+  const ex = sess.exercises.find(e => e.kind === 'boulder');
   assertEq(ex.originalTarget, { value: 75, unit: 'min' });
   assertEq(ex.prescribedTarget, { value: 45, unit: 'min' });
   assert(sess.deloadNote, 'natural deload Thursday must still carry the deload note (regression guard)');

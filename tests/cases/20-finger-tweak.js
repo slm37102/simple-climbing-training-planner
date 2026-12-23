@@ -121,7 +121,7 @@ const chain = (benchmarks, over = {}) => Loads.resolveForDay({
 
 test('[IB-014] an established athlete\'s last load is really capped, not just shown a lower band', () => {
   const normal = chain(BM);
-  assertEq(normal.suggestedKg, 14.5, 'sanity: the normal chain seeds from the last actual and ignores the band');
+  assertEq(normal.suggestedKg, 14, 'sanity: the normal chain keeps the last actual, even above the band');
   const armed = chain(armedBm());
   assertEq(armed.suggestedKg, 6.5);
   assertEq(armed.range, [6.5, 6.5], 'the shown range is capped too, or the card would advertise a load it refuses');
@@ -227,7 +227,7 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
       const armed = Program.build(planOf({}, focus), iso, armedBm());
       seen.add(free.sessionId);
       armed.exercises.forEach((ex, i) => {
-        if (free.exercises[i].kind !== 'campus') assertEq(ex, free.exercises[i], `${focus} ${iso} ${ex.name}`);
+        if (!['campus', 'hangboard'].includes(free.exercises[i].kind)) assertEq(ex, free.exercises[i], `${focus} ${iso} ${ex.name}`);
       });
       assert(/finger-tweak return/i.test(armed.tweakNote || ''), `${iso} ${free.sessionId}: no note`);
       assert(/doesn't scale down/i.test(armed.tweakNote), 'the note must admit this session was not reduced');
@@ -236,6 +236,44 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
     }
   }
   assert(seen.size >= 8, `fixture should cover many climbing sessions, saw ${[...seen]}`);
+});
+
+test('[IB-009] no second hard fingerboard day while a return runs, and nothing logged moves', () => {
+  for (const focus of ['boulder', 'sport', 'hybrid']) {
+    for (let w = 0; w < 12; w++) {
+      const [mon, thu] = [addIsoDays(START, w * 7), addIsoDays(START, w * 7 + 3)];
+      const free = Program.build(planOf({}, focus), thu, BM);
+      const armed = Program.build(planOf({}, focus), thu, armedBm());
+      assert(!armed.exercises.some(e => e.kind === 'hangboard'), `${focus} ${thu}`);
+      assertEq(armed.exercises.length, free.exercises.length, `${focus} ${thu}: stored results are matched by index`);
+      assertEq(Program.build(planOf({}, focus), mon, armedBm()).exercises.some(e => e.kind === 'hangboard'), w !== 5, `${mon}: Monday's stay, except in the retest week`);
+      if (free.exercises[0].kind !== 'hangboard') continue;
+      const [off] = armed.exercises;
+      assertEq(off.kind, 'switched-off');
+      assertEq(off.name, `${free.exercises[0].name} — off`);
+      assert(/finger-tweak return/i.test(off.prescribed), 'the slot says why');
+      assert(inputVisibility(off).none && !off.loadPctRange && !off.rpeRange, 'nothing to log or chase');
+      assertEq(armed.label, free.label.replace('Max hangs + ', ''), 'and the title no longer promises it');
+    }
+  }
+  // The guard counts the week as planned, so a sore finger can't hand Saturday its volume back.
+  const sat = '2026-06-27'; // wk8, sport focus: the 4×4s
+  assertEq(Program.build(planOf({}, 'sport'), sat, armedBm()).densityNote, Program.build(planOf({}, 'sport'), sat, BM).densityNote);
+  assert(Program.build(planOf({}, 'sport'), sat, BM).densityNote, 'fixture: this Saturday is cut');
+});
+
+// Four texts list what a return switches off, and none of them reads it from the program.
+test('[IB-009] every text that lists what a return switches off names Thursday\'s hangs', () => {
+  const said = (el, what) => assert(/campus, max-hang tests.*Thursday's hangs/i.test(el.textContent), `${what}: ${el.textContent.replace(/\s+/g, ' ').trim()}`);
+  onDay(BUILD_MON, {}, root => { root.querySelector('[data-tweak-start]').click(); said(screenEl().querySelector('.tweak-does'), 'before starting'); });
+  onDay(BUILD_MON, { benchmarks: armedBm() }, root => {
+    said([...root.querySelectorAll('[data-tweak-card] > p')].pop(), 'the card');
+    said(root.querySelector('[data-tweak-stop-ask]'), 'before stopping');
+  });
+  onDay('2026-06-19', { benchmarks: armedBm({ armedAt: '2026-06-19', lastRampIso: '2026-06-19' }) }, root => {
+    sessionStorage.setItem('todaySelectedDate', '2026-06-18'); renderToday(root);
+    said(root.querySelector('[data-before-tweak]'), 'yesterday\'s Thursday, done late');
+  });
 });
 
 // The "climb your weak style" cue sends sloper and pinch climbers to crimps/pockets,
