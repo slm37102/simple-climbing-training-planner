@@ -145,7 +145,7 @@ test('[IB-028] holdProgression accepts a cause, and every cause holds the +2.5% 
   assertEq(Loads.resolveEffective(args).suggestedKg, 12.5, 'sanity: targets hit normally progresses +2.5%');
 
   // Recognised causes, a bare boolean, and an unrecognised value all hold.
-  for (const cause of ['pain-amber', 'deload', 'retest', true, 'not-a-known-cause']) {
+  for (const cause of ['pain-amber', 'deload', 'retest', 'taper', true, 'not-a-known-cause']) {
     assertEq(Loads.resolveEffective({ ...args, holdProgression: cause }).suggestedKg, 12,
       `holdProgression=${JSON.stringify(cause)} must hold the load at the previous actual`);
   }
@@ -163,7 +163,7 @@ test('[IB-028] the reason trail names the cause, and a non-pain hold never claim
   const trail = cause => Loads.resolveEffective({ ...args, holdProgression: cause }).reason.join(' | ');
 
   // Greppable substring is load-bearing: the ADR-0014 case above matches on it.
-  for (const cause of ['pain-amber', 'deload', 'retest', true, 'not-a-known-cause']) {
+  for (const cause of ['pain-amber', 'deload', 'retest', 'taper', true, 'not-a-known-cause']) {
     assert(/progression held/i.test(trail(cause)),
       `holdProgression=${JSON.stringify(cause)} must keep the "progression held" substring`);
   }
@@ -173,9 +173,11 @@ test('[IB-028] the reason trail names the cause, and a non-pain hold never claim
   assert(/deload/i.test(trail('deload')), 'the deload cause names the deload week');
   assert(/ADR-0009/.test(trail('deload')), 'the deload cause cites the progression ADR it modifies');
   assert(/retest/i.test(trail('retest')), 'the retest cause names the retest week');
+  assert(/taper/i.test(trail('taper')), 'the taper cause names the taper week');
+  assert(/ADR-0007/.test(trail('taper')), 'the taper cause cites the taper ADR it enforces');
 
   // The whole point of this ticket: IB-041 renders this trail to the athlete.
-  for (const cause of ['deload', 'retest', true, 'not-a-known-cause']) {
+  for (const cause of ['deload', 'retest', 'taper', true, 'not-a-known-cause']) {
     assert(!/pain/i.test(trail(cause)),
       `holdProgression=${JSON.stringify(cause)} must NOT claim pain — the athlete reported none`);
   }
@@ -394,7 +396,8 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
   const EXPECTED_LINE = {
     'pain-amber': 'pain amber — progression held (ADR-0014)',
     deload: 'deload week — progression held (ADR-0009)',
-    retest: 'retest week — progression held (ADR-0009)'
+    retest: 'retest week — progression held (ADR-0009)',
+    taper: 'taper week — progression held (ADR-0007)'
   };
   for (const [cause, line] of Object.entries(EXPECTED_LINE)) {
     const reason = Loads.resolveEffective({ ...args, holdProgression: cause }).reason;
@@ -407,11 +410,36 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
   const causes = new Set([
     Loads.holdProgressionFor({ ctx: deload, dayLog: {} }),
     Loads.holdProgressionFor({ ctx: retest, dayLog: {} }),
+    Loads.holdProgressionFor({ ctx: Program.resolveForSettings(settings, '2026-07-20'), dayLog: {} }), // wk12 Mon — taper
     Loads.holdProgressionFor({ ctx: Program.resolveForSettings(settings, '2026-05-18'), dayLog: amber })
   ]);
   for (const c of causes) {
     assert(EXPECTED_LINE[c], `holdProgressionFor returned cause '${c}' with no named trail line — it would render as the vague fallback`);
   }
+});
+
+// ─── IB-056 (ADR-0007 addendum): a taper is a hold as well ────────────────
+// buildPhasePattern leaves deload and retest false on taper weeks, so neither
+// check above ever saw one. The end-to-end cases sit beside the IB-028 pair in
+// 07-progression-templates.js.
+test('[IB-056] REGRESSION: holdProgressionFor holds every taper week of every plan shape, and no Peak week', () => {
+  const seen = { taper: 0, peak: 0 };
+  for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
+    for (const peakType of ['comp', 'trip', 'project']) {
+      const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks, peakType };
+      buildPhasePattern(cycleWeeks, peakType).forEach(({ phase }, i) => {
+        if (!(phase in seen)) return;
+        seen[phase]++;
+        const ctx = Program.resolveForSettings(settings, addIsoDays('2026-05-04', i * 7));
+        assertEq(Loads.holdProgressionFor({ ctx, dayLog: {} }), phase === 'taper' ? 'taper' : null, `${cycleWeeks}wk ${peakType}, wk${i + 1} (${phase})`);
+      });
+    }
+  }
+  assert(seen.taper > 0 && seen.peak > 0, 'fixture: the sweep must reach both phases');
+
+  const lastMonday = Program.resolveForSettings({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'trip' }, '2026-07-20');
+  const amber = { readiness: { pain: { value: 4, settledByMorning: true } } };
+  assertEq(Loads.holdProgressionFor({ ctx: lastMonday, dayLog: amber }), 'pain-amber', 'a sore finger still outranks the calendar');
 });
 
 test('[Standards] computeReadinessMultiplier exposes a stable key tier alongside the display label', () => {
@@ -669,3 +697,35 @@ test('[IB-070] activeSignals tolerates a missing/!empty dayLog without throwing'
     assert(out.readinessTrend, 'the trend signal still fires with no dismissals recorded');
   }
 });
+
+// ─── IB-064 + IB-056: the taper hold stops the Push as well ───────────────
+// Neither change covers this alone: IB-056 makes a taper week a hold, IB-064
+// makes a hold stop the Push.
+test('[IB-064][IB-056] the last Monday before a trip holds against a great check-in, and says both reasons', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 });
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'trip' });
+  const benchmarks = Storage.get().benchmarks;
+  const last = Program.build(Storage.getActivePlan(), '2026-07-13', benchmarks);
+  Storage.setDay('2026-07-13', {
+    sessionId: last.sessionId,
+    exercises: last.exercises.map(e => ({ kind: e.kind, actual: e.kind === 'hangboard' ? { kg: 22, rpe: 8.5, sets: 1, reps: 3 } : {} }))
+  });
+  Storage.setDay('2026-07-20', { readiness: { sleep: 5, soreness: 5, fatigue: 4 } });
+
+  const session = Program.build(Storage.getActivePlan(), '2026-07-20', benchmarks);
+  const exIndex = session.exercises.findIndex(e => e.kind === 'hangboard');
+  const dayLog = Storage.getDay('2026-07-20');
+  const { multiplier } = Loads.computeReadinessMultiplier(dayLog.readiness);
+  assertEq(multiplier, 1.05, 'fixture: the check-in must read Push');
+  const r = Loads.resolveForDay({
+    exercise: session.exercises[exIndex], exerciseIndex: exIndex, sessionId: session.sessionId, dateISO: '2026-07-20',
+    benchmarks, days: Storage.listDays(), readinessMultiplier: multiplier,
+    holdProgression: Loads.holdProgressionFor({ ctx: Program.resolveForSettings(Storage.getActivePlan().settings, '2026-07-20'), dayLog })
+  });
+  assertEq(r.suggestedKg, 22, 'main suggested 23: +2.5% then ×1.05, capped at +5%');
+  const trail = r.reason.join(' | ');
+  assert(/taper week — progression held/.test(trail) && /readiness Push held/.test(trail), `both held steps must be named (trail: ${trail})`);
+});
+

@@ -1113,7 +1113,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
       days: Storage.listDays(),
       readinessMultiplier: readinessMult,
       // ADR-0014: an amber pain check-in holds the ADR-0009 progression.
-      // IB-028: the hold condition (amber pain / retest / deload, in that
+      // IB-028: the hold condition (amber pain / retest / deload / taper, in that
       // precedence) is Loads' — the view only supplies the day's context.
       holdProgression: Loads.holdProgressionFor({ ctx, dayLog }),
     });

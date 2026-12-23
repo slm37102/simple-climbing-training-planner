@@ -505,6 +505,102 @@ test('[IB-028] REGRESSION: a deload week still autoregulates — below-range RPE
   assertEq(over.suggestedKg, 19, 'RPE above range still backs off ×0.95 on a deload week');
 });
 
+// ─── IB-056 (ADR-0007 addendum): taper weeks hold the step too ────────────
+// The same defect as the deload pair above, in the week it matters most: the
+// taper's own note says "intensity held", but its sets are cut, so the week
+// before clears the reduced target trivially and used to earn +2.5%.
+
+// Logs `prev` as a Monday with every target hit, then returns what Today shows
+// for `iso`: the kg suggestions and load trails, in card order. The previous
+// Monday may belong to an earlier cycle, so each date carries its own settings.
+function ib056Today({ prev, iso, settings }) {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 30, pullup1RM: 30 });
+  const buildIn = (s, date) => {
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', cycleWeeks: 12, ...s });
+    return Program.build(Storage.getActivePlan(), date, Storage.get().benchmarks);
+  };
+  const before = buildIn(prev.settings || settings, prev.iso);
+  Storage.setDay(prev.iso, {
+    sessionId: before.sessionId,
+    exercises: before.exercises.map(e => ({ kind: e.kind, actual: prev.actual[e.kind] || {} }))
+  });
+  const session = buildIn(settings, iso);
+  assertEq(session.sessionId, before.sessionId, 'fixture: both Mondays must be the same session type, or nothing links them');
+  // Straight 4s read Normal; the default 3s would add an unrelated ×0.85.
+  Storage.setDay(iso, { readiness: { sleep: 4, soreness: 4, fatigue: 4 } });
+
+  sessionStorage.setItem('todaySelectedDate', iso);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    return {
+      session,
+      kg: [...root.textContent.matchAll(/([\d.]+) kg suggested/g)].map(m => Number(m[1])),
+      trails: [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').filter(t => /Why this load/.test(t))
+    };
+  } finally { root.remove(); }
+}
+const IB056_HELD = /taper week — progression held \(ADR-0007\)/;
+
+// 12-wk trip from 2026-05-04: taper is wk11–12, so both Mondays are
+// `mon-hangboard-taper` and the second is the last one before the trip.
+test('[IB-056] REGRESSION: the last Monday before a trip HOLDS both weighted lifts — no +2.5% step', () => {
+  const { session, kg, trails } = ib056Today({
+    settings: { startDate: '2026-05-04', peakType: 'trip' },
+    prev: { iso: '2026-07-13', actual: { hangboard: { kg: 22, rpe: 8.5, sets: 1, reps: 3 }, pullup: { kg: 18, rpe: 9, sets: 2, reps: 2 } } },
+    iso: '2026-07-20'
+  });
+  assertEq(session.phase, 'taper', 'fixture: wk12 Mon must be a taper Monday');
+  assertEq(kg, [22, 18], 'the hang and the pull-ups must both mirror last week, not step up to 22.5 and 18.5');
+  assertEq(trails.length, 2, 'fixture: a taper Monday carries two weighted lifts');
+  for (const t of trails) {
+    assert(IB056_HELD.test(t), `each trail must name the taper as the reason (trail: ${t})`);
+    assert(!/targets hit|deload|pain/i.test(t), `no trail may credit the step, or claim a deload or pain (trail: ${t})`);
+  }
+  // Held load and cut sets are the two halves of a taper: a fix that stopped the
+  // step by undoing the cut would pass everything above.
+  assert(session.taperNote, 'the taper note must still be set');
+  assertEq(session.exercises.find(e => e.kind === 'pullup').prescribedSets, 2, 'the taper must still cut pull-ups 4 → 2 sets');
+});
+
+// A comp taper is one week, so nothing in the same cycle matches it, but the
+// scan crosses cycles and finds last cycle's taper Monday. Even the shortest
+// cycle puts that far enough back for layoff decay to be at its ×0.85 floor.
+test('[IB-056] REGRESSION: a comp taper matched to LAST CYCLE\'s taper Monday holds as well', () => {
+  const { kg, trails } = ib056Today({
+    prev: { iso: '2026-04-27', settings: { startDate: '2026-02-09', peakType: 'comp' }, actual: { hangboard: { kg: 22, rpe: 8.5, sets: 1, reps: 3 } } },
+    settings: { startDate: '2026-05-04', peakType: 'comp' },
+    iso: '2026-07-20'
+  });
+  assertEq(kg[0], 18.5, '22 × 0.85 = 18.7, held; the +2.5% step made it 19');
+  assert(/layoff decay ×0\.85/.test(trails[0]), `fixture: last cycle's Monday must be the match (trail: ${trails[0]})`);
+  assert(IB056_HELD.test(trails[0]), `the trail must name the taper (trail: ${trails[0]})`);
+});
+
+// The two ways this fix could go too far.
+test('[IB-056] Peak still earns the +2.5% step — only the taper holds', () => {
+  const { session, kg, trails } = ib056Today({
+    settings: { startDate: '2026-05-04', peakType: 'comp' },
+    prev: { iso: '2026-07-06', actual: { hangboard: { kg: 24, rpe: 9, sets: 3, reps: 3 } } },
+    iso: '2026-07-13'
+  });
+  assertEq(session.phase, 'peak', 'fixture: wk11 Mon of a comp plan must be Peak');
+  assertEq(kg[0], 24.5, '24 × 1.025 = 24.6 → 24.5');
+  assert(/targets hit/.test(trails[0]) && !/progression held/.test(trails[0]), `Peak must still be credited with the step (trail: ${trails[0]})`);
+});
+
+test('[IB-056] a taper week still autoregulates — an off-target RPE moves the load both ways', () => {
+  const settings = { startDate: '2026-05-04', peakType: 'trip' };
+  const after = rpe => ib056Today({ settings, prev: { iso: '2026-07-13', actual: { hangboard: { kg: 22, rpe, sets: 1, reps: 3 } } }, iso: '2026-07-20' });
+  const easy = after(7.5);
+  assertEq(easy.kg[0], 23, 'RPE under the 8.5–9 target still earns the ×1.05 correction (23.1 → 23)');
+  assert(!/progression held/.test(easy.trails[0]), 'the hold line belongs to the +2.5% step, which was not in play');
+  assertEq(after(9.5).kg[0], 21, 'RPE over the target still backs off ×0.95 (20.9 → 21)');
+});
+
 // The second ADR-0009 addendum records that the retest leg of the IB-028
 // rationale is currently unreachable: the load chain never consults
 // holdProgression in a retest week, because nothing in one carries a
