@@ -1,6 +1,6 @@
 # Hold weeks clamp the readiness "Push": recovery weeks suppress reward-upward levers, keep the corrective thermostat
 
-**Status:** Accepted — decided 2026-08-06 via `/grill-queue` ([issue #76](https://github.com/slm37102/simple-climbing-training-planner/issues/76)). Graduated from IB-064; adjudicates KG-B20. Build via `/to-spec → /to-tickets → PR` (changes prescribed kg → trip-wire 2).
+**Status:** Implemented — decided 2026-08-06 via `/grill-queue` ([issue #76](https://github.com/slm37102/simple-climbing-training-planner/issues/76)); built 2026-12-23, see the [build note](#build-note-2026-12-23). Graduated from IB-064; adjudicates KG-B20.
 
 ## Context
 
@@ -76,3 +76,23 @@ Changes prescribed kg → **trip-wire 2**; ships via `/to-spec → /to-tickets �
 - hold + Lighter readiness → still ×0.85 (downward preserved);
 - non-hold + Push readiness → still +5% (capped) — unchanged;
 - hold + below-range RPE (`autoAdjust` ×1.05) → still nudges up to +5% (corrective thermostat preserved).
+
+## Build note (2026-12-23)
+
+Built as decided, in `resolveEffective`, with the four `[IB-064]` pins above plus amber pain end to end and the Today view. Checked over ~145,000 input combinations: a held Push now gives exactly what a Normal check-in gives, plus one trail line, and nothing else in the chain moved.
+
+**One correction to the wording above.** The example trail line, `"readiness Push held — recovery week"`, breaks this ADR's own phase-neutral rule: it would be false on an amber-pain day in an ordinary loading week, the case this ADR calls the worst. The line that shipped names no cause:
+
+> `readiness Push held — ×1.05 not applied (ADR-0019)`
+
+The clamp is written as one condition, `if (holdProgression && readinessMultiplier > 1.0)`, rather than a bare `Math.min`, so the clamp and its trail line cannot disagree. The result is the same for every input.
+
+**Two effects the trace above does not mention**, both in the safe direction:
+
+- After a session that was too hard, a Push used to cancel the −5% back-off on a hold day (`20 × 0.95 × 1.05` rounds back to 20). The back-off now lands: 19.
+- With no previous actual the seed is the range midpoint and the +5% cap is skipped, so on a hold the clamp is the only thing that bounds a Push there.
+
+**Left alone, because this ADR only covers the load and its trail:**
+
+- Today's readiness summary still reads `Push (×1.05)` on a hold day, although the ×1.05 is not applied.
+- Tapping a readiness or pain pill does not redraw the loads already on the session cards, so amber pain entered *after* the page has drawn only changes the suggested load once Today is reopened. That predates this change and affects the +2.5% hold and Lighter in the same way.
