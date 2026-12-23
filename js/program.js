@@ -50,7 +50,8 @@ export function cycleDays(weeks) {
 // Build the per-week phase pattern for any supported cycle length.
 // Single block ≤ DOUBLE_BLOCK_THRESHOLD weeks; double block above.
 // Deload every 4th week within Base and Build (3 hard : 1 deload — ADR-0004);
-// retest = last week of Base (each Base block).
+// retest = last week of Base (each Base block), or the first Peak week when Base is
+// only two weeks long (ADR-0024).
 // Taper length comes from the plan's peakType (ADR-0007): comp = 1 wk, trip/project = 2 wk.
 const _patternCache = new Map();
 export function buildPhasePattern(weeks, peakType = 'comp') {
@@ -100,12 +101,14 @@ function _composeSingle({ base, build, peak, taper }) {
   for (let i = 0; i < build; i++) arr.push({ phase: 'build', deload: ((i + 1) % 4 === 0), retest: false });
   for (let i = 0; i < peak; i++)  arr.push({ phase: 'peak',  deload: false, retest: false });
   for (let i = 0; i < taper; i++) arr.push({ phase: 'taper', deload: false, retest: false });
-  if (base > 0) {
-    arr[base - 1].deload = true; arr[base - 1].retest = true;
-    // C2: the forced retest-deload must not land back-to-back with a natural deload.
-    // Clear the immediately preceding week's natural deload if it was set.
-    if (base > 1 && arr[base - 2].deload) arr[base - 2].deload = false;
-  }
+  // The retest is a recovery week and normally closes Base. A two-week Base, which only
+  // an 8-week trip or project cycle has, can't spare one: it would leave a single hard
+  // Base week. There the retest waits for the week after Build, week 5 (ADR-0024).
+  const retest = base > 2 ? base - 1 : base + build;
+  arr[retest].deload = true; arr[retest].retest = true;
+  // C2: the forced retest-deload must not land back-to-back with a natural deload.
+  // Clear the immediately preceding week's natural deload if it was set.
+  if (arr[retest - 1].deload) arr[retest - 1].deload = false;
   return arr;
 }
 
@@ -621,8 +624,8 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
       // attempts, no beta rehearsal — instead of repeated project attempts
       // on a known line. Gated on peakType so trip/project peaks (still
       // projecting known problems toward a send) are byte-for-byte unchanged.
-      // Peak phase is never a deload week (buildPhasePattern always sets
-      // deload:false for 'peak'), so no volume-cut interaction to worry about.
+      // A comp Peak is never a deload week (only an 8-week trip or project
+      // cycle has one, ADR-0024), so no volume-cut interaction to worry about.
       if (peakType === 'comp') {
         return {
           sessionId: 'sat-comp-sim-boulder',
@@ -721,8 +724,8 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
     // KG-A13: comp peakType swaps the Peak Saturday redpoint session for a
     // lead-comp simulation — unseen route, brief preview only, single
     // attempt — instead of repeated redpoint goes on a known project. Gated
-    // on peakType so trip/project peaks are byte-for-byte unchanged. Peak
-    // phase is never a deload week, so no volume-cut interaction here.
+    // on peakType so trip/project peaks are byte-for-byte unchanged. A comp
+    // Peak is never a deload week, so no volume-cut interaction here.
     if (peakType === 'comp') {
       return {
         sessionId: 'sat-comp-sim-sport',

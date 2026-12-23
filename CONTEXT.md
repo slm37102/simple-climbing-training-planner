@@ -25,11 +25,11 @@ The macrocycle is anchored either by a chosen **start date** or by a **competiti
 
 ## Deload week
 
-A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — see `docs/adr/0004-deload-cadence-3-to-1.md`) inside Base and Build. A deload **drops prescribed volume ~40% while holding intensity** (load kg unchanged) — this preserves the neuromuscular stimulus while letting connective tissue recover. See `docs/adr/0003-deload-as-volume-cut.md`. The last Base deload is also a **retest** week — and because that retest is *forced* onto the final Base week, the loading run into it is the remainder of the phase arithmetic (1–4 hard weeks depending on cycle length), not always three; the "every fourth week" cadence is uniform only up to that seam. See the deload-cadence section of `docs/training-philosophy.md` for the per-cycle table.
+A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — see `docs/adr/0004-deload-cadence-3-to-1.md`) inside Base and Build. A deload **drops prescribed volume ~40% while holding intensity** (load kg unchanged) — this preserves the neuromuscular stimulus while letting connective tissue recover. See `docs/adr/0003-deload-as-volume-cut.md`. The last Base deload is also a **retest** week, except in an 8-week trip or project cycle: its Base is only two weeks long, so its one recovery and retest week is week 5, the first Peak week (`docs/adr/0024`). Because the retest is otherwise *forced* onto the final Base week, the loading run into it is the remainder of the phase arithmetic (1–4 hard weeks depending on cycle length), not always three; the "every fourth week" cadence is uniform only up to that seam. See the deload-cadence section of `docs/training-philosophy.md` for the per-cycle table.
 
 ## Retest
 
-A **deload Monday session at the end of the Base phase** that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
+A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
 
 ## Finger-tweak return
 
@@ -44,6 +44,10 @@ The most a hang may load during a finger-tweak return, as a percentage of **tota
 Every `loadPctRange`/`pctRange` in the session library is a percentage of **total system load** — bodyweight plus the stored added-kg benchmark — not the added weight alone (`docs/adr/0013-total-load-intensity-convention.md`). `added = pct × (bodyweight + benchmark) − bodyweight`. Bodyweight is therefore required to compute a kg range at all; the app never falls back to the older added-only math.
 
 A result below zero is an **assisted load**: weight taken off, so more negative is easier. It comes from a negative benchmark, and also from a small positive one in a light phase. Lighter days and layoffs add help to it, and progression takes help away (`docs/adr/0021-signed-load-autoregulation.md`).
+
+## Progression step
+
+What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain, on a Lighter day, and on the first session after a break. After a break, steps lead back to the load from before it before they go past it.
 
 ## Session slot
 

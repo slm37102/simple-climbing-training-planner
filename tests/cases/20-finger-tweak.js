@@ -133,7 +133,7 @@ const chain = (benchmarks, over = {}) => Loads.resolveForDay({
 
 test('[IB-014] an established athlete\'s last load is really capped, not just shown a lower band', () => {
   const normal = chain(BM);
-  assertEq(normal.suggestedKg, 14.5, 'sanity: the normal chain seeds from the last actual and ignores the band');
+  assertEq(normal.suggestedKg, 14, 'sanity: the normal chain keeps the last actual, even above the band');
   const armed = chain(armedBm());
   assertEq(armed.suggestedKg, 6.5);
   assertEq(armed.range, [6.5, 6.5], 'the shown range is capped too, or the card would advertise a load it refuses');

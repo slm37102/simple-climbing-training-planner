@@ -95,7 +95,7 @@ function postGoalRetestCardHtml(session, date) {
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
     <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
-      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session.sessionId)).join('')}
+      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
     </div>
     ${retestBenchmarkSection(session, date)}
     ${tweakStartHtml(date)}
@@ -717,10 +717,11 @@ export function renderToday(root) {
       <p class="muted" data-readiness-summary style="margin:4px 0 0">Avg ${rdAvg ? rdAvg.toFixed(1) : '—'} → <b>${rdLabel}</b> ${multiplier ? `(×${multiplier})` : ''}</p>
       <details class="muted" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
-        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest) and the ±5% RPE
-        step are an app convention, not clinical thresholds — the direction is
-        sound, the exact numbers aren't validated. Trust your own logged trends
-        over the multiplier, and adjust it if it consistently reads wrong for you.
+        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
+        logged effort moves the next load, are an app convention, not clinical
+        thresholds — the direction is sound, the exact numbers aren't validated.
+        Trust your own logged trends over the multiplier, and adjust it if it
+        consistently reads wrong for you.
       </details>
     </div>
     <div class="card" style="margin-top:10px">
@@ -743,7 +744,7 @@ export function renderToday(root) {
   // Exercises — accordion cards, first open
   body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
-    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session.sessionId)).join('')}
+    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session)).join('')}
   </div>`;
 
   // Session feel + notes + status
@@ -1093,7 +1094,7 @@ function warmupDrillPickerHtml(drills, selectedKey) {
   </div>`;
 }
 
-function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
+function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
   const stored = (dayLog.exercises || [])[i] || {};
   const actual = asActualObj(stored.actual);
   const notes = stored.notes || '';
@@ -1121,14 +1122,13 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
     suggestion = Loads.resolveForDay({
       exercise: ex,
       exerciseIndex: i,
-      sessionId,
+      sessionId: session.sessionId,
       dateISO: date,
       days: Storage.listDays(),
       readinessMultiplier: readinessMult,
-      // ADR-0014: an amber pain check-in holds the ADR-0009 progression.
-      // IB-028: the hold condition (amber pain / retest / deload / taper, in that
-      // precedence) is Loads' — the view only supplies the day's context.
-      holdProgression: Loads.holdProgressionFor({ ctx, dayLog }),
+      // IB-028: when progression is held (pain, a recovery week, a taper) is Loads'
+      // to say. The view only supplies the day.
+      holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session }),
     });
     const [lo, hi] = suggestion?.range || [];
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
@@ -1309,7 +1309,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
           dateISO: date,
           days: Storage.listDays(),
           readinessMultiplier: multiplier,
-          holdProgression: Loads.holdProgressionFor({ ctx, dayLog: d }),
+          holdProgression: Loads.holdProgressionFor({ ctx, dayLog: d, session }),
         });
         if (eff && eff.suggestedKg != null) {
           btn.textContent = `Suggested: ${eff.suggestedKg} kg → tap to use`;

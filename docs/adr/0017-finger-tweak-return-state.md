@@ -174,6 +174,8 @@ Built as decided: the rules in `js/tweak-return.js`, the ceiling as the last ste
 
 With RPE on target the step is +2.5% of *added* kg, and below 10 kg added that rounds to nothing at the app's 0.5 kg resolution. This errs light, so the mechanism was left as decided. The card shows the room there is ("up to 8 kg" during a return, the full band after it), and logging a heavier hang moves the next suggestion up with it. The rounding stall is not specific to a return; what the +2.5% should apply to is **IB-086** ([#85](https://github.com/slm37102/simple-climbing-training-planner/issues/85)).
 
+**Settled the same day by [ADR-0023](0023-progression-step-of-total-load.md):** the step is now 2.5% of total load, so the load follows the ceiling up. In the same simulation, with RPE on target, it goes 6.5, 7, 8, 9, 10, 11, 11.5 kg and is at 13 kg, the top of the Build band, the week the return ends. The table above shows the old step.
+
 ### What the text above left open
 
 | Question | Built | Why |

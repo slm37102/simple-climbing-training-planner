@@ -149,7 +149,7 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 
 ---
 
-## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout)
+## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout, wk 5 in an 8-week trip or project cycle)
 
 Replaces the normal Mon hangboard session. Record results → tap **"Save as Benchmark"** to auto-recalculate all future loads.
 
@@ -164,7 +164,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 
 ## Deload Rules
 
-- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks)
+- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks). An 8-week trip or project cycle has one recovery week, wk 5, the first Peak week (`adr/0024-eight-week-trip-recovery-week.md`)
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
 - Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session
@@ -178,11 +178,16 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 
 1. **Benchmark %** — load range set from `maxHang20mm` or `pullup1RM`
 2. **Seed** — previous actual kg if logged; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's
-3. **Auto-adjust** ±5% based on previous session's avg RPE vs target RPE; when RPE was **in range and all prescribed sets/reps were completed**, the load progresses **+2.5%** instead of holding (targets-hit rule, `adr/0009-intra-phase-progression.md`)
+3. **Adjust by last session's effort** (`adr/0009-intra-phase-progression.md`, `adr/0023-progression-step-of-total-load.md`). A **step** is **2.5% of bodyweight plus added kg**, about 2 kg at 70 kg bodyweight:
+   - **All sets and reps done, RPE on target or easier** → one step up, but not past the top of the phase's range. A load already above the range stays where it is
+   - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load
+   - **RPE above target** → one step back
+   - **RPE on target but a set or rep short** → same load
+   - **RPE below target, with a set short or already at the top** → +5% of the added kg
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
-5. **Upward cap** — the total upward move is capped at **+5% per session** (stacked multipliers can't exceed the evidence band; downward moves are never capped — `adr/0009`)
+5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 
-While progression is **held** (on a deload week or with an amber finger-pain check-in, for example), the two reward steps are skipped: the +2.5% in step 3 and the ×1.05 in step 4. The ±5% RPE correction and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`).
+While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut. After a break, the next steps go back to the load from before it first, and only then past it (`adr/0023`).
 
 Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp their volume target ×1.1 per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
@@ -200,7 +205,7 @@ Each step is shown in the "reason" tooltip next to the suggested load on the Tod
 | `pullup1RM` (kg added) | Pull-up load targets |
 | `bodyweight` (kg) | Included in total hanging load display |
 
-Update via the **Retest session** at the end of each Base block (week 6 in the default layout), or manually in Profile.
+Update via the **Retest session** at the end of each Base block (week 6 in the default layout; week 5 in an 8-week trip or project cycle), or manually in Profile.
 
 ---
 

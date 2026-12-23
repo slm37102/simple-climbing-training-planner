@@ -25,9 +25,9 @@ test('Loads.resolveForDay owns the previous-same-session scan — ADR-0009 progr
   resetStorage();
   const bm = { bodyweight: 70, maxHang20mm: 30 };
   const ex = { kind: 'hangboard', loadPctRange: [0.8, 0.9], rpeRange: [8, 9], prescribedSets: 5 };
-  // Previous same-session day: targets hit (5 sets) at in-range RPE → +2.5%.
+  // Previous same-session day: targets hit (5 sets) at in-range RPE → one step up.
   Storage.setDay('2026-05-04', { sessionId: 'mon-hangboard-build', exercises: [
-    { kind: 'hangboard', actual: { kg: 20, rpe: 8.5, sets: 5, reps: 10 } }
+    { kind: 'hangboard', actual: { kg: 14, rpe: 8.5, sets: 5, reps: 10 } }
   ] });
   // Decoy: a NEWER day with a different sessionId must not be the continuity match.
   Storage.setDay('2026-05-07', { sessionId: 'thu-limit', exercises: [
@@ -37,7 +37,7 @@ test('Loads.resolveForDay owns the previous-same-session scan — ADR-0009 progr
     exercise: ex, exerciseIndex: 0, sessionId: 'mon-hangboard-build',
     dateISO: '2026-05-11', days: Storage.listDays(), benchmarks: bm
   });
-  assertEq(eff.suggestedKg, 20.5, '20kg × 1.025 targets-hit progression — the module found sets/reps itself');
+  assertEq(eff.suggestedKg, 16, '14kg + 2.5% of the 84kg held = 16.1 — the module found sets/reps itself');
   assert(eff.reason.some(r => /targets hit/.test(r)), 'progression step must appear in the reason trail');
 });
 
