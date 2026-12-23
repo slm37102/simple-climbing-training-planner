@@ -96,6 +96,127 @@ test('[ADR-0009] ramp is aerobic-only and Base-only: hangboard, projecting, and 
   assert(!thuBuild.rampNote, 'Build sessions must not carry a rampNote');
 });
 
+// ─── IB-085 / ADR-0022: an accepted early cut makes its week a recovery week ──
+// 16-wk comp cycle from Mon 2026-05-04: Base is wks 1–9 with a scheduled deload
+// in wk4 and the retest in wk9, so hard weeks 1, 2, 3, 5, 6, 7, 8 — enough to
+// watch the ramp reach its ×1.3 cap after losing a week. Cuts are written by the
+// real accept adapter, so these follow the range shape the app stores.
+const CUT_START = '2026-05-04';
+const [MON, TUE, THU, FRI, SAT] = [0, 1, 3, 4, 5]; // days after the week's Monday
+const cutDay = (week, dow) => addIsoDays(CUT_START, (week - 1) * 7 + dow);
+const rampPlan = (focus, extra = {}) => ({
+  focus,
+  settings: { anchorMode: 'startDate', startDate: CUT_START, cycleWeeks: 16, peakType: 'comp', ...extra }
+});
+const acceptCut = (plan, iso) => ({
+  ...plan,
+  settings: { ...plan.settings, ...Monitoring.acceptSettingsPatch({ actionKey: 'early-deload' }, plan.settings, iso) }
+});
+const saturdayTargets = (plan, weeks) =>
+  weeks.map(wk => Program.build(plan, cutDay(wk, SAT)).exercises[0].prescribedTarget.value);
+
+test('[IB-085] an accepted early cut scales the authored template, to the depth of a scheduled deload', () => {
+  // wk6 is hard week 5: the ramp sits at its +30% cap, the widest gap between
+  // the authored number and the ramped one the cut used to scale (ARC 40 → 25).
+  for (const [focus, dow, authored, cut] of [
+    ['sport',   SAT, { value: 30, unit: 'min' },      20],
+    ['boulder', SAT, { value: 18, unit: 'problems' }, 10],
+    ['sport',   THU, { value: 10, unit: 'routes' },    6]
+  ]) {
+    const plan = acceptCut(rampPlan(focus), cutDay(6, MON));
+    const session = Program.build(plan, cutDay(6, dow));
+    const [ex] = session.exercises;
+    assertEq(ex.prescribedTarget, { value: cut, unit: authored.unit }, `${session.sessionId}: cut target`);
+    assertEq(ex.originalTarget, authored, `${session.sessionId}: the struck-through original must be the authored template`);
+    assert(!ex.rampedFrom, `${session.sessionId}: a cut exercise must not also be ramped`);
+    const [deloaded] = Program.build(plan, cutDay(4, dow)).exercises; // wk4: scheduled deload
+    assertEq(ex.prescribedTarget, deloaded.prescribedTarget, `${session.sessionId}: same depth as a scheduled deload`);
+  }
+});
+
+test('[IB-085] the Base ramp does not count a forced-cut week — the next hard week delivers the step it missed', () => {
+  const hardWeeks = [1, 2, 3, 5, 6];
+  assertEq(saturdayTargets(rampPlan('sport'), hardWeeks), [30, 35, 35, 40, 40], 'fixture: ARC with no accepted cut');
+  assertEq(saturdayTargets(acceptCut(rampPlan('sport'), cutDay(2, MON)), hardWeeks), [30, 20, 35, 35, 40], 'ARC, wk2 cut');
+  assertEq(saturdayTargets(rampPlan('boulder'), hardWeeks), [18, 20, 22, 23, 23], 'fixture: flash pyramid with no accepted cut');
+  assertEq(saturdayTargets(acceptCut(rampPlan('boulder'), cutDay(2, MON)), hardWeeks), [18, 10, 20, 22, 23], 'flash pyramid, wk2 cut');
+
+  const pattern = buildPhasePattern(16, 'comp');
+  assertEq(hardPhasePos(pattern, 2, new Set([2])), null, 'a cut week has no ramp position');
+  assertEq(hardPhasePos(pattern, 3, new Set([2])), 2, 'and is skipped when counting later weeks');
+  assertEq(hardPhasePos(pattern, 3), 3, 'callers that pass no cut weeks count as before');
+});
+
+test('[IB-085] the cut week carries only the early-cut note, never the ramp note beside it', () => {
+  const session = Program.build(acceptCut(rampPlan('sport'), cutDay(2, MON)), cutDay(2, SAT));
+  assert(/early volume cut/i.test(session.deloadNote), 'fixture: the forced cut must have fired');
+  assertEq(session.notes, [session.deloadNote], 'a session told to cut must not also announce extra volume');
+});
+
+test('[IB-085] a mid-week acceptance drops ONE week from the ramp, and its spill-over days are cut from the template', () => {
+  // Accepted Friday wk2, so the 7 days run through Thursday wk3.
+  const plan = acceptCut(rampPlan('sport'), cutDay(2, FRI));
+  const spill = Program.build(plan, cutDay(3, THU));
+  assert(/early volume cut/i.test(spill.deloadNote), 'a day inside the accepted range still gets its cut');
+  assertEq(spill.exercises[0].prescribedTarget, { value: 6, unit: 'routes' }, 'cut from the authored 10, not from a ramped 11 or 12');
+  assertEq(spill.exercises[0].originalTarget, { value: 10, unit: 'routes' });
+  assertEq(spill.notes, [spill.deloadNote], 'no ramp note on a spill-over day either');
+
+  // wk3 keeps its own place in the count: only the week holding the start date
+  // is dropped, so Saturday — past the range — takes the step wk2 never got.
+  const after = Program.build(plan, cutDay(3, SAT));
+  assert(!after.deloadNote, 'a day past the accepted range is not cut');
+  assert(/hard week 2 .*\+10%/.test(after.rampNote), `expected wk3 to ramp as hard week 2, got "${after.rampNote}"`);
+  assertEq(saturdayTargets(plan, [1, 2, 3, 5, 6]), [30, 20, 35, 35, 40], 'same sequence as a cut accepted on the Monday');
+});
+
+test('[IB-085] a scheduled deload is unchanged, and accepting a cut on one never cuts twice', () => {
+  const plan = rampPlan('sport');
+  assertEq(saturdayTargets(plan, [3, 4, 5]), [35, 20, 40], 'the jump out of a scheduled deload is pre-existing and stays');
+  const onDeload = acceptCut(plan, cutDay(4, MON));
+  for (let i = 0; i < 16 * 7; i++) {
+    const iso = addIsoDays(CUT_START, i);
+    assertEq(Program.build(onDeload, iso), Program.build(plan, iso), `${iso}: the week was already a recovery week`);
+  }
+});
+
+test('[IB-085] repeat acceptances in one week drop it once; an extended plan re-dates the cut week', () => {
+  // The trend can still be firing the next morning, so a second tap is normal.
+  const twice = acceptCut(acceptCut(rampPlan('sport'), cutDay(2, MON)), cutDay(2, TUE));
+  assertEq(saturdayTargets(twice, [1, 2, 3, 5, 6]), [30, 20, 35, 35, 40], 'two taps in wk2 are still one recovery week');
+  const twoWeeks = acceptCut(acceptCut(rampPlan('sport'), cutDay(2, MON)), cutDay(3, MON));
+  assertEq(saturdayTargets(twoWeeks, [1, 2, 3, 5, 6]), [30, 20, 20, 35, 35], 'cuts in two weeks each drop their own');
+
+  // ADR-0008: extending the plan by two weeks moves its start past the cut, so
+  // the new wk2 must not inherit the old wk2's cut.
+  const extended = rampPlan('sport', { scheduleShiftDays: 14 });
+  const extendedAfterCut = acceptCut(extended, cutDay(2, MON));
+  for (let i = 0; i < 16 * 7; i++) {
+    const iso = addIsoDays(CUT_START, 14 + i);
+    assertEq(Program.build(extendedAfterCut, iso), Program.build(extended, iso), `${iso}: a cut before the extended start must not touch the plan`);
+  }
+});
+
+test('[IB-085] Today strikes through the authored target on a cut week and shows no ramp note', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.updatePlan(plan.id, { focus: 'sport' });
+  Storage.setPlanSettings(plan.id, acceptCut(rampPlan('sport'), cutDay(6, MON)).settings);
+  const saturday = cutDay(6, SAT);
+  sessionStorage.setItem('todaySelectedDate', saturday);
+  Storage.setDay(saturday, { readiness: { sleep: 4, soreness: 4, fatigue: 4 } }); // Normal, so the cut owns the callout
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    const callout = root.querySelector('.callout.deload-target');
+    assert(callout && /20 min/.test(callout.textContent), `expected a 20 min cut target, got "${callout?.textContent}"`);
+    assertEq(callout.querySelector('s').textContent, '30 min', 'the struck-through original is the authored template, not a ramped 40');
+    assert(/Early volume cut/.test(root.textContent), 'the early-cut note must render');
+    assert(!/Base hard week/.test(root.textContent), 'the contradictory ramp note must be gone');
+  } finally { root.remove(); }
+});
+
 // ─── KG-B12: Base boulder-Saturday flash pyramid (closes KG-B12) ──────────
 // Same fixed anchor 2026-05-04 (Mon), 12-wk comp cycle: base wks1–6 with
 // deload wk4 + retest wk6; build wks7–9. Sat main slot per week: wk1

@@ -868,20 +868,25 @@ export function isBuildRunStart(pattern, weekIdx) {
 // Verified base-phase shape (research § Base): ramp volume across the hard
 // weeks of an aerobic mesocycle, then a recovery microcycle halves it. The
 // existing deload cut IS that recovery step, so the ramp applies only to hard
-// (non-deload, non-retest) Base weeks and always scales the unramped template.
+// Base weeks (not deload, retest or forced-cut) and always scales the unramped
+// template.
 const BASE_RAMP_PER_WEEK = 0.10;
 const BASE_RAMP_CAP = 1.30;
 
 // 1-based position of weekIdx among the *hard* weeks of its phase run
-// (restarts per Base run in double-block cycles); null when the week is
-// itself a deload/retest week or out of range.
-export function hardPhasePos(pattern, weekIdx) {
+// (restarts per Base run in double-block cycles); null when the week is out of
+// range or is itself a recovery week: a deload, a retest, or — ADR-0022 — one
+// the athlete cut early. `cutWeeks` is the Set of those forced-cut weekIdx.
+// Recovery weeks are skipped when counting too, so the ramp step a cut week
+// never delivered goes to the next hard week instead of being used up.
+export function hardPhasePos(pattern, weekIdx, cutWeeks = new Set()) {
+  const isHard = i => !pattern[i].deload && !pattern[i].retest && !cutWeeks.has(i + 1);
   const i = weekIdx - 1;
   const cur = pattern[i];
-  if (!cur || cur.deload || cur.retest) return null;
+  if (!cur || !isHard(i)) return null;
   let pos = 0;
   for (let j = i; j >= 0 && pattern[j].phase === cur.phase; j--) {
-    if (!pattern[j].deload && !pattern[j].retest) pos++;
+    if (isHard(j)) pos++;
   }
   return pos;
 }
@@ -1107,11 +1112,13 @@ function applyTweakReturn(session) {
 // stated once:
 //
 //   • Ordering is the registration order below. The ramp runs before the
-//     volume cuts (mutually exclusive by guard — hardPhasePos returns null on
-//     deload/retest weeks, so a cut always scales the unramped template); the
-//     readiness gate runs after every volume pass, mirroring where the kg chain
-//     applies its own readiness multiplier; the finger-tweak guard runs last of
-//     all, mirroring where that chain applies its ceiling (ADR-0017).
+//     volume cuts, but only a hard Base week has a ramp position: hardPhasePos
+//     skips deload, retest and forced-cut weeks, and a day inside an accepted
+//     early cut is unramped even in the week the range spills into (ADR-0022).
+//     So a cut always scales the authored template. The readiness gate runs
+//     after every volume pass, mirroring where the kg chain applies its own
+//     readiness multiplier; the finger-tweak guard runs last of all, mirroring
+//     where that chain applies its ceiling (ADR-0017).
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once.
@@ -1142,8 +1149,9 @@ const PRESCRIPTION_PASSES = [
   {
     name: 'base-volume-ramp', // ADR-0009
     when: (s, env) => env.phase === 'base' && !env.deload && !env.retest,
-    apply: (s, env) => applyBaseVolumeRamp(
-      s, hardPhasePos(buildPhasePattern(env.weeks, env.ctx.peakType), env.ctx.weekIdx))
+    apply: (s, env) => applyBaseVolumeRamp(s, env.overrides?.forceVolumeCut
+      ? null // about to be cut — see the ordering rule above
+      : hardPhasePos(buildPhasePattern(env.weeks, env.ctx.peakType), env.ctx.weekIdx, env.overrides?.forcedCutWeeks))
   },
   {
     // Retest weeks are only exempt on Monday (KG-B10) — that's the
@@ -1357,9 +1365,10 @@ export const Program = {
   // benchmarks (KG-A10, optional): { dominantStyle, dominantAngle } — when supplied with a
   // recognised pair, Base/Build boulder-flavor Thu/Sat sessions get a session-level
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
-  // overrides (ADR-0014, optional): { forceVolumeCut } — the readiness-trend
-  // signal's one-tap accept action. { tweakReturn } (ADR-0017): a finger-tweak
-  // return is running on this date.
+  // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
+  // readiness-trend signal's one-tap accept action: is THIS day cut, and which
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
+  // finger-tweak return is running on this date (ADR-0017).
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1467,17 +1476,23 @@ export const Program = {
   // settings.earlyVolumeCuts — [{from, to} ISO date ranges, to exclusive] —
   // an accepted readiness-trend signal cuts "the coming week's sessions"
   // (the ADR's words): the 7 days from acceptance, whatever the week
-  // boundary, not the already-in-progress calendar week's index.
+  // boundary, not the already-in-progress calendar week's index. The Base ramp
+  // is the one thing that does work in whole weeks: ADR-0022 has it skip the
+  // week holding each range's START date, exactly one per acceptance.
   // readinessCtx (ADR-0015, optional): { label: 'lighter'|'suggestRest'|'push'|'normal', acceptRestSwap }
   // — label maps from Loads.computeReadinessMultiplier's key; 'push'/'normal'/absent are no-ops.
   build(plan, dateISO, benchmarks = null, readinessCtx = null) {
     const start = this.effectiveStart(plan?.settings);
     const ctx = this.resolveDate(dateISO, start, this.cycleWeeksOf(plan?.settings), plan?.settings?.peakType);
-    const forceVolumeCut = !!(ctx && !ctx.outOfCycle
-      && Array.isArray(plan?.settings?.earlyVolumeCuts)
-      && plan.settings.earlyVolumeCuts.some(r => r && r.from && r.to && dateISO >= r.from && dateISO < r.to));
+    const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
+      .filter(r => r && r.from && r.to);
+    const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
+    // Same week arithmetic as resolveDate; a range that starts outside the cycle
+    // yields an index no week has, so it is never matched.
+    const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(start, r.from) / 7) + 1));
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
+      forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap: !!readinessCtx?.acceptRestSwap,
       tweakReturn: !!armedOn(benchmarks, dateISO)
