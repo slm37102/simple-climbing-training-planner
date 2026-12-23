@@ -4,7 +4,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, confirmBelowZero } from '../ui.js';
+import { flash, escHtml, safeColor, confirmBelowZero, addedKg } from '../ui.js';
 import { localIso as toLocalISO, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -127,7 +127,7 @@ export function renderProfile(root) {
         ${benchRow('bodyweight', 'Bodyweight', 'kg', 0.5, 30)}
         ${styleBlockHtml()}
       </div>
-      ${sugg != null ? `<div class="callout"><span class="k">→ Suggested pull-up work load</span><span class="v">+${sugg} kg</span></div>` : ''}
+      ${sugg != null ? `<div class="callout"><span class="k">→ Suggested pull-up work load</span><span class="v">${addedKg(sugg)}</span></div>` : ''}
     </div>`;
   }
 

@@ -164,6 +164,67 @@ test('[IB-091] a chosen Monday start and end date keep that Monday, and Profile 
   }
 });
 
+// ─── IB-099: the review page says what the plan will really be ────────────
+
+// Walks the wizard to its review page with a start date, and hands over its rows.
+function onReview({ today = '2026-05-01', startDate = '2026-05-04', peakType = 'comp', name, benchmarks }, fn) {
+  withToday(today, () => {
+    const w = openAtMaxes(benchmarks);
+    try {
+      w.next(); // maxes → schedule
+      w.click(`[data-peaktype="${peakType}"]`);
+      w.click(`[data-cal-date="${startDate}"]`);
+      const cycleEnds = w.wiz.querySelector('.callout .v').textContent;
+      w.next(); // → review
+      if (name != null) {
+        w.wiz.querySelector('#ob-name').value = name;
+        w.wiz.querySelector('#ob-name').dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const rows = Object.fromEntries([...w.wiz.querySelectorAll('.review-rows .rr')].map(r => [r.children[0].textContent, r.children[1].textContent]));
+      const loads = [...w.wiz.querySelectorAll('[data-first-load]')].map(r => r.textContent);
+      fn({ w, rows, loads, cycleEnds });
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+}
+
+test('[IB-099] the review page shows the loads Today will suggest, not a share of the added weight', () => {
+  for (const [benchmarks, loads] of [
+    [{ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 }, ['-4 kg (assisted)', '+1 kg']],
+    [{ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }, ['+4.5 kg', '+8.5 kg']]
+  ]) onReview({ benchmarks }, r => {
+    assertEq(r.loads, loads);
+    r.w.next(); // create
+    const plan = Storage.getActivePlan(), bm = Storage.get().benchmarks;
+    const first = kind => {
+      for (const iso of Program.planDays(plan.settings)) for (const exercise of Program.build(plan, iso, bm).exercises ?? []) {
+        const kg = exercise.kind === kind ? Loads.resolveEffective({ exercise, benchmarks: bm })?.suggestedKg : null;
+        if (kg != null) return kg;
+      }
+    };
+    assertEq([parseFloat(loads[0]), parseFloat(loads[1])], [first('hangboard'), first('pullup')], 'the same numbers the new plan opens with');
+  });
+});
+
+test('[IB-099] a start date in the middle of a week: the wizard shows the Monday the plan starts on, and its real end', () => {
+  for (const startDate of ['2026-05-04', '2026-05-06', '2026-05-10']) onReview({ startDate, peakType: 'trip', benchmarks: { bodyweight: 70 } }, ({ w, rows, cycleEnds }) => {
+    assertEq([rows.Starts, rows.Ends, cycleEnds, rows['Peaking for']], ['Mon 4 May 2026', 'Sun 26 Jul 2026', '26 Jul 2026', 'trip'], startDate);
+    w.next();
+    const { settings } = Storage.getActivePlan();
+    assertEq([settings.startDate, Program.effectiveStart(settings), Program.effectiveEnd(settings), settings.peakType], [startDate, '2026-05-04', '2026-07-26', 'trip'], startDate);
+  });
+});
+
+test('[IB-099] a plan name with quotes survives Back and Next', () => {
+  const name = 'My "big" <b>plan</b>';
+  onReview({ name, benchmarks: { bodyweight: 70 } }, ({ w }) => {
+    w.back(); w.next();
+    assertEq(w.wiz.querySelector('#ob-name').value, name);
+    assert(!w.wiz.querySelector('.wizard b.big, #ob-name + b'), 'and nothing of it becomes markup');
+    w.next();
+    assertEq(Storage.getActivePlan().name, name);
+  });
+});
+
 test('[IB-091] Profile: a plan\'s dates and progress run to the comp', () => {
   const at = (today, compDate) => withToday(today, () => {
     resetStorage();

@@ -6,19 +6,22 @@
 // (a core invariant; flexible scheduling is tracked as KG-A3/KG-D3).
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
-import { flash, confirmBelowZero } from '../ui.js';
-import { localIso as toLocalISO, addDays, daysBetween, mondayDow } from '../dates.js';
+import { Loads } from '../loads.js';
+import { flash, confirmBelowZero, escHtml, addedKg } from '../ui.js';
+import { localIso as toLocalISO, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
 const COLORS = ['#5FD4E8', '#F0607A', '#3FB6A8', '#E0A53C', '#6E8BF0', '#F07850'];
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 function pretty(iso) {
   if (!iso) return '—';
   const d = new Date(iso + 'T00:00:00');
   return `${d.getDate()} ${MON_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 }
+const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00'))]} ${pretty(iso)}` : '—');
 
 export function openOnboarding({ onDone } = {}) {
   const bm = Storage.get().benchmarks || {};
@@ -57,28 +60,47 @@ export function openOnboarding({ onDone } = {}) {
     return state.discipline === 'sport' ? F_GRADES : V_GRADES;
   }
 
-  // Derived schedule values per mode. Returns { startDate, compDate, anchorMode, weeks, derivedLabel, derivedValue }
+  const focusOf = () => (state.discipline === 'both' ? 'hybrid' : state.discipline);
+
+  // The plan's settings as chosen so far, the first and last day the engine makes of them
+  // (a plan always starts on a Monday), and the value that follows from the two picked.
   function derived() {
-    const w = state.draft.weeks;
-    if (state.schedMode === 'start-weeks') {
-      const end = state.startDate ? addDays(state.startDate, Program.cycleDays(w) - 1) : null;
-      return { anchorMode: 'startDate', startDate: state.startDate, compDate: null, weeks: w,
-        derivedLabel: 'Cycle ends', derivedValue: pretty(end) };
+    const { schedMode, startDate, endDate } = state;
+    let weeks = state.draft.weeks;
+    // Both dates: anchor on the comp date so the plan ends on it. The engine rounds to the
+    // nearest week too, so a chosen Monday start is the start (ADR-0028).
+    if (schedMode === 'start-end') {
+      weeks = startDate && endDate > startDate ? Program.clampCycleWeeks(Math.round((daysBetween(startDate, endDate) + 1) / 7)) : null;
     }
-    if (state.schedMode === 'end-weeks') {
-      const start = state.endDate ? Program.computeStartFromComp(state.endDate, w) : null;
-      return { anchorMode: 'compDate', startDate: null, compDate: state.endDate, weeks: w,
-        derivedLabel: 'Cycle starts', derivedValue: pretty(start) };
+    const settings = {
+      ...(schedMode === 'start-weeks'
+        ? { anchorMode: 'startDate', startDate, compDate: null }
+        : { anchorMode: 'compDate', startDate: null, compDate: endDate }),
+      cycleWeeks: weeks,
+      peakType: state.peakType
+    };
+    const start = weeks && Program.effectiveStart(settings), end = weeks && Program.effectiveEnd(settings);
+    const [derivedLabel, derivedValue] = {
+      'start-weeks': ['Cycle ends', pretty(end)],
+      'end-weeks': ['Cycle starts', pretty(start)],
+      'start-end': ['Duration', weeks ? `${weeks} weeks` : '—']
+    }[schedMode];
+    return { settings, weeks, start, end, derivedLabel, derivedValue };
+  }
+
+  const benchmarks = () => ({ maxHang20mm: state.draft.hangAddKg, pullup1RM: state.draft.pullMaxKg, bodyweight: state.draft.bodyKg });
+
+  // What Today will suggest the first time the plan trains a lift. Worked out there, because
+  // the program takes shares of the total load: 70% of a +20 kg pull-up is not +14 (ADR-0013).
+  function firstLoad(kind) {
+    const plan = { focus: focusOf(), days: {}, settings: derived().settings };
+    for (const iso of Program.planDays(plan.settings)) {
+      for (const exercise of Program.build(plan, iso, benchmarks()).exercises ?? []) {
+        const kg = exercise.kind === kind ? Loads.resolveEffective({ exercise, benchmarks: benchmarks() })?.suggestedKg : null;
+        if (kg != null) return addedKg(kg);
+      }
     }
-    // start-end: derive weeks from the two dates; anchor on the comp date so the plan
-    // ends on it. The engine rounds to the nearest week too, so a chosen Monday start
-    // is the start (ADR-0028).
-    let weeks = null;
-    if (state.startDate && state.endDate && state.endDate > state.startDate) {
-      weeks = Program.clampCycleWeeks(Math.round((daysBetween(state.startDate, state.endDate) + 1) / 7));
-    }
-    return { anchorMode: 'compDate', startDate: null, compDate: state.endDate, weeks,
-      derivedLabel: 'Duration', derivedValue: weeks ? `${weeks} weeks` : '—' };
+    return '—';
   }
 
   function stepValid() {
@@ -174,16 +196,7 @@ export function openOnboarding({ onDone } = {}) {
     const selected = (state.schedMode === 'end-weeks' || (state.schedMode === 'start-end' && state.activeField === 'end'))
       ? state.endDate : state.startDate;
 
-    // Band preview
-    const d = derived();
-    let bandStart = null, bandEnd = null;
-    if (state.schedMode === 'start-weeks' && state.startDate) {
-      bandStart = state.startDate; bandEnd = addDays(state.startDate, Program.cycleDays(state.draft.weeks) - 1);
-    } else if (state.schedMode === 'end-weeks' && state.endDate) {
-      bandStart = Program.computeStartFromComp(state.endDate, state.draft.weeks); bandEnd = state.endDate;
-    } else if (state.schedMode === 'start-end' && state.startDate && state.endDate) {
-      bandStart = state.startDate; bandEnd = state.endDate;
-    }
+    const { start: bandStart, end: bandEnd } = derived();
 
     const offset = mondayDow(new Date(year, month - 1, 1));
     const cursor = new Date(year, month - 1, 1 - offset);
@@ -269,21 +282,15 @@ export function openOnboarding({ onDone } = {}) {
     const d = derived();
     const g = grades();
     const grade = g[Math.min(state.gradeIdx, g.length - 1)];
-    const focus = state.discipline === 'both' ? 'hybrid' : state.discipline;
-    const start = d.anchorMode === 'startDate'
-      ? d.startDate
-      : (d.compDate ? Program.computeStartFromComp(d.compDate, d.weeks) : null);
-    const end = d.anchorMode === 'compDate'
-      ? d.compDate
-      : (d.startDate ? addDays(d.startDate, Program.cycleDays(d.weeks) - 1) : null);
-    const pullWork = Math.round(((state.draft.pullMaxKg ?? 0) * 0.55 + (state.draft.pullMaxKg ?? 0) * 0.70) / 2);
+    const focus = focusOf();
+    const loadRow = (label, kind) => `<div style="display:flex;justify-content:space-between;font:600 13px 'Archivo'"><span style="color:var(--text2)">${label}</span><span style="font-variant-numeric:tabular-nums" data-first-load>${firstLoad(kind)}</span></div>`;
     const defaultName = `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
 
     return `<div style="display:flex;flex-direction:column;gap:16px;padding-top:6px">
       <div><div class="wiz-h">Review</div><div class="wiz-sub">You can change anything later.</div></div>
       <div class="field" style="margin:0">
         <label>Plan name</label>
-        <input type="text" id="ob-name" value="${state.planName || defaultName}" autocomplete="off">
+        <input type="text" id="ob-name" value="${escHtml(state.planName || defaultName)}" autocomplete="off">
       </div>
       <div class="review-rows">
         <div class="rr"><span class="rk">Focus</span><span class="rv">${focus}</span></div>
@@ -291,13 +298,15 @@ export function openOnboarding({ onDone } = {}) {
         <div class="rr"><span class="rk">Training days</span><span class="rv">Mon · Thu · Sat (+Tue/Sun)</span></div>
         <div class="rr"><span class="rk">Length</span><span class="rv">${d.weeks} weeks</span></div>
         <div class="rr"><span class="rk">Peaking for</span><span class="rv">${state.peakType}</span></div>
-        <div class="rr"><span class="rk">Starts</span><span class="rv">${pretty(start)}</span></div>
-        <div class="rr"><span class="rk">${d.anchorMode === 'compDate' ? 'Comp / end' : 'Ends'}</span><span class="rv">${pretty(end)}</span></div>
+        <div class="rr"><span class="rk">Starts</span><span class="rv">${prettyDay(d.start)}</span></div>
+        <div class="rr"><span class="rk">${d.settings.compDate ? 'Comp / end' : 'Ends'}</span><span class="rv">${prettyDay(d.end)}</span></div>
       </div>
       <div class="card" style="background:linear-gradient(135deg,rgba(95,212,232,.078),rgba(95,212,232,.012));border-color:rgba(95,212,232,.2)">
         <div class="section-label" style="color:var(--accent);margin-bottom:10px">Starting loads from your maxes</div>
-        <div style="display:flex;justify-content:space-between;font:600 13px 'Archivo';margin-bottom:7px"><span style="color:var(--text2)">Pull-up work load (Base)</span><span style="font-variant-numeric:tabular-nums">+${pullWork} kg</span></div>
-        <div style="display:flex;justify-content:space-between;font:600 13px 'Archivo'"><span style="color:var(--text2)">Max-hang added</span><span style="font-variant-numeric:tabular-nums">+${state.draft.hangAddKg} kg</span></div>
+        <div style="display:grid;gap:7px">
+          ${loadRow('First max hangs', 'hangboard')}
+          ${loadRow('First weighted pull-ups', 'pullup')}
+        </div>
       </div>
     </div>`;
   }
@@ -404,7 +413,7 @@ export function openOnboarding({ onDone } = {}) {
 
   function create() {
     const d = derived();
-    const focus = state.discipline === 'both' ? 'hybrid' : state.discipline;
+    const focus = focusOf();
     const g = grades();
     const grade = g[Math.min(state.gradeIdx, g.length - 1)];
     const name = (state.planName || overlay.querySelector('#ob-name')?.value || '').trim()
@@ -413,19 +422,9 @@ export function openOnboarding({ onDone } = {}) {
     const color = COLORS.find(c => !usedColors.includes(c)) || COLORS[0];
 
     const newId = Storage.addPlan({ name, focus, color });
-    Storage.setPlanSettings(newId, {
-      anchorMode: d.anchorMode,
-      startDate: d.startDate,
-      compDate: d.compDate,
-      cycleWeeks: d.weeks,
-      peakType: state.peakType,
-    });
+    Storage.setPlanSettings(newId, d.settings);
     // Benchmarks are global; target grade lands in the matching grade field(s).
-    const benchPatch = {
-      maxHang20mm: state.draft.hangAddKg,
-      pullup1RM: state.draft.pullMaxKg,
-      bodyweight: state.draft.bodyKg,
-    };
+    const benchPatch = benchmarks();
     if (state.discipline === 'boulder' || state.discipline === 'both') benchPatch.boulderGrade = grade;
     if (state.discipline === 'sport') benchPatch.sportGrade = grade;
     if (state.discipline === 'both') benchPatch.sportGrade = Storage.get().benchmarks.sportGrade ?? ''; // IB-037: grades use '' empty

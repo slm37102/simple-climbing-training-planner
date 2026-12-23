@@ -23,6 +23,9 @@ export function confirmBelowZero(field, before, after) {
   return confirm(`${name}: ${after} kg\n\nBelow zero means assisted — you need help to ${need}. Is that right?`);
 }
 
+// Loads are weight added to the body, so one below zero is help.
+export const addedKg = kg => (kg < 0 ? `${kg} kg (assisted)` : `+${kg} kg`);
+
 // Escapes & < > " — enough for text nodes and DOUBLE-quoted attributes, which
 // is every interpolation site in this app. It deliberately does NOT escape `'`,
 // so do not introduce a single-quoted attribute around an escHtml() call.
