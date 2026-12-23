@@ -43,3 +43,5 @@ One schema bump covering: **benchmark history** (the retest save currently overw
 ## Addendum (2026-12-23) — red pain holds the progression too (IB-086)
 
 The table above gives amber pain a hold and red pain the advice to skip the session. The code took that literally, so on a red day the load beside the warning still stepped up, while an amber day held it. [ADR-0023](0023-progression-step-of-total-load.md) made that step four times bigger, so red now holds it as well. The advice to skip stands.
+## Addendum (2026-12-23) — RPE drift compares the same weekday (IB-009)
+Base and Build weeks now hold two hang sessions, each with its own load ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)). The last two of any day would set Thursday's hangs against Monday's, which says nothing about drift. The signal therefore compares the latest one with the one before it on the same weekday, and names the day in its message. With one session a week it fires exactly as before.

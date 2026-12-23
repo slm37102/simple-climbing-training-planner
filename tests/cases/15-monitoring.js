@@ -66,6 +66,24 @@ test('[ADR-0014] rpeDriftSignal fires on 2 consecutive load-matched over-RPE han
   assertEq(Monitoring.rpeDriftSignal(inRange, asOf), null, 'in-range RPE must not fire');
 });
 
+// Two hang days a week with a load each (ADR-0026): like is compared with like.
+test('[IB-009] RPE drift compares Monday with Monday and Thursday with Thursday', () => {
+  const day = (iso, kg, rpe) => [iso, { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg, rpe } }] }];
+  const [mon1, thu1, mon2, thu2] = ['2026-06-15', '2026-06-18', '2026-06-22', '2026-06-25'];
+  const drift = (...days) => Monitoring.rpeDriftSignal(days, '2026-06-30');
+  const hidden = drift(day(mon1, 12, 9.5), day(thu1, 10, 8.5), day(mon2, 12, 9.5));
+  assert(hidden, 'an on-target Thursday in between must not hide two Mondays that were too hard');
+  assert(/2 Mondays in a row/.test(hidden.message), hidden.message);
+  assert(/2 Thursdays in a row/.test(drift(day(mon1, 12, 8.5), day(thu1, 10, 9.5), day(mon2, 12, 8.5), day(thu2, 10, 9.5)).message));
+  assertEq(drift(day(mon1, 12, 9.5), day(thu1, 10, 9.5)), null, 'two different loads three days apart are not the same load twice');
+  assertEq(drift(day(mon1, 12, 9.5), day(thu1, 10, 9.5), day(mon2, 12.5, 9.5)), null, 'Monday went up: not drift');
+  assertEq(drift(day(mon1, 12, 9.5), day(thu1, 10, 9.5), day(mon2, 12, 8.5)), null, 'and back on target clears it');
+  // A Base Monday logs two hang lines. One hard Monday used to count as two sessions in a row.
+  const twoLines = (iso, kg, rpe) => [iso, { exercises: [day(iso, 0, 9.5)[1].exercises[0], day(iso, kg, rpe)[1].exercises[0]] }];
+  assertEq(drift(twoLines(mon1, -8, 9.5)), null, 'one Monday is one session');
+  assert(drift(twoLines(mon1, 6, 9.5), twoLines(mon2, 6, 9.5)), 'two are two');
+});
+
 test('[ADR-0014] retestTrajectorySignal fires on 2 flat-or-down retests, not on a mixed or improving result', () => {
   const flat = [
     { date: '2026-05-01', maxHang20mm: 20, pullup1RM: 30 },

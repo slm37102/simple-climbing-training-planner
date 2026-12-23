@@ -354,14 +354,14 @@ export const Loads = {
   // days: Storage.listDays()-shaped ascending [[iso, day], ...] entries.
   // exerciseIndex: today's exercise position — the previous session's exercise
   // at the same index is the continuity match (builders keep kg-kind exercise
-  // order stable within a sessionId).
+  // order stable within a sessionId). See carriesOnFrom for the exception.
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
     const done = [];
     const list = days || [];
     for (let i = list.length - 1; i >= 0 && done.length < 2; i--) {
       const [d, entry] = list[i];
-      if (d >= dateISO || entry?.sessionId !== sessionId || !entry.exercises) continue;
-      const actual = entry.exercises[exerciseIndex]?.actual;
+      if (d >= dateISO) continue;
+      const actual = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId })?.actual;
       // A day that was opened (a check-in, "missed") but has no load says nothing about
       // the last load. Taking it for the last session restarted from the middle of the
       // range: 9 kg that felt too hard came back as 11.
@@ -392,6 +392,15 @@ export const Loads = {
     return `${range[0]}–${range[1]} ${unit}`;
   }
 };
+
+// The stored exercise on an earlier day that today's exercise carries on from, or null.
+// Normally the same place in the same session. A matchByName exercise (the Thursday hangs,
+// ADR-0026) keeps its own history whatever session it sat in: hybrid Base alternates two
+// Thursday sessions, and finding only every second one would read as a two-week layoff.
+function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
+  if (exercise?.matchByName) return entry?.exercises?.find(e => e.name === exercise.name && e.actual?.kg != null) || null;
+  return entry?.sessionId === sessionId && entry.exercises ? entry.exercises[exerciseIndex] || {} : null;
+}
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
 

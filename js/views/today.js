@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
-import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import {
@@ -39,12 +39,6 @@ function asActualObj(a) {
     return { raw: a };
   }
   return a;
-}
-
-// Has the athlete entered anything on this stored exercise? Looser than
-// actualHasResult on purpose (a note counts): a false here lets a save replace it.
-function hasEntry(e) {
-  return !!e?.notes || Object.keys(asActualObj(e?.actual)).length > 0;
 }
 
 function n(v) { return v == null || v === '' ? '' : v; }
@@ -671,7 +665,7 @@ export function renderToday(root) {
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks: Storage.get().benchmarks, dateISO: date });
-  const { warmup, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
+  const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
   const env = bannerEnv({
     activePlan, date, gap, readinessGateLabel, session,
@@ -681,7 +675,7 @@ export function renderToday(root) {
 
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
-      <ul class="checklist">${Warmup.restRecoveryChecklist().map((t,i) =>
+      <ul class="checklist">${Warmup.restRecoveryChecklist(session).map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)"><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
       <p class="muted">Recovered well? It will improve tomorrow's readiness.</p>
       ${tweakStartHtml(date)}</div>`;
@@ -738,11 +732,11 @@ export function renderToday(root) {
 
   // Warm-up — collapsed
   if (warmup.length) {
-    const checkedCount = Object.values(dayLog?.warmup || {}).filter(Boolean).length;
+    const ticked = key => !!dayLog?.warmup?.[key];
     body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details>
-      <summary>Warm-up <span class="count">${checkedCount}/${warmup.length}</span></summary>
+      <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
       <ul class="checklist">${warmup.map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${i}" ${dayLog?.warmup?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
+        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
       ${warmupDrillPickerHtml(skillDrills, dayLog?.warmupDrill)}
     </details></div>`;
   }

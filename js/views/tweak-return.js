@@ -87,7 +87,7 @@ function askHtml() {
       <p>If none do, starting a finger-tweak return will:</p>
       <ul class="tweak-does">
         <li>cap your hangs at ${pctText(Program.TWEAK_START_PCT)} of your max${kg == null ? '' : ` (${capText(kg)})`}, open-hand only</li>
-        <li>switch off campus and max-hang tests</li>
+        <li>switch off campus, max-hang tests and Thursday's hangs</li>
         <li>raise the cap by one point a week, as long as you keep logging clear pain check-ins</li>
         <li>leave your climbing and the number of sets alone, so keep those easy by feel</li>
       </ul>
@@ -157,7 +157,7 @@ export function beforeTweakHtml(date) {
   const state = TweakReturn.armedOn(benchmarks, today());
   if (!state || date >= state.armedAt) return '';
   const kg = TweakReturn.ceilingKg(benchmarks, state.ceilingPct);
-  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? Hang open-handed, capped at ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests and hard crimps.</div>`;
+  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? Hang open-handed, capped at ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests, Thursday's hangs and hard crimps.</div>`;
 }
 
 // ===== Today's status card =====
@@ -206,7 +206,7 @@ export function tweakCardHtml(model, painRow = '') {
     ${painRow}
     <p>Hangs are open-hand and capped at <b>${pctText(ceilingPct)} of your max</b>${
       kg == null ? '. Set your bodyweight and max hang in Profile to see that in kg' : ` (${capText(kg)})`
-    }. Campus and max-hang tests are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}.` : ''}</p>
+    }. Campus, max-hang tests and Thursday's hangs are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}.` : ''}</p>
     <details class="muted">
       <summary>About these numbers</summary>
       The ${pctText(Program.TWEAK_START_PCT)} start and the one-point weekly step are this app's convention, not a tested
@@ -218,7 +218,7 @@ export function tweakCardHtml(model, painRow = '') {
       <button type="button" class="ghost" data-tweak-stop>Stop the return</button>
     </div>
     <div data-tweak-stop-ask hidden>
-      <p>Stop now? The cap comes off your hangs, and campus and max-hang tests come back.</p>
+      <p>Stop now? The cap comes off your hangs, and campus, max-hang tests and Thursday's hangs come back.</p>
       <div class="row">
         <button type="button" class="primary" data-tweak-stop-yes>Stop the return</button>
         <button type="button" class="ghost" data-tweak-stop-no>Keep it running</button>

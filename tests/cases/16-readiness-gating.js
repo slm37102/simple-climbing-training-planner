@@ -161,11 +161,12 @@ for (const [cut, noteField, date, settings, from, to] of [
     const normal = Program.build(plan, date);
     const lighter = Program.build(plan, date, null, LIGHTER);
     assert(normal[noteField], `fixture: the ${cut} must have fired`);
-    assertEq(lighter.exercises[0].originalTarget, from);
-    assertEq(lighter.exercises[0].prescribedTarget, to, 'the first cut stands as it is');
+    const climbing = lighter.exercises.find(e => e.kind !== 'hangboard');
+    assertEq(climbing.originalTarget, from);
+    assertEq(climbing.prescribedTarget, to, 'the first cut stands as it is');
     assertEq(lighter.exercises.map(e => e.prescribedTarget), normal.exercises.map(e => e.prescribedTarget), 'every target matches the same day at Normal');
     assert(!lighter.exercises.some(e => e.readinessScaledFrom), 'readiness made no volume cut, so it must not record one');
-    assert(lighter.exercises[0].rpeRange[1] > 8.5 && lighter.exercises[0].readinessCapNote, 'the intensity cap is what Lighter still does here');
+    assert(climbing.rpeRange[1] > 8.5 && climbing.readinessCapNote, 'the intensity cap is what Lighter still does here');
     assertEq(lighter.notes, [normal[noteField], NOTE_CAP_ONLY], 'one note about volume, one about intensity');
   });
 }

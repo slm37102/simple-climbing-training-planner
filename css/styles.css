@@ -106,7 +106,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 /* ── Checklists (warm-up / cooldown / recovery) ────────── */
 .checklist{list-style:none;padding:0;margin:0}
 .checklist li{display:flex;gap:9px;align-items:flex-start;padding:5px 0;font:400 13px 'Archivo';color:var(--text2)}
-.checklist input[type=checkbox]{margin-top:2px;accent-color:var(--accent);width:16px;height:16px}
+.checklist input[type=checkbox]{flex:none;margin-top:2px;accent-color:var(--accent);width:16px;height:16px}
 
 /* ── Pills (readiness / session feel) ──────────────────── */
 .pill-group{display:flex;gap:8px;flex-wrap:wrap}

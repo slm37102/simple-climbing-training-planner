@@ -7,6 +7,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
+import { hasEntry } from './exercise-inputs.js';
 import { armedOn } from './tweak-return.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -233,6 +234,20 @@ const HANGBOARD = {
     loadPctRange: [0.90, 0.94]
   }
 };
+
+// ============== The second hard fingerboard day (ADR-0026) ==============
+// Base and Build Thursdays open with max hangs: the phase's own Monday band and effort,
+// 2 × 3. The name differs from Monday's and between the phases on purpose. It is what
+// Loads.resolveForDay looks the last load up by (matchByName), because hybrid Base
+// alternates two Thursday sessions and a session id would find only every second week.
+const THURSDAY_HANG = 'Thursday max hangs';
+const THURSDAY_HANGS = {
+  base:  { ...BASE_MAX_INTRO, name: `${THURSDAY_HANG} (intro)`, sets: '3 hangs × 2 sets — low-end load, before you climb' },
+  build: { ...HANGBOARD.build, name: THURSDAY_HANG, sets: `3 hangs × 2 sets — leave 1–2s in reserve${ADD_BY_MARGIN}`, prescribedReps: 3 }
+};
+const THURSDAY_HANG_LABEL = 'Max hangs + ';
+// By name, so that it also knows a stored exercise, and one a finger-tweak return turned off.
+const isThursdayHang = ex => !!ex?.name?.startsWith(THURSDAY_HANG);
 
 // ============== Antagonist / accessory block ==============
 // KG-A7: consensus dosing is 2–3x/week (coaching consensus) — the block used to ride
@@ -574,6 +589,18 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
   };
 }
 
+// ADR-0026: puts the second hard hang day in front of whatever Thursday climbs. Both the
+// prescription and the density guard's week count go through here, so the guard can't miss it.
+function withThursdayHang(session, env) {
+  const proto = THURSDAY_HANGS[env.phase];
+  if (!proto || env.overrides?.thursdayWithoutHang) return session;
+  return {
+    ...session,
+    label: THURSDAY_HANG_LABEL + session.label,
+    exercises: [{ ...hangboardExercise(proto), matchByName: true }, ...session.exercises]
+  };
+}
+
 // ADR-0010: hybrid Build's even-week Saturday session — the 60/60 threshold
 // band moved here from sport-focus Thursday so it lands weekly (alternating
 // with odd-week sat-boulder-triples) instead of fortnightly in hybrid mode.
@@ -785,18 +812,25 @@ const LIGHT_DAY = {
   ]
 };
 
+const RECOVERY_BASICS = [
+  'Sleep 8h target',
+  'Hydration + protein with each meal',
+  'Optional 20–30 min easy walk / bike / swim',
+  '5–10 min mobility (hips, shoulders, wrists)'
+];
 const REST_DAY = {
   sessionId: 'rest',
   label: 'Rest day',
   energySystem: '—',
   isRest: true,
-  recoveryChecklist: [
-    'Sleep 8h target',
-    'Hydration + protein with each meal',
-    'Optional 20–30 min easy walk / bike / swim',
-    '5–10 min mobility (hips, shoulders, wrists)',
-    'No hangboard, no climbing'
-  ]
+  recoveryChecklist: [...RECOVERY_BASICS, 'No hard hangs, no climbing', 'Light no-hangs, as on every day']
+};
+// ADR-0007: the day before the goal is a full rest, light no-hangs included.
+const PRE_GOAL_REST_DAY = {
+  ...REST_DAY,
+  sessionId: 'rest-pre-goal',
+  label: 'Full rest — goal day tomorrow',
+  recoveryChecklist: [...RECOVERY_BASICS, 'No hangboard, no climbing']
 };
 
 // ============== Deload volume cut (Lattice-style) ==============
@@ -1061,7 +1095,7 @@ function isNearMaxDay(session) {
 function weekNearMaxDays(env, satSession) {
   const mon = buildMonHangboard(env.phase, false, env.focus);
   const thuFlavor = env.hybridBuildMix ? 'boulder' : env.resolvedFlavor;
-  const thu = buildThuMain(env.phase, thuFlavor, false, env.weeksLeft, env.ctx.peakType);
+  const thu = withThursdayHang(buildThuMain(env.phase, thuFlavor, false, env.weeksLeft, env.ctx.peakType), env);
   return [mon, thu, satSession].filter(isNearMaxDay).length;
 }
 
@@ -1082,7 +1116,8 @@ function applyDensityGuard(session) {
 //
 // Campus is switched off, which honours the "skip on any finger tweak" gate that its
 // prescription has always carried as text nothing checked. So are the edge tests: a
-// 10s max hang is 100% of max, which would contradict the ceiling outright. Both keep
+// 10s max hang is 100% of max, which would contradict the ceiling outright. And so is the
+// second hard fingerboard day: one is enough for a sore finger (ADR-0026). All of them keep
 // their place in the list, because logged actuals and notes are matched by index.
 //
 // Climbing is not reduced: nothing supports a number, and the athlete controls it
@@ -1093,6 +1128,7 @@ const TWEAK_RETURN_GRIP = 'open-hand';
 function applyTweakReturn(session) {
   const off = (name, then = '') => ({ kind: 'switched-off', name: `${name} — off`, prescribed: `Off during your finger-tweak return${then}` });
   const exercises = session.exercises.map(ex => {
+    if (isThursdayHang(ex)) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
       // The text must not contradict the note: no crimping, and no adding kg past the cap.
       const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND).replace(ADD_BY_MARGIN, '');
@@ -1113,7 +1149,7 @@ function applyTweakReturn(session) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
   // "Limit Bouldering + Campus" would promise what the session no longer has.
-  const label = session.label.replace(' + Campus', '');
+  const label = session.label.replace(' + Campus', '').replace(THURSDAY_HANG_LABEL, '');
   return tweakNote ? { ...session, label, exercises, tweakNote } : session;
 }
 
@@ -1382,7 +1418,8 @@ export const Program = {
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
   // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017).
+  // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
+  // this week's Thursday was logged before it had hangs (ADR-0026).
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1421,13 +1458,7 @@ export const Program = {
 
     // ADR-0007: mandatory full rest the day before the goal/comp day, whatever
     // weekday it lands on — arrive fresh.
-    if (ctx.diffDays === ctx.totalDays - 2) {
-      return finishSession({
-        ...REST_DAY,
-        sessionId: 'rest-pre-goal',
-        label: 'Full rest — goal day tomorrow'
-      }, env);
-    }
+    if (ctx.diffDays === ctx.totalDays - 2) return finishSession(PRE_GOAL_REST_DAY, env);
 
     // Pipeline-exempt slots (see PRESCRIPTION_PASSES header).
     if (slot === 'rest') return finishSession(REST_DAY, env);
@@ -1455,7 +1486,7 @@ export const Program = {
       if (deload && retest) session = buildRetestSession();
       else session = buildMonHangboard(phase, deload, focus);
     } else if (slot === 'thu-main') {
-      session = buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
+      session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
     } else if (slot === 'sat-main') {
       session = (hybridBuildMix && flavor === 'sport')
         ? buildSat6060Threshold()
@@ -1504,12 +1535,18 @@ export const Program = {
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched.
     const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(start, r.from) / 7) + 1));
+    // ADR-0026: a Thursday already done, or begun, without the hangs keeps the list it was
+    // logged with. Results are matched by index, so a new first line would move them all
+    // down one. That week's Saturday follows, because it was then not the third hard day.
+    const thursday = plan?.days?.[addDays(snapToMonday(dateISO), 3)];
+    const thursdayList = thursday?.exercises || [];
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap: !!readinessCtx?.acceptRestSwap,
-      tweakReturn: !!armedOn(benchmarks, dateISO)
+      tweakReturn: !!armedOn(benchmarks, dateISO),
+      thursdayWithoutHang: (thursday?.status === 'completed' || thursdayList.some(hasEntry)) && !thursdayList.some(isThursdayHang)
     });
   },
 

@@ -28,6 +28,22 @@ const CLIMBING_PROGRESSION = [
   '1 problem near working level to flip the switch'
 ];
 
+// ADR-0026: every day, training or rest, except the day before the goal. A warm-up for the
+// fingers, not training: the dose is an app convention built from two published routines.
+const LIGHT_NO_HANGS = 'Light no-hangs: 3 sets of 6 × 7s on / 3s off, 1 min between sets. Feet on the floor, big edge, open hand, 20–30% effort. Never tiring; stop if it hurts.';
+
+// The climbing build-up when hangs come first (Base and Build Thursdays): the fingers are
+// warm by then, so it is about half as long.
+const CLIMBING_AFTER_HANGS = [
+  'After the hangs: 2–3 easy boulders / routes V0–V3 (or 5.7–5.9), focus footwork',
+  '1–2 moderate problems (~2 grades below working level)',
+  CLIMBING_PROGRESSION[2]
+];
+
+// Ticks are stored per line under these keys. A number is the line's position from before
+// the light no-hangs, so days ticked back then still read right. A new line gets a name.
+const numbered = (lines, first) => lines.map((text, i) => ({ key: first + i, text }));
+
 const COOLDOWN_GENERIC = [
   'Easy traverse 5–10 min OR walk 5 min',
   'Forearm flexor + extensor stretches (30s × 2 each)',
@@ -46,22 +62,27 @@ export const Warmup = {
   // opts.microRetest (ADR-0012, optional): true when this session is the
   // first Build Monday AND the stored benchmark is stale — appends a
   // 15-minute max-hang-only micro-retest step to the warm-up.
+  // warmupKeys[i] is the key warmup[i] is ticked under.
   forSession(session, opts = null) {
-    if (!session) return { warmup: [], cooldown: [], skillDrills: null };
+    if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
     const isHangboard = id.startsWith('mon-hangboard') || id === 'mon-retest';
     const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-');
-    if (session.isRest) return { warmup: [], cooldown: [], skillDrills: null };
+    if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
+    // By what the session holds: a finger-tweak return takes Thursday's hangs away again.
+    const hangsFirst = isClimbing && !!session.exercises?.some(ex => ex.kind === 'hangboard');
 
-    let warmup = [...TWO_STAGE_WARMUP];
-    if (isHangboard) warmup = warmup.concat(HANGBOARD_PROGRESSION);
-    if (isClimbing)  warmup = warmup.concat(CLIMBING_PROGRESSION);
+    const steps = [...numbered(TWO_STAGE_WARMUP, 0), { key: 'light', text: LIGHT_NO_HANGS }];
+    if (isHangboard) steps.push(...numbered(HANGBOARD_PROGRESSION, 4));
+    if (hangsFirst)  steps.push(...HANGBOARD_PROGRESSION.map((text, i) => ({ key: `hang-${i}`, text })));
+    if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
     if (opts?.microRetest) {
-      warmup = warmup.concat(['15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) — your last benchmark is 4+ weeks old (ADR-0012)']);
+      steps.push({ key: 7, text: '15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) — your last benchmark is 4+ weeks old (ADR-0012)' });
     }
 
     return {
-      warmup,
+      warmup: steps.map(s => s.text),
+      warmupKeys: steps.map(s => s.key),
       cooldown: COOLDOWN_GENERIC,
       // Optional technique-drill picker (KG-A9 addendum), Thu/Sat only — narrowed
       // to footwork+positioning so it doesn't clutter the pre-session checklist.
@@ -108,14 +129,18 @@ export const Warmup = {
     return daysBetween(anchor, dateISO) > MICRO_RETEST_STALE_DAYS;
   },
 
-  restRecoveryChecklist() {
-    return [
+  // Ticks are stored by position here, so a new line goes at the end.
+  restRecoveryChecklist(session = null) {
+    const basics = [
       'Sleep 8h target',
       'Hydration: water + electrolytes throughout day',
       'Protein with each meal (~20–25g)',
       'Optional: 20–30 min easy walk / bike / swim',
-      '5–10 min mobility (hips, shoulders, wrists)',
-      'No hangboard, no climbing today'
+      '5–10 min mobility (hips, shoulders, wrists)'
     ];
+    // ADR-0007: the day before the goal is a full rest, light no-hangs included.
+    return session?.sessionId === 'rest-pre-goal'
+      ? [...basics, 'No hangboard, no climbing today']
+      : [...basics, 'No hard hangs, no climbing today', LIGHT_NO_HANGS];
   }
 };

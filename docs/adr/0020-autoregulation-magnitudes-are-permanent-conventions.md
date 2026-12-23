@@ -98,3 +98,4 @@ Other text still echoes the old promise and was left alone, because this ADR cov
 [ADR-0023](0023-progression-step-of-total-load.md) replaces `TARGETS_HIT_PROGRESS = 1.025` with `LOAD_STEP = 0.025`. It is the same 2.5%, taken from total load instead of the added kilos, so §4 stands: nothing was recalibrated.
 
 Two things above do change. The ×0.95 back-off is now at least one whole step, which is an explicit exception to "no constant moves", in the protective direction. And §2 names the +5% cap as what contains the upward levers. A step can pass that cap, so for the step the containment is the top of the phase's range, the bigger back-off and the holds.
+**Count updated 2026-12-23.** [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) adds hangs to Base and Build Thursdays, so there the chain governs about three logged points a week on two sessions. That is still far too few to fit anything, and the decision stands.

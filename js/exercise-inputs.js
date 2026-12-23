@@ -71,6 +71,12 @@ export function howto(ex) {
   return ex.howto ?? HOWTO_BY_KIND[ex.kind] ?? '';
 }
 
+// Has the athlete entered anything on this stored exercise? Looser than actualHasResult
+// on purpose (a note counts): where this is false, a save may replace the stored list.
+export function hasEntry(ex) {
+  return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
+}
+
 // Returns true when an actual object has at least one logged value.
 // Used by Today (progress count) and Calendar (day-completed indicator).
 export function actualHasResult(actual) {
