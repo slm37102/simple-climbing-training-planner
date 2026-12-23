@@ -1499,12 +1499,24 @@ function finishSession(session, env) {
 // "26-05-04" or "NaN-NaN-NaN", which breaks the pages and never sorts after a plan's end.
 const readable = iso => (/^\d{4}-/.test(iso) ? iso : null);
 
-// How many days later than first scheduled the plan runs on dateISO, because it was
-// extended for a break (ADR-0008). Without a date, by the end of the plan. A comp date
-// is fixed, so a plan with one is never extended.
+// The breaks this plan was extended for (ADR-0008): [{ from, days }], from that Monday on it
+// runs `days` later. A comp date is fixed, so a plan with one has none. One that begins
+// outside the plan doesn't count: the plan was made shorter since, or an older version of
+// the app started a new cycle and left it behind.
+function extensionsOf(settings) {
+  if (settings?.anchorMode === 'compDate' || !Array.isArray(settings?.extensions)) return [];
+  const start = Program.effectiveStart(settings);
+  let end = start && addDays(start, cycleDays(Program.cycleWeeksOf(settings)) - 1);
+  return settings.extensions.filter(e => {
+    const counts = Number.isInteger(e?.days) && e.from > start && e.from <= end;
+    if (counts) end = addDays(end, e.days);
+    return counts;
+  });
+}
+
+// How many days later than first scheduled the plan runs on dateISO, or by its end.
 function extendedBy(settings, dateISO = null) {
-  if (settings?.anchorMode === 'compDate' || !Array.isArray(settings?.extensions)) return 0;
-  return settings.extensions.reduce((sum, e) => sum + (!dateISO || e.from <= dateISO ? e.days : 0), 0);
+  return extensionsOf(settings).reduce((sum, e) => sum + (!dateISO || e.from <= dateISO ? e.days : 0), 0);
 }
 
 export const Program = {
@@ -1827,9 +1839,12 @@ export const Program = {
     const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched. Each is counted from the start
-    // of its own date: the plan may have been extended since (ADR-0008).
+    // of its own date: the plan may have been extended since (ADR-0008). A week can run
+    // again after that, and then only a cut in the run this date belongs to counts.
     const startOn = iso => addDays(start, extendedBy(plan.settings, iso) - extendedBy(plan.settings, dateISO));
-    const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(startOn(r.from), r.from) / 7) + 1));
+    const weekOf = iso => Math.floor(daysBetween(startOn(iso), iso) / 7) + 1;
+    const runAgain = iso => extensionsOf(plan.settings).some(e => e.from > iso && e.from <= dateISO && weekOf(e.from) <= weekOf(iso));
+    const forcedCutWeeks = new Set(cuts.map(r => r.from).filter(iso => snapToMonday(iso) <= dateISO && !runAgain(iso)).map(weekOf));
     // ADR-0026: a Thursday already done, or begun, without the hangs keeps the list it was
     // logged with. Results are matched by index, so a new first line would move them all
     // down one. That week's Saturday follows, because it was then not the third hard day.

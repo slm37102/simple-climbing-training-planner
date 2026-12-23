@@ -310,6 +310,51 @@ test('[IB-097] an early volume cut stays with the week it was taken in when the 
   assertEq(target(after, addIsoDays(wk3, shift)), target(plan, wk3));
 });
 
+test('[IB-097] REGRESSION: a week that runs again after a break is not the one that was cut', () => {
+  const targets = (p, from, to) => Program.planDays(p.settings).filter(iso => iso >= from && iso <= to)
+    .map(iso => [iso, Program.build({ ...p, days: {} }, iso, EXT_BM).exercises?.map(ex => ex.prescribedTarget)]);
+  const withCuts = (p, ...from) => ({ ...p, settings: { ...p.settings, earlyVolumeCuts: from.map(f => ({ from: f, to: addIsoDays(f, 7) })) } });
+  const differ = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  // Week 3 is cut and trained on Monday. Two weeks off, and week 3 runs again.
+  const plan = withCuts(trainedUntil('2026-05-18', { focus: 'sport' }), '2026-05-18'), [after] = extendOn(plan, '2026-06-01');
+  assertEq(Program.resolveForSettings(after.settings, '2026-06-01').weekIdx, 3, 'fixture');
+  assertEq(targets(after, '2026-06-01', '9999'), targets(withCuts(after), '2026-06-01', '9999'), 'from the return on, as if it was never cut');
+  assertEq(targets(after, EXT_START, '2026-05-31'), targets(plan, EXT_START, '2026-05-31'), 'and the first run as it was');
+  assert(differ(targets(plan, EXT_START, '2026-05-24'), targets(withCuts(plan), EXT_START, '2026-05-24')), 'fixture: the cut shows');
+  // The other way round: a cut in the second run leaves the first one alone.
+  const later = withCuts(after, '2026-06-01');
+  assertEq(targets(later, EXT_START, '2026-05-31'), targets(withCuts(after), EXT_START, '2026-05-31'));
+  assert(differ(targets(later, '2026-06-08', '9999'), targets(withCuts(after), '2026-06-08', '9999')), 'the weeks after it count the cut');
+});
+
+test('[IB-097] REGRESSION: a session logged on the day of the tap stays what it was logged as, and the plan goes on from there', () => {
+  for (const focus of ['hybrid', 'sport', 'boulder']) for (const back of ['2026-06-22', '2026-06-25', '2026-06-27']) {
+    const before = trainedUntil('2026-06-06', { focus });
+    const plan = trainedUntil(back, { focus, from: back, settings: before.settings, days: before.days }), [after, shift] = extendOn(plan, back);
+    assertEq(Program.build(after, back, EXT_BM), Program.build(plan, back, EXT_BM), `${focus} ${back}`);
+    assertEq([Program.resolveDay(after, back).weekIdx, Program.resolveForSettings(after.settings, back).weekIdx], [8, 8 - shift / 7], 'the plan itself goes on from the week it is in now');
+  }
+});
+
+test('[IB-097] an extension counts only while it lies inside the plan, and entries that make no sense are left out', () => {
+  const settings = more => ({ anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...more });
+  const holds = (s, msg) => {
+    const days = Program.planDays(s), out = iso => Program.resolveForSettings(s, iso).outOfCycle;
+    assert(days.every(iso => !out(iso)) && out(addIsoDays(days.at(-1), 1)), `${msg}: the plan's days run from the first to the last without a hole`);
+    return days.at(-1);
+  };
+  // Extended in week 12, then the plan was made shorter in Profile.
+  const extensions = [{ from: '2026-07-20', days: 14 }];
+  assertEq([8, 9, 10, 11, 12, 13].map(cycleWeeks => holds(settings({ cycleWeeks, extensions }), `${cycleWeeks} weeks`)),
+    ['2026-06-28', '2026-07-05', '2026-07-12', '2026-07-19', '2026-08-09', '2026-08-16']);
+  // Left over from the cycle before: a device with an older version of the app started this one.
+  const leftover = { from: '2026-03-16', days: 14 };
+  for (const entry of [leftover, null, {}, 'x', { from: '2026-06-15' }, { days: 14 }, { from: null, days: 14 }, { from: '2026-06-15', days: '14' }]) {
+    assertEq(holds(settings({ extensions: [entry] }), JSON.stringify(entry)), '2026-07-26', JSON.stringify(entry));
+    assertEq(holds(settings({ extensions: [entry, { from: '2026-06-15', days: 7 }] }), JSON.stringify(entry)), '2026-08-02', JSON.stringify(entry));
+  }
+});
+
 test('[IB-097] with nothing trained yet, extending moves the whole plan: there is no history to keep', () => {
   const day = more => ({ sessionId: 'thu-limit', status: 'partial', exercises: [{ name: 'x', kind: 'boulder', actual: {}, notes: '' }], ...more });
   for (const [msg, days] of [
@@ -321,6 +366,12 @@ test('[IB-097] with nothing trained yet, extending moves the whole plan: there i
     const [{ settings }] = extendOn(plan, '2026-05-28');
     assertEq([settings.scheduleShiftDays, settings.extensions], [21, undefined], msg);
     assertEq([Program.effectiveStart(settings), Program.resolveForSettings(settings, '2026-05-28').weekIdx], ['2026-05-25', 1], msg);
+  }
+  // One session is enough, also on the very first day. The plan's own first day, that is: this one was moved a week.
+  for (const [trained, moved, kept] of [['2026-05-11', 7, [{ from: '2026-05-25', days: 14 }]], ['2026-05-10', 21, undefined]]) {
+    const plan = { createdAt: '2026-04-01', days: { [trained]: day({ status: 'completed' }) }, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, scheduleShiftDays: 7 } };
+    const [{ settings }] = extendOn(plan, '2026-05-28');
+    assertEq([settings.scheduleShiftDays, settings.extensions], [moved, kept], trained);
   }
 });
 
@@ -408,7 +459,13 @@ test('[IB-097] Profile: a changed start date is the date the plan starts, and ot
     change(root);
     root.querySelector('#pf-save').click();
   });
-  edit(root => { root.querySelector('#pf-name').value = 'Spring'; });
+  edit(root => {
+    root.querySelector('#pf-name').value = 'Spring';
+    const shaded = () => [...root.querySelectorAll('#pf-startDate-picker .dp-in-band')].map(cell => cell.dataset.date);
+    assertEq(shaded()[0], '2026-05-11', 'the calendar shades the days of the plan');
+    for (let i = 0; i < 3; i++) root.querySelector('#pf-startDate-picker [data-dp-nav="1"]').click();
+    assertEq(shaded().at(-1), '2026-08-16', 'up to its last day');
+  });
   let { name, settings } = Storage.getActivePlan();
   assertEq([name, settings.startDate, settings.scheduleShiftDays, settings.extensions], ['Spring', EXT_START, 7, extensions]);
   edit(root => {

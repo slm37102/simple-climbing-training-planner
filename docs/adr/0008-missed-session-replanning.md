@@ -99,6 +99,10 @@ Three things follow from that:
 
 - **With nothing trained yet, the whole plan still moves.** There is no history to keep, and the first two weeks of a plan nobody started are not missed training. This is `scheduleShiftDays`, as before.
 - **A new start date is the date the plan starts on.** Starting a new cycle, or changing the start date in Profile, used to keep the old shift: after a two-week extension, a cycle set to start on 10 August started on the 24th. A new date now clears both fields.
-- **An early volume cut stays with its week.** The Base ramp skips the week a cut was taken in ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). When the plan moved, that week was lost, and the ramp stepped up as if nothing had been cut.
+- **An early volume cut stays with its week.** The Base ramp skips the week a cut was taken in ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). When the plan moved, that week was lost, and the ramp stepped up as if nothing had been cut. If the break came in that same week, the week runs again after it, and the second run counts as not cut.
+
+An extension counts only if it begins inside the plan. It drops out when the plan is made shorter in Profile and ends before the break. The same goes for one left over from an earlier cycle, which a second device with an older version of the app can cause.
+
+A session logged on the day of the tap stays the session it was logged as. The plan itself goes on from the week it is in after the extension.
 
 A plan that was extended before this change keeps its moved start, because nothing in it says when it was extended. What was logged before that opens as it was logged again (`Program.resolveDay`, [ADR-0028](0028-plan-ends-on-the-comp.md)), but the Cycle tab and the week counts still start at the moved start. The next new start date clears it.
