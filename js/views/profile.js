@@ -8,6 +8,7 @@ import { flash, escHtml, safeColor, confirmBelowZero } from '../ui.js';
 import { localIso as toLocalISO, addDays, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
+import { isAnswerOnly } from '../exercise-inputs.js';
 
 const COLORS = ['#5FD4E8', '#F0607A', '#3FB6A8', '#E0A53C', '#6E8BF0', '#F07850'];
 
@@ -156,7 +157,7 @@ export function renderProfile(root) {
 
     const items = sorted.map(plan => {
       const isActive = plan.id === activePlanId;
-      const daysLogged = Object.keys(plan.days || {}).length;
+      const daysLogged = Object.values(plan.days || {}).filter(day => !isAnswerOnly(day)).length;
       const pct = planProgressPct(plan);
       return `<div class="plan-card ${isActive ? 'active-plan' : ''} ${plan.archived ? 'archived-plan' : ''}" data-plan-open="${plan.id}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">

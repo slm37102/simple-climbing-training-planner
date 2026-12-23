@@ -78,6 +78,13 @@ export function hasEntry(ex) {
   return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
 }
 
+// A day where "Belayer today?" was answered and nothing was saved from the session
+// (ADR-0027): saving from a session always stores a status. It was planned, not trained,
+// so the Log, Profile's day count and the missed-session check skip it.
+export function isAnswerOnly(day) {
+  return !!day && 'belayer' in day && !day.status;
+}
+
 // Was this exercise done that day? A session marked completed counts without numbers.
 // A note alone does not: it may well say "skipped".
 export function wasDone(day, ex) {

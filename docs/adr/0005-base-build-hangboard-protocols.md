@@ -42,4 +42,8 @@ This un-swaps the philosophy table's Base/Build rows (its own "Base = Capacity b
 - `docs/training-philosophy.md`: rewrite the Base/Build table rows (they end up matching the doc's own Lattice column), remove the KG-B2 divergence marker; note MED as a rejected-for-now variant with re-entry condition (crimpy V8+ goals).
 - `tests/index.html`: Base Mon session contains repeaters + intro max-hangs and no min-edge; Build total hangs ≤8 and RPE [8,9]; sport-flavor Base no longer appends a second repeater block.
 - `sw.js`: bump `CACHE`. **Effective-from:** next cycle.
-- If retests stagnate across a full cycle, the first lever is a *second* weekly finger stimulus (within ≤2 intense fingerboard days and ≤4 total days [new-verified 283]), not a protocol change.
+- If retests stagnate across a full cycle, the first lever is a *second* weekly finger stimulus (within ≤2 intense fingerboard days and ≤4 total days [new-verified 283]), not a protocol change. *(No longer held back, see the addendum below.)*
+
+## Addendum (2026-12-23) — the second weekly day is no longer held back (IB-009)
+
+The last consequence above, now marked, kept a second weekly finger stimulus for the case that retests stall. The athlete chose it outright: [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) puts max hangs in front of Base and Build Thursdays and light no-hangs on every day. The Monday protocols above are unchanged. Two hard days is the limit this ADR names, so if retests still stall, the next lever is the protocol.

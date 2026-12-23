@@ -84,11 +84,113 @@ test('[IB-066] Warmup.forSession routes the progressive finger warm-up to real h
   const thuWarm = Warmup.forSession(thuSess).warmup;
   assert(thuWarm.some(w => /easy boulders|footwork/i.test(w)),
     'a real Thu climbing session must carry the climbing warm-up progression');
-  assert(!thuWarm.some(w => /progressive hangs/i.test(w)),
+
+  const satWarm = Warmup.forSession(Program.prescribeForContext(Program.resolveDate('2026-05-09', '2026-05-04', 12), 'hybrid')).warmup;
+  assert(!satWarm.some(w => /progressive hangs/i.test(w)),
     'the climbing warm-up must not be the hangboard progression');
 
   // rest day → no warm-up at all (the isRest short-circuit)
   assertEq(Warmup.forSession({ isRest: true }).warmup.length, 0, 'a rest session carries no warm-up');
+});
+
+// ─── Daily light no-hangs + the Thursday warm-up (IB-009, ADR-0026) ─────────
+const warmDay = (iso, focus = 'hybrid', bm = null) => Program.build(
+  { focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } }, iso, bm);
+
+test('[IB-009] light no-hangs every day: in the warm-up when training, on the list when resting, and never the day before the goal', () => {
+  const isLight = t => /light no-hangs/i.test(t);
+  for (let d = 0; d < 84; d++) {
+    const iso = addIsoDays('2026-05-04', d);
+    const s = warmDay(iso);
+    const list = s.isRest ? Warmup.restRecoveryChecklist(s) : Warmup.forSession(s).warmup;
+    assertEq(list.filter(isLight).length, d === 82 ? 0 : 1, `${iso} ${s.sessionId}`);
+  }
+  const text = Warmup.restRecoveryChecklist(warmDay('2026-05-06')).find(isLight);
+  for (const must of [/3 sets of 6/, /7s on \/ 3s off/, /feet on the floor/i, /big edge/, /open hand/, /20–30%/, /never tiring/i, /stop if it hurts/i]) {
+    assert(must.test(text), `${must} missing from: ${text}`);
+  }
+  assertEq(Warmup.forSession(warmDay('2026-05-04')).warmup.find(isLight), text, 'one wording everywhere');
+});
+
+test('[IB-009] a rest day rules out hard hangs, the day before the goal rules out all of them', () => {
+  const both = s => [Warmup.restRecoveryChecklist(s), s.recoveryChecklist].map(l => l.join(' | '));
+  for (const text of both(warmDay('2026-05-06'))) assert(/no hard hangs, no climbing/i.test(text) && !/no hangboard/i.test(text), text);
+  const eve = warmDay('2026-07-25');
+  assertEq(eve.sessionId, 'rest-pre-goal');
+  for (const text of both(eve)) assert(/no hangboard, no climbing/i.test(text) && !/hangs/i.test(text), text);
+});
+
+test('[IB-009] Thursday warms up once for both: general, light hangs, hang build-up, then a shorter climbing build-up', () => {
+  const lines = (iso, focus, bm) => Warmup.forSession(warmDay(iso, focus, bm)).warmup;
+  const thu = lines('2026-06-18'), mon = lines('2026-06-15'), sat = lines('2026-06-20');
+  const general = sat.slice(0, 4);
+  assertEq([thu.slice(0, 4), mon.slice(0, 4)], [general, general]);
+  assertEq([sat.length, mon.length, thu.length], [8, 8, 11]);
+  assertEq(thu.slice(4, 8), mon.slice(4, 8), 'light hangs, then the same build-up as Monday');
+  assert(/^After the hangs/.test(thu[8]), `the climbing part has to say when: ${thu[8]}`);
+  assert(/2–3 easy/.test(thu[8]) && /4–6 easy/.test(sat[5]), 'and is shorter, because the fingers are warm');
+  assertEq(new Set(thu).size, thu.length, 'nothing twice');
+  // Without hangs there is nothing to build up to: Peak, and a Thursday during a tweak return.
+  assertEq(lines('2026-07-09'), sat);
+  const armed = { fingerTweak: { armedAt: '2026-06-15', ceilingPct: 0.85, lastRampIso: '2026-06-15', redFlagsAckAt: '2026-06-15' } };
+  assertEq(lines('2026-06-18', 'hybrid', armed), sat);
+});
+
+// Ticks are stored per line. Before ADR-0026 the key was the line's position, so a line
+// added in the middle would have moved every later tick onto its neighbour.
+test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
+  const at = (iso, opts) => {
+    const { warmup, warmupKeys } = Warmup.forSession(warmDay(iso), opts);
+    assertEq([warmupKeys.length, new Set(warmupKeys.map(String)).size], [warmup.length, warmup.length], `${iso}: one key each`);
+    return key => warmup[warmupKeys.map(String).indexOf(String(key))];
+  };
+  const mon = at('2026-06-15', { microRetest: true }), thu = at('2026-06-18'), sat = at('2026-06-20'), tue = at('2026-06-16');
+  const before = [/cardio/, /joint circles/, /dynamic mobility/, /band routine/];
+  for (const line of [mon, thu, sat, tue]) before.forEach((re, i) => assert(re.test(line(i)), `${i}: ${line(i)}`));
+  [/40% load/, /60% load/, /80% load/, /micro-retest/].forEach((re, i) => assert(re.test(mon(4 + i)), `Monday ${4 + i}: ${mon(4 + i)}`));
+  for (const line of [thu, sat]) [/easy boulders/, /moderate problems/, /near working level/].forEach((re, i) => assert(re.test(line(4 + i)), `climbing ${4 + i}: ${line(4 + i)}`));
+  assert(!tue(4), 'Tuesday had four lines');
+
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  Storage.setDay('2026-06-22', { warmup: { 0: true, 4: true } }); // wk8: no micro-retest line
+  Storage.setDay('2026-06-17', { sessionId: 'rest', status: 'rest', recovery: { 5: true } });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const ticked = () => [...root.querySelectorAll('input[data-warmup]:checked, input[data-rest-check]:checked')].map(c => c.closest('label').textContent.trim());
+  const count = () => root.querySelector('input[data-warmup]').closest('details').querySelector('.count').textContent;
+  try {
+    sessionStorage.setItem('todaySelectedDate', '2026-06-22');
+    renderToday(root);
+    const [cardio, jug] = ticked();
+    assert(ticked().length === 2 && /cardio/.test(cardio) && /40% load/.test(jug), ticked().join(' | '));
+    assertEq(count(), '2/8');
+    const light = [...root.querySelectorAll('input[data-warmup]')].find(c => /light no-hangs/i.test(c.closest('label').textContent));
+    light.checked = true; light.dispatchEvent(new Event('change', { bubbles: true }));
+    assertEq(Storage.getDay('2026-06-22').warmup, { 0: true, 4: true, light: true });
+    assertEq(count(), '3/8');
+    renderToday(root);
+    assertEq(ticked().length, 3);
+
+    // A tweak return that starts at lunch takes the hang lines away: their ticks don't count.
+    Storage.setDay('2026-06-25', { warmup: { 0: true, 'hang-0': true, 4: true } });
+    sessionStorage.setItem('todaySelectedDate', '2026-06-25');
+    renderToday(root);
+    assertEq([ticked().length, count()], [3, '3/11']);
+    Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-06-25', ceilingPct: 0.85, lastRampIso: '2026-06-25', redFlagsAckAt: '2026-06-25' } });
+    renderToday(root);
+    assertEq([ticked().length, count()], [2, '2/8']);
+
+    sessionStorage.setItem('todaySelectedDate', '2026-06-17');
+    renderToday(root);
+    assert(ticked().length === 1 && /no hard hangs, no climbing/i.test(ticked()[0]), ticked().join(' | '));
+    assert(root.querySelector('input[data-rest-check="6"]'), 'the light no-hangs come last, on a key of their own');
+
+    sessionStorage.setItem('todaySelectedDate', '2026-07-25'); // the day before the goal
+    renderToday(root);
+    assert(/no hangboard, no climbing today/i.test(root.textContent) && !/light no-hangs/i.test(root.textContent), 'a full rest');
+  } finally { root.remove(); }
 });
 
 test('[IB-013] both forms of the start-of-cycle test get the hang build-up in the warm-up', () => {

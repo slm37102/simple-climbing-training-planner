@@ -25,9 +25,9 @@ test('Loads.resolveForDay owns the previous-same-session scan — ADR-0009 progr
   resetStorage();
   const bm = { bodyweight: 70, maxHang20mm: 30 };
   const ex = { kind: 'hangboard', loadPctRange: [0.8, 0.9], rpeRange: [8, 9], prescribedSets: 5 };
-  // Previous same-session day: targets hit (5 sets) at in-range RPE → +2.5%.
+  // Previous same-session day: targets hit (5 sets) at in-range RPE → one step up.
   Storage.setDay('2026-05-04', { sessionId: 'mon-hangboard-build', exercises: [
-    { kind: 'hangboard', actual: { kg: 20, rpe: 8.5, sets: 5, reps: 10 } }
+    { kind: 'hangboard', actual: { kg: 14, rpe: 8.5, sets: 5, reps: 10 } }
   ] });
   // Decoy: a NEWER day with a different sessionId must not be the continuity match.
   Storage.setDay('2026-05-07', { sessionId: 'thu-limit', exercises: [
@@ -37,8 +37,53 @@ test('Loads.resolveForDay owns the previous-same-session scan — ADR-0009 progr
     exercise: ex, exerciseIndex: 0, sessionId: 'mon-hangboard-build',
     dateISO: '2026-05-11', days: Storage.listDays(), benchmarks: bm
   });
-  assertEq(eff.suggestedKg, 20.5, '20kg × 1.025 targets-hit progression — the module found sets/reps itself');
+  assertEq(eff.suggestedKg, 16, '14kg + 2.5% of the 84kg held = 16.1 — the module found sets/reps itself');
   assert(eff.reason.some(r => /targets hit/.test(r)), 'progression step must appear in the reason trail');
+});
+
+// The hang's own history (ADR-0026). Asserted on the reason trail and on a set missed, so that
+// these don't depend on how big a progression step is.
+test('[IB-009] the Thursday hang continues from the last Thursday it was done, whatever climbing came after it', () => {
+  const plan = focus => ({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } });
+  const benchmarks = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }; // Base band 2–6.5 kg, Build 8.5–13 kg
+  const thursday = n => datesAddDays('2026-05-07', (n - 1) * 7);
+  const at = (n, focus = 'hybrid') => Program.build(plan(focus), thursday(n));
+  // A stored Thursday: the hang (kg, or null when skipped), then the climbing.
+  const logged = (n, kg) => {
+    const { sessionId, exercises: [hang, climb] } = at(n);
+    return [thursday(n), { sessionId, exercises: [
+      { name: hang.name, kind: hang.kind, actual: kg == null ? {} : { kg, rpe: 8.5, sets: 1, reps: 3 } },
+      { name: climb.name, kind: climb.kind, actual: { reps: 5, rpe: 8 } }
+    ] }];
+  };
+  const resolve = (n, days) => {
+    const s = at(n);
+    return Loads.resolveForDay({ exercise: s.exercises[0], exerciseIndex: 0, sessionId: s.sessionId, dateISO: thursday(n), days, benchmarks });
+  };
+  const from = (r, text) => assert(r.reason.some(x => x.includes(text)), `expected "${text}" in ${JSON.stringify(r.reason)}`);
+
+  assert(at(1).sessionId !== at(2).sessionId, 'fixture: hybrid Base alternates two Thursday sessions');
+  const next = resolve(2, [logged(1, 5)]);
+  assertEq(next.suggestedKg, 5);
+  from(next, 'prev 5kg');
+  assert(!next.reason.some(r => /layoff/.test(r)), 'seven days is no layoff, even though this session was last climbed never');
+
+  const two = resolve(3, [logged(1, 5), logged(2, null)]);
+  from(two, 'prev 5kg');
+  from(two, '14 days'); // a skipped hang is not a load, and it does not restart the clock
+
+  from(resolve(2, []), 'midpoint');
+  const monday = ['2026-05-11', { sessionId: 'mon-hangboard-base', exercises: [
+    { name: '7/3 Repeaters', kind: 'hangboard', actual: { kg: 0, rpe: 8 } }, { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 3, rpe: 8.5 } }] }];
+  from(resolve(2, [logged(1, 5), monday]), 'prev 5kg');
+  from(resolve(2, [monday]), 'midpoint');
+  // Build is a heavier band under its own name, so it starts from that band like Monday's does.
+  from(resolve(7, [logged(5, 6)]), 'midpoint');
+  from(resolve(8, [logged(7, 10)]), 'prev 10kg');
+  // A Thursday from before the hangs: its first line is the climbing, not a hang.
+  from(resolve(8, [[thursday(7), { sessionId: 'thu-limit', exercises: [{ name: 'Limit boulders', kind: 'limit-boulder', actual: { reps: 4, rpe: 9 } }] }]]), 'midpoint');
+  // Future entries never count.
+  from(resolve(2, [logged(1, 5), logged(3, 9)]), 'prev 5kg');
 });
 
 // ─── IB-013 / ADR-0025: a max test sets the loads that come after it ─────
@@ -75,6 +120,23 @@ test('[IB-013] a max tested since the last session like this replaces its load: 
   }
   assertEq(buildHang('2026-09-14', lastCycle, [hangTest('2026-09-07', 24, 40), hangTest('2026-09-10', null, 41)]).suggestedKg, 14.5,
     'a later pull-up test does not hide the hang test');
+});
+
+test('[IB-013] a test sets the Thursday hangs too, and the load from before a break no longer stops the steps', () => {
+  // Thursday's hangs find their own last load by name (ADR-0026).
+  const THURSDAY = { ...BUILD_HANG, name: 'Thursday max hangs', matchByName: true };
+  const lastThursday = { sessionId: 'thu-limit', exercises: [{ ...hung(9).exercises[0], name: THURSDAY.name }] };
+  const thursday = history => Loads.resolveForDay({
+    exercise: THURSDAY, exerciseIndex: 0, sessionId: 'thu-limit', dateISO: '2026-09-10', days: [['2026-06-18', lastThursday], ['2026-09-07', testDay(24)]],
+    benchmarks: { bodyweight: 70, maxHang20mm: 24, pullup1RM: 40, history }
+  });
+  assert(/prev 9kg/.test(trail(thursday([]))), trail(thursday([])));
+  assertEq(thursday([hangTest('2026-09-07')]).suggestedKg, 14.5, 'three days after the test');
+
+  // After a break the steps first stop at the load from before it (ADR-0023). A test in between sets that load aside as well.
+  const days = { '2026-06-15': hung(15), '2026-09-07': testDay(24), '2026-09-14': hung(14.5) };
+  assertEq(buildHang('2026-09-21', days).suggestedKg, 15, 'not tested: back to 15 kg first');
+  assertEq(buildHang('2026-09-21', days, [hangTest('2026-09-07')]).suggestedKg, 16.5, 'tested: a whole step, up to the top of the range');
 });
 
 test('[IB-013] a mid-range start takes the layoff cut too, counted from the last time the lift was done at all', () => {

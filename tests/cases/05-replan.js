@@ -177,3 +177,14 @@ test('[ADR-0008] resolveEffective applies layoff decay to a stale previous-actua
   assertEq(stale.suggestedKg, 17, '20kg × 0.85 floor × auto-adj 1.0 = 17kg');
   assert(stale.reason.some(r => /layoff/i.test(r)), 'reason should mention the layoff decay');
 });
+
+test('[IB-008] detectGap: answering "Belayer today?" is not training, so it does not hide a gap', () => {
+  const planWith = days => ({ createdAt: '2026-05-04', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, days });
+  const thu = addIsoDays('2026-05-04', 10), todayIso = addIsoDays('2026-05-04', 14);
+  const none = Replan.detectGap(planWith({}), todayIso);
+  assertEq([none.gapDays, none.missedCount], [14, 5], 'fixture');
+  for (const belayer of [true, false, null]) {
+    assertEq(Replan.detectGap(planWith({ [thu]: { belayer, updatedAt: 'x' } }), todayIso), none, `answer ${belayer}: still five missed sessions`);
+  }
+  assertEq(Replan.detectGap(planWith({ [thu]: { belayer: true, status: 'partial', exercises: [] } }), todayIso), null, 'a day that was also saved from still counts');
+});

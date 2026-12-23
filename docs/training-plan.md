@@ -11,11 +11,13 @@ Load targets are calculated automatically from your benchmarks (max 20mm hang, 1
 |-----|------|------|
 | Mon | `mon-main` | Hangboard + S&C (primary strength session) |
 | Tue | `tue-light` | Mobility / skill drills (light) |
-| Wed | `rest` | Full rest |
-| Thu | `thu-main` | Climbing session (boulder or sport) |
-| Fri | `rest` | Full rest |
-| Sat | `sat-main` | Climbing session (boulder or sport) |
+| Wed | `rest` | Rest: light no-hangs only |
+| Thu | `thu-main` | Climbing session (boulder, sport, or lead with a belayer), after max hangs in Base and Build |
+| Fri | `rest` | Rest: light no-hangs only |
+| Sat | `sat-main` | Climbing session (boulder, sport, or lead with a belayer) |
 | Sun | `sun-optional` | Optional open climbing |
+
+> **Light no-hangs every day** (`adr/0026-light-no-hangs-daily-second-hard-hang-day.md`): 3 sets of 6 × 7s on / 3s off, 1 min between sets, feet on the floor, big edge, open hand, 20–30% effort. Never tiring; stop if it hurts. They are part of the warm-up, and a line on the recovery list on rest days. Not on the day before the goal.
 
 > **Flavor alternation:** odd weeks lean boulder, even weeks lean sport.  
 > Sessions adapt accordingly (e.g. campus work on boulder weeks, route intervals on sport weeks).
@@ -49,15 +51,15 @@ The primary strength session. Protocol intensifies each phase.
 
 ### Hangboard Protocol by Phase
 
-Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capacity repeaters plus an introductory low-end max-hang block. The old min-edge-to-failure protocol is deleted.
+Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capacity repeaters plus an introductory low-end max-hang block. The old min-edge-to-failure protocol is deleted. Base and Build have a second hard hang day on [Thursday](#thursday--climbing-session). Load is a share of **total load**, bodyweight plus your max added weight (`adr/0013-total-load-intensity-convention.md`).
 
 | Phase | Protocol | Duration | Sets × Reps | Edge | Load |
 |-------|----------|----------|-------------|------|------|
 | **Base** (pair, 1 of 2) | 7/3 Repeaters | 7s on / 3s off × 6 reps | 2 sets per grip (half-crimp + open-crimp) | 20mm | Bodyweight |
-| **Base** (pair, 2 of 2) | Max hangs (intro) | 10s weighted | 2 sets × 3 hangs | 20mm | 55–70% max-hang added load |
-| **Build** | Max-Weight 10s | 10s weighted | 2 sets × 4 hangs (RPE 8–9, leave 1–2s in reserve) | 20mm | 80–90% max-hang added load |
-| **Peak** | 7-53 Protocol | 7s on / 53s off | 3–4 sets × 3 hangs | 20mm | 85–95% max-hang added load |
-| **Taper** | Near-max hangs (touch) | 10s weighted | 1 set × 2–3 hangs — short & crisp, stop fresh | 20mm | 80–85% max-hang added load |
+| **Base** (pair, 2 of 2) | Max hangs (intro) | 10s weighted | 2 sets × 3 hangs | 20mm | 80–85% |
+| **Build** | Max-Weight 10s | 10s weighted | 2 sets × 4 hangs (RPE 8–9, leave 1–2s in reserve) | 20mm | 87–92% |
+| **Peak** | 7-53 Protocol | 7s on / 53s off | 3–4 sets × 3 hangs | 20mm | 92–96% |
+| **Taper** | Near-max hangs (touch) | 10s weighted | 1 set × 2–3 hangs — short & crisp, stop fresh | 20mm | 90–94% |
 
 ### Weighted Pull-up Protocol by Phase
 
@@ -86,6 +88,15 @@ Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capa
 ## Thursday — Climbing Session
 
 Varies by phase and week flavor (boulder / sport).
+
+### Max hangs first (Base and Build)
+
+Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-light-no-hangs-daily-second-hard-hang-day.md`). Hang after the warm-up, then climb as below. The hangs keep their own loads, separate from Monday's. Peak and Taper Thursdays have none.
+
+| Phase | Protocol | Sets × Reps | Edge | Load |
+|-------|----------|-------------|------|------|
+| **Base** | Thursday max hangs (intro), 10s | 2 sets × 3 hangs, 3 min rest (RPE 8–9) | 20mm | 80–85% of total load |
+| **Build** | Thursday max hangs, 10s | 2 sets × 3 hangs, 3 min rest (RPE 8–9, leave 1–2s in reserve) | 20mm | 87–92% of total load |
 
 ### Boulder-flavor Thursdays
 
@@ -122,9 +133,24 @@ Varies by phase and week flavor (boulder / sport).
 | Phase | Session | Prescription |
 |-------|---------|-------------|
 | Base | ARC — aerobic base | 2 × 30 min continuous easy climbing @ 60–70% effort |
-| Build | 4×4 power-endurance | 4 routes/links · 4 min rest · 3 sets · 50–60% redpoint |
+| Build | 4×4 power-endurance | 4 routes/links · 4 min rest · 1 set (written as 3, cut as the week's third hard finger day — `adr/0016-weekly-finger-density-guard.md`) · 50–60% redpoint |
 | Peak | Redpoint session | 2–4 quality redpoint attempts · 20+ min rest between goes |
 | Taper | Sport route mileage | 6–10 routes at 1–2 grades below redpoint |
+
+---
+
+## "Belayer today?" — Lead Sessions
+
+In hybrid and sport plans, Today asks this on Thursdays and Saturdays (`adr/0027-lead-or-bouldering-by-belayer.md`). **Yes** gives the lead session below, **no** the boulder-flavor session above. Leave it open and the day follows the plan. Once something is logged, the answer is locked.
+
+| Phase | Thursday | Saturday |
+|-------|----------|----------|
+| Base | Route pyramid | 90 min easy lead laps (ARC) |
+| Build | Redpoint practice · 2–4 goes · 20+ min rest · RPE 8.5–9.5 | Double route laps · lead, lower, lead again = 1 set · 5 sets · 10+ min rest · 1–2 grades below onsight · RPE 7–8.5 |
+| Peak | Redpoint practice · 2–4 goes · 20+ min rest · RPE 9–9.5 | Redpoint session; for a comp, 2–3 unseen routes with one attempt each |
+| Taper | 2–3 goes on a project; for a comp, 2–3 unfamiliar routes with one attempt each | 6–10 routes at 1–2 grades below redpoint |
+
+Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 
 ---
 
@@ -132,6 +158,7 @@ Varies by phase and week flavor (boulder / sport).
 
 | Exercise | Notes |
 |----------|-------|
+| Light no-hangs | The daily set, as the warm-up — the day's only finger load |
 | 15–20 min mobility | Shoulders, hips, wrists |
 | Skill drills (optional) | Footwork / silent feet / flagging — no finger load |
 
@@ -139,7 +166,7 @@ Varies by phase and week flavor (boulder / sport).
 
 ## Strength Test (first Monday of a cycle)
 
-Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/0025-cycle-start-strength-test.md`). Record both results → tap **"Save as Benchmark"**, and they set the loads from the next Monday on.
+Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/0025-cycle-start-strength-test.md`). Record both results → tap **"Save as Benchmark"**, and they set the loads from that Thursday's hangs on.
 
 | Test | Protocol |
 |------|----------|
@@ -152,7 +179,7 @@ Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/002
 
 ---
 
-## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout)
+## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout, wk 5 in an 8-week trip or project cycle)
 
 Replaces the normal Mon hangboard session. Record results → tap **"Save as Benchmark"** to auto-recalculate all future loads.
 
@@ -167,7 +194,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 
 ## Deload Rules
 
-- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks)
+- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks). An 8-week trip or project cycle has one recovery week, wk 5, the first Peak week (`adr/0024-eight-week-trip-recovery-week.md`)
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
 - Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session
@@ -180,12 +207,17 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 ## Load Calculation Logic
 
 1. **Benchmark %** — load range set from `maxHang20mm` or `pullup1RM`
-2. **Seed** — previous actual kg if logged; else range midpoint
-3. **Auto-adjust** ±5% based on previous session's avg RPE vs target RPE; when RPE was **in range and all prescribed sets/reps were completed**, the load progresses **+2.5%** instead of holding (targets-hit rule, `adr/0009-intra-phase-progression.md`)
+2. **Seed** — previous actual kg if logged; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's
+3. **Adjust by last session's effort** (`adr/0009-intra-phase-progression.md`, `adr/0023-progression-step-of-total-load.md`). A **step** is **2.5% of bodyweight plus added kg**, about 2 kg at 70 kg bodyweight:
+   - **All sets and reps done, RPE on target or easier** → one step up, but not past the top of the phase's range. A load already above the range stays where it is
+   - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load
+   - **RPE above target** → one step back
+   - **RPE on target but a set or rep short** → same load
+   - **RPE below target, with a set short or already at the top** → +5% of the added kg
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
-5. **Upward cap** — the total upward move is capped at **+5% per session** (stacked multipliers can't exceed the evidence band; downward moves are never capped — `adr/0009`)
+5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 
-While progression is **held** (on a deload week or with an amber finger-pain check-in, for example), the two reward steps are skipped: the +2.5% in step 3 and the ×1.05 in step 4. The ±5% RPE correction and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`).
+While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut. After a break, the next steps go back to the load from before it first, and only then past it (`adr/0023`).
 
 Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp their volume target ×1.1 per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
@@ -205,7 +237,7 @@ Each step is shown in the "reason" tooltip next to the suggested load on the Tod
 | `pullup1RM` (kg added) | Pull-up load targets |
 | `bodyweight` (kg) | Included in total hanging load display |
 
-Update via the **Retest session** at the end of each Base block (week 6 in the default layout), or manually in Profile.
+Update via the **Retest session** at the end of each Base block (week 6 in the default layout; week 5 in an 8-week trip or project cycle), or manually in Profile.
 
 The **Strength Test** on the first Monday of a cycle updates the first two as well.
 
@@ -216,7 +248,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 > **Auto-generated from `js/program.js`** (`Program.build`, default 12-week cycle, `focus: hybrid`, `peakType: comp`).
 > Regenerate with `node tools/generate-schedule.mjs` after changing `js/program.js` — do not hand-edit this section.
 > Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and applies targets-hit progression / auto-adjust / readiness / layoff-decay on the day (ADR-0009).
-> Deload/taper volume cuts and the Base aerobic volume ramp are shown already applied. Every session gets the standard two-stage warm-up and cool-down from `js/warmup.js`.
+> Deload/taper volume cuts and the Base aerobic volume ramp are shown already applied. Every training day starts with the warm-up from `js/warmup.js`, light no-hangs included, and ends with its cool-down. Rest days have the light no-hangs too, except the day before the goal (ADR-0026).
 
 ### Week 1 — Base · boulder-flavor week
 
@@ -230,7 +262,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)*
@@ -251,7 +284,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Route pyramid (Base) *(Aerobic capacity)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
+- **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 11 routes (ramped up from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
@@ -272,7 +306,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 3 — aerobic volume +20% (ADR-0009)_
@@ -293,7 +328,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
+- **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 6 routes (cut from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
@@ -314,7 +350,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 4 — aerobic volume +30% (ADR-0009)_
@@ -334,7 +371,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
+- **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
+  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 6 routes (cut from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
@@ -354,7 +392,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Limit Bouldering (Build) *(Strength)*
+- **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
+  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
@@ -375,7 +414,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Limit Bouldering (Build) *(Strength)*
+- **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
+  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — 60/60 threshold intervals (Build, Sat) *(Aerobic power)*
@@ -395,7 +435,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Limit Bouldering (Build) *(Strength)*
+- **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
+  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*

@@ -51,7 +51,8 @@ export const Loads = {
   // Given previous actual avg RPE vs target rpeRange, returns multiplier to apply to previous actual load.
   // KG-C7: the ±5% step is likewise app convention, unvalidated — a plausible
   // RPE thermostat, but the 5% magnitude is not a cited finding. Permanent, not
-  // awaiting calibration (ADR-0020).
+  // awaiting calibration (ADR-0020). resolveEffective makes the way down at least
+  // one LOAD_STEP, so that a step can be undone (ADR-0023).
   autoAdjust(previousAvgRpe, rpeRange) {
     if (previousAvgRpe == null || !rpeRange) return 1.0;
     if (previousAvgRpe > rpeRange[1]) return 0.95;
@@ -61,9 +62,8 @@ export const Loads = {
 
   // ===== Targets-hit progression (ADR-0009, closes KG-B5) =====
   // Previous same-session actual completed all prescribed sets (and reps, when
-  // both sides are known) → the session "hit targets". Combined with an
-  // in-range RPE this earns +2.5% instead of a flat mirror — the bottom of the
-  // verified "+2.5–10% once targets hit" band (research § Strength).
+  // both sides are known) → the session "hit targets". With an RPE below the top of
+  // its target this earns one step up (LOAD_STEP) instead of a flat mirror.
   // Compared against TODAY's prescription, so a deload-week actual (cut sets)
   // never qualifies the following full-volume week — it holds, then progresses.
   targetsHit(exercise, prevSets, prevReps) {
@@ -119,6 +119,7 @@ export const Loads = {
     return {
       isAddedWeight,
       baseMax,
+      bodyweight: bw,
       addedKgRange: [lo, hi],
       // Total system weight (info only) — derived from the same clamped bounds.
       totalKgRange: [round(bw + lo), round(bw + hi)],
@@ -135,17 +136,21 @@ export const Loads = {
   //
   // Returns the CAUSE, or null when progression is not held. Precedence:
   //
-  //   1. 'pain-amber' — an amber pain check-in (ADR-0014). Pain is the safety
-  //      signal, so it wins outright: the athlete is told the thing that matters
-  //      most, not "deload week".
+  //   1. 'pain-red' / 'pain-amber' — a finger-pain check-in (ADR-0014). Pain is the
+  //      safety signal, so it wins outright: the athlete is told the thing that
+  //      matters most, not "deload week". Red used to be missing here, so the sorer
+  //      finger was the one that still got the step (ADR-0023).
   //   2. 'retest'     — a retest week. Beats deload because the forced
-  //      end-of-Base week sets BOTH flags, and retest is the more specific fact.
+  //      recovery week sets BOTH flags, and retest is the more specific fact.
   //   3. 'deload'     — a deload week (ADR-0009 addendum): the volume cut means
   //      the previous full week's actual clears the reduced target trivially, so
   //      without this the recovery week would earn a +2.5% step.
   //   4. 'taper'      — a taper week (ADR-0007 addendum, IB-056): the same
   //      trivial clear, in the week meant to hold intensity and arrive fresh.
   //      Asked by phase because a taper never sets `deload` or `retest`.
+  //   5. 'early-cut'  — a day inside an accepted early volume cut, which makes the
+  //      week a recovery week (ADR-0022). `ctx` only knows the calendar's deloads, so
+  //      this one is read off the session, whose deloadNote the cut writes.
   //
   // A recovery week does not *progress*, but it still *autoregulates* — the ±5%
   // RPE thermostat is deliberately deload-unaware (grilled and decided; see the
@@ -157,11 +162,13 @@ export const Loads = {
   // returns before consulting the flag. Kept because it is correct if the retest
   // protocol ever gains a weighted exercise, and pinned by an `[IB-028]` sweep
   // so that change fails loudly. Do not read it as covered behaviour.
-  holdProgressionFor({ ctx = null, dayLog = null } = {}) {
-    if (painCheckInSignal(dayLog?.readiness?.pain)?.severity === 'amber') return 'pain-amber';
+  holdProgressionFor({ ctx = null, dayLog = null, session = null } = {}) {
+    const pain = painCheckInSignal(dayLog?.readiness?.pain);
+    if (pain) return pain.key;
     if (ctx?.retest) return 'retest';
     if (ctx?.deload) return 'deload';
     if (ctx?.phase === 'taper') return 'taper';
+    if (session?.deloadNote) return 'early-cut';
     return null;
   },
 
@@ -178,8 +185,9 @@ export const Loads = {
   },
 
   // Resolve effective kg for today's session, applying:
-  //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust, (4) readiness,
-  //   and last of all (5) the finger-tweak ceiling, when a return is running.
+  //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust or a full step,
+  //   (4) readiness, and last of all (5) the finger-tweak ceiling, when a return is
+  //   running.
   // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
   // Every multiplier goes through scaleLoad, never a bare `*`: added kg is SIGNED,
   // and below zero (assistance) a bare multiply inverts the lever (ADR-0021).
@@ -189,10 +197,12 @@ export const Loads = {
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
+  // preBreakKg (ADR-0023): the load from before a break, when the previous session was
+  // the first one back from it.
   // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
   // testedOn (ADR-0025): the day of a max test that set the previous actual aside, or
   // null. Only the trail reads it; the caller has already dropped the actual.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null }) {
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -220,26 +230,66 @@ export const Loads = {
     if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
 
     let kg;
-    let decay = 1.0;
+    // The most today's load may rise to. A first session has no last load to rise from.
+    let cap = null;
 
     if (previousActualKg != null) {
       const assisted = previousActualKg < 0;
-      decay = this.layoffDecay(daysSincePrevious);
-      let adj = this.autoAdjust(previousAvgRpe, exercise.rpeRange);
-      // ADR-0009: in-range RPE used to mean "mirror the load forever" — the
-      // thermostat could oscillate around a fixed kg with no overload. Now an
-      // in-range RPE *with all targets hit* earns a +2.5% progression step.
-      if (adj === 1.0 && previousAvgRpe != null && exercise.rpeRange
+      const decay = this.layoffDecay(daysSincePrevious);
+      const seed = scaleLoad(previousActualKg, decay);
+      const adj = this.autoAdjust(previousAvgRpe, exercise.rpeRange);
+      let autoText = assisted && adj !== 1 ? `, auto-adj → ${assistanceChange(adj)}` : ` × auto-adj ${adj.toFixed(3)}`;
+      kg = scaleLoad(seed, adj);
+      cap = {
+        kg: scaleLoad(seed, MAX_SESSION_PROGRESS),
+        text: seed < 0 ? `${assistanceChange(MAX_SESSION_PROGRESS)} per session` : '+5% of the added kg per session'
+      };
+
+      // ADR-0023: one step is 2.5% of what the athlete HOLDS, not of the kilos added.
+      const step = LOAD_STEP * (base.bodyweight + seed);
+      if (adj < 1) {
+        // Too hard: back off by at least a step, or a step that was too much takes
+        // weeks to undo. ×0.95 of the added kg rounds to nothing at 5 kg and below.
+        if (seed - step < kg) {
+          kg = seed - step;
+          autoText = '';
+          reason.push('RPE above target → −2.5% of total load');
+        }
+      } else if (previousAvgRpe != null && exercise.rpeRange
           && this.targetsHit(exercise, previousActualSets, previousActualReps)) {
-        if (holdProgression) {
-          reason.push(holdProgressionReason(holdProgression));
-        } else {
-          adj = TARGETS_HIT_PROGRESS;
-          reason.push(assisted ? `targets hit → ${assistanceChange(adj)}` : 'targets hit → +2.5%');
+        // All targets hit earns a step up (ADR-0009). So does an RPE below target: its
+        // ×1.05 is worth less than a step, and easy must not gain less than on target.
+        // A step is about as big as the cut after a break or on a Lighter day and would
+        // cancel it, so both of those hold the step.
+        const held = holdProgression || (decay < 1 && 'layoff') || (readinessMultiplier < 1 && 'lighter');
+        // Steps stop at the top of the range. Past it only the logged RPE could stop
+        // them, and someone who always logs "on target" would climb all phase long.
+        // After a break they first stop at the load from before it.
+        const returning = preBreakKg != null && previousActualKg < preBreakKg && preBreakKg < range[1];
+        const top = returning ? preBreakKg : range[1];
+        const stepped = Math.min(seed + step, top);
+        if (held) {
+          if (adj === 1) reason.push(holdProgressionReason(held));
+        } else if (previousAvgRpe === exercise.rpeRange[1]) {
+          // A step costs most of an RPE point, so from the very top of the target it
+          // lands above it, gets taken back, and comes round again two weeks later.
+          reason.push('targets hit, but at the top of the RPE target — same load again');
+        } else if (stepped > kg) {
+          kg = stepped;
+          autoText = '';
+          // Let the step through the cap, but nothing on top of it: no Push on a full step.
+          if (stepped > cap.kg) cap = { kg: stepped, text: 'one step per session' };
+          const stop = returning ? 'the load before your break' : 'the top of the range';
+          reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? `, up to ${stop}` : ''}`);
+        } else if (adj === 1) {
+          reason.push('targets hit, but steps stop at the top of this phase\'s range');
+        } else if (!tweakCeiling && previousActualKg <= range[1]) {
+          // What is left of the easy-week lever here is 5% of the added kg, which rounds
+          // to nothing on a light load. The max is the thing to fix. Not said during a
+          // finger-tweak return, which exists to prevent a max test.
+          reason.push('easy at the top of the range — your saved max may be out of date');
         }
       }
-      kg = scaleLoad(scaleLoad(previousActualKg, decay), adj);
-      const autoText = assisted && adj !== 1 ? `, auto-adj → ${assistanceChange(adj)}` : ` × auto-adj ${adj.toFixed(3)}`;
       const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
       reason.push(`prev ${previousActualKg}kg${autoText} (RPE ${previousAvgRpe ?? '—'})`);
       if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
@@ -269,20 +319,17 @@ export const Loads = {
       reason.push(`readiness ×${readinessMultiplier}${kg < 0 ? ` → ${assistanceChange(readinessMultiplier)}` : ''}`);
     }
 
-    // ADR-0009 guardrail: cap the total upward move at +5% of the (decayed)
-    // previous actual per session — auto-adjust ×1.05 stacking with "Push"
-    // readiness ×1.05 used to allow +10.25% single-session jumps, above the
-    // verified +2.5–10% progression band. Downward moves are never capped.
+    // ADR-0009 guardrail: cap the total upward move per session, so that ×1.05 for an
+    // easy RPE and a ×1.05 Push can't stack. The cap is +5% of the (decayed) previous
+    // actual, or an earned step where that is more (ADR-0023). Downward moves are never
+    // capped.
     // On an assisted load "upward" means LESS help, so the cap is reflected too. A
     // bare multiply put it on the MORE-help side, where it overrode the moves it
     // should allow: RPE too high, too low, Lighter and Push all gave one answer
     // (ADR-0021).
-    if (previousActualKg != null) {
-      const cap = scaleLoad(scaleLoad(previousActualKg, decay), MAX_SESSION_PROGRESS);
-      if (kg > cap) {
-        kg = cap;
-        reason.push(cap < 0 ? `capped at ${assistanceChange(MAX_SESSION_PROGRESS)} per session` : 'capped at +5% per session');
-      }
+    if (cap && kg > cap.kg) {
+      kg = cap.kg;
+      reason.push(`capped at ${cap.text}`);
     }
 
     // KG-B11a: the same negative-benchmark safety cap applies to the final kg,
@@ -319,24 +366,29 @@ export const Loads = {
   // days: Storage.listDays()-shaped ascending [[iso, day], ...] entries.
   // exerciseIndex: today's exercise position — the previous session's exercise
   // at the same index is the continuity match (builders keep kg-kind exercise
-  // order stable within a sessionId).
+  // order stable within a sessionId). See carriesOnFrom for the exception.
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
-    let prev = null, prevDate = null;
+    const done = [];
     const list = days || [];
-    for (let i = list.length - 1; i >= 0; i--) {
+    for (let i = list.length - 1; i >= 0 && done.length < 2; i--) {
       const [d, entry] = list[i];
       if (d >= dateISO) continue;
-      if (entry?.sessionId === sessionId && entry.exercises && sameKind(entry.exercises[exerciseIndex], exercise)) { prev = entry; prevDate = d; break; }
+      const actual = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId })?.actual;
+      // A day that was opened (a check-in, "missed") but has no load says nothing about
+      // the last load. Taking it for the last session restarted from the middle of the
+      // range: 9 kg that felt too hard came back as 11.
+      if (actual?.kg == null) continue;
+      done.push({ date: d, actual });
     }
-    const a = prev?.exercises?.[exerciseIndex]?.actual;
-    let prevActual = (a && typeof a === 'object') ? a : {};
-    // ADR-0025: a max tested since that session says more than its load does, so the load
-    // starts again mid-band. On the same day the logged sets stand.
+    // ADR-0025: a max tested since a session says more than its load does, so the load
+    // starts again mid-band. On the day of the test the logged sets stand.
     const lift = liftOf(exercise);
     const tested = lastTested(benchmarks ?? Storage.get().benchmarks, lift, dateISO);
-    const testedOn = prevActual.kg != null && tested > prevDate ? tested : null;
-    if (testedOn) prevActual = {};
-    const lastDone = prevActual.kg != null ? prevDate : lastLifted(list, lift, tested, dateISO);
+    const [prev, before] = done.filter(({ date }) => !(tested > date));
+    const testedOn = done.length && !prev ? tested : null;
+    const prevActual = prev?.actual ?? {};
+    const firstBack = !!before && this.layoffDecay(daysBetween(before.date, prev.date)) < 1;
+    const lastDone = prev ? prev.date : lastLifted(list, lift, tested, dateISO);
     return this.resolveEffective({
       exercise,
       previousActualKg: prevActual.kg ?? null,
@@ -344,6 +396,7 @@ export const Loads = {
       previousActualSets: prevActual.sets ?? null,
       previousActualReps: prevActual.reps ?? null,
       daysSincePrevious: lastDone ? daysBetween(lastDone, dateISO) : null,
+      preBreakKg: firstBack ? before.actual.kg : null,
       readinessMultiplier,
       benchmarks,
       holdProgression,
@@ -358,6 +411,16 @@ export const Loads = {
     return `${range[0]}–${range[1]} ${unit}`;
   }
 };
+
+// The stored exercise on an earlier day that today's exercise carries on from, or null.
+// Normally the same place in the same session. A matchByName exercise (the Thursday hangs,
+// ADR-0026) keeps its own history whatever session it sat in: hybrid Base alternates two
+// Thursday sessions, and finding only every second one would read as a two-week layoff.
+function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
+  if (exercise?.matchByName) return entry?.exercises?.find(e => e.name === exercise.name && e.actual?.kg != null) || null;
+  const stored = entry?.sessionId === sessionId ? entry.exercises?.[exerciseIndex] : null;
+  return stored && sameKind(stored, exercise) ? stored : null;
+}
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
 
@@ -412,10 +475,13 @@ const LAYOFF_GRACE_DAYS = 10;
 const LAYOFF_DECAY_PER_WEEK = 0.03;
 const LAYOFF_FLOOR = 0.85;
 
-// ADR-0009 progression constants: +2.5% is the bottom of the verified
-// "+2.5–10% once targets hit" band (research § Strength) — conservative for
-// tendon-limited lifts; the cap keeps stacked multipliers inside that band.
-const TARGETS_HIT_PROGRESS = 1.025;
+// ADR-0009 progression constants. +2.5% is the bottom of the verified "+2.5–10% once
+// targets hit" band (research § Strength), conservative for tendon-limited lifts.
+// LOAD_STEP is a share of TOTAL load (bodyweight + added kg), the unit the load ranges
+// use too (ADR-0013). Taken from the added kg alone it came to about 0.6% of what is
+// held, and to nothing below 10 kg added (ADR-0023). The ±5% levers and the session cap
+// still work on added kg.
+const LOAD_STEP = 0.025;
 const MAX_SESSION_PROGRESS = 1.05;
 
 // IB-028 (ADR-0009 addendum 2026-07-30): `holdProgression` carries the CAUSE
@@ -426,10 +492,15 @@ const MAX_SESSION_PROGRESS = 1.05;
 // that their pain was amber. Every variant keeps the "progression held"
 // substring: it is the greppable anchor the ADR-0014 case matches on.
 const HOLD_PROGRESSION_REASONS = {
+  'pain-red': 'pain red — progression held (ADR-0014)',
   'pain-amber': 'pain amber — progression held (ADR-0014)',
   deload: 'deload week — progression held (ADR-0009)',
   retest: 'retest week — progression held (ADR-0009)',
-  taper: 'taper week — progression held (ADR-0007)'
+  taper: 'taper week — progression held (ADR-0007)',
+  'early-cut': 'early volume cut — progression held (ADR-0022)',
+  // Only resolveEffective can see these two, so it sets them itself (ADR-0023).
+  layoff: 'first time back at this session — progression held (ADR-0023)',
+  lighter: 'Lighter check-in — progression held (ADR-0023)'
 };
 // Cause-neutral fallback for a bare `true` (or any unrecognised value): still a
 // hold, but asserts no cause it cannot vouch for.

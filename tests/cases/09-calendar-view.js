@@ -111,6 +111,32 @@ test('Cycle: grid groups days under their calendar month (straddling week splits
   assertEq(augRow.querySelector('.rail').textContent, '4', 'August half keeps week number');
 });
 
+test('[IB-008] Calendar: the day card shows the session the belayer answer picked, as Today does', () => {
+  resetStorage();
+  const plan = Storage.getActivePlan(); // hybrid
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  const card = iso => {
+    renderCalendar(root);
+    root.querySelector(`[data-date="${iso}"]`).click();
+    return `${root.querySelector('.detail-title').textContent} | ${[...root.querySelectorAll('.detail-item')].at(-1).textContent}`;
+  };
+  // The climbing ends the title and the list, whatever comes before it that day.
+  const shows = (iso, title, item) => assert(card(iso).includes(`${title} | `) && card(iso).endsWith(item), `${iso}: expected "${title} | … ${item}", got "${card(iso)}"`);
+  try {
+    const thu = '2026-06-18', sat = '2026-06-20'; // Build week 7
+    shows(thu, 'Limit Bouldering (Build)', '');
+    shows(sat, 'Boulder triples + open climb', '');
+    for (const iso of [thu, sat]) Storage.setDay(iso, { belayer: true });
+    shows(thu, 'Redpoint practice on lead (Build)', 'Redpoint attempts · RPE 8.5–9.5');
+    shows(sat, 'Double route laps on lead (Build)', 'Double route laps · RPE 7–8.5');
+    assert(!root.querySelector(`[data-date="${thu}"] .cdot`), 'an answer is not a logged day');
+    Storage.setDay(thu, { belayer: false });
+    shows(thu, 'Limit Bouldering (Build)', '');
+  } finally { root.remove(); sessionStorage.removeItem('cycleSelectedDay'); }
+});
+
 // ─── IB-013 / ADR-0025: the start-of-cycle strength test ──────────────────
 
 const HANG_TEST = 'Max 10s hang on 20mm edge', PULL_TEST = '1RM weighted pull-up';

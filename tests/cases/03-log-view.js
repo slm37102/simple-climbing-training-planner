@@ -21,6 +21,37 @@ import { renderProfile } from '../../js/views/profile.js';
 
 // ─── Log view ─────────────────────────────────────────────────────────────
 
+// "Hangboard Max Load": a week now holds two hang sessions, and two dots on one week drew
+// a zigzag that looked like the load going up and down every few days (ADR-0026).
+test('[IB-009] Log: the hangboard chart plots the heaviest hang of each week, once', async () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  const day = (iso, name, kg) => Storage.setDay(iso, { status: 'completed', exercises: [
+    { name, kind: 'hangboard', actual: { kg, rpe: 8.5 } }, { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: 20 } }] });
+  // Week, Monday kg, Thursday kg. Below zero is assistance, so less of it is heavier.
+  const weeks = [[4, -6, -8], [5, 0, -2], [7, 12, 10], [8, 11, 13], [9, 12, 9]], heaviest = [-6, 0, 12, 13, 12];
+  for (const [w, mon, thu] of weeks) {
+    day(addIsoDays('2026-05-04', (w - 1) * 7), 'Max hangs (intro)', mon);
+    day(addIsoDays('2026-05-04', (w - 1) * 7 + 3), 'Thursday max hangs (intro)', thu);
+  }
+  const dots = {};
+  const proto = CanvasRenderingContext2D.prototype, realArc = proto.arc;
+  proto.arc = function (x, y, ...rest) { (dots[this.canvas.id] = dots[this.canvas.id] || []).push({ x, y }); return realArc.call(this, x, y, ...rest); };
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    root.querySelector('[data-log-tab="charts"]').click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const hangs = dots.chartHangboard;
+    assertEq(hangs.length, weeks.length, 'one dot a week');
+    // Up is heavier: compare every pair of weeks, whatever scale the axis picked.
+    heaviest.forEach((kgA, a) => heaviest.forEach((kgB, b) => assertEq(Math.sign(hangs[b].y - hangs[a].y), Math.sign(kgA - kgB), `wk${weeks[a][0]} ${kgA} kg against wk${weeks[b][0]} ${kgB} kg`)));
+    assertEq(dots.chartPullup.length, weeks.length * 2, 'the other charts are left alone');
+  } finally { proto.arc = realArc; root.remove(); }
+});
+
 test('Log: feed is read-only — expand shows detail, no edit affordance', () => {
   resetStorage();
   Storage.setDay('2026-05-18', {
@@ -46,5 +77,22 @@ test('Log: feed is read-only — expand shows detail, no edit affordance', () =>
     assert(!root.querySelector('[data-edit-form]'), 'no edit form in read-only feed');
     toggle.click(); // collapse still works
     assert(!root.innerHTML.includes('25kg') || root.querySelector('[data-log-toggle]'), 'collapse re-renders');
+  } finally { root.remove(); }
+});
+
+test('[IB-008] a day that only has a belayer answer is planned, not logged: Log skips it, Profile does not count it', () => {
+  resetStorage();
+  Storage.setDay('2026-06-18', { belayer: true, status: 'partial', sessionId: 'thu-lead-redpoint', exercises: [{ name: 'Redpoint attempts', kind: 'route', actual: { reps: 3 } }] });
+  Storage.setDay('2026-06-20', { belayer: true });
+  Storage.setDay('2026-06-25', { belayer: null }); // answered, then cleared
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    const rows = [...root.querySelectorAll('[data-log-toggle]')];
+    assertEq(rows.map(r => r.dataset.logToggle.split(':')[1]), ['2026-06-18']);
+    assert(/thu-lead-redpoint/.test(rows[0].textContent), 'the logged day is listed under its lead session');
+    renderProfile(root);
+    assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
   } finally { root.remove(); }
 });

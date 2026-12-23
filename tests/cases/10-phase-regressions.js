@@ -166,10 +166,12 @@ test('[Phase4 Q5] Storage.activeId() returns activePlanId', () => {
 
 test('[ADR-0004][Phase2 C2] no two adjacent weeks are both deload for all supported cycle lengths', () => {
   for (let w = MIN_CYCLE_WEEKS; w <= MAX_CYCLE_WEEKS; w++) {
-    const p = buildPhasePattern(w);
-    for (let i = 1; i < p.length; i++) {
-      if (p[i - 1].deload && p[i].deload) {
-        throw new Error(`w=${w}: weeks ${i} and ${i+1} are both deload (adjacent) — see C2`);
+    for (const peakType of ['comp', 'trip', 'project']) {
+      const p = buildPhasePattern(w, peakType);
+      for (let i = 1; i < p.length; i++) {
+        if (p[i - 1].deload && p[i].deload) {
+          throw new Error(`w=${w} ${peakType}: weeks ${i} and ${i+1} are both deload (adjacent) — see C2`);
+        }
       }
     }
   }
@@ -337,9 +339,21 @@ test('[ADR-0016] the guard follows plan focus, not just hybrid week-flavor alter
   // wk8 is a hybrid SPORT week (no fire); a boulder-focus plan makes every
   // Build Saturday the triples, so the same week now fires.
   assert(firedFor('boulder', 8), 'boulder focus: every Build Saturday is near-max triples → must fire');
-  // Sport focus pairs a 60/60 Thursday (RPE ≤8.5) with the 4×4 Saturday, so a
-  // Build week never reaches three near-max finger days.
-  for (const w of [7, 8, 9]) assert(!firedFor('sport', w), `sport-focus Build week ${w} must not fire`);
+  // Sport focus pairs a 60/60 Thursday (RPE ≤8.5) with the 4×4 Saturday. The
+  // Thursday max hangs (ADR-0026) make that Thursday hard, so Saturday is the third.
+  for (const w of [7, 8, 9]) assert(firedFor('sport', w), `sport-focus Build week ${w} must fire`);
+});
+
+test('[IB-009] the second hard hang day costs sport-focus Build its 4×4 volume and changes no other Saturday', () => {
+  const sat = (focus, w) => Program.build(densityPlan({ focus }), dayOfWeekN(w, 5));
+  const [fourByFour] = sat('sport', 8).exercises;
+  assertEq([fourByFour.originalTarget, fourByFour.prescribedTarget], [{ value: 3, unit: 'sets' }, { value: 1, unit: 'sets' }]);
+  assertEq(fourByFour.rpeRange, [8.5, 9.5], 'intensity is held');
+  // These were settled by the climbing alone, before the hangs were added.
+  const cut = { boulder: [7, 8, 9], hybrid: [7, 9], sport: [7, 8, 9] };
+  for (const focus of ['boulder', 'hybrid', 'sport']) {
+    assertEq([1, 2, 3, 5, 7, 8, 9].filter(w => sat(focus, w).densityNote), cut[focus], focus);
+  }
 });
 
 test('[ADR-0016] never double-cuts: at most one volume-cut note per session, all cycle lengths', () => {

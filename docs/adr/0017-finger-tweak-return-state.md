@@ -174,6 +174,8 @@ Built as decided: the rules in `js/tweak-return.js`, the ceiling as the last ste
 
 With RPE on target the step is +2.5% of *added* kg, and below 10 kg added that rounds to nothing at the app's 0.5 kg resolution. This errs light, so the mechanism was left as decided. The card shows the room there is ("up to 8 kg" during a return, the full band after it), and logging a heavier hang moves the next suggestion up with it. The rounding stall is not specific to a return; what the +2.5% should apply to is **IB-086** ([#85](https://github.com/slm37102/simple-climbing-training-planner/issues/85)).
 
+**Settled the same day by [ADR-0023](0023-progression-step-of-total-load.md):** the step is now 2.5% of total load, so the load follows the ceiling up. In the same simulation, with RPE on target, it goes 6.5, 7, 8, 9, 10, 11, 11.5 kg and is at 13 kg, the top of the Build band, the week the return ends. The table above shows the old step.
+
 ### What the text above left open
 
 | Question | Built | Why |
@@ -200,6 +202,10 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 
 - The state travels with the benchmarks, which sync as one object, last write wins (§6). A benchmark edit on a second device that hasn't synced yet can therefore overwrite a return, or bring back one that was stopped.
 - Every change to the state counts as a benchmark edit. With no retest on record, the Build micro-retest is timed from the last such edit, so after a return it can come later than it would have. That is the safe direction, so it was left.
+
+## Addendum (2026-12-23) — Thursday's hangs are off too (IB-009)
+
+[ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) gives Base and Build a second hard fingerboard day, on Thursday. A return switches it off in place, like campus, so a sore finger has one hard hang day a week. §2 still holds for the sessions that stay: none of them loses a set. The light no-hangs stay as well, with their "stop if it hurts". The density guard still counts that Thursday, so a sport-focus Saturday doesn't get its volume back for being injured, which is why the pass runs last (§4).
 
 ## Sources
 

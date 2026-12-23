@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -197,6 +197,41 @@ test('Today: stepper +/- click clears data-default and persists', () => {
   } finally { root.remove(); }
 });
 
+test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
+  const thu = '2026-06-18'; // wk 7, Build
+  const open = (day, fn) => {
+    resetStorage();
+    const plan = Storage.getActivePlan();
+    Storage.updatePlan(plan.id, { focus: 'sport' });
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    Storage.setDay(thu, day);
+    sessionStorage.setItem('todaySelectedDate', thu);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { renderToday(root); fn(root); } finally { root.remove(); }
+  };
+  const set = (root, sel, v) => { const el = root.querySelector(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const titles = root => [...root.querySelectorAll('[data-ex] .acc-title')].map(t => t.textContent);
+  const stored = actual => ({ sessionId: 'thu-6060-threshold', status: 'partial', exercises: [
+    { name: '60/60 intervals', kind: 'circuit', prescribedTarget: { value: 20, unit: 'min' }, rpeRange: [7, 8.5], actual, notes: '' }] });
+
+  open(stored({ reps: 24, rpe: 8 }), root => {
+    assertEq(titles(root), ['60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, '60/60 threshold intervals');
+    assertEq(root.querySelector('#ex-0-reps').value, '24');
+    set(root, '#ex-0-rpe', '7.5');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps, e.actual.rpe]), [['60/60 intervals', 24, 7.5]]);
+  });
+  // Opened and checked in before the update, nothing logged yet: the new session, both lines.
+  open(stored({}), root => {
+    assertEq(titles(root), ['Thursday max hangs', '60/60 intervals']);
+    assertEq(root.querySelector('.display-title').textContent, 'Max hangs + 60/60 threshold intervals');
+    set(root, '#ex-1-reps', '20');
+    assertEq(Storage.getDay(thu).exercises.map(e => [e.name, e.actual.reps]), [['Thursday max hangs', undefined], ['60/60 intervals', 20]]);
+  });
+});
+
 test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
   resetStorage();
   Storage.setDay('2026-05-25', { // Monday
@@ -352,4 +387,196 @@ test('Today: pain scale pills carry severity zones + the row has direction ancho
     assert(anchors && /no pain/i.test(anchors.textContent) && /severe/i.test(anchors.textContent),
       'the scale must show no-pain → severe direction anchors');
   } finally { root.remove(); }
+});
+
+// ─── ADR-0027 / IB-008: the "Belayer today?" choice ───────────────────────
+// 2026-06-18 is the Thursday and 2026-06-20 the Saturday of Build week 7.
+const BUILD_THU = '2026-06-18', BUILD_SAT = '2026-06-20';
+function onDay(iso, { focus = 'hybrid', days = {}, today = iso } = {}, fn) {
+  withToday(today, () => {
+    resetStorage();
+    const plan = Storage.getActivePlan();
+    Storage.updatePlan(plan.id, { focus });
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+    for (const [d, day] of Object.entries(days)) Storage.setDay(d, day);
+    sessionStorage.setItem('todaySelectedDate', iso);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try { renderToday(root); fn(root); } finally {
+      root.remove();
+      document.querySelectorAll('.toast').forEach(el => el.remove());
+    }
+  });
+}
+const belayer = (root, answer) => root.querySelector(`[data-belayer="${answer}"]`);
+const tapBelayer = (root, answer) => { belayer(root, answer).focus(); belayer(root, answer).click(); };
+const pressed = root => ['yes', 'no'].filter(a => belayer(root, a).getAttribute('aria-pressed') === 'true');
+const title = root => root.querySelector('.display-title').textContent.trim();
+// These cases are about the climbing, so they find it by the end of the title and as the
+// last card. That keeps them true if other work comes before it on the same day.
+const shows = (root, climbing, msg = '') => assert(title(root).endsWith(climbing), `${msg} title should end in "${climbing}", got "${title(root)}"`);
+const climbingCard = root => { const card = [...root.querySelectorAll('.acc[data-ex]')].at(-1); card.open = true; return card; };
+const hint = root => root.querySelector('#belayer-hint').textContent;
+
+test('[IB-008] Today asks "Belayer today?" on Thursday and Saturday of a hybrid or sport plan, and nowhere else', () => {
+  const asks = root => !!root.querySelector('[data-belayer-box]');
+  const days = { '2026-06-15': false, '2026-06-16': false, '2026-06-17': false, [BUILD_THU]: true, '2026-06-19': false,
+    [BUILD_SAT]: true, '2026-06-21': false, '2026-07-25': false }; // the last one is the full rest day before the goal
+  for (const focus of ['hybrid', 'sport']) {
+    for (const [iso, want] of Object.entries(days)) onDay(iso, { focus }, root => assertEq(asks(root), want, `${focus} ${iso}`));
+  }
+  onDay(BUILD_THU, { focus: 'boulder' }, root => assert(!asks(root), 'a boulder plan has nothing to choose'));
+  onDay(BUILD_THU, {}, root => {
+    const group = root.querySelector('[data-belayer-box] [role="group"]');
+    assertEq(root.querySelector('#' + group.getAttribute('aria-labelledby')).textContent, 'Belayer today?');
+    assertEq(root.querySelector('#' + group.getAttribute('aria-describedby')).textContent, hint(root), 'the explanation is tied to the buttons');
+    for (const a of ['yes', 'no']) {
+      assertEq(belayer(root, a).tagName, 'BUTTON', 'a real button, so Tab, Enter and Space work');
+      assertEq(belayer(root, a).getAttribute('aria-pressed'), 'false', 'unanswered');
+    }
+  });
+  onDay(BUILD_SAT, { today: BUILD_THU }, root => assert(/Belayer this day\?/.test(root.textContent), 'planning ahead: Saturday is not "today"'));
+});
+
+test('[IB-008] Today: yes, no and a second tap each redraw the session, and focus stays on the button', () => {
+  onDay(BUILD_THU, {}, root => {
+    shows(root, 'Limit Bouldering', 'unanswered: the plan\'s own session;');
+    const box = root.querySelector('[data-belayer-box]');
+    assert(box.compareDocumentPosition(root.querySelector('.display-title')) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'above the title and its notes, which change with the answer: otherwise the buttons move under the thumb');
+    tapBelayer(root, 'yes');
+    shows(root, 'Redpoint practice on lead', 'yes;');
+    assertEq([pressed(root), Storage.getDay(BUILD_THU).belayer], [['yes'], true]);
+    const badge = root.querySelector('.badge.focus-sport'); // roped climbing has one colour
+    assert(badge?.textContent === 'lead' && /lead climbing/.test(badge.title), 'the badge names the day, and so does its tooltip');
+    assert(/don't grab the draw/.test(root.textContent), 'the lead cue is on the page');
+    assert(document.activeElement === belayer(root, 'yes'), 'keyboard focus stays on the tapped button');
+    tapBelayer(root, 'no');
+    shows(root, 'Limit Bouldering', 'no;');
+    assertEq([pressed(root), Storage.getDay(BUILD_THU).belayer], [['no'], false]);
+    tapBelayer(root, 'no');
+    assertEq([pressed(root), Storage.getDay(BUILD_THU).belayer], [[], null], 'a second tap clears it');
+    tapBelayer(root, 'yes'); tapBelayer(root, 'yes');
+    shows(root, 'Limit Bouldering', 'yes, then cleared;');
+    assertEq(pressed(root), []);
+  });
+  // A sport plan's Saturday, where all three differ.
+  onDay(BUILD_SAT, { focus: 'sport' }, root => {
+    const seen = [title(root)];
+    tapBelayer(root, 'yes'); seen.push(title(root));
+    tapBelayer(root, 'no'); seen.push(title(root));
+    assertEq(seen, ['4×4 power-endurance', 'Double route laps on lead', 'Boulder triples + open climb']);
+  });
+});
+
+test('[IB-008] Today: the first entry locks the answer, so nothing logged can move to another exercise', () => {
+  const locked = root => belayer(root, 'yes').disabled && belayer(root, 'no').disabled && /Already logged/.test(hint(root));
+  const note = (root, text) => { const el = climbingCard(root).querySelector('[data-ex-notes]'); el.value = text; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const entries = {
+    'a count': root => climbingCard(root).querySelector('[data-step="+"][data-target$="-reps"]').click(),
+    'a note': root => note(root, 'pumped'),
+    'Mark completed': root => root.querySelector('#markCompleted').click()
+  };
+  for (const [what, enter] of Object.entries(entries)) {
+    onDay(BUILD_THU, {}, root => {
+      tapBelayer(root, 'yes');
+      assert(!locked(root), 'an answer alone does not lock');
+      enter(root);
+      assert(locked(root), `${what} locks it at once, without a reload`);
+      belayer(root, 'no').click();
+      renderToday(root);
+      assert(locked(root), `${what}: still locked after a redraw`);
+      const day = Storage.getDay(BUILD_THU);
+      assertEq([day.belayer, day.sessionId, day.exercises.at(-1).name], [true, 'thu-lead-redpoint', 'Redpoint attempts'], what);
+    });
+  }
+  onDay(BUILD_THU, {}, root => {
+    entries['a note'](root);
+    note(root, '');
+    assert(!locked(root), 'taking the note back leaves nothing to protect');
+  });
+  // A day logged before the question existed: unanswered, and it stays that way.
+  const old = { status: 'partial', sessionId: 'thu-limit', exercises: [{ name: 'Limit boulders', kind: 'limit-boulder', actual: { reps: 4 } }] };
+  onDay(BUILD_THU, { days: { [BUILD_THU]: old } }, root => {
+    assert(locked(root) && pressed(root).length === 0, 'locked with neither answer pressed');
+    shows(root, 'Limit Bouldering');
+  });
+});
+
+// The hangs come first in every version (ADR-0026), often before anyone knows about a belayer.
+test('[IB-008] Today: logged hangs don\'t lock the answer, and stay when it changes', () => {
+  const set = (root, sel, v) => { const el = root.querySelector(sel); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const stored = () => { const d = Storage.getDay(BUILD_THU); return [d.sessionId, d.exercises.map(e => [e.name, e.kind, e.actual.kg ?? e.actual.reps ?? null])]; };
+  onDay(BUILD_THU, {}, root => {
+    set(root, '#ex-0-kg', '10');
+    assertEq(stored(), ['thu-limit', [['Thursday max hangs', 'hangboard', 10], ['Limit boulders', 'limit-boulder', null]]]);
+    assert(!belayer(root, 'yes').disabled && !/Already logged/.test(hint(root)), 'the hangs are the same in every version');
+    tapBelayer(root, 'yes');
+    shows(root, 'Redpoint practice on lead');
+    assertEq(root.querySelector('#ex-0-kg').value, '10', 'the hang is still there');
+    tapBelayer(root, 'no');
+    tapBelayer(root, 'yes');
+    set(root, '#ex-1-reps', '3');
+    assertEq(stored(), ['thu-lead-redpoint', [['Thursday max hangs', 'hangboard', 10], ['Redpoint attempts', 'route', 3]]], 'each result under its own exercise');
+    assert(belayer(root, 'no').disabled, 'the first climbing entry locks it');
+  });
+  onDay(BUILD_THU, {}, root => {
+    const el = root.querySelector('[data-ex="0"] [data-ex-notes]');
+    el.value = 'left ring finger stiff'; el.dispatchEvent(new Event('change', { bubbles: true }));
+    tapBelayer(root, 'yes');
+    assertEq(Storage.getDay(BUILD_THU).exercises.map(e => [e.name, e.notes]), [['Thursday max hangs', 'left ring finger stiff']], 'a note on the hangs is kept too');
+  });
+});
+
+test('[IB-008] Today: a value still being typed is saved to its own exercise, and locks the answer', () => {
+  // On iOS a tap on a button leaves focus in the field, so its save has not happened yet.
+  onDay(BUILD_THU, {}, root => {
+    const reps = climbingCard(root).querySelector('input[id$="-reps"]');
+    reps.focus(); reps.select();
+    document.execCommand('insertText', false, '3'); // real typing: setting .value would never fire change
+    belayer(root, 'yes').click();
+    const day = Storage.getDay(BUILD_THU), climbed = day.exercises.at(-1);
+    assertEq([climbed.name, climbed.actual.reps, day.belayer ?? null], ['Limit boulders', 3, null]);
+    shows(root, 'Limit Bouldering', 'the page shows what was stored;');
+    assert(belayer(root, 'yes').disabled, 'and the answer is locked');
+  });
+});
+
+test('[IB-008] Today: a check-in before the switch leaves no old session name behind', () => {
+  onDay(BUILD_THU, {}, root => {
+    root.querySelector('[data-pill="sleep"][data-val="5"]').click(); // the first save of the day, on the plan's session
+    assertEq(Storage.getDay(BUILD_THU).sessionId, 'thu-limit', 'fixture');
+    tapBelayer(root, 'yes');
+    const after = Storage.getDay(BUILD_THU);
+    assertEq([after.sessionId, after.exercises], [null, []], 'the old name must not reach the Log');
+    assertEq(after.readiness.sleep, 5, 'the check-in itself is kept');
+    root.querySelector('#markPartial').click();
+    const saved = Storage.getDay(BUILD_THU);
+    assertEq([saved.sessionId, saved.exercises.at(-1).name], ['thu-lead-redpoint', 'Redpoint attempts'], 'the next save names the session on screen');
+  });
+});
+
+test('[IB-008] Today: an answer tapped on a page left open overnight does not land on yesterday', () => {
+  onDay(BUILD_THU, {}, root => {
+    withToday('2026-06-19', () => tapBelayer(root, 'yes'));
+    assertEq(Storage.getDay(BUILD_THU), null, 'Thursday was over');
+    assert(!root.querySelector('[data-belayer-box]'), 'the page moved on to Friday, a rest day');
+  });
+});
+
+test('[IB-008] Today: an accepted light day hides the question, and Saturday reads Thursday\'s stored answer', () => {
+  const poor = { readiness: { sleep: 1, soreness: 1, fatigue: 1 } };
+  onDay(BUILD_THU, { days: { [BUILD_THU]: { ...poor, belayer: true } } }, root => {
+    assert(root.querySelector('[data-belayer-box]') && root.querySelector('[data-readiness-swap-accept]'), 'both are on offer');
+    root.querySelector('[data-readiness-swap-accept]').click();
+    assert(!root.querySelector('[data-belayer-box]'), 'a light day has no lead version');
+  });
+  // Whether Thursday was a hard day decides if Saturday's 4×4 gives way.
+  for (const thu of [null, true, false]) {
+    onDay(BUILD_SAT, { focus: 'sport', days: { [BUILD_THU]: { belayer: thu } } }, root => {
+      const { densityNote } = Program.build(Storage.getActivePlan(), BUILD_SAT);
+      assertEq(/Third hard finger day/.test(root.textContent), !!densityNote, `Saturday after Thursday ${thu}`);
+      if (thu !== null) assert(densityNote, 'fixture: an answered Build Thursday is always a hard day');
+    });
+  }
 });

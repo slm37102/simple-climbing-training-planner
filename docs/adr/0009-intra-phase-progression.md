@@ -1,6 +1,6 @@
 # Intra-phase progression: targets-hit load rule + Base aerobic volume ramp
 
-**Status:** Accepted — implemented 2026-07-14 (closes KG-A2, KG-B5, KG-D5).
+**Status:** Accepted — implemented 2026-07-14 (closes KG-A2, KG-B5, KG-D5). The size of §1's step, and §2's cap on it, were replaced on 2026-12-23 by [ADR-0023](0023-progression-step-of-total-load.md).
 
 ## Context
 
@@ -78,3 +78,10 @@ Verified exhaustively over 945 day-builds spanning 11 cycle lengths × {comp, tr
 Both halves of that sweep are **pinned as an `[IB-028]` regression**, not left as prose here — this addendum's claim is load-bearing (it is why no end-to-end retest hold is asserted anywhere), so if a retest session ever gains a weighted exercise the suite fails and sends the reader back to this section.
 
 The `retest` disjunct and its trail wording are kept deliberately — they cost one lookup-table entry, they keep the predicate honest about the week it is describing, and they are already correct if the retest protocol ever gains a weighted exercise. But no test asserts a retest-week kg hold end-to-end, because there is nothing to assert: the state is currently unreachable. **Do not read a passing retest expectation as coverage of that path.**
+
+## Addendum (2026-12-23) — the step is now 2.5% of total load (IB-086 / KG-B25)
+
+§1 took the 2.5% from the added kilos, which is about half a percent of what the athlete holds, and nothing at all below 10 kg. [ADR-0023](0023-progression-step-of-total-load.md) replaces it with 2.5% of bodyweight plus added kilos, up to the top of the phase's range, and changes what sits next to it: a too-hard week takes back at least a step, an easy week earns the step too, a week at the very top of the effort target repeats the load, a break of over 10 days or a Lighter day holds the step, and a step may pass §2's +5% cap. Red finger pain and an accepted early cut now hold it as well.
+
+Unchanged: the comparison with today's prescription, every hold above, and the +5% cap for any rise that isn't a step.
+> **Reachable since 2026-12-23** ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)). Base Thursdays now open with max hangs, the retest week's included, so that week does hold one weighted exercise. Both reward steps are held on it, and an end-to-end case checks that the load stays where it was. The `[IB-028]` sweep now pins that Thursday's hangs are the only weighted exercise a retest week has.
