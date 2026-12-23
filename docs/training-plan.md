@@ -12,9 +12,9 @@ Load targets are calculated automatically from your benchmarks (max 20mm hang, 1
 | Mon | `mon-main` | Hangboard + S&C (primary strength session) |
 | Tue | `tue-light` | Mobility / skill drills (light) |
 | Wed | `rest` | Rest: light no-hangs only |
-| Thu | `thu-main` | Climbing session (boulder or sport), after max hangs in Base and Build |
+| Thu | `thu-main` | Climbing session (boulder, sport, or lead with a belayer), after max hangs in Base and Build |
 | Fri | `rest` | Rest: light no-hangs only |
-| Sat | `sat-main` | Climbing session (boulder or sport) |
+| Sat | `sat-main` | Climbing session (boulder, sport, or lead with a belayer) |
 | Sun | `sun-optional` | Optional open climbing |
 
 > **Light no-hangs every day** (`adr/0026-light-no-hangs-daily-second-hard-hang-day.md`): 3 sets of 6 × 7s on / 3s off, 1 min between sets, feet on the floor, big edge, open hand, 20–30% effort. Never tiring; stop if it hurts. They are part of the warm-up, and a line on the recovery list on rest days. Not on the day before the goal.
@@ -136,6 +136,21 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 | Build | 4×4 power-endurance | 4 routes/links · 4 min rest · 1 set (written as 3, cut as the week's third hard finger day — `adr/0016-weekly-finger-density-guard.md`) · 50–60% redpoint |
 | Peak | Redpoint session | 2–4 quality redpoint attempts · 20+ min rest between goes |
 | Taper | Sport route mileage | 6–10 routes at 1–2 grades below redpoint |
+
+---
+
+## "Belayer today?" — Lead Sessions
+
+In hybrid and sport plans, Today asks this on Thursdays and Saturdays (`adr/0027-lead-or-bouldering-by-belayer.md`). **Yes** gives the lead session below, **no** the boulder-flavor session above. Leave it open and the day follows the plan. Once something is logged, the answer is locked.
+
+| Phase | Thursday | Saturday |
+|-------|----------|----------|
+| Base | Route pyramid | 90 min easy lead laps (ARC) |
+| Build | Redpoint practice · 2–4 goes · 20+ min rest · RPE 8.5–9.5 | Double route laps · lead, lower, lead again = 1 set · 5 sets · 10+ min rest · 1–2 grades below onsight · RPE 7–8.5 |
+| Peak | Redpoint practice · 2–4 goes · 20+ min rest · RPE 9–9.5 | Redpoint session; for a comp, 2–3 unseen routes with one attempt each |
+| Taper | 2–3 goes on a project; for a comp, 2–3 unfamiliar routes with one attempt each | 6–10 routes at 1–2 grades below redpoint |
+
+Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 
 ---
 

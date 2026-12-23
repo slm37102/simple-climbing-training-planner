@@ -77,6 +77,13 @@ export function hasEntry(ex) {
   return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
 }
 
+// A day where "Belayer today?" was answered and nothing was saved from the session
+// (ADR-0027): saving from a session always stores a status. It was planned, not trained,
+// so the Log, Profile's day count and the missed-session check skip it.
+export function isAnswerOnly(day) {
+  return !!day && 'belayer' in day && !day.status;
+}
+
 // Returns true when an actual object has at least one logged value.
 // Used by Today (progress count) and Calendar (day-completed indicator).
 export function actualHasResult(actual) {

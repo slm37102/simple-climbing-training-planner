@@ -441,7 +441,65 @@ function densityRest(weeksLeft) {
 // sat-6060-threshold) — extracted so the two sessions can never drift apart.
 const SIXTY_SIXTY_EXERCISE = { kind:'circuit', name: '60/60 intervals', prescribed: '60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5)', rpeRange: [7, 8.5], prescribedTarget: { value: 20, unit: 'min' } };
 
+// The redpoint numbers, shared by the Peak Saturday redpoint session and the lead
+// Thursdays (ADR-0027) so the two can never drift apart.
+const REDPOINT_EXERCISE = { kind: 'route', name: 'Redpoint attempts', prescribed: '2–4 quality redpoint attempts · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 3, unit: 'attempts' } };
+
+// ============== Lead sessions (ADR-0027) ==============
+// The stored answer to "Belayer today?" → which version of the day to build.
+const BELAYER_FLAVOR = { true: 'lead', false: 'boulder' };
+
+// Most sport templates are routes already, so on a lead day they keep every number and
+// only gain a cue on how to lead them. Both Build days and Peak Thursday are intervals
+// (60/60, 4×4, 30/30), which train no clipping, pacing or falling, so those three get a
+// lead session of their own.
+//
+// The cues are coaching convention, not measured doses (technique-drill-candidates.md
+// §3.3, §4.2, §4.3, §5.2).
+const LEAD_CUES = {
+  'thu-route-pyramid': 'Lead every route. Spot the rests and clipping stances from the ground, then use them on the way up.',
+  'thu-projects': 'Rest and clip exactly where you planned to.',
+  'thu-comp-touch-sport': 'Use the preview to find the rests and clipping stances.',
+  'sat-arc': 'On a rope, choose the easy laps: lead routes far below your limit and swap with your belayer. Clip from a stable stance, shake out on the good holds, and never let the pump get deep.',
+  'sat-redpoint-peak': 'Rest and clip exactly where you planned to. When the fall is clean, climb until you fall or reach the anchor.',
+  'sat-comp-sim-sport': 'Use the preview to find the rests and clipping stances. Shake out at the rests. When the fall is clean, climb until you fall or reach the anchor.',
+  'sat-route-mileage': 'Lead every route, relaxed and in control. Clip from a stable stance, shake out at the rests, and stop while you still feel fresh.'
+};
+
+function buildLeadSession(day, phase, isDeload, weeksLeft, peakType) {
+  if (day === 'thu' && (phase === 'build' || phase === 'peak')) {
+    return {
+      sessionId: 'thu-lead-redpoint',
+      label: `Redpoint practice on lead (${phase === 'peak' ? 'Peak' : 'Build'})`,
+      energySystem: 'Sport-specific',
+      exercises: [
+        // Build keeps the RPE band of the limit bouldering this replaces.
+        { ...REDPOINT_EXERCISE, rpeRange: phase === 'peak' ? REDPOINT_EXERCISE.rpeRange : [8.5, 9.5],
+          howto: 'Pick one route near your limit. From the ground, plan your rests, clipping stances and the crux. Climb the hard parts fast, and shake out at each rest until your breathing settles. When the fall is clean and your belayer is ready, commit to the move: don\'t grab the draw.' }
+      ]
+    };
+  }
+  if (day === 'sat' && phase === 'build') {
+    // Lattice's double route laps (verified-findings.md, "The double route-lap
+    // protocol"). The source gives grades, not RPE. 7–8.5 is this app's reading, the
+    // 60/60 band: it keeps Saturday below the deep pump, 48h after a hard Thursday.
+    return {
+      sessionId: 'sat-lead-laps',
+      label: 'Double route laps on lead (Build)',
+      energySystem: 'Aerobic power',
+      exercises: [
+        { kind: 'route', name: 'Double route laps', prescribed: 'lead a route, lower, then lead it again straight away = 1 set · 5 sets · at least 10 min rest between sets · 1–2 grades below your onsight level', rpeRange: [7, 8.5], prescribedTarget: { value: 5, unit: 'sets' },
+          howto: 'Climb both laps the same way: same rests, same clipping stances, steady breathing. The second lap should be hard but controlled. If a deep pump makes you rush your clips, stop for the day.' }
+      ]
+    };
+  }
+  const session = (day === 'thu' ? buildThuMain : buildSatMain)(phase, 'sport', isDeload, weeksLeft, peakType);
+  const cue = LEAD_CUES[session.sessionId];
+  return { ...session, exercises: session.exercises.map(ex => ({ ...ex, howto: ex.howto ? `${ex.howto} ${cue}` : cue })) };
+}
+
 function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'comp') {
+  if (flavor === 'lead') return buildLeadSession('thu', phase, isDeload, weeksLeft, peakType);
   if (flavor === 'boulder') {
     if (phase === 'peak') {
       // Softened per ADR-0001: reduced limit volume (quality over fatigue), basic
@@ -617,6 +675,7 @@ function buildSat6060Threshold() {
 }
 
 function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'comp') {
+  if (flavor === 'lead') return buildLeadSession('sat', phase, isDeload, weeksLeft, peakType);
   if (flavor === 'boulder') {
     if (phase === 'peak') {
       // KG-A13: comp peakType swaps the Peak Saturday project session for a
@@ -740,9 +799,7 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
       sessionId: 'sat-redpoint-peak',
       label: 'Redpoint session (Peak)',
       energySystem: 'Sport-specific',
-      exercises: [
-        { kind: 'route', name: 'Redpoint attempts', prescribed: '2–4 quality redpoint attempts · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 3, unit: 'attempts' } }
-      ]
+      exercises: [{ ...REDPOINT_EXERCISE }]
     };
   }
   // taper (and any other phase) — KG-B13: prescribedTarget authored at full
@@ -1094,8 +1151,7 @@ function isNearMaxDay(session) {
 // the guard's own firing condition excludes deload weeks.
 function weekNearMaxDays(env, satSession) {
   const mon = buildMonHangboard(env.phase, false, env.focus);
-  const thuFlavor = env.hybridBuildMix ? 'boulder' : env.resolvedFlavor;
-  const thu = withThursdayHang(buildThuMain(env.phase, thuFlavor, false, env.weeksLeft, env.ctx.peakType), env);
+  const thu = withThursdayHang(buildThuMain(env.phase, env.thuFlavor, false, env.weeksLeft, env.ctx.peakType), env);
   return [mon, thu, satSession].filter(isNearMaxDay).length;
 }
 
@@ -1419,7 +1475,8 @@ export const Program = {
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
   // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
   // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
-  // this week's Thursday was logged before it had hangs (ADR-0026).
+  // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
+  // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027).
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1448,13 +1505,19 @@ export const Program = {
     // the 60/60-threshold session (even/sport weeks). Base, Peak, Taper, and
     // non-hybrid focuses are untouched (KG-B4).
     const hybridBuildMix = focus === 'hybrid' && phase === 'build';
+    // ADR-0027: an answered "Belayer today?" picks the day's version ahead of the
+    // plan's own choice. Anything but true/false is "not answered".
+    const picked = day => focus === 'boulder' ? undefined : BELAYER_FLAVOR[overrides?.belayer?.[day]];
     // KG-A10: Thursday's actual content-flavor follows the hybridBuildMix
     // override (thu-limit is always a boulder/problems session in hybrid
     // Build, even on nominally sport-parity weeks).
-    const styleFlavor = (slot === 'thu-main' && hybridBuildMix) ? 'boulder' : resolvedFlavor;
-    // weeksLeft/hybridBuildMix are carried so the ADR-0016 density guard can
+    const thuFlavor = picked('thu') ?? (hybridBuildMix ? 'boulder' : resolvedFlavor);
+    const styleFlavor = slot === 'thu-main' ? thuFlavor
+      : slot === 'sat-main' ? picked('sat') ?? resolvedFlavor
+      : resolvedFlavor;
+    // weeksLeft/thuFlavor are carried so the ADR-0016 density guard can
     // rebuild this week's Mon/Thu exactly as the pipeline would.
-    const env = { ctx, weeks, phase, slot, deload, retest, focus, resolvedFlavor, styleFlavor, benchmarks, overrides, weeksLeft, hybridBuildMix };
+    const env = { ctx, weeks, phase, slot, deload, retest, focus, resolvedFlavor, styleFlavor, benchmarks, overrides, weeksLeft, thuFlavor };
 
     // ADR-0007: mandatory full rest the day before the goal/comp day, whatever
     // weekday it lands on — arrive fresh.
@@ -1469,7 +1532,9 @@ export const Program = {
         label: 'Optional: easy open climb or rest',
         energySystem: 'Aerobic base / —',
         exercises: [
-          { kind:'open-climb', name: 'Easy open climbing (optional)', prescribed: '45–90 min mileage well below max', rpeRange: [4, 6], optional: true, prescribedTarget: { value: 60, unit: 'min' } }
+          { kind:'open-climb', name: 'Easy open climbing (optional)', prescribed: '45–90 min mileage well below max', rpeRange: [4, 6], optional: true, prescribedTarget: { value: 60, unit: 'min' },
+            // ADR-0027: the possible third lead day. Wording only, so it stays easy.
+            ...(focus !== 'boulder' && { howto: 'Easy mileage. Move well, don\'t push grade. With a belayer, make it easy lead routes: smooth clips, relaxed rests.' }) }
         ]
       };
       // Coach-review §8: athlete agency is preserved — the prescription and
@@ -1488,9 +1553,9 @@ export const Program = {
     } else if (slot === 'thu-main') {
       session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
     } else if (slot === 'sat-main') {
-      session = (hybridBuildMix && flavor === 'sport')
+      session = (hybridBuildMix && styleFlavor === 'sport')
         ? buildSat6060Threshold()
-        : buildSatMain(phase, resolvedFlavor, deload, weeksLeft, ctx.peakType);
+        : buildSatMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
     } else {
       session = LIGHT_DAY;
     }
@@ -1540,14 +1605,25 @@ export const Program = {
     // down one. That week's Saturday follows, because it was then not the third hard day.
     const thursday = plan?.days?.[addDays(snapToMonday(dateISO), 3)];
     const thursdayList = thursday?.exercises || [];
+    // ADR-0027: this week's answers to "Belayer today?", off the day records. Counted from
+    // the week's own Monday, because the slot comes from the calendar weekday too.
+    const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap: !!readinessCtx?.acceptRestSwap,
       tweakReturn: !!armedOn(benchmarks, dateISO),
-      thursdayWithoutHang: (thursday?.status === 'completed' || thursdayList.some(hasEntry)) && !thursdayList.some(isThursdayHang)
+      thursdayWithoutHang: (thursday?.status === 'completed' || thursdayList.some(hasEntry)) && !thursdayList.some(isThursdayHang),
+      belayer: { thu: belayerOn(3), sat: belayerOn(5) }
     });
+  },
+
+  // ADR-0027: does this session have a lead and a bouldering version to pick from?
+  // Thursday and Saturday do, outside boulder focus. The rest day before the goal and an
+  // accepted light day sit on the same weekdays, but their ids carry no thu-/sat-.
+  asksForBelayer(session) {
+    return /^(thu|sat)-/.test(session?.sessionId || '') && session.focus !== 'boulder';
   },
 
   // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands

@@ -6,6 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today } from '../dates.js';
+import { isAnswerOnly } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
@@ -189,7 +190,7 @@ export function renderLog(root) {
     let allDays = [];
     for (const plan of plans) {
       for (const [date, entry] of Storage.listDays(plan.id)) {
-        allDays.push({ date, entry, plan });
+        if (!isAnswerOnly(entry)) allDays.push({ date, entry, plan });
       }
     }
     allDays.sort((a, b) => b.date.localeCompare(a.date));

@@ -2,7 +2,7 @@
 // state that caps hang intensity, forces an open-hand grip and switches campus off
 // while a tweaked finger comes back. Same import block as the other case files,
 // plus the two modules this feature adds.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -35,18 +35,6 @@ const armedBm = (over = {}, bm = BM) => ({
 });
 const HANG = { kind: 'hangboard', loadPctRange: [0.87, 0.92], rpeRange: [8, 9], prescribedSets: 2, prescribedReps: 4 };
 const pain = (value, settledByMorning) => ({ readiness: { pain: { value, ...(settledByMorning === undefined ? {} : { settledByMorning }) } } });
-
-// Runs fn with "today" pinned, so view cases don't depend on the weekday the suite
-// happens to run on. Every module reads the global Date at call time.
-function withToday(iso, fn) {
-  const RealDate = globalThis.Date;
-  const fixed = new RealDate(iso + 'T12:00:00').getTime();
-  globalThis.Date = class extends RealDate {
-    constructor(...args) { if (args.length) super(...args); else super(fixed); }
-    static now() { return fixed; }
-  };
-  try { return fn(); } finally { globalThis.Date = RealDate; }
-}
 
 // Mounts a view on a pinned day in a fresh Build-phase plan; always cleans up,
 // including any red-flag screen a failing assertion left open.

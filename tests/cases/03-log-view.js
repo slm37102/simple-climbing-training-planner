@@ -79,3 +79,20 @@ test('Log: feed is read-only — expand shows detail, no edit affordance', () =>
     assert(!root.innerHTML.includes('25kg') || root.querySelector('[data-log-toggle]'), 'collapse re-renders');
   } finally { root.remove(); }
 });
+
+test('[IB-008] a day that only has a belayer answer is planned, not logged: Log skips it, Profile does not count it', () => {
+  resetStorage();
+  Storage.setDay('2026-06-18', { belayer: true, status: 'partial', sessionId: 'thu-lead-redpoint', exercises: [{ name: 'Redpoint attempts', kind: 'route', actual: { reps: 3 } }] });
+  Storage.setDay('2026-06-20', { belayer: true });
+  Storage.setDay('2026-06-25', { belayer: null }); // answered, then cleared
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    const rows = [...root.querySelectorAll('[data-log-toggle]')];
+    assertEq(rows.map(r => r.dataset.logToggle.split(':')[1]), ['2026-06-18']);
+    assert(/thu-lead-redpoint/.test(rows[0].textContent), 'the logged day is listed under its lead session');
+    renderProfile(root);
+    assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
+  } finally { root.remove(); }
+});
