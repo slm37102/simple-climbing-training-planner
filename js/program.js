@@ -8,7 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { hasEntry, wasDone } from './exercise-inputs.js';
+import { wasDone, wasTrained } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -833,7 +833,7 @@ function buildPostGoalRetestSession() {
     label: 'Post-goal retest',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, { ...PULLUP_TEST, optional: true }]
+    exercises: [{ ...HANG_TEST }, { ...PULLUP_TEST, name: `${PULLUP_TEST.name} (optional)`, optional: true }]
   };
 }
 
@@ -1192,7 +1192,6 @@ const CYCLE_TEST_FRESH_DAYS = 14;
 const CYCLE_HANG_TEST = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
 const CYCLE_PULLUP_TEST = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
 
-const wasTrained = day => day?.status === 'completed' || !!day?.exercises?.some(hasEntry);
 const testsOn = day => (day?.exercises || []).filter(ex => ex?.kind === 'test').map(liftOf);
 const isSore = day => checkIn(day) === 'flare';
 
@@ -1238,6 +1237,22 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
   return due && isSore(day) ? 'sore' : due;
+}
+
+// Why the retest is off on the Monday of a retest week, or null if it is on. Off means
+// the usual Monday of a recovery week.
+//   'done'   — it was already done the Monday before (ADR-0028)
+//   'sore'   — pain, as for the test that opens a cycle: a max test is the opposite of
+//              holding the load (ADR-0025)
+//   'logged' — the day already holds work from a usual Monday
+function retestOff({ plan, ctx, dateISO }) {
+  if (!ctx?.retest || ctx.slot !== 'mon-main') return null;
+  // Logged work is matched to the session by position, so a day with something on it
+  // stays what it was logged as.
+  const day = plan?.days?.[dateISO];
+  if (wasTrained(day)) return day.sessionId === 'mon-retest' || testsOn(day).length ? null : 'logged';
+  if (testedLastMonday(plan, dateISO, 'mon-retest')) return 'done';
+  return isSore(day) ? 'sore' : null;
 }
 
 // A plan worked back from a comp date can have moved a week since its last test Monday
@@ -1355,6 +1370,8 @@ function applyTweakReturn(session) {
 // return before the pipeline runs — they are pipeline-exempt by construction
 // (a deload cut must never touch Tuesday's antagonist block, and the readiness
 // gate has no climbing kinds to scale there).
+const acceptedRestSwap = env => env.overrides?.readinessLabel === 'suggestRest' && !!env.overrides.acceptRestSwap;
+
 const PRESCRIPTION_PASSES = [
   {
     name: 'anti-style-cue', // KG-A10
@@ -1417,10 +1434,11 @@ const PRESCRIPTION_PASSES = [
     // declining (or not yet answering) falls through to the same Lighter
     // levers 'lighter' gets.
     name: 'readiness-gate',
-    when: (s, env) => (env.overrides?.readinessLabel === 'lighter' || env.overrides?.readinessLabel === 'suggestRest')
-      && !s.isRest && !s.isRetest,
+    // A max test is never scaled, but it can be swapped like any other session (IB-092).
+    when: (s, env) => !s.isRest && (acceptedRestSwap(env)
+      || (!s.isRetest && ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel))),
     apply: (s, env) => {
-      if (env.overrides.readinessLabel === 'suggestRest' && env.overrides.acceptRestSwap) {
+      if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
       return applyPeakLacticSwap(s) || applyReadinessLighter(s);
@@ -1653,8 +1671,8 @@ export const Program = {
   // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
-  // this Monday tests, 'full' or 'pullup', or 'sore' if pain put the test off (ADR-0025).
-  // { retestDone }: this retest was already done the Monday before (ADR-0028).
+  // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
+  // { retestOff }: a retest week whose Monday is not a retest.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1673,7 +1691,7 @@ export const Program = {
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
     }
     const { phase, flavor, slot, deload } = ctx;
-    const retest = ctx.retest && !overrides?.retestDone;
+    const retest = ctx.retest && !overrides?.retestOff;
     const resolvedFlavor = focus === 'hybrid' ? flavor : focus;
     // Full weeks remaining after the current one (final week → 0) — drives the
     // ADR-0006 density progression inside the final 4 weeks.
@@ -1780,7 +1798,7 @@ export const Program = {
 
   // build() for a context that is already known.
   sessionFor(ctx, plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {
-    const start = ctx?.start ?? null, day = plan?.days?.[dateISO];
+    const start = ctx?.start ?? null;
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
       .filter(r => r && r.from && r.to);
     const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
@@ -1791,22 +1809,21 @@ export const Program = {
     // logged with. Results are matched by index, so a new first line would move them all
     // down one. That week's Saturday follows, because it was then not the third hard day.
     const thursday = plan?.days?.[addDays(snapToMonday(dateISO), 3)];
-    const thursdayList = thursday?.exercises || [];
     // ADR-0027: this week's answers to "Belayer today?", off the day records. Counted from
     // the week's own Monday, because the slot comes from the calendar weekday too.
     const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     const tweakReturn = !!armedOn(benchmarks, dateISO);
+    const noRetest = retestOff({ plan, ctx, dateISO });
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap: !!readinessCtx?.acceptRestSwap,
       tweakReturn,
-      thursdayWithoutHang: (thursday?.status === 'completed' || thursdayList.some(hasEntry)) && !thursdayList.some(isThursdayHang),
+      thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
-      // A test already on the day stays on its page.
-      retestDone: testedLastMonday(plan, dateISO, 'mon-retest') && !(wasTrained(day) && testsOn(day).length)
+      cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
+      retestOff: !!noRetest
     });
   },
 

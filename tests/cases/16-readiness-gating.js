@@ -455,3 +455,35 @@ test('[IB-058] Log averages the three wellness pills only, and only when all thr
       'the full check-in reads 3.0 (not 2.5 with the multiplier averaged in); the other two show no score');
   } finally { root.remove(); }
 });
+
+// ─── IB-092: the light-day swap ───────────────────────────────────────────
+const SPENT = { readiness: { sleep: 1, soreness: 1, fatigue: 1 } };
+const swapOffer = root => root.querySelector('[data-readiness-swap-accept]');
+
+test('[IB-092] the light-day swap is offered only where it changes the session, the retest Monday included', () => {
+  // The last week of Base, Monday to Sunday.
+  const offered = ['2026-06-08', '2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13', '2026-06-14'].map(date => {
+    let shown;
+    withToday(date, { day: SPENT }, root => {
+      shown = !!swapOffer(root);
+      if (!shown) return;
+      swapOffer(root).click();
+      assert(/Light/.test(root.querySelector('.display-title').textContent), `${date}: ${root.querySelector('.display-title').textContent}`);
+      assert(!swapOffer(root) && !root.querySelector('#ex-0-kg'), `${date}: nothing left to swap or to lift`);
+    });
+    return shown;
+  });
+  assertEq(offered, [true, false, false, true, false, true, false]);
+});
+
+test('[IB-092] a session with something logged is not swapped, not even while its first result is being typed', () => {
+  // Results are matched to exercises by position, so a max would end up under "mobility".
+  withToday('2026-06-08', { day: SPENT }, root => {
+    root.querySelector('#ex-0-kg').focus(); // iOS leaves focus here when a button is tapped
+    document.execCommand('insertText', false, '24');
+    swapOffer(root).click();
+    assert(/Re-test/.test(root.querySelector('.display-title').textContent), root.querySelector('.display-title').textContent);
+    assertEq([root.querySelector('#ex-0-kg').value, Storage.getDay('2026-06-08').exercises[0].actual.kg], ['24', 24]);
+    assert(!swapOffer(root) && !Storage.getDay('2026-06-08').acceptedReadinessSwap);
+  });
+});

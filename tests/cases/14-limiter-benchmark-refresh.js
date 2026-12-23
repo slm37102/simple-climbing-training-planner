@@ -652,6 +652,72 @@ test('[IB-013] after a post-goal retest that skipped the pull-up, the next cycle
   } finally { p.root.remove(); }
 });
 
+test('[IB-092] the retest after a goal has a field for the pull-up: tested there, the next cycle asks for neither lift', () => {
+  const p = mountDay('2026-07-29'); // goal day + 3
+  try {
+    assert(p.kg(1), 'the pull-up max needs a kg field');
+    assertEq(p.root.querySelectorAll('[data-optional-done]').length, 0, 'a tick says nothing about a max');
+    assert(/optional/i.test(p.root.querySelector('[data-ex="1"] .acc-title').textContent));
+    p.log(1, 37);
+    assert(!p.save(), 'the hang is the one that has to be done');
+    p.log(0, 24);
+    p.save().click();
+    assertEq(savedMaxes(), [24, 37, 1]);
+    assertEq(Storage.get().benchmarks.history[0], { date: '2026-07-29', maxHang20mm: 24, pullup1RM: 37 });
+
+    Storage.setPlanSettings(Storage.getActivePlan().id, { startDate: '2026-08-03' });
+    p.open('2026-08-03');
+    assert(/Hangboard/.test(p.title()) && !p.badges().includes('Test'), p.title());
+  } finally { p.root.remove(); }
+});
+
+test('[IB-092] a pull-up ticked as done after the last goal still opens, and can get its number now', () => {
+  const lift = (name, actual, more = {}) => ({ kind: 'test', name, actual, notes: '', ...more });
+  const p = mountDay('2026-07-29', { days: { '2026-07-29': { sessionId: 'post-goal-retest', status: 'partial', exercises: [
+    lift('Max 10s hang on 20mm edge', { kg: 24 }), lift('1RM weighted pull-up', { done: true }, { optional: true })
+  ] } } });
+  try {
+    assertEq([p.kg(0).value, p.kg(1).value], ['24', '']);
+    assert(p.save(), 'the hang alone can still be saved');
+    p.log(1, 37);
+    p.save().click();
+    assertEq(savedMaxes(), [24, 37, 1]);
+    assertEq(Storage.getDay('2026-07-29').exercises[1].actual.done, true, 'what was logged stays');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-092] a sore finger takes the retest off the page at once, and a corrected check-in brings it back', () => {
+  const p = mountDay('2026-06-08', { tested: [[0, 15, 25]] });
+  const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  try {
+    assert(/Re-test/.test(p.title()) && p.badges().includes('Retest'), p.title());
+    pain(4);
+    assert(/Hangboard/.test(p.title()) && p.badges().includes('Deload') && !p.badges().includes('Retest'), p.title() + p.badges());
+    assert(/No strength test today/.test(p.root.textContent), 'the page says why');
+    pain(1);
+    assert(/Re-test/.test(p.title()), p.title());
+    pain(4);
+    p.log(1, 5);
+    assertEq(Storage.getDay('2026-06-08').sessionId, 'mon-hangboard-base');
+    pain(1);
+    assert(/Hangboard/.test(p.title()) && !p.save(), 'the hangs were logged here, so the page stays');
+    assertEq(p.kg(1).value, '5');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-092] on the Monday that opens Build, pain takes the short hang test out of the warm-up at once', () => {
+  const p = mountDay('2026-06-15', { tested: [[0, 15, 25]] }); // six weeks ago, and no retest since
+  const asks = () => /micro-retest/.test(p.root.textContent);
+  const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  try {
+    assert(asks(), 'fixture');
+    pain(4);
+    assert(!asks());
+    pain(1);
+    assert(asks(), 'and back when the check-in is corrected');
+  } finally { p.root.remove(); }
+});
+
 test('[IB-013] a first Monday that was missed puts the test on the next Monday\'s page', () => {
   const p = mountDay('2026-05-11');
   try {

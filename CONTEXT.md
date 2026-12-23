@@ -31,7 +31,7 @@ A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — s
 
 ## Retest
 
-A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
+A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads. With a sore finger or elbow that day it is left out: the Monday is the usual one, and the saved maxes stay in use.
 
 ## Start-of-cycle strength test
 

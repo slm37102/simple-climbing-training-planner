@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, actualHasResult, hasEntry, wasTrained, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -94,7 +94,7 @@ function postGoalRetestCardHtml(session, date) {
   const dayLog = Storage.getDay(date) || {};
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask for the hang test again.</p>
+    <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
     <div style="display:flex;flex-direction:column;gap:10px">
       ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
     </div>
@@ -320,8 +320,12 @@ function readinessSwapBannerHtml() {
 
 function wireReadinessSwapBanner(root, date) {
   root.querySelector('[data-readiness-swap-accept]')?.addEventListener('click', () => {
+    // iOS leaves focus in a field when a button is tapped. End that edit first: it can be
+    // the day's first result, and then the session stays.
+    if (root.contains(document.activeElement)) document.activeElement.blur();
     const day = Storage.getDay(date) || {};
-    Storage.setDay(date, { ...day, acceptedReadinessSwap: true });
+    if (wasTrained(day)) flash('Already logged, so this session stays as it is.');
+    else Storage.setDay(date, { ...day, acceptedReadinessSwap: true });
     renderToday(root);
   });
   root.querySelector('[data-readiness-swap-decline]')?.addEventListener('click', () => {
@@ -471,11 +475,11 @@ function newDayGuard(root, date) {
 // A pain check-in can raise or clear a warning, and can move the ceiling of a
 // finger-tweak return. Only the banners are redrawn, so open cards and
 // half-typed notes are left alone, unless the ceiling moved: then the loads on
-// the page are out of date as well. Pain also takes a start-of-cycle test off the
-// page, or puts it back (ADR-0025).
+// the page are out of date as well. Pain also takes a strength test off the page, or
+// puts it back (ADR-0025), and the short hang test in the warm-up with it.
 function afterPainCheckIn(root, page) {
   if (applyPainCheckIn(page.date)) { renderToday(root); return; }
-  if (page.session?.testNote) {
+  if (page.session?.isRetest || page.session?.testNote || page.microRetestDay) {
     renderToday(root);
   } else {
     const env = bannerEnv(page);
@@ -532,12 +536,12 @@ const TOP_BANNERS = [
   },
   {
     key: 'readinessSwap',
-    // Only where a swap is actionable: a suggest-rest readiness tier on a
-    // non-rest session the athlete hasn't already answered. (The pre-registry
-    // code rendered this on rest days too, where its buttons went unwired.)
-    // Nor on comp day, or the light day before the last rest: nothing there to swap.
-    model: env => env.readinessGateLabel === 'suggestRest' && !env.session.isRest && !['goal', 'last-light'].includes(env.ctx.slot)
-      && !env.dayLog.acceptedReadinessSwap && !env.dayLog.declinedReadinessSwap,
+    // Only where taking it changes the session, so not on a rest day, a Tuesday, a Sunday
+    // or in a comp's last days. And only until something is logged: results are matched to
+    // exercises by position.
+    model: env => env.readinessGateLabel === 'suggestRest'
+      && !env.dayLog.acceptedReadinessSwap && !env.dayLog.declinedReadinessSwap && !wasTrained(env.dayLog)
+      && Program.build(env.activePlan, env.date, Storage.get().benchmarks, { label: 'suggestRest', acceptRestSwap: true }, todayIso()).sessionId === 'readiness-rest-swap',
     html: () => readinessSwapBannerHtml(),
     wire: (root, _m, env) => wireReadinessSwapBanner(root, env.date)
   }
@@ -697,11 +701,13 @@ export function renderToday(root) {
   // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
-  const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks: Storage.get().benchmarks, dateISO: date });
+  const micro = { ctx, benchmarks: Storage.get().benchmarks, dateISO: date };
+  const microRetest = Warmup.isMicroRetestDue({ ...micro, dayLog });
   const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
   const env = bannerEnv({
     activePlan, date, ctx, gap, readinessGateLabel, session,
+    microRetestDay: Warmup.isMicroRetestDue(micro), // due but for today's pain, which can still change
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.

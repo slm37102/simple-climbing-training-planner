@@ -773,6 +773,63 @@ test('[IB-013] on the test day a rest swap and an early volume cut still work, a
   assertEq(cut.notes, [cut.deloadNote, cut.testNote]);
 });
 
+// ─── IB-092: the retest that ends Base gives way to pain and to a light day ───
+
+const RETEST = addIsoDays(CYCLE_START, 35);
+const retestLog = (pain, sessionId, ...exercises) => ({ week: 6, status: 'partial', sessionId, readiness: { pain }, exercises });
+
+test('[IB-092] no retest on a sore finger or elbow: the usual Monday of a recovery week, and the page says why', () => {
+  for (const plan of [cyclePlan(), compPlan('2026-07-26')]) {
+    const on = day => Program.build({ ...plan, days: { [RETEST]: day } }, RETEST, JUST_TESTED, null, RETEST);
+    const retest = on(undefined);
+    assertEq([retest.sessionId, retest.isRetest], ['mon-retest', true], 'fixture');
+    for (const pain of [{ value: 3 }, { value: 7 }, { settledByMorning: false }]) {
+      const s = on(retestLog(pain, 'mon-retest')), msg = JSON.stringify(pain); // the tap itself saved the day as a retest
+      assertEq([s.sessionId, s.isRetest, s.deload], ['mon-hangboard-base', undefined, true], msg);
+      assert(s.exercises.every(ex => ex.kind !== 'test'), msg);
+      assertEq(s.notes, [s.deloadNote, s.testNote], msg);
+      assert(/^No strength test today/.test(s.testNote) && /volume cut/i.test(s.deloadNote), JSON.stringify(s.notes));
+      assert(Loads.holdProgressionFor({ ctx: Program.resolveForSettings(plan.settings, RETEST), session: s }), 'the loads hold');
+    }
+    assertEq(on(retestLog({ value: 2 }, 'mon-retest')), retest, 'green pain does not stop it');
+  }
+});
+
+test('[IB-092] a retest Monday with something logged keeps the session it was logged as', () => {
+  const on = day => Program.build(cyclePlan({}, { [RETEST]: day }), RETEST, JUST_TESTED, null, RETEST).sessionId;
+  const tested = { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 }, notes: '' };
+  const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 }, notes: '' };
+  assertEq(on(retestLog({ value: 7 }, 'mon-retest', tested)), 'mon-retest', 'the pain came with the test');
+  assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'completed' }), 'mon-retest', 'done, without numbers');
+  assertEq(on(retestLog({ value: 7 }, 'mon-cycle-test', tested)), 'mon-retest', 'a max from the other kind of test page is a max too');
+  assertEq(on(retestLog({ value: 1 }, 'mon-hangboard-base', hangs)), 'mon-hangboard-base', 'hangs are not a new max, whatever the check-in says now');
+  assertEq(on({ ...retestLog({ value: 1 }, 'mon-hangboard-base'), status: 'completed' }), 'mon-hangboard-base');
+  assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
+});
+
+test('[IB-092] in every plan shape pain takes away the tests, and changes no other session', () => {
+  const sore = { readiness: { pain: { value: 4 } } };
+  for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
+    const plan = cyclePlan({ cycleWeeks, peakType });
+    let retests = 0;
+    for (const iso of Program.planDays(plan.settings)) {
+      const s = Program.build(plan, iso, NEVER), withPain = Program.build({ ...plan, days: { [iso]: sore } }, iso, NEVER);
+      const msg = `${cycleWeeks}wk ${peakType}, ${iso}`;
+      if (!s.isRetest) { assertEq(withPain, s, msg); continue; }
+      if (s.sessionId === 'mon-retest') retests++;
+      assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
+    }
+    assertEq(retests, buildPhasePattern(cycleWeeks, peakType).filter(w => w.retest).length, `${cycleWeeks}wk ${peakType}: every retest was met`);
+  }
+});
+
+test('[IB-092] the retest Monday can be swapped for a light day, and Lighter scales nothing on it', () => {
+  const on = readiness => Program.build(cyclePlan(), RETEST, JUST_TESTED, readiness);
+  const swap = on({ label: 'suggestRest', acceptRestSwap: true });
+  assertEq([swap.sessionId, swap.isRetest, swap.notes], ['readiness-rest-swap', undefined, [swap.readinessNote]]);
+  for (const label of ['lighter', 'suggestRest']) assertEq(on({ label }), on(null), label);
+});
+
 // ─── IB-091 / ADR-0028: a plan with a comp date ends on the comp ──────────
 // 2026-07-20 is a Monday, so this is a comp on every weekday, Monday first.
 
@@ -938,7 +995,7 @@ test('[IB-091] a hard day swapped for a light one before the dates were fixed st
   assertEq([days[monday].sessionId, days[monday].week], ['readiness-rest-swap', 7], 'fixture');
   const [week, session] = pageOf({ ...plan, days }, monday, JUST_TESTED, swap);
   assertEq([week, session.sessionId], [7, 'readiness-rest-swap']);
-  assertEq(Program.build(plan, monday, JUST_TESTED, swap).sessionId, 'mon-retest', 'by the new dates it is a test day');
+  assertEq(Program.build(plan, monday, JUST_TESTED).sessionId, 'mon-retest', 'by the new dates it is a test day');
 });
 
 test('[IB-091] only what was logged under the old dates keeps them', () => {

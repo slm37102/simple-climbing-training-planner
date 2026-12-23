@@ -6,10 +6,13 @@
 // reps   — repetitions (or minutes for arc/open-climb)
 // rpe    — perceived effort
 //
-// optional: true on an exercise → hide all numeric inputs; show "Done ✓" checkbox only.
+// optional: true on an exercise → hide all numeric inputs; show "Done ✓" checkbox only,
+//                               unless it is a max test, whose number is the result.
 // kind === 'antagonist-block' → no inputs at all (composite item; uses notes).
 // kind === 'switched-off'     → holds the place of an exercise the finger-tweak
 //                               return turned off (ADR-0017); nothing to log.
+
+import { liftOf } from './max-tests.js';
 
 const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core', 'switched-off']);
 const KG_KINDS       = new Set(['hangboard', 'pullup', 'test']);
@@ -20,7 +23,7 @@ const NO_SETS_KINDS  = new Set(['arc', 'open-climb', 'test', 'boulder', 'route',
 
 export function inputVisibility(ex) {
   if (!ex) return { kg: false, sets: false, reps: false, rpe: false, optional: false, none: true };
-  if (ex.optional) {
+  if (ex.optional && !(ex.kind === 'test' && liftOf(ex))) {
     return { kg: false, sets: false, reps: false, rpe: false, optional: true, none: false };
   }
   if (NO_INPUT_KINDS.has(ex.kind)) {
@@ -83,6 +86,13 @@ export function hasEntry(ex) {
 // so the Log, Profile's day count and the missed-session check skip it.
 export function isAnswerOnly(day) {
   return !!day && 'belayer' in day && !day.status;
+}
+
+// Is there work on this day? Results are matched to exercises by position, so from then on
+// the day has to keep the session it was logged with. "Completed" counts without results:
+// the athlete did what was on the screen.
+export function wasTrained(day) {
+  return day?.status === 'completed' || !!day?.exercises?.some(hasEntry);
 }
 
 // Was this exercise done that day? A session marked completed counts without numbers.

@@ -7,7 +7,7 @@ import { WARMUP_DRILLS } from './drills.js';
 // reaching back here and closing a cycle.
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, localIso } from './dates.js';
-import { armedOn } from './tweak-return.js';
+import { armedOn, checkIn } from './tweak-return.js';
 
 const TWO_STAGE_WARMUP = [
   '5 min easy cardio (jog / bike / row)',
@@ -77,7 +77,7 @@ export const Warmup = {
     if (isHangboard) steps.push(...numbered(HANGBOARD_PROGRESSION, 4));
     if (hangsFirst)  steps.push(...HANGBOARD_PROGRESSION.map((text, i) => ({ key: `hang-${i}`, text })));
     if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
-    if (opts?.microRetest) {
+    if (opts?.microRetest && isHangboard) { // not when the session was swapped for a light day
       steps.push({ key: 7, text: '15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) — your last benchmark is 4+ weeks old (ADR-0012)' });
     }
 
@@ -100,7 +100,8 @@ export const Warmup = {
   //   1. The day is the Monday opening a Build run — both blocks of a
   //      double-block cycle qualify (`isBuildRunStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
-  //   3. No finger-tweak return is running: this is a max hang (ADR-0017).
+  //   3. No finger-tweak return is running, and no pain was logged that day: this is a
+  //      max hang (ADR-0017, ADR-0025). dayLog is the day's stored entry.
   //
   // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
   // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
@@ -119,9 +120,9 @@ export const Warmup = {
   // step safer than the inline version this replaced, which indexed `ctx.slot`
   // unguarded: `resolveForSettings` returns null for a plan with no resolvable
   // start, so that throw was latent rather than impossible.
-  isMicroRetestDue({ ctx, benchmarks, dateISO }) {
+  isMicroRetestDue({ ctx, benchmarks, dateISO, dayLog = null }) {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
-    if (armedOn(benchmarks, dateISO)) return false;
+    if (armedOn(benchmarks, dateISO) || checkIn(dayLog) === 'flare') return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
     const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();

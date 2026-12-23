@@ -34,7 +34,7 @@ A stronger athlete started below the range. A weaker one started above it: 12 kg
 **4. Some first Mondays have no test.**
 
 - While a finger-tweak return runs ([ADR-0017](0017-finger-tweak-return-state.md)), the first Monday is the usual capped one.
-- With an amber or red pain check-in that day, or "worse this morning", it is the usual Monday too, and the page says why. Amber means "don't advance load" ([ADR-0014](0014-monitoring-model.md)), and a max test is the opposite of that. The retest that ends Base does not do this yet (IB-092).
+- With an amber or red pain check-in that day, or "worse this morning", it is the usual Monday too, and the page says why. Amber means "don't advance load" ([ADR-0014](0014-monitoring-model.md)), and a max test is the opposite of that.
 - If the retest that ends Base is due the very next Monday, that is the test. Since the retest of 8-week trip and project cycles moved to week 5 ([ADR-0024](0024-eight-week-trip-recovery-week.md)), this only stops a test that would have moved to week 2 of a cycle with a three-week Base.
 
 **5. The newest test sets the loads.** When a lift has been tested since the last session of that kind, the load of that session is set aside, and the next one starts in the middle of the range for the new max. This holds for every saved test, so from the second cycle on the retest at the end of Base does it too. Sets logged on the day of the test stand. Thursday's hangs ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)) follow the newest test too, three days after it.
@@ -66,6 +66,17 @@ The 14 days and the RPE 8.5 are app conventions, not validated numbers (KG-C7 po
 - **A plan's shape is worked out from its settings, not stored.** A plan in its first two weeks when this ships shows the test if its first Monday has nothing logged. A day with something logged keeps the session it was logged as.
 - **Results count once "Save as Benchmark" is tapped.** A max that is logged but not saved sets nothing. A max typed into Profile moves the ranges, as before, but it is not a dated test: it neither skips the start test nor sets an old load aside.
 - Accepting a gap offer ([ADR-0008](0008-missed-session-replanning.md)) that moves the start of the plan makes a new first Monday. It tests again, unless the last test is under two weeks old.
-- The retest after a goal cannot record its pull-up yet, so the next cycle asks for that one (IB-092).
+- A retest after a goal that skipped its pull-up, which is optional there, leaves only the hang fresh. The next cycle then asks for the pull-up.
 
 Pinned by the `[IB-013]` cases, mainly in `tests/cases/04-program-core.js`, `14-limiter-benchmark-refresh.js`, `15-monitoring.js` and `17-deepening-refactors.js`.
+
+## Addendum (2026-12-23) — the retest later in the cycle waits for pain and rest days too (IB-092)
+
+Section 4 kept a sore athlete away from the start test only. The two other places that ask for a max now follow the same rule:
+
+- **The retest week's Monday.** With an amber or red pain check-in, or "worse this morning", it is the usual Monday of a recovery week: about 40% less volume, loads held. The page says why.
+- **The short hang test in the warm-up of the Monday that opens Build** ([ADR-0012](0012-benchmark-refresh-slots.md)) is left out on such a day.
+
+"Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing.
+
+Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped.

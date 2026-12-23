@@ -201,6 +201,17 @@ test('[IB-013] both forms of the start-of-cycle test get the hang build-up in th
   assertEq(retest, 3, 'fixture: the retest has the three build-up sets');
 });
 
+test('[IB-092] the short hang test in a warm-up waits for pain, and has no place on a light day', () => {
+  const plan = { focus: 'boulder', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } };
+  const monday = '2026-06-15', ctx = Program.resolveForSettings(plan.settings, monday); // opens Build
+  const due = (pain, dateISO = monday) => Warmup.isMicroRetestDue({ ctx, benchmarks: {}, dateISO, dayLog: pain && { readiness: { pain } } });
+  assertEq([due(null), due({ value: 2 }), due({ value: 3 }), due({ value: 7 }), due({ settledByMorning: false })], [true, true, false, false, false]);
+
+  const asks = readiness => Warmup.forSession(Program.build(plan, monday, null, readiness), { microRetest: true }).warmup.some(w => /micro-retest/.test(w));
+  assert(asks(null), 'fixture');
+  assert(!asks({ label: 'suggestRest', acceptRestSwap: true }), 'a max hang before a day of mobility');
+});
+
 test('[KG-A9 addendum] REGRESSION: picking a warm-up drill on the Today tab persists dayLog.warmupDrill without touching exercises', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
