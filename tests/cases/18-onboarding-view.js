@@ -205,6 +205,84 @@ test('[IB-099] the review page shows the loads Today will suggest, not a share o
   });
 });
 
+// The first load Today suggests for each lift, from today on, read off its own pages.
+function firstOnToday() {
+  const root = document.createElement('div'), first = {};
+  document.body.appendChild(root);
+  try {
+    for (let i = 0; i < 42 && !(first.hangboard && first.pullup); i++) {
+      const iso = addIsoDays(datesToday(), i);
+      sessionStorage.setItem('todaySelectedDate', iso);
+      renderToday(root);
+      const { exercises } = Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks, null, datesToday());
+      (exercises ?? []).forEach((ex, n) => {
+        const why = root.querySelector(`[data-ex="${n}"] [data-load-reason] summary`);
+        if (why) first[ex.kind] ??= kgOf(why.textContent.match(/-?[\d.]+/)[0]);
+      });
+    }
+    return [first.hangboard, first.pullup];
+  } finally { root.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+}
+const kgOf = text => parseFloat(text);
+
+test('[IB-099] a plan that is already under way when it is made: the review page shows the loads that are still to come', () => {
+  const maxes = { bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 };
+  // Makes a plan on `today`, by its end or by its start, and compares its review page with Today.
+  const review = (today, { end, start, peakType = 'comp', weeks = 12, stored = maxes, typed = {} }) => withToday(today, () => {
+    const w = openAtMaxes(stored);
+    try {
+      for (const [field, v] of Object.entries(typed)) w.set(field, v);
+      w.next(); // maxes → schedule
+      w.click(`[data-schmode="${end ? 'end-weeks' : 'start-weeks'}"]`);
+      w.click(`[data-peaktype="${peakType}"]`);
+      for (let n = 12; n > weeks; n--) w.click('[data-weeks="-1"]');
+      for (let m = 0; m < 4 && !w.wiz.querySelector(`[data-cal-date="${end ?? start}"]`); m++) w.click('[data-cal-nav="1"]');
+      w.click(`[data-cal-date="${end ?? start}"]`);
+      const callout = w.wiz.querySelector('.callout .v').textContent;
+      w.next(); // → review
+      const loads = [...w.wiz.querySelectorAll('[data-first-load]')].map(r => r.textContent);
+      w.next(); // create
+      assertEq(loads.map(kgOf), firstOnToday(), JSON.stringify({ today, end, start, stored, typed }));
+      return [...loads, callout];
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+  // A comp in five weeks: the first seven weeks are over, and they had the lightest loads.
+  assertEq(review('2026-06-24', { end: '2026-07-30' }), ['+1.5 kg', '+8 kg', '11 May 2026']);
+  for (const end of ['2026-07-16', '2026-08-13', '2026-09-24']) review('2026-06-24', { end });
+  review('2026-06-22', { end: '2026-07-16' }); // made on a Monday, whose own session still counts
+  // Started this Monday, and its strength test is over: it moves to next Monday, with the loads.
+  review('2026-06-24', { start: '2026-06-24', weeks: 8, peakType: 'trip' });
+  // The maxes typed here count, not the stored ones. A finger-tweak return that is running does too.
+  review('2026-06-24', { end: '2026-07-30', typed: { hangAddKg: 30, pullMaxKg: 40 } });
+  const back = { armedAt: '2026-06-20', ceilingPct: 0.7, lastRampIso: '2026-06-20', redFlagsAckAt: '2026-06-20' };
+  assertEq(review('2026-06-24', { end: '2026-07-30', stored: { ...maxes, fingerTweak: back } })[0], '-14 kg (assisted)', 'the cap');
+});
+
+test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
+  withToday('2026-05-01', () => {
+    const w = openAtMaxes({ bodyweight: 70 });
+    try {
+      w.next(); w.click('[data-cal-date="2026-05-13"]'); // a Wednesday, so the plan starts on Monday the 11th
+      const marked = [...w.wiz.querySelectorAll('.dp-in-band, .dp-selected')].map(c => c.dataset.calDate);
+      assertEq([marked[0], marked.at(-1), marked.length], ['2026-05-11', '2026-06-07', 28], 'from that Monday to the end of the page');
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+});
+
+test('[IB-099] Profile writes a suggested load below zero as help, too', () => {
+  withToday('2026-05-11', () => {
+    resetStorage();
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 0, pullup1RM: 5, history: [{ date: '2026-05-04', maxHang20mm: 0, pullup1RM: 5 }] });
+      renderProfile(root);
+      assertEq(root.querySelector('.callout .v').textContent, '-11 kg (assisted)');
+    } finally { root.remove(); }
+  });
+});
+
 test('[IB-099] a start date in the middle of a week: the wizard shows the Monday the plan starts on, and its real end', () => {
   for (const startDate of ['2026-05-04', '2026-05-06', '2026-05-10']) onReview({ startDate, peakType: 'trip', benchmarks: { bodyweight: 70 } }, ({ w, rows, cycleEnds }) => {
     assertEq([rows.Starts, rows.Ends, cycleEnds, rows['Peaking for']], ['Mon 4 May 2026', 'Sun 26 Jul 2026', '26 Jul 2026', 'trip'], startDate);

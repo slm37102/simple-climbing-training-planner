@@ -37,7 +37,8 @@ export const Replan = {
     const ack = settings.gapAcknowledgedThrough;
     if (ack && ack > anchor) anchor = ack;
     const days = plan.days || {};
-    const touched = d => !!days[d] && !isAnswerOnly(days[d]);
+    // Marked "Missed" is the athlete saying it was not done, unless results say otherwise.
+    const touched = d => !!days[d] && !isAnswerOnly(days[d]) && (days[d].status !== 'missed' || wasTrained(days[d]));
     for (const d of Object.keys(days)) {
       if (d < todayISO && d > anchor && isMainDow(d) && touched(d)) anchor = d;
     }

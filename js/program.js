@@ -1124,7 +1124,8 @@ function applyPeakLacticSwap(session) {
     exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
     readinessNote: 'Readiness: lighter — swapped 30/30 lactic for 60/60 threshold (ADR-0015).'
   };
-  // An accepted early cut (ADR-0014) was made on the 30/30 that is gone now, so make it here.
+  // A cut was made on the 30/30 that is gone now, so make it here: an accepted early cut
+  // (ADR-0014), or the recovery week that an 8-week trip or project cycle has in Peak (ADR-0024).
   return session.deloadNote ? { ...applyDeloadVolume(swapped), deloadNote: session.deloadNote } : swapped;
 }
 

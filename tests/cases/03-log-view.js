@@ -181,6 +181,34 @@ test('[IB-095] a day with only a dismissed signal is not a logged day, but a che
   } finally { root.remove(); }
 });
 
+test('[IB-104] a long plan name does not make the Log page wider than the phone', () => {
+  resetStorage();
+  Storage.updatePlan(Storage.getActivePlan().id, { name: 'Autumn trip to Railay with the whole gym crew, second attempt' });
+  const root = document.createElement('div');
+  root.style.width = '366px';
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    const right = sel => Math.round(root.querySelector(sel).getBoundingClientRect().right - root.getBoundingClientRect().left);
+    assert(right('#logPlanFilter') <= 366, `the plan filter ends at ${right('#logPlanFilter')} px`);
+  } finally { root.remove(); }
+});
+
+test('[IB-095] results from an old record, without a status or a session id, are still a logged day', () => {
+  resetStorage();
+  Storage.setDay('2026-06-18', { exercises: [{ name: 'Repeaters', kind: 'hangboard', actual: { kg: 62, rpe: 9 } }] });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    assertEq([...root.querySelectorAll('[data-log-toggle]')].map(r => r.dataset.logToggle.split(':')[1]), ['2026-06-18']);
+    renderProfile(root);
+    assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
+  } finally { root.remove(); }
+  const plan = { ...Storage.getActivePlan(), createdAt: '2026-05-04', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 } };
+  assertEq(Replan.detectGap(plan, '2026-06-22'), null, 'and training, so there is no gap to make up for');
+});
+
 // ─── IB-091 / ADR-0028: a plan that ends on the comp ──────────────────────
 
 // Renders Today and then the Log on `today`, with a 12-week plan. comp: null for a start date.

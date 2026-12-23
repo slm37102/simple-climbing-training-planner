@@ -106,3 +106,9 @@ An extension counts only if it begins inside the plan. It drops out when the pla
 A session logged on the day of the tap stays the session it was logged as. The plan itself goes on from the week it is in after the extension.
 
 A plan that was extended before this change keeps its moved start, because nothing in it says when it was extended. What was logged before that opens as it was logged again (`Program.resolveDay`, [ADR-0028](0028-plan-ends-on-the-comp.md)), but the Cycle tab and the week counts still start at the moved start. The next new start date clears it.
+
+## Addendum (2026-12-23) — a day marked "Missed" is a missed session (IB-103)
+
+The gap was counted from the last main day with any record. The rejected option above says that nothing writes `status: 'missed'`, but Today has a "Missed" button that does, and the Calendar shows its dot. So after three weeks off, marking one of the sessions made the offer to extend the plan disappear.
+
+A main day marked "Missed" is now a missed session, for the gap and for the number in the banner, unless there are results or a note on it. Nothing else is inferred: a day with only a check-in still ends the gap, as before.

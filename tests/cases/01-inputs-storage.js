@@ -278,6 +278,19 @@ test('[IB-088] REGRESSION: archiving setPlanBenchmarks snapshot excludes history
   JSON.stringify(Storage.getPlan(pid)); // throws on a cycle — the assertion is that it does not
 });
 
+test('[IB-088] archiving twice keeps both snapshots, whole', () => {
+  resetStorage();
+  const pid = Storage.addPlan({ name: 'Twice' });
+  Storage.setPlanBenchmarks(pid, { bodyweight: 70, maxHang20mm: 12, pullup1RM: 25, boulderGrade: 'V6' });
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 14, pullup1RM: 27 }, { archive: true });
+  Storage.setPlanBenchmarks(pid, { maxHang20mm: 16 }, { archive: true });
+  const { history, ...now } = Storage.getPlan(pid).benchmarks;
+  const values = ({ archivedAt, updatedAt, ...rest }) => { assert(archivedAt || rest.maxHang20mm === 16, 'dated'); return rest; };
+  const base = { sportGrade: '', boulderGrade: 'V6', dominantStyle: 'crimp', dominantAngle: 'slight-overhang' };
+  assertEq(history.map(values), [{ bodyweight: 70, maxHang20mm: 12, pullup1RM: 25, ...base }, { bodyweight: 70, maxHang20mm: 14, pullup1RM: 27, ...base }]);
+  assertEq(values(now), { bodyweight: 70, maxHang20mm: 16, pullup1RM: 27, ...base });
+});
+
 test('[IB-088] REGRESSION: persistence survives an archiving save — later writes still reach LocalStorage', () => {
   resetStorage();
   const pid = Storage.addPlan({ name: 'Still saving' });

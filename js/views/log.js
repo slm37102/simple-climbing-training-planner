@@ -97,7 +97,7 @@ export function renderLog(root) {
     return `
 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
   <div class="screen-title">Progress</div>
-  <select id="logPlanFilter" style="width:auto">
+  <select id="logPlanFilter" style="width:auto;min-width:0">
     <option value="all"${planFilter === 'all' ? ' selected' : ''}>All plans</option>
     ${opts}
   </select>

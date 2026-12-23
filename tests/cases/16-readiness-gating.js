@@ -81,6 +81,17 @@ test('[IB-098] an accepted early cut holds on the day a Lighter check-in swaps 3
   assertEq(asked.exercises, lighter.exercises, 'the same when a rest day was suggested and not taken');
 });
 
+test('[IB-098] a recovery week in Peak keeps its cut in that swap too', () => {
+  // 8-week trip and project cycles have their recovery week in week 5, which is Peak (ADR-0024).
+  for (const peakType of ['trip', 'project']) {
+    const plan = { focus: 'sport', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 8, peakType } };
+    const asPlanned = Program.build(plan, '2026-06-04'), lighter = Program.build(plan, '2026-06-04', null, { label: 'lighter' });
+    assertEq([asPlanned.sessionId, asPlanned.phase, asPlanned.deload], ['thu-3030-lactic', 'peak', true], 'fixture');
+    assertEq([lighter.exercises[0].name, lighter.exercises[0].prescribedTarget.value, lighter.exercises[0].originalTarget.value], ['60/60 intervals', 10, 20]);
+    assert(lighter.notes.includes(asPlanned.deloadNote), 'with the recovery week\'s own note: ' + JSON.stringify(lighter.notes));
+  }
+});
+
 test('[ADR-0015] suggest-rest: declining keeps the planned session with Lighter levers; accepting swaps for the light template', () => {
   const plan = { settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' }, focus: 'boulder' };
   const declined = Program.build(plan, '2026-05-09', null, { label: 'suggestRest', acceptRestSwap: false });

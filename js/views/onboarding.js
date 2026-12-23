@@ -8,7 +8,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { flash, confirmBelowZero, escHtml, addedKg } from '../ui.js';
-import { localIso as toLocalISO, daysBetween, mondayDow } from '../dates.js';
+import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
@@ -92,11 +92,15 @@ export function openOnboarding({ onDone } = {}) {
 
   // What Today will suggest the first time the plan trains a lift. Worked out there, because
   // the program takes shares of the total load: 70% of a +20 kg pull-up is not +14 (ADR-0013).
+  // From today on: a plan that ends on a comp is often weeks old when it is made.
   function firstLoad(kind) {
     const plan = { focus: focusOf(), days: {}, settings: derived().settings };
-    for (const iso of Program.planDays(plan.settings)) {
-      for (const exercise of Program.build(plan, iso, benchmarks()).exercises ?? []) {
-        const kg = exercise.kind === kind ? Loads.resolveEffective({ exercise, benchmarks: benchmarks() })?.suggestedKg : null;
+    const now = today(), bm = { ...Storage.get().benchmarks, ...benchmarks() };
+    for (const dateISO of Program.planDays(plan.settings)) {
+      if (dateISO < now) continue;
+      const { sessionId, exercises } = Program.build(plan, dateISO, bm, null, now);
+      for (const [exerciseIndex, exercise] of (exercises ?? []).entries()) {
+        const kg = exercise.kind === kind ? Loads.resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days: [], benchmarks: bm })?.suggestedKg : null;
         if (kg != null) return addedKg(kg);
       }
     }

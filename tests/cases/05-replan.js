@@ -202,6 +202,19 @@ test('[IB-095] detectGap: dismissing a signal is not training either', () => {
   assertEq(Replan.detectGap(plan({ [thu]: saved }), todayIso), null, 'a day that was also saved from still counts');
 });
 
+test('[IB-103] detectGap: a day marked "Missed" is a missed session, not training', () => {
+  const plan = days => ({ createdAt: '2026-05-04', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, days });
+  const todayIso = addIsoDays('2026-05-04', 21), thu = addIsoDays('2026-05-04', 17);
+  const none = Replan.detectGap(plan({}), todayIso);
+  assertEq([none.severity, none.missedCount], ['major', 8], 'fixture');
+  const missed = { week: 3, sessionId: 'thu-limit', status: 'missed', exercises: [{ name: 'Limit problems', kind: 'limit-boulder', actual: {}, notes: '' }] };
+  assertEq(Replan.detectGap(plan({ [thu]: missed }), todayIso), none, 'the offer to extend stays, and the count too');
+  const trainedAfterAll = { ...missed, exercises: [{ name: 'Limit problems', kind: 'limit-boulder', actual: { sets: 4 }, notes: '' }] };
+  assertEq(Replan.detectGap(plan({ [thu]: trainedAfterAll }), todayIso), null, 'with results on it, it was trained');
+  const today = Replan.detectGap(plan({ [addIsoDays('2026-05-04', 14)]: missed, [thu]: missed, [addIsoDays('2026-05-04', 19)]: missed }), todayIso);
+  assertEq(today, none, 'the whole week marked');
+});
+
 test('[IB-091] detectGap: nothing to replan on comp day', () => {
   const plan = { createdAt: '2026-04-27', settings: { anchorMode: 'compDate', compDate: '2026-07-23', cycleWeeks: 12 }, days: {} };
   assertEq(Replan.detectGap(plan, '2026-07-22')?.severity, 'major', 'fixture: nothing was logged');

@@ -374,7 +374,7 @@ export const Storage = {
       // IB-088: the snapshot must not carry `history` — spreading it copies the
       // array by reference into an element of that same array (a cycle), and the
       // cycle lands in `state` before _save(), so JSON.stringify throws on this
-      // and every later save. Same field-exclusion posture as saveRetestBenchmarks.
+      // and every later save.
       const { history, ...snapshot } = plan.benchmarks;
       history.push({ ...snapshot, archivedAt: new Date().toISOString() });
     }
