@@ -237,7 +237,7 @@ test('[IB-030] Today shows the deload target, not a readiness target, on a deloa
   document.body.appendChild(root);
   try {
     renderToday(root);
-    assertEq(root.querySelector('.callout').textContent.replace(/\s+/g, ' ').trim(), 'Deload target10 problems 18 problems');
+    assertEq(root.querySelector('.callout').textContent.replace(/\s+/g, ' ').trim(), 'Reduced target10 problems 18 problems');
     assert(!/Readiness target/.test(root.textContent), 'readiness did not set this target');
     assert(root.textContent.includes(NOTE_CAP_ONLY) && !/targets scaled/.test(root.textContent), 'only the deload note may claim a volume cut');
   } finally { root.remove(); }

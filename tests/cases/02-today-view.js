@@ -101,7 +101,7 @@ test('Today: kg + rpe inputs pre-fill defaults with data-default flag', () => {
   } finally { root.remove(); }
 });
 
-test('[IB-041] Today: suggested-load reason[] renders as an info-badge tooltip', () => {
+test('[IB-041][IB-102] Today: why a load is suggested opens on a tap in its card, and is no hover-only tooltip', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
@@ -117,13 +117,25 @@ test('[IB-041] Today: suggested-load reason[] renders as an info-badge tooltip',
   document.body.appendChild(root);
   try {
     renderToday(root);
-    assert(/title="Why this load:/.test(root.innerHTML),
-      'expected a "Why this load" info-badge tooltip on the suggested load');
-    assert(/class="info-badge"/.test(root.innerHTML), 'expected the info-badge element');
-    // The tooltip must carry chain provenance, not just a label — the readiness
-    // step is there because the fixture checks in Lighter.
-    const tip = root.innerHTML.match(/title="Why this load:[^"]*/)[0];
-    assert(/readiness ×/.test(tip), 'reason tooltip should include the readiness multiplier step');
+    for (const card of root.querySelectorAll('[data-ex]')) {
+      const kg = /(-?[\d.]+) kg suggested/.exec(card.querySelector('.acc-sub').textContent)?.[1], why = card.querySelector('.acc-body [data-load-reason]');
+      assertEq(!!why, kg != null, `${card.querySelector('.acc-title').textContent}: one with every suggested load, and only there`);
+      if (!why) continue;
+      card.open = true;
+      const lines = why.querySelector('ul'), seen = () => lines.checkVisibility();
+      assertEq([why.querySelector('summary').textContent, seen()], [`Why ${kg} kg?`, false]);
+      why.querySelector('summary').click();
+      assert(seen() && card.open, 'a tap shows the reasons and leaves the card open');
+      // Its steps, not just a label: the readiness step is there because the fixture checks in Lighter.
+      assert(/readiness ×/.test(lines.textContent), lines.textContent);
+    }
+    assert(root.querySelectorAll('[data-load-reason]').length >= 2, 'fixture: hangs and pull-ups');
+    assert(!root.querySelector('.info-badge'), 'nothing is left that only a mouse can open');
+    assert(/Strength \/ alactic/.test(root.querySelector('.display-title').nextElementSibling.textContent), 'the energy system is simply there');
+    // Asked to rest, there is no load to explain.
+    Storage.setDay('2026-06-15', { readiness: { sleep: 1, soreness: 1, fatigue: 1 } });
+    renderToday(root);
+    assert(/rest suggested/.test(root.textContent) && !root.querySelector('[data-load-reason]'));
   } finally { root.remove(); }
 });
 

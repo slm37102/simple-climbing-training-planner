@@ -123,7 +123,7 @@ export const Loads = {
       addedKgRange: [lo, hi],
       // Total system weight (info only) — derived from the same clamped bounds.
       totalKgRange: [round(bw + lo), round(bw + hi)],
-      // ADR-0013: convention statement for the UI range tooltip.
+      // ADR-0013: convention statement, the first line under "Why … kg?" on Today.
       conventionNote: `range = ${Math.round(pctRange[0] * 100)}–${Math.round(pctRange[1] * 100)}% of total max (bodyweight + benchmark)`
     };
   },
@@ -203,8 +203,8 @@ export const Loads = {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
-    // ADR-0013: state the total-load convention in the trail every time (the
-    // UI range tooltip reads it), plus a migration note — but only while the
+    // ADR-0013: state the total-load convention in the trail every time (Today
+    // lists it under "Why … kg?"), plus a migration note — but only while the
     // previous actual actually sits above the new range top, the exact
     // situation the note explains (spec §3 scopes it to "the first sessions
     // after the switch"; this bound makes it naturally transient — it clears

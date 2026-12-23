@@ -1024,7 +1024,7 @@ function applyBaseVolumeRamp(session, pos) {
     exercises: session.exercises.map(ex => {
       if (!ex || ex.optional || !ex.prescribedTarget) return ex;
       // rampedFrom, not originalTarget — the views render originalTarget as a
-      // struck-through "Deload target"; a ramp is the opposite direction.
+      // struck-through "Reduced target"; a ramp is the opposite direction.
       return { ...ex, rampedFrom: ex.prescribedTarget, prescribedTarget: scaleTargetUp(ex.prescribedTarget, mult) };
     })
   };
@@ -1764,7 +1764,7 @@ export const Program = {
       const session = {
         sessionId: 'sun-optional',
         label: 'Optional: easy open climb or rest',
-        energySystem: 'Aerobic base / —',
+        energySystem: 'Aerobic base',
         exercises: [
           { kind:'open-climb', name: 'Easy open climbing (optional)', prescribed: '45–90 min mileage well below max', rpeRange: [4, 6], optional: true, prescribedTarget: { value: 60, unit: 'min' },
             // ADR-0027: the possible third lead day. Wording only, so it stays easy.

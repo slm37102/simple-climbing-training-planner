@@ -411,7 +411,7 @@ test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday 
     const m = root.textContent.match(/([\d.]+) kg suggested/);
     assert(m, 'the deload Monday must still render a kg suggestion');
     assertEq(Number(m[1]), 20, 'a Push must not lift a deload Monday above last week');
-    const trail = [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').find(t => /Why this load/.test(t)) || '';
+    const trail = [...root.querySelectorAll('[data-load-reason]')].map(d => d.textContent)[0] || '';
     assert(/deload week — progression held/.test(trail), `the trail must account for the held step (trail: ${trail})`);
     assert(/Push held/.test(trail), `the trail must account for the held Push too (trail: ${trail})`);
 

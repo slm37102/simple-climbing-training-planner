@@ -204,7 +204,7 @@ function headerHtml(date, ctx, session) {
   const phaseName = ctx.phase.charAt(0).toUpperCase() + ctx.phase.slice(1);
   const deloadBadge = ctx.deload ? `<span class="badge deload">Deload</span>` : '';
   const retestBadge = session?.isRetest ? `<span class="badge taper">${session.cycleStart ? 'Test' : 'Retest'}</span>` : '';
-  const energyTip = session?.energySystem ? infoBadge('Energy system: ' + session.energySystem) : '';
+  const energy = session?.energySystem && session.energySystem !== '—' ? `<span class="muted">${session.energySystem}</span>` : '';
   // IB-052: prefer the session's day-level content-flavor over the week-level
   // ctx.flavor, so the badge names the session actually prescribed. Falls back to
   // ctx.flavor (e.g. the post-goal retest card, which carries no session flavor).
@@ -218,7 +218,7 @@ function headerHtml(date, ctx, session) {
       <span class="phase-txt">Week ${ctx.weekIdx} · ${phaseName}</span>
     </div>
     <div class="display-title">${displayTitle(session)}</div>
-    <div class="row" style="margin-top:9px">${flavor}${deloadBadge}${retestBadge}${energyTip}</div>
+    <div class="row" style="margin-top:9px">${flavor}${deloadBadge}${retestBadge}${energy}</div>
     ${(() => {
       // Phase-mechanics notes from the prescription pipeline (session.notes,
       // in pass order): deload/taper cut, ADR-0009 ramp, ADR-0015 readiness
@@ -412,11 +412,14 @@ function wirePainRow(root, save) {
 
 // Runs a redraw and keeps the control that was tapped where it was on the screen, with the
 // focus on it. A banner or a note can appear above it, and the next tap of a quick pair
-// would otherwise land on another row.
+// would otherwise land on another row. What was folded out stays that way.
 function keepUnderThumb(root, selector, redraw) {
   const control = () => root.querySelector(selector);
   const top = control().getBoundingClientRect().top;
+  const folds = () => [...root.querySelectorAll('details')].map(d => [(d.querySelector('.acc-title') ?? d.querySelector('summary')).textContent, d]);
+  const open = new Map(folds().map(([name, d]) => [name, d.open]));
   redraw();
+  for (const [name, d] of folds()) if (open.has(name)) d.open = open.get(name);
   if (!control()) return; // gone with its card: that check-in ended the finger-tweak return
   window.scrollBy(0, control().getBoundingClientRect().top - top);
   control().focus({ preventScroll: true });
@@ -572,10 +575,11 @@ function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
   });
 }
 
-// All of a page's loads as the day's log stands now, to tell when those on screen are old.
+// All of a page's loads and the reasons for them, as the day's log stands now, to tell when
+// those on screen are old.
 function suggestedLoads(page) {
   const dayLog = Storage.getDay(page.date) || {};
-  return (page.session?.exercises || []).map((ex, i) => suggestionFor(ex, i, { ...page, dayLog })?.suggestedKg).join();
+  return JSON.stringify((page.session?.exercises || []).map((ex, i) => suggestionFor(ex, i, { ...page, dayLog })));
 }
 
 // What the banners decide from: the page's fixed facts plus the day's log and
@@ -1036,24 +1040,13 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
   </div>`;
 }
 
-// Small shared idiom: a circular "i" chip whose native title tooltip carries
-// trusted, program-authored explanatory text. Used for the energy-system hint
-// and the load-chain reason[] (IB-041). Owns the escaping so every call site
-// stays consistent.
-function infoBadge(tip) {
-  return `<span class="info-badge" title="${esc(tip)}">i</span>`;
-}
-
-// IB-041: surface the load-chain provenance. `Loads.resolveForDay` builds a
-// step-by-step `reason[]` (benchmark range → decay → auto-adjust → readiness →
-// cap) that was computed but never shown; the comments in loads.js/CLAUDE.md
-// already promised "the UI tooltip". Only meaningful once a kg load is
-// suggested — the rest-suggested branch returns before the readiness step
-// annotates reason[], so it's excluded (see accSub). No reason → no badge.
-function loadReasonBadge(suggestion) {
-  const lines = suggestion?.reason?.filter(Boolean);
-  if (!lines || !lines.length) return '';
-  return ' ' + infoBadge(['Why this load:', ...lines].join('\n'));
+// Why this load is suggested: the steps `Loads.resolveForDay` took to get there (IB-041).
+// It opens on a tap, because a phone has no way to show a hover tooltip (IB-102). Asked to
+// rest, the athlete gets no load, so there is nothing to explain.
+function loadReasonHtml(suggestion) {
+  if (suggestion?.suggestedKg == null) return '';
+  return `<details class="muted why-load" data-load-reason><summary>Why ${suggestion.suggestedKg} kg?</summary>
+    <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
 }
 
 // One-line summary under the accordion title: "2×5 · 62 kg suggested · RPE 8–9"
@@ -1074,7 +1067,7 @@ function accSub(ex, actual, suggestion) {
     else if (ex.sets) parts.push(ex.sets);
   }
   if (suggestion?.suggestedKg != null) {
-    parts.push(`${suggestion.suggestedKg} kg suggested` + loadReasonBadge(suggestion));
+    parts.push(`${suggestion.suggestedKg} kg suggested`);
   } else if (suggestion?.restSuggested) {
     parts.push('rest suggested');
   } else if (ex.hang) {
@@ -1087,9 +1080,10 @@ function accSub(ex, actual, suggestion) {
 }
 
 // Crisp headline target for climbing-kind exercises (gym-ready spec §2):
-// "Today's target → 4 problems", or on a deload/taper week the cut value leads
-// and the original is demoted to dimmed strikethrough: "Deload target → 2 sets 4 sets"
-// (IB-043 — final number first, provenance dimmed, matching the readiness/ramp branches).
+// "Today's target → 4 problems", or when the volume was cut, the cut value first and the
+// original dimmed and struck through: "Reduced target → 2 sets 4 sets" (IB-043 — final
+// number first, matching the readiness/ramp branches). A deload is only one of the four
+// cuts, and the note at the top of the page says which one it is.
 function targetCalloutHtml(ex) {
   if (!ex.prescribedTarget) return '';
   const { value, unit } = ex.prescribedTarget;
@@ -1113,7 +1107,7 @@ function targetCalloutHtml(ex) {
     // dimmed provenance, mirroring the readiness/ramp branches — on a deload day
     // the number the athlete acts on should be the headline, not the old template.
     const { value: ov, unit: ou } = ex.originalTarget;
-    return `<div class="callout deload-target"><span class="k">Deload target</span><span class="v">${value} ${label} <span style="opacity:.6"><s>${ov} ${unitLabel(ov, ou)}</s></span></span></div>`;
+    return `<div class="callout deload-target"><span class="k">Reduced target</span><span class="v">${value} ${label} <span style="opacity:.6"><s>${ov} ${unitLabel(ov, ou)}</s></span></span></div>`;
   }
   // ADR-0009 Base aerobic ramp — volume stepped up from the phase template.
   if (ex.rampedFrom) {
@@ -1265,6 +1259,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
     </summary>
     <div class="acc-body">
       ${prescribeBlock}
+      ${loadReasonHtml(suggestion)}
       ${exerciseInputs(i, ex, actual, suggestion)}
       ${notesField(i, notes, !!notes)}
     </div>

@@ -268,7 +268,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)*
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target: 18 problems
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 2 — Base · sport-flavor week
@@ -290,7 +290,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
   - **ARC (continuous easy climbing)** — 2 × 30 min, just below pump · 10 min rest between sets · OR 90 min easy laps · RPE 4–6 · target today: 35 min (ramped up from 30)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 3 — Base · boulder-flavor week
@@ -312,7 +312,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 3 — aerobic volume +20% (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 22 problems (ramped up from 18)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 4 — Base (deload) · sport-flavor week
@@ -334,7 +334,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
   - **ARC (continuous easy climbing)** — 2 × 30 min, just below pump · 10 min rest between sets · OR 90 min easy laps · RPE 4–6 · target today: 20 min (cut from 30)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 5 — Base · boulder-flavor week
@@ -356,7 +356,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 4 — aerobic volume +30% (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 23 problems (ramped up from 18)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 6 — Base (deload + retest) · sport-flavor week
@@ -377,7 +377,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
   - **ARC (continuous easy climbing)** — 2 × 30 min, just below pump · 10 min rest between sets · OR 90 min easy laps · RPE 4–6 · target today: 20 min (cut from 30)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 7 — Build · boulder-flavor week
@@ -399,7 +399,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders · climbed back-to-back · 4 min rest · 3–4 sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
   - **Open climbing (technique)** — 30–45 min mileage on submax problems · RPE 6–7.5 · target today: 25 min (cut from 40) · *(optional)*
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 8 — Build · sport-flavor week
@@ -420,7 +420,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — 60/60 threshold intervals (Build, Sat) *(Aerobic power)*
   - **60/60 intervals** — 60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5) · RPE 7–8.5 · target: 20 min
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 9 — Build · boulder-flavor week
@@ -442,7 +442,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders · climbed back-to-back · 3:55 rest · 3–4 sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
   - **Open climbing (technique)** — 30–45 min mileage on submax problems · RPE 6–7.5 · target today: 25 min (cut from 40) · *(optional)*
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 10 — Peak · sport-flavor week
@@ -462,7 +462,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — Lead comp simulation (Peak) *(Sport-specific)*
   - **Unseen routes — single-attempt simulation** — 2–3 unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one redpoint-style attempt each · full rest between routes · RPE 9–9.5 · target today: 1 route (cut from 2)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 11 — Peak · boulder-flavor week
@@ -483,7 +483,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Fri** — Rest day
 - **Sat** — Boulder comp simulation (Peak) *(Strength / Power)*
   - **Unseen problems — comp rounds** — 4–5 unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds · RPE 8.5–9.5 · target today: 2 problems (cut from 4)
-- **Sun** — Optional: easy open climb or rest *(Aerobic base / —)*
+- **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — 45–90 min mileage well below max · RPE 4–6 · target: 60 min · *(optional)*
 
 ### Week 12 — Taper · sport-flavor week

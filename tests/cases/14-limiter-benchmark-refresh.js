@@ -823,6 +823,24 @@ test('[IB-100] REGRESSION: a pain check-in reaches the loads on screen at once: 
   });
 });
 
+test('[IB-102] a check-in that redraws the page leaves open what was open, and closed what was closed', () => {
+  withToday('2026-06-22', () => {
+    const last = { week: 7, sessionId: 'mon-hangboard-build', status: 'completed', exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 4, sets: 6, reps: 6, rpe: 8.5 } }] };
+    const p = mountDay('2026-06-22', { tested: [[0, 15, 25], [35, 15, 25]], days: { '2026-06-15': last } });
+    try {
+      const card = i => p.root.querySelector(`details[data-ex="${i}"]`), warmup = () => [...p.root.querySelectorAll('details')].find(d => /^\s*Warm-up/i.test(d.textContent));
+      assertEq([card(0).open, card(1).open, warmup().open], [true, false, false], 'fixture: only the first exercise starts open');
+      card(0).open = false; card(1).open = true; warmup().open = true;
+      for (const [name, tap] of [['pain', '[data-pain-pill][data-val="4"]'], ['no pain', '[data-pain-pill][data-val="0"]'], ['sleep', '[data-pill="sleep"][data-val="2"]']]) {
+        const before = card(1);
+        p.root.querySelector(tap).click();
+        assert(card(1) !== before, `fixture: ${name} redraws the page`);
+        assertEq([card(0).open, card(1).open, warmup().open], [false, true, true], name);
+      }
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-100] a pain check-in on a page without a load leaves the cards as they are', () => {
   withToday('2026-06-06', () => { // a Saturday in Base
     const p = mountDay('2026-06-06', { tested: [[0, 15, 25]] });

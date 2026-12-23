@@ -428,9 +428,8 @@ test('[IB-028] REGRESSION: a deload week HOLDS the load off the previous full we
     assert(m, 'the deload-week hangboard must still render a kg suggestion');
     assertEq(Number(m[1]), 12, 'the deload week must mirror the previous 12kg actual, not step above it');
 
-    // IB-041 puts the reason trail in the info badge's title, not in the
-    // visible text — assert there, or this silently checks nothing.
-    const trail = [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').join(' | ');
+    // The reasons fold out under the exercise (IB-041, IB-102).
+    const trail = [...root.querySelectorAll('[data-load-reason]')].map(d => d.textContent).join(' | ');
     assert(/deload week — progression held/i.test(trail), `the trail must name the deload as the cause (trail: ${trail})`);
     assert(!/targets hit/i.test(trail), 'the targets-hit step must NOT be credited on a recovery week');
     // The whole reason this ticket touched the load chain: never tell an athlete
@@ -486,7 +485,7 @@ test('[IB-028] REGRESSION: an ordinary loading week still earns the +2.5% step',
     const m = root.textContent.match(/([\d.]+) kg suggested/);
     assert(m, 'the loading-week hangboard must render a kg suggestion');
     assert(Number(m[1]) > 12, `a hard week after a targets-hit week must still progress above 12kg (got ${m[1]})`);
-    const trail = [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').join(' | ');
+    const trail = [...root.querySelectorAll('[data-load-reason]')].map(d => d.textContent).join(' | ');
     assert(/targets hit/i.test(trail), `the progression step must still be credited (trail: ${trail})`);
     assert(!/progression held/i.test(trail), 'nothing should be holding progression on an ordinary loading week');
   } finally { root.remove(); }
@@ -550,7 +549,7 @@ function ib056Today({ prev, iso, settings, today = {}, tapFirst = null, linkedBy
       session,
       buttons: [...root.querySelectorAll('[data-suggest-btn]')].map(b => Number(b.dataset.suggestKg)),
       kg: [...root.textContent.matchAll(/([\d.]+) kg suggested/g)].map(m => Number(m[1])),
-      trails: [...root.querySelectorAll('.info-badge')].map(b => b.getAttribute('title') || '').filter(t => /Why this load/.test(t))
+      trails: [...root.querySelectorAll('[data-load-reason]')].map(d => d.textContent)
     };
   } finally { root.remove(); }
 }

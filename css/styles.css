@@ -182,9 +182,10 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .card details>summary .count{margin-left:auto;color:var(--muted);font:400 11px 'Archivo';text-transform:none;letter-spacing:0}
 
 /* ── Today misc ────────────────────────────────────────── */
+.why-load>summary{cursor:pointer;padding:8px 0}
+.why-load ul{margin:0 0 12px;padding-left:18px;line-height:1.45}
 .session-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .session-head h2{margin:0;flex:1;min-width:140px}
-.info-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--panel2);color:var(--muted);font-size:.7rem;cursor:help;border:1px solid rgba(255,255,255,.12)}
 .exercise{border-top:1px solid var(--line2);padding:12px 0}
 .exercise:first-child{border-top:0;padding-top:0}
 .exercise-title{font:800 15px 'Archivo';text-transform:uppercase;letter-spacing:.01em}
