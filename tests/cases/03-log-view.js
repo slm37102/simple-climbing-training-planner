@@ -146,6 +146,20 @@ test('[IB-091] Log: comp day is listed by its name and has no offer to cut the w
   });
 });
 
+test('[IB-093] Log: a stored day whose key is no date breaks no page, with a comp or without', () => {
+  const done = { week: 1, sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ kind: 'hangboard', name: 'Max hangs', actual: { kg: 5, sets: 2, rpe: 8 } }] };
+  for (const comp of ['2026-07-25', null]) for (const key of ['NaN-NaN-NaN', '20266-05-04']) {
+    onLogTab(comp, '2026-06-01', { '2026-05-11': done, [key]: done }, root => {
+      // What only that tab shows. A tab that breaks keeps the content of the one before.
+      for (const [tab, own] of [['phases', '.badge.taper'], ['feed', '[data-log-toggle]']]) {
+        renderLog(root);
+        root.querySelector(`[data-log-tab="${tab}"]`).click();
+        assert(root.querySelector(`#logContent ${own}`), `${tab} opens, ${comp} ${key}`);
+      }
+    });
+  }
+});
+
 test('[IB-091] Log: the taper expects the sessions its last week has, and the comp is not one of them', () => {
   const done = { status: 'completed', exercises: [{ kind: 'hangboard', name: 'Near-max hangs', actual: { kg: 25, sets: 2, rpe: 8 } }] };
   const taperOn = (comp, days) => {

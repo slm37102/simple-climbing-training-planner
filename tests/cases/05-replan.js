@@ -269,6 +269,25 @@ test('[IB-097] REGRESSION: an extended plan keeps every trained day where it was
   assert(tried > 80, `fixture: ${tried} breaks tried`);
 });
 
+test('[IB-097] a plan extended by the older version: what was logged before it opens as it was logged', () => {
+  // That version only moved the start of the whole plan. The first break is 2 weeks, the second 3.
+  const extend = (plan, days) => ({ ...plan, settings: { ...plan.settings, scheduleShiftDays: (plan.settings.scheduleShiftDays || 0) + days } });
+  const once = extend(trainedUntil('2026-05-30'), 14);
+  const again = trainedUntil('2026-07-04', { from: '2026-06-15', settings: once.settings, days: once.days });
+  const twice = extend(again, 21);
+  for (const [plan, before] of [[once, 12], [twice, 21]]) {
+    let moved = 0;
+    for (const [iso, day] of Object.entries(plan.days)) {
+      const s = Program.build(plan, iso, EXT_BM), byDates = Program.build({ ...plan, days: {} }, iso, EXT_BM);
+      assertEq([s.weekIdx, s.sessionId], [day.week, day.sessionId], iso);
+      if (byDates.weekIdx !== s.weekIdx) moved++;
+    }
+    assertEq([Object.keys(plan.days).length, moved], [before, before], 'fixture: every one of them is in another week by the dates');
+    // Days without results go by the dates, and so does the plan itself.
+    for (let iso = EXT_START; iso <= '2026-09-30'; iso = addIsoDays(iso, 1)) if (!plan.days[iso]) assertEq(Program.resolveDay(plan, iso), Program.resolveForSettings(plan.settings, iso), iso);
+  }
+});
+
 test('[IB-097] a second break extends it again, and every week still keeps its dates', () => {
   const [once] = extendOn(trainedUntil('2026-05-30'), '2026-06-15');           // four weeks, then two off
   const plan = trainedUntil('2026-07-04', { from: '2026-06-15', settings: once.settings, days: once.days }); // three more

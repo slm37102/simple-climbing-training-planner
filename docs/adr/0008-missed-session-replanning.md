@@ -101,4 +101,4 @@ Three things follow from that:
 - **A new start date is the date the plan starts on.** Starting a new cycle, or changing the start date in Profile, used to keep the old shift: after a two-week extension, a cycle set to start on 10 August started on the 24th. A new date now clears both fields.
 - **An early volume cut stays with its week.** The Base ramp skips the week a cut was taken in ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). When the plan moved, that week was lost, and the ramp stepped up as if nothing had been cut.
 
-A plan that was extended before this change keeps its moved start, because nothing in it says when it was extended. The next new start date clears it.
+A plan that was extended before this change keeps its moved start, because nothing in it says when it was extended. What was logged before that opens as it was logged again (`Program.resolveDay`, [ADR-0028](0028-plan-ends-on-the-comp.md)), but the Cycle tab and the week counts still start at the moved start. The next new start date clears it.

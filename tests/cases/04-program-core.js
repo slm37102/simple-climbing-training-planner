@@ -1007,10 +1007,38 @@ test('[IB-091] only what was logged under the old dates keeps them', () => {
   assertEq([weekOf({ ...build, week: 6 }), weekOf({ ...build, week: undefined }), weekOf({ ...build, week: 9 })], [6, 6, 6], 'another week');
   assertEq([weekOf({ ...build, sessionId: 'mon-hangboard-base' }), weekOf({ ...build, sessionId: undefined })], [6, 6], 'another session');
   assertEq(weekOf(build, cyclePlan().settings), 6, 'a plan with a start date goes by its dates');
+  // What today's dates explain needs no older ones.
+  for (const p of [plan, cyclePlan()]) {
+    const days = loggedBefore(p, ALL_DAYS);
+    for (const iso of Object.keys(days)) assertEq(Program.resolveDay({ ...p, days }, iso), Program.resolveForSettings(p.settings, iso), iso);
+  }
   // The week before the new start was week 1. It is outside the plan now, except for what was done.
   const first = '2026-04-27';
   assertEq(Program.build(plan, first).sessionId, 'out-of-cycle');
   assertEq(pageOf({ ...plan, days: loggedBefore(oldPlan(comp), [first]) }, first, JUST_TESTED)[0], 1);
+});
+
+test('[IB-093] REGRESSION: a day logged while the count was a day short opens as it was logged', () => {
+  let moved = 0, asTest = 0;
+  for (const focus of ['hybrid', 'sport']) for (const peakType of ['comp', 'trip']) for (const cycleWeeks of [8, 12, 16]) {
+    const lastSunday = addIsoDays(CYCLE_START, cycleWeeks * 7 - 1);
+    for (const dates of [{}, ...[0, 3, 5].map(d => ({ anchorMode: 'compDate', startDate: null, compDate: addIsoDays(lastSunday, d) }))]) {
+      const plan = { ...cyclePlan({ cycleWeeks, peakType, ...dates }), focus };
+      for (let i = 1; i < cycleWeeks * 7 + 9; i++) {
+        // The page it was trained on: that version counted a day less than there were.
+        const iso = addIsoDays(CYCLE_START, i), was = Program.sessionFor(Program.resolveDate(iso, addIsoDays(CYCLE_START, 1), cycleWeeks, peakType), plan, iso);
+        if (!was.exercises?.length) continue;
+        const day = { week: was.weekIdx, sessionId: was.sessionId, status: 'completed', exercises: was.exercises.map(({ name, kind }) => ({ name, kind, actual: { kg: 5 } })) };
+        const now = Program.build({ ...plan, days: { [iso]: day } }, iso), byDates = Program.build(plan, iso);
+        assertEq([now.weekIdx, now.sessionId], [was.weekIdx, was.sessionId], `${iso}, ${JSON.stringify(plan.settings)}`);
+        if (byDates.sessionId !== was.sessionId) moved++;
+        if (byDates.isRetest && !was.isRetest) asTest++;
+        const empty = { ...day, status: 'partial', exercises: day.exercises.map(ex => ({ ...ex, actual: {} })) };
+        assertEq(Program.resolveDay({ ...plan, days: { [iso]: empty } }, iso), Program.resolveForSettings(plan.settings, iso), 'without results it goes by the dates');
+      }
+    }
+  }
+  assert(moved > 200 && asTest > 50, `fixture: ${moved} of them have another session now, ${asTest} a test`);
 });
 
 test('[IB-091] a plan made a week shorter or longer never opens a training day as a test, or a test as training', () => {

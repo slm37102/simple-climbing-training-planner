@@ -1586,19 +1586,25 @@ export const Program = {
 
   // The context for the page of one day. Ask resolveForSettings about the plan itself.
   //
-  // The two only differ for a day logged before ADR-0028 fixed the dates of plans with a comp.
-  // Results are matched to a session by position, so such a day keeps the old dates, but only if
-  // those give the week and the session it is stored with and the new ones don't. The plan can
-  // have been edited since, and then the old dates are as wrong as any.
+  // The two only differ for a day that was logged when the same plan had other dates. Results
+  // are matched to a session by position, so such a day keeps the dates of then, but only if
+  // those give the week and the session it is stored with and today's don't. The plan can have
+  // been edited since, and then the old dates are as wrong as any.
   resolveDay(plan, dateISO) {
-    const settings = plan?.settings, goal = this.goalDateOf(settings), day = plan?.days?.[dateISO];
+    const settings = plan?.settings, day = plan?.days?.[dateISO];
     const ctx = this.resolveForSettings(settings, dateISO);
-    if (!ctx || !goal || !wasTrained(day)) return ctx;
-    const weeks = this.cycleWeeksOf(settings);
-    const before = this.resolveDate(dateISO, snapToMonday(addDays(goal, 1 - cycleDays(weeks))), weeks, settings.peakType);
+    if (!ctx || !wasTrained(day)) return ctx;
+    const weeks = this.cycleWeeksOf(settings), goal = this.goalDateOf(settings);
+    // The plan can have started on an earlier Monday than today: up to a week earlier with a
+    // comp (ADR-0028), and on the start date itself before it was extended (IB-097). And after
+    // a spring clock change the days were counted as if it had started a day later (IB-093).
+    // That goes for any phone, because the day can have been logged on a trip.
+    const starts = [];
+    let monday = snapToMonday(goal ? addDays(goal, 1 - cycleDays(weeks)) : settings.startDate);
+    for (; monday <= ctx.start; monday = addDays(monday, 7)) starts.push(monday, addDays(monday, 1));
     const swapped = day.sessionId === 'readiness-rest-swap' ? { label: 'suggestRest', acceptRestSwap: true } : null;
     const isStored = c => (c.weekIdx ?? null) === (day.week ?? null) && this.sessionFor(c, plan, dateISO, null, swapped).sessionId === day.sessionId;
-    return !isStored(ctx) && isStored(before) ? before : ctx;
+    return [ctx, ...starts.map(start => this.resolveDate(dateISO, start, weeks, settings.peakType))].find(isStored) ?? ctx;
   },
 
   // The one public door for "what cycle context is this date in?" given a
@@ -1629,7 +1635,8 @@ export const Program = {
     // ADR-0012: totalDays/cycleWeeks carry through even when out of cycle so
     // prescribeForContext can detect the post-goal retest window (goal day
     // +1..+7) without a second date resolve. A comp plan is over once the comp is.
-    if (diffDays < 0 || diffDays >= totalDays) return { outOfCycle: true, start: startDateStr, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
+    // Written so that a date that can't be read counts as outside, too.
+    if (!(diffDays >= 0 && diffDays < totalDays)) return { outOfCycle: true, start: startDateStr, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
     const pattern = buildPhasePattern(cycleWeeks, peakType);
     // The last week runs on until the comp, so it can hold up to ten days (ADR-0028).
     const weekIdx = Math.min(Math.floor(diffDays / 7) + 1, pattern.length);
