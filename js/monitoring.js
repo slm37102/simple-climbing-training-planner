@@ -81,9 +81,9 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // carry its own rpeRange (persisted alongside the actual — see
 // today.js's getOrInitDay) since a historical day's target range isn't
 // otherwise reconstructible (phases change which range applied).
-// tweakArmed: a finger-tweak return is running (ADR-0017). A micro-retest is a max
-// hang, so on the hangboard the advice becomes "go lighter" until it is over.
-export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
+// A micro-retest is a max, so the advice becomes "go lighter" while there is pain today
+// (sore), and on the hangboard while a finger-tweak return is running (tweakArmed, ADR-0017).
+export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, sore = false } = {}) {
   for (const kind of ['hangboard', 'pullup']) {
     const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
     if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
@@ -91,11 +91,12 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
     const latestAbove = latest.rpe > latest.rpeRange[1];
     const kgNotIncreased = latest.kg <= prev.kg;
     if (prevAbove && latestAbove && kgNotIncreased) {
+      const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return' : sore ? 'while your finger or elbow hurts' : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row at the same load.`,
-        ...(tweakArmed && kind === 'hangboard'
-          ? { action: 'No max test during your finger-tweak return — go lighter until the RPE is back on target', actionKey: 'go-lighter' }
+        ...(noMaxTest
+          ? { action: `No max test ${noMaxTest} — go lighter until the RPE is back on target`, actionKey: 'go-lighter' }
           : { action: 'Confirm with a micro-retest before adjusting anything', actionKey: 'confirm-retest' })
       };
     }
@@ -169,7 +170,7 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
 export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, tweakArmed = false }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed }),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: !!painCheckInSignal(todayPain) }),
     retestPlateau: retestTrajectorySignal(benchmarkHistory),
     painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
   };

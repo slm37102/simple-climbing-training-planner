@@ -72,11 +72,12 @@ Pinned by the `[IB-013]` cases, mainly in `tests/cases/04-program-core.js`, `14-
 
 ## Addendum (2026-12-23) — the retest later in the cycle waits for pain and rest days too (IB-092)
 
-Section 4 kept a sore athlete away from the start test only. The two other places that ask for a max now follow the same rule:
+Section 4 kept a sore athlete away from the start test only. The three other places that ask for a max now follow the same rule:
 
 - **The retest week's Monday.** With an amber or red pain check-in, or "worse this morning", it is the usual Monday of a recovery week: about 40% less volume, loads held. The page says why.
 - **The short hang test in the warm-up of the Monday that opens Build** ([ADR-0012](0012-benchmark-refresh-slots.md)) is left out on such a day.
+- **The advice after two sessions in a row that were too hard** ([ADR-0014](0014-monitoring-model.md)) asks for a micro-retest. On such a day it says to go lighter instead.
 
-"Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing.
+"Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing. On every day, the swap follows the check-in until something is logged. After that the day stays what it was logged as, the light day or the planned session.
 
-Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped.
+Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped. In an 8-week trip or project cycle the retest is in the first Peak week ([ADR-0024](0024-eight-week-trip-recovery-week.md)), so no Build Monday follows and nothing asks again. The usual Monday there is a Peak Monday, which holds its loads like any other day with pain.

@@ -830,6 +830,49 @@ test('[IB-092] the retest Monday can be swapped for a light day, and Lighter sca
   for (const label of ['lighter', 'suggestRest']) assertEq(on({ label }), on(null), label);
 });
 
+test('[IB-092] REGRESSION: a day with something logged stays the session it was logged as, whatever the check-in says next', () => {
+  const swap = { label: 'suggestRest', acceptRestSwap: true };
+  const checkIns = [null, swap, { label: 'suggestRest' }, { label: 'lighter' }, { label: 'normal', acceptRestSwap: true }];
+  // The retest Monday, an ordinary Monday, a Thursday and a Saturday, each trained as planned or as a light day.
+  for (const iso of [RETEST, '2026-05-11', '2026-06-04', '2026-06-06']) for (const readiness of [null, swap]) {
+    const page = Program.build(cyclePlan(), iso, JUST_TESTED, readiness);
+    assertEq(page.sessionId === 'readiness-rest-swap', readiness === swap, 'fixture');
+    const day = { week: page.weekIdx, sessionId: page.sessionId, exercises: page.exercises.map(({ name, kind }, i) => ({ name, kind, actual: i ? {} : { done: true }, notes: '' })) };
+    for (const done of [{ status: 'partial' }, { status: 'completed', exercises: day.exercises.map(ex => ({ ...ex, actual: {} })) }]) {
+      for (const later of checkIns) {
+        const now = Program.build(cyclePlan({}, { [iso]: { ...day, ...done } }), iso, JUST_TESTED, later);
+        assertEq([now.sessionId, exNames(now)], [page.sessionId, exNames(page)], `${iso}, ${done.status}, ${JSON.stringify(later)}`);
+      }
+      // Pages that know nothing of the check-in, like the Cycle tab, show it too.
+      assertEq(Program.build(cyclePlan({}, { [iso]: { ...day, ...done } }), iso, JUST_TESTED).label, page.label, iso);
+    }
+    // With nothing logged the swap still follows the check-in.
+    const open = { ...day, status: 'partial', exercises: day.exercises.map(ex => ({ ...ex, actual: {} })) };
+    const now = later => Program.build(cyclePlan({}, { [iso]: open }), iso, JUST_TESTED, later).sessionId;
+    assertEq([now(swap), now(null) === 'readiness-rest-swap'], ['readiness-rest-swap', false], iso);
+  }
+});
+
+test('[IB-092] why there is no test stays on the page while the pain does, also after the first set', () => {
+  const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 }, notes: '' };
+  for (const [iso, benchmarks] of [[RETEST, JUST_TESTED], [CYCLE_START, NEVER]]) {
+    const note = pain => {
+      const s = Program.build(cyclePlan({}, { [iso]: retestLog({ value: pain }, 'mon-hangboard-base', hangs) }), iso, benchmarks);
+      assertEq(s.sessionId, 'mon-hangboard-base', iso);
+      return !!s.testNote;
+    };
+    assertEq([note(4), note(1)], [true, false], iso);
+  }
+});
+
+test('[IB-092] a test Monday ticked off without numbers stays that page when a finger-tweak return starts', () => {
+  // The return switches the hang test off, so the next save stores the page without one.
+  const armed = { ...NEVER, fingerTweak: { armedAt: CYCLE_START, ceilingPct: 0.7, lastRampIso: CYCLE_START, redFlagsAckAt: CYCLE_START } };
+  const day = { week: 1, sessionId: 'mon-cycle-test', status: 'completed', exercises: [{ kind: 'switched-off', name: 'Max-hang test — off', actual: {} }, { kind: 'test', name: '1RM weighted pull-up', actual: {} }] };
+  const s = Program.build(cyclePlan({}, { [CYCLE_START]: day }), CYCLE_START, armed);
+  assertEq([s.sessionId, s.exercises.slice(0, 2).map(ex => ex.name)], ['mon-cycle-test', ['Max-hang test — off', '1RM weighted pull-up']]);
+});
+
 // ─── IB-091 / ADR-0028: a plan with a comp date ends on the comp ──────────
 // 2026-07-20 is a Monday, so this is a comp on every weekday, Monday first.
 

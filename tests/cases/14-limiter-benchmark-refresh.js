@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -658,9 +658,13 @@ test('[IB-092] the retest after a goal has a field for the pull-up: tested there
     assert(p.kg(1), 'the pull-up max needs a kg field');
     assertEq(p.root.querySelectorAll('[data-optional-done]').length, 0, 'a tick says nothing about a max');
     assert(/optional/i.test(p.root.querySelector('[data-ex="1"] .acc-title').textContent));
+    const box = () => p.root.querySelector('#retestBenchmarkBox');
+    assertEq([box().style.display, box().textContent.trim()], ['none', ''], 'nothing to say before the first result');
     p.log(1, 37);
     assert(!p.save(), 'the hang is the one that has to be done');
+    assert(box().style.display !== 'none' && /max hang/i.test(box().textContent), 'and the page says so: ' + box().textContent);
     p.log(0, 24);
+    assert(!/add your/i.test(box().textContent), box().textContent);
     p.save().click();
     assertEq(savedMaxes(), [24, 37, 1]);
     assertEq(Storage.get().benchmarks.history[0], { date: '2026-07-29', maxHang20mm: 24, pullup1RM: 37 });
@@ -668,6 +672,17 @@ test('[IB-092] the retest after a goal has a field for the pull-up: tested there
     Storage.setPlanSettings(Storage.getActivePlan().id, { startDate: '2026-08-03' });
     p.open('2026-08-03');
     assert(/Hangboard/.test(p.title()) && !p.badges().includes('Test'), p.title());
+  } finally { p.root.remove(); }
+});
+
+test('[IB-092] with one of two required results, a test page says which one is missing', () => {
+  const p = mountDay('2026-06-08', { tested: [[0, 15, 25]] });
+  const box = () => p.root.querySelector('#retestBenchmarkBox').textContent;
+  try {
+    p.log(0, 24);
+    assert(!p.save() && /pull-up/i.test(box()) && !/hang/i.test(box()), box());
+    p.log(1, 37);
+    assert(p.save() && !/add your/i.test(box()), box());
   } finally { p.root.remove(); }
 });
 
@@ -759,4 +774,64 @@ test('[IB-013] a new cycle a week after both lifts were tested opens with a norm
     assert(/Hangboard/.test(p.title()), p.title());
     assert(!p.badges().includes('Test') && !p.root.querySelector('#retestBenchmarkBox'));
   } finally { p.root.remove(); }
+});
+
+test('[IB-092] REGRESSION: a pain tap leaves the pain row under the thumb, whatever appears above it', () => {
+  // The retest Monday is redrawn as a whole, an ordinary Thursday only gets the advice at the top.
+  for (const iso of ['2026-06-08', '2026-06-04']) withToday(iso, () => {
+    const p = mountDay(iso, { tested: [[0, 15, 25]] });
+    p.root.style.paddingBottom = '2000px'; // room to scroll, as on the app's own long page
+    const pill = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`), worse = () => p.root.querySelector('[data-pain-worse]');
+    try {
+      for (const control of [() => pill(4), () => pill(7), worse, () => pill(1), worse]) {
+        control().scrollIntoView({ block: 'center' });
+        const height = p.root.offsetHeight, top = control().getBoundingClientRect().top;
+        control().focus(); control().click();
+        const moved = Math.round(control().getBoundingClientRect().top - top);
+        assert(Math.abs(moved) <= 1, `${iso}: the row moved ${moved}px (page ${height} to ${p.root.offsetHeight}px)`);
+        assertEq(document.activeElement, control(), 'the keyboard stays there too');
+      }
+    } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-100] REGRESSION: a pain check-in reaches the loads on screen at once: the page always matches a fresh one', () => {
+  const onScreen = root => root.textContent.replace(/\s+/g, ' ') + [...root.querySelectorAll('input')].map(i => i.value).join('|');
+  const last = { week: 7, sessionId: 'mon-hangboard-build', status: 'completed', exercises: [
+    { kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 4, sets: 6, reps: 6, rpe: 8.5 } },
+    { kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 10, sets: 6, reps: 6, rpe: 9 } }
+  ] };
+  withToday('2026-06-22', () => {
+    const p = mountDay('2026-06-22', { tested: [[0, 15, 25], [35, 15, 25]], days: { '2026-06-15': last } });
+    const loads = () => [p.kg(0).value, p.kg(1).value].map(Number);
+    const stepped = loads();
+    assert(stepped[0] > 4 && stepped[1] > 10, `fixture: both loads step up, got ${stepped}`);
+    try {
+      const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+      const worse = () => p.root.querySelector('[data-pain-worse]').click();
+      for (const [name, tap, held] of [['pain 4', () => pain(4), true], ['pain 7', () => pain(7), true], ['pain 1', () => pain(1), false], ['worse', worse, true], ['not worse', worse, false]]) {
+        tap();
+        assertEq(loads(), held ? [4, 10] : stepped, name);
+        const after = onScreen(p.root);
+        p.open('2026-06-22');
+        assertEq(after, onScreen(p.root), `${name}: the page is out of date`);
+      }
+      // A load that was typed in is the athlete's own.
+      p.log(0, 5); pain(4);
+      assertEq(p.kg(0).value, '5');
+    } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-100] a pain check-in on a page without a load leaves the cards as they are', () => {
+  withToday('2026-06-06', () => { // a Saturday in Base
+    const p = mountDay('2026-06-06', { tested: [[0, 15, 25]] });
+    try {
+      const card = p.root.querySelector('details[data-ex]');
+      card.open = !card.open;
+      p.root.querySelector('[data-pain-pill][data-val="4"]').click();
+      assert(p.root.contains(card), 'not redrawn');
+      assert(/hold today's finger load/i.test(p.root.textContent) || p.root.querySelector('[data-signal-banner="painCheckIn"]'), 'the advice shows');
+    } finally { p.root.remove(); }
+  });
 });

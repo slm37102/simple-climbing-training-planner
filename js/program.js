@@ -1206,11 +1206,9 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
 
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as, whatever has been tested or started since.
-  const day = plan.days?.[dateISO];
-  if (wasTrained(day)) {
-    const tests = testsOn(day);
-    return tests.includes('maxHang20mm') ? 'full' : tests.includes('pullup1RM') ? 'pullup' : null;
-  }
+  const day = plan.days?.[dateISO], trained = wasTrained(day), logged = trained ? testsOn(day) : [];
+  if (logged.includes('maxHang20mm') || (trained && day.sessionId === 'mon-cycle-test')) return 'full';
+  if (logged.includes('pullup1RM')) return 'pullup';
 
   if (tweakReturn) return null; // it is a max hang (ADR-0017)
   if (testedLastMonday(plan, dateISO, 'mon-cycle-test')) return null;
@@ -1238,7 +1236,7 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   const fresh = lift => (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
   const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
-  return due && isSore(day) ? 'sore' : due;
+  return due && isSore(day) ? 'sore' : trained ? null : due;
 }
 
 // Why the retest is off on the Monday of a retest week, or null if it is on. Off means
@@ -1251,10 +1249,10 @@ function retestOff({ plan, ctx, dateISO }) {
   if (!ctx?.retest || ctx.slot !== 'mon-main') return null;
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as.
-  const day = plan?.days?.[dateISO];
-  if (wasTrained(day)) return day.sessionId === 'mon-retest' || testsOn(day).length ? null : 'logged';
+  const day = plan?.days?.[dateISO], trained = wasTrained(day);
+  if (trained && (day.sessionId === 'mon-retest' || testsOn(day).length)) return null;
   if (testedLastMonday(plan, dateISO, 'mon-retest')) return 'done';
-  return isSore(day) ? 'sore' : null;
+  return isSore(day) ? 'sore' : trained ? 'logged' : null;
 }
 
 // A plan worked back from a comp date can have moved a week since its last test Monday
@@ -1372,7 +1370,7 @@ function applyTweakReturn(session) {
 // return before the pipeline runs — they are pipeline-exempt by construction
 // (a deload cut must never touch Tuesday's antagonist block, and the readiness
 // gate has no climbing kinds to scale there).
-const acceptedRestSwap = env => env.overrides?.readinessLabel === 'suggestRest' && !!env.overrides.acceptRestSwap;
+const acceptedRestSwap = env => !!env.overrides?.acceptRestSwap;
 
 const PRESCRIPTION_PASSES = [
   {
@@ -1602,8 +1600,7 @@ export const Program = {
     const starts = [];
     let monday = snapToMonday(goal ? addDays(goal, 1 - cycleDays(weeks)) : settings.startDate);
     for (; monday <= ctx.start; monday = addDays(monday, 7)) starts.push(monday, addDays(monday, 1));
-    const swapped = day.sessionId === 'readiness-rest-swap' ? { label: 'suggestRest', acceptRestSwap: true } : null;
-    const isStored = c => (c.weekIdx ?? null) === (day.week ?? null) && this.sessionFor(c, plan, dateISO, null, swapped).sessionId === day.sessionId;
+    const isStored = c => (c.weekIdx ?? null) === (day.week ?? null) && this.sessionFor(c, plan, dateISO).sessionId === day.sessionId;
     return [ctx, ...starts.map(start => this.resolveDate(dateISO, start, weeks, settings.peakType))].find(isStored) ?? ctx;
   },
 
@@ -1842,11 +1839,16 @@ export const Program = {
     const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     const tweakReturn = !!armedOn(benchmarks, dateISO);
     const noRetest = retestOff({ plan, ctx, dateISO });
+    // "Swap for a light day" follows the check-in until something is logged. Results are
+    // matched to exercises by position, so from then on the day stays what it was logged as.
+    const day = plan?.days?.[dateISO];
+    const acceptRestSwap = wasTrained(day) ? day.sessionId === 'readiness-rest-swap'
+      : readinessCtx?.label === 'suggestRest' && !!readinessCtx.acceptRestSwap;
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
-      acceptRestSwap: !!readinessCtx?.acceptRestSwap,
+      acceptRestSwap,
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },

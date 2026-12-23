@@ -29,7 +29,7 @@ Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no hist
 
 [ADR-0025](0025-cycle-start-strength-test.md) starts every cycle with a test of both maxes, and the newest test now sets the loads. Before, a new cycle carried on from last cycle's loads, whatever this slot had measured. A lift measured here in the two weeks before the next cycle's first Monday is not tested again.
 
-The optional pull-up had only a "Done" tick, so its result could not be recorded and the next cycle always tested it. Since IB-092 it has the same fields as the hang. Left empty, it still doesn't stop the hang from being saved.
+The optional pull-up had only a "Done" tick, so its result could not be recorded and the next cycle always tested it. Since IB-092 it has the same fields as the hang. Left empty, it still doesn't stop the hang from being saved. A pull-up alone can't be saved, and the page then says that the hang is missing.
 
 The Build-Monday micro-retest is unchanged. It goes by the newest measured max hang, and a start-of-cycle test counts as one.
 

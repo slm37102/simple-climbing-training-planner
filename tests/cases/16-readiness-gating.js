@@ -487,6 +487,45 @@ test('[IB-092] the light-day swap is offered only where it changes the session, 
   assertEq(offered, [true, false, false, true, false, true, false]);
 });
 
+const tick = (root, sel) => { const el = root.querySelector(sel); el.focus(); el.click(); };
+const dayTitle = root => root.querySelector('.display-title').textContent;
+
+test('[IB-092] REGRESSION: retest results stay on their page when a later check-in suggests rest again', () => {
+  const date = '2026-06-08';
+  withToday(date, {}, root => {
+    checkIn(root, 1, 1, 1);
+    swapOffer(root).click();
+    assert(/Light/.test(dayTitle(root)), dayTitle(root));
+    tapPill(root, 'sleep', 4); tapPill(root, 'soreness', 3);
+    assert(/Re-test/.test(dayTitle(root)), 'nothing was logged, so the check-in brings the retest back');
+    enterValue(root, '#ex-0-kg', '22'); enterValue(root, '#ex-1-kg', '33');
+    tapPill(root, 'soreness', 1);
+    assert(/Re-test/.test(dayTitle(root)), dayTitle(root));
+    assertEq([...root.querySelectorAll('#ex-0-kg, #ex-1-kg')].map(i => i.value), ['22', '33']);
+    assert(root.querySelector('[data-retest-benchmark]'), 'the results can still be saved');
+    enterValue(root, '#sessionNotes', 'felt fine');
+    assertEq(Storage.getDay(date).sessionId, 'mon-retest');
+  });
+});
+
+test('[IB-092] REGRESSION: a finished light day stays one, on Today and in the Cycle tab', () => {
+  const date = '2026-06-08';
+  withToday(date, {}, root => {
+    checkIn(root, 1, 1, 1);
+    swapOffer(root).click();
+    root.querySelector('[data-drill-pill]:not([data-drill-slug="warmup"])').click();
+    root.querySelector('#markCompleted').click();
+    const done = [Storage.getDay(date).sessionId, Storage.getDay(date).exercises.map(ex => ex.name)];
+    assertEq(done[0], 'readiness-rest-swap', 'fixture');
+    tapPill(root, 'sleep', 4); tapPill(root, 'soreness', 3);
+    assert(/Light/.test(dayTitle(root)), dayTitle(root));
+    assertEq([Storage.getDay(date).sessionId, Storage.getDay(date).exercises.map(ex => ex.name)], done);
+    renderCalendar(root);
+    root.querySelector(`[data-date="${date}"]`).click();
+    assert(/Light/.test(root.querySelector('.detail-title').textContent), root.querySelector('.detail-title').textContent);
+  });
+});
+
 test('[IB-092] a session with something logged is not swapped, not even while its first result is being typed', () => {
   // Results are matched to exercises by position, so a max would end up under "mobility".
   withToday('2026-06-08', { day: SPENT }, root => {

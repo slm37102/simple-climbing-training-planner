@@ -157,8 +157,8 @@ export const Loads = {
   // addendum). Only the reward levers stop: the earned +2.5% step, and the
   // readiness Push (ADR-0019).
   //
-  // The 'retest' branch is reached through a retest week's Thursday hangs (ADR-0026) and,
-  // when the plan moved a week, through a Monday that skips a second test (ADR-0028).
+  // The 'retest' branch is reached through a retest week's Thursday hangs (ADR-0026) and
+  // through its Monday when that is no retest (`retestOff` in program.js).
   holdProgressionFor({ ctx = null, dayLog = null, session = null } = {}) {
     const pain = painCheckInSignal(dayLog?.readiness?.pain);
     if (pain) return pain.key;

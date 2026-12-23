@@ -44,39 +44,32 @@ function asActualObj(a) {
 
 function n(v) { return v == null || v === '' ? '' : v; }
 
-function retestBenchmarkValues(session, date = getSelectedDate()) {
-  if (!session?.isRetest) return null;
-  const dayExercises = Storage.get().days?.[date]?.exercises || [];
-  let maxHang20mm = null;
-  let pullup1RM = null;
-  let pullupOptional = false;
-  let hangTested = false;
-
+// The test results on a page: kg per benchmark, and what is still missing before they can
+// be saved. That takes every lift the page tests, except one it calls optional, like the
+// pull-up after the goal (ADR-0012). What it tests varies: a finger-tweak return switches
+// the hang off (ADR-0017), and a cycle can open with the pull-up alone (ADR-0025).
+function testResults(session, date = getSelectedDate()) {
+  const logged = Storage.get().days?.[date]?.exercises || [];
+  const kg = { maxHang20mm: null, pullup1RM: null }, missing = [];
   session.exercises.forEach((ex, i) => {
-    if (/1rm weighted pull-up/i.test(ex.name) && ex.optional) pullupOptional = true;
-    if (/max 10s hang on 20mm edge/i.test(ex.name)) hangTested = true;
-    const actual = asActualObj(dayExercises[i]?.actual);
-    if (!Number.isFinite(actual.kg)) return;
-    if (/max 10s hang on 20mm edge/i.test(ex.name)) maxHang20mm = actual.kg;
-    if (/1rm weighted pull-up/i.test(ex.name)) pullup1RM = actual.kg;
+    const lift = ex.kind === 'test' ? liftOf(ex) : null;
+    if (!lift) return;
+    const value = asActualObj(logged[i]?.actual).kg;
+    if (Number.isFinite(value)) kg[lift] = value;
+    else if (!ex.optional) missing.push(lift);
   });
-
-  // ADR-0012: the post-goal retest's pull-up test is optional (max hang is
-  // the only mandatory measurement there) — don't block the save on a
-  // skipped optional pull-up, but still require both on the Base-block
-  // retest, where pull-up isn't optional. A finger-tweak return switches the
-  // hang test off (ADR-0017), and a start-of-cycle test can be the pull-up
-  // alone (ADR-0025): then it is the only result and saves on its own.
-  if (hangTested && !Number.isFinite(maxHang20mm)) return null;
-  if (!(hangTested && pullupOptional) && !Number.isFinite(pullup1RM)) return null;
-  return { maxHang20mm, pullup1RM: Number.isFinite(pullup1RM) ? pullup1RM : null };
+  return { kg, missing };
 }
 
 function retestBenchmarkBtn(session, date, saved = false) {
   if (saved) {
     return '<div class="muted" style="margin-top:6px;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>';
   }
-  if (!retestBenchmarkValues(session, date)) return '';
+  const { kg, missing } = testResults(session, date);
+  if (kg.maxHang20mm == null && kg.pullup1RM == null) return '';
+  if (missing.length) {
+    return `<p class="muted" style="margin:0">Add your ${missing[0] === 'maxHang20mm' ? 'max hang' : 'pull-up max'} to save this as your benchmark.</p>`;
+  }
   return '<button class="primary" type="button" data-retest-benchmark>📊 Save as Benchmark</button>';
 }
 
@@ -409,12 +402,24 @@ function wirePainRow(root, save) {
       const group = root.querySelector('[data-pill-group="pain"]');
       group.querySelectorAll('.pill').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
       p.classList.add('active'); p.setAttribute('aria-pressed', 'true');
-      save({ value: parseInt(p.dataset.val, 10) });
+      save({ value: parseInt(p.dataset.val, 10) }, `[data-pain-pill][data-val="${p.dataset.val}"]`);
     });
   });
   root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
-    save({ settledByMorning: !e.target.checked });
+    save({ settledByMorning: !e.target.checked }, '[data-pain-worse]');
   });
+}
+
+// Runs a redraw and keeps the control that was tapped where it was on the screen, with the
+// focus on it. A banner or a note can appear above it, and the next tap of a quick pair
+// would otherwise land on another row.
+function keepUnderThumb(root, selector, redraw) {
+  const control = () => root.querySelector(selector);
+  const top = control().getBoundingClientRect().top;
+  redraw();
+  if (!control()) return; // gone with its card: that check-in ended the finger-tweak return
+  window.scrollBy(0, control().getBoundingClientRect().top - top);
+  control().focus({ preventScroll: true });
 }
 
 // ADR-0027: "Belayer today?" picks the lead or the bouldering version of the session.
@@ -471,23 +476,31 @@ function newDayGuard(root, date) {
   };
 }
 
-// A pain check-in can raise or clear a warning, and can move the ceiling of a
-// finger-tweak return. Only the banners are redrawn, so open cards and
-// half-typed notes are left alone, unless the ceiling moved: then the loads on
-// the page are out of date as well. Pain also takes a strength test off the page, or
-// puts it back (ADR-0025), and the short hang test in the warm-up with it.
-function afterPainCheckIn(root, page) {
-  if (applyPainCheckIn(page.date)) { renderToday(root); return; }
-  if (page.session?.isRetest || page.session?.testNote || page.microRetestDay) {
-    renderToday(root);
-  } else {
-    const env = bannerEnv(page);
-    root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
-    wireTopBanners(root, env);
-  }
-  // The pain row sits well below the banners, so say where the advice went.
+// A pain check-in can raise or clear a warning. Only the banners are redrawn for that, so
+// open cards are left alone, unless something further down is out of date as well:
+//   - the loads: pain holds their step up (ADR-0014, IB-100), and can move the ceiling of
+//     a finger-tweak return (ADR-0017)
+//   - a strength test, which pain takes off the page or puts back (ADR-0025), and the
+//     short hang test in the warm-up with it
+function afterPainCheckIn(root, page, control) {
+  const { session } = page;
+  const ceilingMoved = applyPainCheckIn(page.date);
+  const loadsMoved = suggestedLoads(page) !== page.loads;
+  keepUnderThumb(root, control, () => {
+    if (ceilingMoved || loadsMoved || session?.isRetest || session?.testNote || page.microRetestDay) {
+      renderToday(root);
+    } else {
+      const env = bannerEnv(page);
+      root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
+      wireTopBanners(root, env);
+    }
+  });
+  if (ceilingMoved) return;
+  // The pain row sits well below the banners, so say where the advice went if the top of it
+  // is out of sight, or behind the app's header.
   const advice = root.querySelector('[data-signal-banner="painCheckIn"]');
-  if (advice && advice.getBoundingClientRect().bottom < 0) flash('Pain logged — see the advice at the top', 3000);
+  const sightLine = document.querySelector('.app-header')?.offsetHeight ?? 0;
+  if (advice && advice.getBoundingClientRect().top < sightLine) flash('Pain logged — see the advice at the top', 3000);
 }
 
 // The top-of-page advisory banners (gap · monitoring signals · suggest-rest
@@ -523,13 +536,11 @@ const TOP_BANNERS = [
       wireTweakCard(root, () => renderToday(root));
       if (!env.painOnly) return;
       const movedToNewDay = newDayGuard(root, env.date);
-      wirePainRow(root.querySelector('[data-tweak-card]'), patch => {
+      wirePainRow(root.querySelector('[data-tweak-card]'), (patch, control) => {
         if (movedToNewDay()) return;
         const day = Storage.getDay(env.date) || {};
         Storage.setDay(env.date, { ...env.painOnly, ...day, readiness: { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } } });
-        afterPainCheckIn(root, env);
-        // The row was redrawn with the card, so put the keyboard back where it was.
-        root.querySelector('value' in patch ? `[data-pain-pill][data-val="${patch.value}"]` : '[data-pain-worse]')?.focus({ preventScroll: true });
+        afterPainCheckIn(root, env, control);
       });
     }
   },
@@ -545,6 +556,27 @@ const TOP_BANNERS = [
     wire: (root, _m, env) => wireReadinessSwapBanner(root, env.date)
   }
 ];
+
+// The load suggested for one exercise, or null for a kind that has none. Whether its step up
+// is held (pain, a recovery week, a taper) is Loads' to say; the view supplies the day (IB-028).
+function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
+  if (ex.kind !== 'hangboard' && ex.kind !== 'pullup') return null;
+  return Loads.resolveForDay({
+    exercise: ex,
+    exerciseIndex: i,
+    sessionId: session.sessionId,
+    dateISO: date,
+    days: Storage.listDays(),
+    readinessMultiplier: multiplier,
+    holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
+  });
+}
+
+// All of a page's loads as the day's log stands now, to tell when those on screen are old.
+function suggestedLoads(page) {
+  const dayLog = Storage.getDay(page.date) || {};
+  return (page.session?.exercises || []).map((ex, i) => suggestionFor(ex, i, { ...page, dayLog })?.suggestedKg).join();
+}
 
 // What the banners decide from: the page's fixed facts plus the day's log and
 // signals, read fresh because the region also redraws by itself.
@@ -563,7 +595,7 @@ function bannerEnv(page) {
         compDay: ctx.slot === 'goal'
       })
     : null;
-  return { ...page, dayLog, signals };
+  return { ...page, dayLog, signals, loads: suggestedLoads(page) };
 }
 
 function topBannersHtml(env) {
@@ -705,7 +737,7 @@ export function renderToday(root) {
   const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
   const env = bannerEnv({
-    activePlan, date, ctx, gap, readinessGateLabel, session,
+    activePlan, date, ctx, gap, readinessGateLabel, session, multiplier,
     microRetestDay: Warmup.isMicroRetestDue(micro), // due but for today's pain, which can still change
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
@@ -824,7 +856,7 @@ export function renderToday(root) {
   wireCycleComplete(root, activePlan);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
-  wire(root, date, session, ctx, multiplier, () => afterPainCheckIn(root, env));
+  wire(root, date, session, ctx, multiplier, control => afterPainCheckIn(root, env, control));
   wirePlanSwitcher(root, root);
 }
 
@@ -1162,17 +1194,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
   }
 
   if (ex.kind === 'hangboard' || ex.kind === 'pullup') {
-    suggestion = Loads.resolveForDay({
-      exercise: ex,
-      exerciseIndex: i,
-      sessionId: session.sessionId,
-      dateISO: date,
-      days: Storage.listDays(),
-      readinessMultiplier: readinessMult,
-      // IB-028: when progression is held (pain, a recovery week, a taper) is Loads'
-      // to say. The view only supplies the day.
-      holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session }),
-    });
+    suggestion = suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier: readinessMult });
     const [lo, hi] = suggestion?.range || [];
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
     let loadStr = hi == null ? '' : suggestion.tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;
@@ -1302,17 +1324,6 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     syncBelayerBox(root, date);
   }
 
-  // Re-render, keeping the tapped pill under the athlete's thumb and focused. A
-  // tier change can add a note or the rest-swap banner ABOVE the pills, and the
-  // next tap of a quick 2-2-2 would otherwise land on the wrong row.
-  function rerenderAtPill(key, val) {
-    const pill = () => root.querySelector(`[data-pill="${key}"][data-val="${val}"]`);
-    const topBefore = pill().getBoundingClientRect().top;
-    renderToday(root);
-    window.scrollBy(0, pill().getBoundingClientRect().top - topBefore);
-    pill().focus({ preventScroll: true });
-  }
-
   const movedToNewDay = newDayGuard(root, date);
 
   // ===== Belayer today? (ADR-0027) =====
@@ -1364,44 +1375,23 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // built at render. While silence opened as Lighter, a stale session erred
       // light; now that it opens as Normal, a poor check-in would leave the full
       // session on screen. Multiplier and tier are 1:1, so unchanged = no-op.
-      if (multiplier !== readinessMult) { rerenderAtPill(key, val); return; }
+      if (multiplier !== readinessMult) {
+        keepUnderThumb(root, `[data-pill="${key}"][data-val="${val}"]`, () => renderToday(root));
+        return;
+      }
       const summaryEl = root.querySelector('[data-readiness-summary]');
       if (summaryEl) summaryEl.innerHTML =
         `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
-      // Update suggestion buttons
-      session.exercises.forEach((ex, i) => {
-        if (ex.kind !== 'hangboard' && ex.kind !== 'pullup') return;
-        const btn = root.querySelector(`[data-suggest-btn="${i}"]`);
-        if (!btn) return;
-        const eff = Loads.resolveForDay({
-          exercise: ex,
-          exerciseIndex: i,
-          sessionId: session.sessionId,
-          dateISO: date,
-          days: Storage.listDays(),
-          readinessMultiplier: multiplier,
-          holdProgression: Loads.holdProgressionFor({ ctx, dayLog: d, session }),
-        });
-        if (eff && eff.suggestedKg != null) {
-          btn.textContent = `Suggested: ${eff.suggestedKg} kg → tap to use`;
-          btn.dataset.suggestKg = eff.suggestedKg;
-          btn.style.display = '';
-        } else {
-          // Readiness dropped to a rest suggestion — hide the now-stale "Suggested" button
-          // so the old kg isn't presented as a live recommendation.
-          btn.style.display = 'none';
-        }
-      });
     });
   });
 
   // ===== Pain check-in (ADR-0014, distinct from generic soreness) =====
-  function persistPain(patch) {
+  function persistPain(patch, control) {
     if (movedToNewDay()) return;
     const d = getOrInitDay();
     const r = { ...d.readiness, pain: { ...(d.readiness?.pain || {}), ...patch } };
     persist({ readiness: r });
-    onPainCheckIn?.();
+    onPainCheckIn?.(control);
   }
   wirePainRow(root, persistPain);
 
@@ -1626,8 +1616,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   root.querySelector('#retestBenchmarkBox')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-retest-benchmark]');
     if (!btn) return;
-    const values = retestBenchmarkValues(session, getSelectedDate());
-    if (!values) return;
+    const { kg: values } = testResults(session, getSelectedDate());
     const { benchmarks } = Storage.get();
     // ADR-0021 §4. Declining either one saves neither: a retest is a single
     // history entry, and saving half of it now would add a second one later.

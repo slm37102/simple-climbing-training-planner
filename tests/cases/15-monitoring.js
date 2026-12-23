@@ -66,6 +66,20 @@ test('[ADR-0014] rpeDriftSignal fires on 2 consecutive load-matched over-RPE han
   assertEq(Monitoring.rpeDriftSignal(inRange, asOf), null, 'in-range RPE must not fire');
 });
 
+test('[IB-092] RPE drift asks for no max test on a day with pain', () => {
+  const days = ['2026-06-22', '2026-06-29'].map(iso => [iso, { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 20, rpe: 9.5 } }] }]);
+  const pulls = days.map(([iso, day]) => [iso, { exercises: day.exercises.map(ex => ({ ...ex, kind: 'pullup' })) }]);
+  for (const list of [days, pulls]) {
+    const drift = (pain, tweakArmed = false) => Monitoring.activeSignals({ days: list, dayLog: pain && { readiness: { pain } }, asOfIso: '2026-07-01', tweakArmed }).rpeDrift;
+    for (const pain of [undefined, { value: 0 }, { value: 2, settledByMorning: true }]) assertEq(drift(pain).actionKey, 'confirm-retest', JSON.stringify(pain));
+    for (const pain of [{ value: 3 }, { value: 7 }, { settledByMorning: false }]) {
+      assertEq(drift(pain).actionKey, 'go-lighter', JSON.stringify(pain));
+      assert(/^No max test while/.test(drift(pain).action), drift(pain).action);
+    }
+    assertEq(drift({ value: 0 }, true).actionKey, list === days ? 'go-lighter' : 'confirm-retest', 'a finger-tweak return only rules out the hang');
+  }
+});
+
 // Two hang days a week with a load each (ADR-0026): like is compared with like.
 test('[IB-009] RPE drift compares Monday with Monday and Thursday with Thursday', () => {
   const day = (iso, kg, rpe) => [iso, { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg, rpe } }] }];
@@ -401,8 +415,7 @@ test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday 
     assert(/deload week — progression held/.test(trail), `the trail must account for the held step (trail: ${trail})`);
     assert(/Push held/.test(trail), `the trail must account for the held Push too (trail: ${trail})`);
 
-    // The live path: tapping a readiness pill recomputes the button through the
-    // second resolveForDay call site, so it has to hold there as well.
+    // The live path: a check-in must not lift the held load either.
     root.querySelector('button.pill[data-pill="fatigue"][data-val="5"]').click();
     // Looked up each time: a tap that changes the tier redraws the page (IB-058).
     const btn = () => root.querySelector('[data-suggest-btn]');
