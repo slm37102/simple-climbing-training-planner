@@ -59,6 +59,63 @@ test('[ADR-0002] buildPhasePattern(8) shortest single-block', () => {
   assertEq(p[p.length - 3].phase, 'peak');
 });
 
+// ─── ADR-0024: a two-week Base has no week to give to the retest (KG-B26) ─
+// One letter per week: Base, bUild, Peak, Taper. '-' is a deload, '*' a deload that is
+// also the retest.
+const shapeOf = (weeks, peakType) => buildPhasePattern(weeks, peakType)
+  .map(w => ({ base: 'B', build: 'U', peak: 'P', taper: 'T' })[w.phase] + (w.retest ? '*' : w.deload ? '-' : '')).join(' ');
+
+test('[IB-002] REGRESSION: an 8-week trip or project cycle gets two hard Base weeks, and its first deload and retest in week 5', () => {
+  for (const peakType of ['trip', 'project']) {
+    assertEq(shapeOf(8, peakType), 'B B U U P* P T T', `${peakType}: it used to be B B* U U P P T T`);
+  }
+});
+
+test('[IB-002] no other plan changes: every longer Base still closes on its retest', () => {
+  assertEq(shapeOf(8, 'comp'), 'B B B* U U P P T', 'an 8-week comp cycle already had two hard Base weeks');
+  assertEq(shapeOf(9, 'trip'), 'B B B* U U P P T T');
+  assertEq(shapeOf(12, 'comp'), 'B B B B- B B* U U U P P T');
+  for (let weeks = MIN_CYCLE_WEEKS; weeks <= MAX_CYCLE_WEEKS; weeks++) {
+    for (const peakType of ['comp', 'trip', 'project']) {
+      if (weeks === 8 && peakType !== 'comp') continue;
+      const pattern = buildPhasePattern(weeks, peakType);
+      pattern.forEach((w, i) => {
+        const closesBase = w.phase === 'base' && pattern[i + 1].phase !== 'base';
+        assertEq([w.retest, w.deload && closesBase], [closesBase, closesBase], `${weeks}wk ${peakType}, wk${i + 1}`);
+      });
+    }
+  }
+});
+
+test('[IB-002] every plan shape opens with at least two hard weeks and still gets its retest before the last Peak week', () => {
+  for (let weeks = MIN_CYCLE_WEEKS; weeks <= MAX_CYCLE_WEEKS; weeks++) {
+    for (const peakType of ['comp', 'trip', 'project']) {
+      const pattern = buildPhasePattern(weeks, peakType), at = `${weeks}wk ${peakType}`;
+      assert(pattern.findIndex(w => w.deload) >= 2, `${at}: a recovery week inside the first two weeks`);
+      const lastPeak = pattern.map(w => w.phase).lastIndexOf('peak');
+      assert(pattern.some((w, i) => w.retest && i < lastPeak), `${at}: no retest in time to set the last Peak loads`);
+      assert(!pattern[lastPeak].deload, `${at}: the last Peak week must stay a full one`);
+    }
+  }
+});
+
+test('[IB-002] week 5 of an 8-week trip: tests on Monday, then Peak sessions at the deload cut', () => {
+  // Start Mon 2026-05-04, so week 5 runs from Mon 2026-06-01.
+  const day = (iso, focus) => Program.build({ settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 8, peakType: 'trip' }, focus }, iso);
+  const targets = s => s.exercises.map(e => `${e.originalTarget.value} → ${e.prescribedTarget.value} ${e.prescribedTarget.unit}`);
+  for (const focus of ['hybrid', 'boulder', 'sport']) {
+    const mon = day('2026-06-01', focus);
+    assertEq([mon.sessionId, mon.phase, mon.deload, mon.deloadNote], ['mon-retest', 'peak', true, undefined], `${focus} Monday`);
+    for (const iso of ['2026-06-04', '2026-06-06']) {
+      const s = day(iso, focus), full = day(datesAddDays(iso, 7), focus);
+      assertEq(s.notes, ['Deload week — volume cut ~40%, intensity held.'], `${focus} ${iso}: one cut, and one note for it`);
+      if (focus !== 'hybrid') assertEq(s.sessionId, full.sessionId, `${focus} ${iso}: the same session as in week 6, only shorter`);
+    }
+  }
+  assertEq(targets(day('2026-06-04', 'boulder')), ['2 → 1 sequences', '2 → 1 sets'], 'limit boulders and campus');
+  assertEq(targets(day('2026-06-06', 'sport')), ['3 → 1 attempts'], 'redpoint attempts');
+});
+
 test('[ADR-0002] buildPhasePattern(16) single-block scaled', () => {
   const p = buildPhasePattern(16);
   assertEq(p.length, 16);

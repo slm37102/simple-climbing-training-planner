@@ -254,6 +254,14 @@ test('[ADR-0012] REGRESSION: micro-retest appears on the first Build Monday when
   } finally { root.remove(); }
 });
 
+test('[IB-002] an 8-week trip tests an out-of-date max in week 3, now that its retest waits until week 5', () => {
+  const ctx = Program.resolveForSettings({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 8, peakType: 'trip' }, '2026-05-18');
+  assertEq([ctx.weekIdx, ctx.phase], [3, 'build'], 'fixture');
+  const due = date => Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date, maxHang20mm: 20 }] }, dateISO: '2026-05-18' });
+  assert(due('2026-04-13'), 'five weeks old');
+  assert(!due('2026-05-04'), 'tested as the cycle began');
+});
+
 test('[ADR-0012] REGRESSION: micro-retest never appears on a mid-run Build Monday even when stale', () => {
   resetStorage();
   const plan = Storage.getActivePlan();

@@ -166,10 +166,12 @@ test('[Phase4 Q5] Storage.activeId() returns activePlanId', () => {
 
 test('[ADR-0004][Phase2 C2] no two adjacent weeks are both deload for all supported cycle lengths', () => {
   for (let w = MIN_CYCLE_WEEKS; w <= MAX_CYCLE_WEEKS; w++) {
-    const p = buildPhasePattern(w);
-    for (let i = 1; i < p.length; i++) {
-      if (p[i - 1].deload && p[i].deload) {
-        throw new Error(`w=${w}: weeks ${i} and ${i+1} are both deload (adjacent) — see C2`);
+    for (const peakType of ['comp', 'trip', 'project']) {
+      const p = buildPhasePattern(w, peakType);
+      for (let i = 1; i < p.length; i++) {
+        if (p[i - 1].deload && p[i].deload) {
+          throw new Error(`w=${w} ${peakType}: weeks ${i} and ${i+1} are both deload (adjacent) — see C2`);
+        }
       }
     }
   }

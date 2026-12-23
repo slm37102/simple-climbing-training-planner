@@ -137,7 +137,7 @@ Varies by phase and week flavor (boulder / sport).
 
 ---
 
-## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout)
+## Retest Session (last Base week — Deload Monday; wk 6 in the default 12-week layout, wk 5 in an 8-week trip or project cycle)
 
 Replaces the normal Mon hangboard session. Record results → tap **"Save as Benchmark"** to auto-recalculate all future loads.
 
@@ -152,7 +152,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 
 ## Deload Rules
 
-- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks)
+- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks). An 8-week trip or project cycle has one recovery week, wk 5, the first Peak week (`adr/0024-eight-week-trip-recovery-week.md`)
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
 - Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session
@@ -188,7 +188,7 @@ Each step is shown in the "reason" tooltip next to the suggested load on the Tod
 | `pullup1RM` (kg added) | Pull-up load targets |
 | `bodyweight` (kg) | Included in total hanging load display |
 
-Update via the **Retest session** at the end of each Base block (week 6 in the default layout), or manually in Profile.
+Update via the **Retest session** at the end of each Base block (week 6 in the default layout; week 5 in an 8-week trip or project cycle), or manually in Profile.
 
 ---
 

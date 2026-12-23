@@ -423,16 +423,16 @@ test('[IB-028] REGRESSION: holdProgressionFor precedence — pain outranks the w
 // buildPhasePattern leaves deload and retest false on taper weeks, so neither
 // check above ever saw one. The end-to-end cases sit beside the IB-028 pair in
 // 07-progression-templates.js.
-test('[IB-056] REGRESSION: holdProgressionFor holds every taper week of every plan shape, and no Peak week', () => {
+test('[IB-056] REGRESSION: holdProgressionFor holds every taper week of every plan shape, and no Peak week that is not a retest', () => {
   const seen = { taper: 0, peak: 0 };
   for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
     for (const peakType of ['comp', 'trip', 'project']) {
       const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks, peakType };
-      buildPhasePattern(cycleWeeks, peakType).forEach(({ phase }, i) => {
+      buildPhasePattern(cycleWeeks, peakType).forEach(({ phase, retest }, i) => {
         if (!(phase in seen)) return;
         seen[phase]++;
         const ctx = Program.resolveForSettings(settings, addIsoDays('2026-05-04', i * 7));
-        assertEq(Loads.holdProgressionFor({ ctx, dayLog: {} }), phase === 'taper' ? 'taper' : null, `${cycleWeeks}wk ${peakType}, wk${i + 1} (${phase})`);
+        assertEq(Loads.holdProgressionFor({ ctx, dayLog: {} }), phase === 'taper' ? 'taper' : retest ? 'retest' : null, `${cycleWeeks}wk ${peakType}, wk${i + 1} (${phase})`);
       });
     }
   }
