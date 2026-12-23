@@ -8,6 +8,21 @@ export function flash(msg, ms = 1600) {
   setTimeout(() => el.remove(), ms);
 }
 
+// ADR-0021 §4: a max-hang or pull-up benchmark below zero means assistance, and
+// -10 is one keystroke from 10. A mistyped one builds a coherent assisted plan
+// that looks like any other, so every place that writes a benchmark checks it
+// here. Asks only when the value goes from unset or ≥0 to below zero, so a real
+// assisted athlete is asked once. False means they said it's a mistake: don't save it.
+const BELOW_ZERO = {
+  maxHang20mm: { name: 'Max-hang added load',  need: 'hold the edge' },
+  pullup1RM:   { name: '1RM weighted pull-up', need: 'do a single pull-up' },
+};
+export function confirmBelowZero(field, before, after) {
+  if (!(after < 0) || before < 0) return true;
+  const { name, need } = BELOW_ZERO[field];
+  return confirm(`${name}: ${after} kg\n\nBelow zero means assisted — you need help to ${need}. Is that right?`);
+}
+
 // Escapes & < > " — enough for text nodes and DOUBLE-quoted attributes, which
 // is every interpolation site in this app. It deliberately does NOT escape `'`,
 // so do not introduce a single-quoted attribute around an escHtml() call.

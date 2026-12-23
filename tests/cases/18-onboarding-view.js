@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -63,4 +63,70 @@ test('[IB-060] the wizard advances a step and Cancel tears the overlay down', ()
   } finally {
     document.querySelector('.wizard')?.remove();
   }
+});
+
+// ─── IB-084 (ADR-0021 §4): the wizard is a second place to type a benchmark ───
+// See 14-limiter-benchmark-refresh.js for Profile and the retest save.
+
+function openAtMaxes(benchmarks) {
+  resetStorage();
+  Storage.setGlobalBenchmarks(benchmarks);
+  openOnboarding({ onDone: () => {} });
+  const wiz = document.querySelector('.wizard');
+  const click = sel => wiz.querySelector(sel).click();
+  const input = field => wiz.querySelector(`[data-max-input="${field}"]`);
+  const w = {
+    wiz, click, input,
+    next: () => click('[data-ob="next"]'),
+    back: () => click('[data-ob="back"]'),
+    step: () => wiz.querySelector('.stepno').textContent.match(/(\d) \/ 5/)[1],
+    set(field, v) {
+      input(field).value = String(v);
+      input(field).dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+  w.next(); w.next(); // welcome → goal → maxes
+  return w;
+}
+
+test('[IB-084] the new-plan wizard asks before a max goes below zero, and a declined value never reaches storage', () => {
+  const w = openAtMaxes({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  const c = stubConfirm(false);
+  try {
+    w.set('hangAddKg', -10);
+    w.next();
+    assertEq(c.asked.length, 1);
+    assert(/hold the edge/.test(c.asked[0]), `got "${c.asked[0]}"`);
+    assertEq(w.step(), '3', 'declining stays on the maxes step');
+    assertEq(w.input('hangAddKg').value, '10', 'with the old value back in the field');
+    w.next();
+    assertEq(w.step(), '4', 'and nothing left to ask');
+    w.click('[data-cal-date]');
+    w.next(); // schedule → review
+    w.next(); // create
+    assert(!document.querySelector('.wizard'), 'fixture: the plan was created');
+    assertEq(Storage.get().benchmarks.maxHang20mm, 10, 'the declined value was never saved');
+    assertEq(c.asked.length, 1);
+  } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
+});
+
+test('[IB-084] the wizard asks once per crossing: not again on Back → Next, and never about a benchmark that is already assisted', () => {
+  const c = stubConfirm(true);
+  try {
+    const w = openAtMaxes({ bodyweight: 70 }); // unset → the wizard's +10 / +20 placeholders
+    w.set('hangAddKg', -12);
+    w.set('pullMaxKg', -8);
+    w.next();
+    assertEq(c.asked.length, 2, 'one question per benchmark that crossed');
+    assert(/hold the edge/.test(c.asked[0]) && /pull-up/.test(c.asked[1]), `got ${JSON.stringify(c.asked)}`);
+    assertEq(w.step(), '4', 'accepted → moves on');
+    w.back(); w.next();
+    assertEq(c.asked.length, 2, 'an accepted value is not asked about again');
+    w.wiz.remove();
+
+    const assisted = openAtMaxes({ bodyweight: 70, maxHang20mm: -10, pullup1RM: -8 });
+    assisted.next();
+    assertEq(assisted.step(), '4');
+    assertEq(c.asked.length, 2, 'a benchmark that was already below zero is old news');
+  } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
 });

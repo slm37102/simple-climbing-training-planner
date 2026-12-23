@@ -6,7 +6,7 @@
 // (a core invariant; flexible scheduling is tracked as KG-A3/KG-D3).
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
-import { flash } from '../ui.js';
+import { flash, confirmBelowZero } from '../ui.js';
 import { localIso as toLocalISO, addDays, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
@@ -88,6 +88,19 @@ export function openOnboarding({ onDone } = {}) {
       return !!(state.startDate && state.endDate && d.weeks);
     }
     return true;
+  }
+
+  // ADR-0021 §4, on leaving the maxes step. Compared with the last value that got
+  // through, not the stored benchmark, so Back → Next doesn't ask again; a declined
+  // value goes back to it. False keeps the athlete on the step.
+  const checkedMax = { ...state.draft };
+  function maxesConfirmed() {
+    let ok = true;
+    for (const [key, field] of [['hangAddKg', 'maxHang20mm'], ['pullMaxKg', 'pullup1RM']]) {
+      if (confirmBelowZero(field, checkedMax[key], state.draft[key])) checkedMax[key] = state.draft[key];
+      else { state.draft[key] = checkedMax[key]; ok = false; }
+    }
+    return ok;
   }
 
   // ── Step bodies ─────────────────────────────────────────────────────────
@@ -318,7 +331,7 @@ export function openOnboarding({ onDone } = {}) {
     overlay.querySelector('[data-ob="next"]')?.addEventListener('click', () => {
       if (!stepValid()) return;
       if (state.step === 4) { create(); return; }
-      state.step++;
+      if (state.step !== 2 || maxesConfirmed()) state.step++;
       render();
     });
 

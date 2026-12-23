@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -400,4 +400,149 @@ test('[ADR-0012] REGRESSION: post-goal retest card renders and saves with just m
     assertEq(benchmarks.maxHang20mm, 24);
     assertEq(benchmarks.pullup1RM, 25, 'skipped optional pull-up must not overwrite the existing benchmark');
   } finally { root.remove(); }
+});
+
+// ─── IB-084 (ADR-0021 §4): a benchmark going below zero is checked once ───
+// -10 and 10 are one keystroke apart, and with the load chain fixed a mistyped
+// value builds a coherent assisted plan that looks like any other. Three places
+// write these benchmarks and all three ask: Profile and the retest save (here),
+// and the new-plan wizard (18-onboarding-view.js).
+
+function mountProfile(benchmarks) {
+  resetStorage();
+  Storage.setGlobalBenchmarks(benchmarks);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  renderProfile(root);
+  const toggle = () => root.querySelector('[data-bench-toggle]').click(); // Edit ↔ Done
+  return {
+    root, toggle,
+    saveEdit(values) {
+      if (!root.querySelector('[data-bench-input]')) toggle();
+      for (const [field, v] of Object.entries(values)) {
+        const inp = root.querySelector(`[data-bench-input="${field}"]`);
+        inp.value = String(v);
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      toggle();
+    }
+  };
+}
+
+test('[IB-084] Profile asks once when a benchmark goes below zero, then never while it stays there', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  const c = stubConfirm(true);
+  try {
+    p.saveEdit({ maxHang20mm: 12 });
+    assertEq(c.asked.length, 0, 'an added-weight edit asks nothing');
+    p.saveEdit({ maxHang20mm: -10 });
+    assertEq(c.asked.length, 1, 'crossing below zero asks exactly once');
+    assert(c.asked[0].includes('Below zero means assisted — you need help to hold the edge. Is that right?'),
+      `the hang question is ADR-0021's wording, got "${c.asked[0]}"`);
+    assertEq(Storage.get().benchmarks.maxHang20mm, -10, 'accepted → saved');
+    assert(!p.root.querySelector('[data-bench-input]'), 'accepted → the editor closes as usual');
+
+    p.saveEdit({ maxHang20mm: -12 });
+    p.saveEdit({ bodyweight: 71 });
+    assertEq(c.asked.length, 1, 'already assisted → not asked again');
+    assertEq(Storage.get().benchmarks.maxHang20mm, -12);
+
+    p.saveEdit({ maxHang20mm: 0 });
+    assertEq(c.asked.length, 1, 'zero is a bodyweight hang, not an assisted one');
+    p.saveEdit({ maxHang20mm: -1 });
+    assertEq(c.asked.length, 2, 'a fresh crossing asks again');
+  } finally { c.restore(); p.root.remove(); }
+});
+
+test('[IB-084] Profile: declining keeps the old benchmark, saves the rest of the edit and leaves the editor open', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  const c = stubConfirm(false);
+  try {
+    p.saveEdit({ maxHang20mm: -10, bodyweight: 72 });
+    assertEq(c.asked.length, 1);
+    assertEq(Storage.get().benchmarks.maxHang20mm, 10, 'declined → not saved');
+    assertEq(Storage.get().benchmarks.bodyweight, 72, 'the rest of the edit is saved');
+    const inp = p.root.querySelector('[data-bench-input="maxHang20mm"]');
+    assert(inp, 'the editor stays open so the value can be retyped');
+    assertEq(inp.value, '10', 'and shows the value still in force');
+    p.toggle();
+    assertEq(c.asked.length, 1, 'pressing Done again has nothing left to ask');
+    assertEq(Storage.get().benchmarks.maxHang20mm, 10);
+  } finally { c.restore(); p.root.remove(); }
+});
+
+test('[IB-084] Profile: a first-ever negative value asks too, pull-ups get their own wording, and each benchmark is answered separately', () => {
+  const p = mountProfile({ bodyweight: 70 });
+  const c = stubConfirm(true, false);
+  try {
+    p.saveEdit({ maxHang20mm: -10, pullup1RM: -8 });
+    assertEq(c.asked.length, 2, 'unset → below zero is a crossing, for both benchmarks');
+    assert(/Below zero means assisted/.test(c.asked[1]) && /pull-up/.test(c.asked[1]) && !/edge/.test(c.asked[1]),
+      `there is no edge to hold on a pull-up, got "${c.asked[1]}"`);
+    assertEq(Storage.get().benchmarks.maxHang20mm, -10, 'the accepted one is saved');
+    assertEq(Storage.get().benchmarks.pullup1RM, null, 'the declined one stays unset');
+    p.toggle();
+    assertEq(c.asked.length, 2, 'the accepted one is not asked about a second time');
+  } finally { c.restore(); p.root.remove(); }
+});
+
+function mountRetest(stored, hangKg, pullKg) {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, ...stored });
+  sessionStorage.setItem('todaySelectedDate', '2026-06-08'); // wk6 retest Mon
+  Storage.setDay('2026-06-08', {
+    sessionId: 'mon-retest',
+    exercises: [
+      { name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: hangKg } },
+      { name: '1RM weighted pull-up', kind: 'test', actual: { kg: pullKg } }
+    ]
+  });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  renderToday(root);
+  return root;
+}
+const savedMaxes = () => {
+  const { maxHang20mm, pullup1RM, history } = Storage.get().benchmarks;
+  return [maxHang20mm, pullup1RM, history.length];
+};
+
+test('[IB-084] the retest save asks before a benchmark goes below zero, and declining saves nothing', () => {
+  const root = mountRetest({ maxHang20mm: 2, pullup1RM: 20 }, -4, 22);
+  const c = stubConfirm(false, true);
+  try {
+    root.querySelector('[data-retest-benchmark]').click();
+    assertEq(c.asked.length, 1, 'the retest kg stepper has no minimum, so this path can cross zero too');
+    assert(/hold the edge/.test(c.asked[0]), `got "${c.asked[0]}"`);
+    assertEq(savedMaxes(), [2, 20, 0], 'declined → neither the benchmarks nor the retest history move');
+    const again = root.querySelector('[data-retest-benchmark]');
+    assert(again, 'the button stays, so a corrected kg can still be saved');
+    again.click();
+    assertEq(savedMaxes(), [-4, 22, 1], 'accepted → saved, with one history entry');
+  } finally { c.restore(); root.remove(); }
+
+  // The pull-up on its own, declined: the hang result must not be saved alone.
+  const pullRoot = mountRetest({ maxHang20mm: 2, pullup1RM: 3 }, 4, -5);
+  const p = stubConfirm(false);
+  try {
+    pullRoot.querySelector('[data-retest-benchmark]').click();
+    assertEq(p.asked.length, 1);
+    assert(/pull-up/.test(p.asked[0]) && !/edge/.test(p.asked[0]), `got "${p.asked[0]}"`);
+    assertEq(savedMaxes(), [2, 3, 0]);
+  } finally { p.restore(); pullRoot.remove(); }
+});
+
+test('[IB-084] REGRESSION: one tap on Save as Benchmark saves once and asks once, however often Today re-rendered', () => {
+  // The listener sat on the view root, which outlives every re-render, so it
+  // stacked: after four renders one tap wrote four history entries (and a retest
+  // compared with itself reads as "no improvement") — and would ask four times.
+  const root = mountRetest({ maxHang20mm: 2, pullup1RM: 20 }, -4, 22);
+  const c = stubConfirm(true);
+  try {
+    for (let i = 0; i < 3; i++) renderToday(root);
+    root.querySelector('[data-retest-benchmark]').click();
+    assertEq(savedMaxes(), [-4, 22, 1], 'one tap, one history entry');
+    assertEq(c.asked.length, 1, 'one tap, one question');
+  } finally { c.restore(); root.remove(); }
 });

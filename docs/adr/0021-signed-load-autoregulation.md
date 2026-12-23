@@ -1,6 +1,6 @@
 # Autoregulation on a signed load: the adjustment chain works in added-kg space, and inverts its multipliers on an assisted benchmark
 
-**Status:** Accepted — decided 2026-08-25 via `/grill-queue` ([issue #83](https://github.com/slm37102/simple-climbing-training-planner/issues/83)). Graduated from IB-084; adjudicates KG-B23. Build via `/to-spec → /to-tickets → PR` (changes prescribed kg → trip-wire 2).
+**Status:** Implemented — decided 2026-08-25 via `/grill-queue` ([issue #83](https://github.com/slm37102/simple-climbing-training-planner/issues/83)); built 2026-12-23, with four corrections in the addendum below. Graduated from IB-084; adjudicates KG-B23.
 
 ## Context
 
@@ -61,7 +61,7 @@ On the **positive** path the shipped targets-hit step moves true intensity far l
 
 ## Consequences
 
-- **Positive-path behaviour is byte-identical.** Verified: `+12 kg` with layoff → `10`, with targets-hit → `12.5`, both unchanged. This ADR cannot move a load for an athlete whose benchmarks are positive, which is this athlete's normal state.
+- **Positive-path behaviour is byte-identical.** Verified: `+12 kg` with layoff → `10`, with targets-hit → `12.5`, both unchanged. ~~This ADR cannot move a load for an athlete whose benchmarks are positive, which is this athlete's normal state.~~ **Corrected 2026-12-23: what matters is the sign of the *load*, not of the benchmark** — see the addendum.
 - The fix is contained to `resolveEffective` (`js/loads.js`), so every caller inherits it by construction — the same reasoning `resolveForDay` already states, and the reason this is not done in the two `js/views/today.js` call sites.
 - No schema change, and no new constant: reflection reuses the existing multipliers rather than introducing an assisted-specific one.
 - ADR-0013's "negative benchmarks become naturally correct under this math" now holds for the whole chain, not just the band. The KG-B11a clamp stays belt-and-braces.
@@ -74,3 +74,23 @@ Changes prescribed kg → **trip-wire 2**; ships via `/to-spec → /to-tickets �
 - clamp guard: from `−12`, Push stops at `−11.5` and never passes `baseMax −10`;
 - **positive control unchanged**: `+12` with layoff → `10`, with targets-hit → `12.5`;
 - autoregulation is live on the assisted branch — different RPE inputs must produce different answers (the current `−21`-for-everything collapse is the bug being pinned against).
+
+## Addendum (2026-12-23) — built, with four corrections
+
+**What was built.** `scaleLoad` in `js/loads.js` applies every multiplier in `resolveEffective`, and the `+5%` cap: `kg × m` at or above zero, `kg × (2 − m)` below it. The reason trail is shown to the athlete (IB-041), so on an assisted load it names the effect ("15% more assistance") instead of `×0.85` or `+2.5%`, which would describe arithmetic that no longer happens. Every number in the Build section is pinned by an `[IB-084]` case in `tests/cases/11-loads-taper.js`.
+
+None of the corrections changes the decision. Three fix claims this ADR made; the fourth widens §4.
+
+**1. A positive benchmark does not mean a positive load.** Under ADR-0013's total-load math a light band on a small positive benchmark lands below bodyweight. At 70 kg bodyweight the Base max-hang midpoint is assisted for any benchmark under about `+14.8 kg`, and the Base pull-up midpoint for any 1RM under about `+19.2 kg`. The new-plan wizard's own default (`+10` max-hang) gives a Base band of `−6 … −2 kg`, where a Lighter day used to return `−3.5` (less help than the `−4` of a Normal day) and now returns `−4.5`. So the inversion was reachable by an ordinary athlete, not only an assisted-benchmark one, and those loads do change. That is why the reflection is keyed on the load being multiplied. What does hold, checked by running the old and new `resolveEffective` side by side over 8.4 million input combinations: no load at or above zero changes, and neither does its reason trail.
+
+**2. The "before" columns show each lever alone, before the cap.** What the app displayed from `−20 kg` was `−21` for every row, "nothing to adjust" included, except the layoff, which came out at `−18`. A day with nothing to adjust now holds at `−20`.
+
+**3. A slip from `10` to `−10` is one stray minus sign in the typed field**, not two stepper taps: the steppers move 1 kg a tap, so that route takes twenty. The case for asking is unchanged.
+
+**4. Profile is not the only place a benchmark is written.** The new-plan wizard writes both, and so does "Save as Benchmark" after a retest, whose kg stepper has no minimum. All three now ask, through `confirmBelowZero` in `js/ui.js`. Pull-ups have no edge to hold, so theirs reads "you need help to do a single pull-up". The question comes up only when a benchmark goes from unset or `≥ 0` to below zero. Answering no never saves the value: Profile keeps the stored one, saves the rest of the edit and leaves the editor open; the wizard puts the previous value back and stays on the step; the retest saves nothing, so a corrected kg can be saved as one history entry.
+
+**One old test had pinned the inversion.** KG-B11a's progression case reached the benchmark clamp through a layoff that moved `−10` to `−8.5`. It now reaches it through a Push day, and pins the layoff at `−11.5`.
+
+**Fixed on the way, because it would have repeated the question:** the retest-save listener sat on the view root, which outlives re-renders, so it stacked. One tap saved the retest once per render: two history entries after opening Today once from the tab bar, six after three visits. The retest-plateau signal (ADR-0014) compares the last two entries, so it compared a retest with itself and reported "no improvement". Entries already stored twice are left alone, and the signal comes right at the next retest.
+
+**Still open, on both signs:** because the chain works on added kg (§2), every lever shrinks as the load nears bodyweight. Below 10 kg the targets-hit step is under a quarter of a kilo and rounds away. The back-off levers fade too: from `−4 kg`, a 60-day layoff adds only 0.5 kg of help. That is the added-versus-total question IB-086 ([#85](https://github.com/slm37102/simple-climbing-training-planner/issues/85)) asks about progression, and it is left to that decision.

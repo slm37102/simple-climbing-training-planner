@@ -32,6 +32,15 @@ export function resetStorage() {
   Storage.reset();
 }
 
+// Answers window.confirm() for one test and records what was asked: each question
+// takes the next answer, and the last one repeats. Call restore() in a finally.
+export function stubConfirm(...answers) {
+  const real = window.confirm;
+  const asked = [];
+  window.confirm = (msg) => { asked.push(msg); return answers[Math.min(asked.length, answers.length) - 1]; };
+  return { asked, restore() { window.confirm = real; } };
+}
+
 export async function runAll() {
   const results = document.getElementById('results');
   const summaryEl = document.getElementById('summary');
