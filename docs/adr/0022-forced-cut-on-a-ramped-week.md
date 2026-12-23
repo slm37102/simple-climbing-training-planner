@@ -1,6 +1,6 @@
 # The readiness-trend forced cut is a deload week: it scales the authored template, and the Base ramp does not count it
 
-**Status:** Accepted — decided 2026-08-26 via `/grill-queue` ([issue #84](https://github.com/slm37102/simple-climbing-training-planner/issues/84)). Graduated from IB-085; adjudicates KG-B24. Build via `/to-spec → /to-tickets → PR` (trip-wire 1).
+**Status:** Implemented — decided 2026-08-26 via `/grill-queue` ([issue #84](https://github.com/slm37102/simple-climbing-training-planner/issues/84)); built 2026-12-23. Graduated from IB-085; adjudicates KG-B24. Where the text below gives a cut ARC session as 18 min, the app gives 20: see the [addendum](#addendum-2026-12-23--built-with-one-correction).
 
 ## Context
 
@@ -92,3 +92,24 @@ Trip-wire 1 (`js/program.js`). Pin with an `[IB-085]` regression:
 - the cut week carries **only** the early-cut note, with no ramp note;
 - `originalTarget` on a cut ramped week equals the **authored** target, never the ramped one;
 - a scheduled deload week is unchanged (`35 → 20 → 40`), guarding the correction in §3.
+
+## Addendum (2026-12-23) — built, with one correction
+
+Built as decided: `hardPhasePos(pattern, weekIdx, cutWeeks)` takes the set of forced-cut weeks, `build()` derives it from `settings.earlyVolumeCuts`, and no pass guard changed. A before/after sweep of the plan space found no difference on any day of a plan with no accepted cut.
+
+**Correction: a cut ARC session is 20 min, not 18.** `scaleTarget` rounds minutes to the nearest 5, so 30 × 0.6 gives 20. A scheduled deload gives the same 20, so the decision to match it stands and only the number was wrong; §3's own `35 → 20 → 40` trace already shows it.
+
+| | as written above | in the app |
+|---|---|---|
+| ARC on a scheduled deload or a forced cut | 18 min (60%) | 20 min (67%) |
+| ARC, cut in hard Base week 2 | `30 → 18* → 35 → 35 → 40 → 40` | `30 → 20* → 35 → 35 → 40 → 40` |
+| ARC jump out of the cut week, either option | 1.94× | 1.75× |
+
+The flash-pyramid and route-pyramid figures are right.
+
+**Spill-over days need the per-day flag as well as the week rule.** When an accepted range runs into the next week, that week is not the cut week, so it keeps its ramp position, and its days inside the range would have been ramped and then cut: the defect this ADR fixes. So the ramp pass gives a day no position when its own `forceVolumeCut` is set. The rest of that week ramps at the step the cut week missed.
+
+**Edges of the start-week rule, left as decided:**
+
+- *Mid-week acceptance.* Sessions already trained earlier in the cut week show the authored target instead of the ramped one when looked back at. What was logged is unchanged.
+- *Sunday acceptance.* The start week is the one just trained, not the one about to be cut. Later weeks usually come out the same, with two exceptions. If the start week falls before the plan or at the end of a Build block, the fully cut week still counts and the ramp after it can run one step high. If the next week is a scheduled deload, the accepted cut changes no session but a later week can ramp one step low.
