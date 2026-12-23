@@ -84,7 +84,7 @@ Built as decided. What the build added or found:
 
 1. **The note is chosen from the session's cut notes, not from `originalTarget`.** Most cut Mondays are hangs and pull-ups, with no climbing exercise to carry the stamp, and their readiness note used to claim that climbing targets had been scaled. The volume guard itself keys on `originalTarget`, as decided.
 2. **A partly cut session does not occur**, so there are two notes and not three. Every cut pass stamps every exercise that has a target: across all plan shapes, 0 of 26,965 cut-and-Lighter sessions were mixed. If a later pass ever adds an uncut exercise to a cut day, that exercise is scaled and its own card says "Readiness target", while the session note stays with intensity.
-3. **The 30/30 → 60/60 swap is not moot, as assumed above.** An accepted early cut (ADR-0014) can land on a Peak Thursday. The swap then replaces the cut 30/30 with the full 20-minute 60/60 and drops the early-cut note, so that day's volume is not cut at all. This was already so and is unchanged here, because the decision keeps the swap as it is. It needs its own decision.
+3. **The 30/30 → 60/60 swap is not moot, as assumed above.** An accepted early cut (ADR-0014) can land on a Peak Thursday. The swap then replaces the cut 30/30 with the full 20-minute 60/60 and drops the early-cut note, so that day's volume is not cut at all. This was already so and is unchanged here, because the decision keeps the swap as it is. It needs its own decision. *(Fixed later the same day, IB-098: the swap still happens, and the cut is now made on the 60/60 too, so that Thursday has 10 minutes of it. ADR-0014 gives the cut to all of the coming week's sessions, and the banner the athlete accepted says so.)*
 
 ---
 

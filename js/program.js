@@ -1117,13 +1117,15 @@ function applyReadinessLighter(session) {
 // is byte-identical to whatever Build would prescribe that week.
 function applyPeakLacticSwap(session) {
   if (session?.sessionId !== 'thu-3030-lactic') return null;
-  return {
+  const swapped = {
     sessionId: session.sessionId,
     label: session.label,
     energySystem: 'Aerobic power',
     exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
     readinessNote: 'Readiness: lighter — swapped 30/30 lactic for 60/60 threshold (ADR-0015).'
   };
+  // An accepted early cut (ADR-0014) was made on the 30/30 that is gone now, so make it here.
+  return session.deloadNote ? { ...applyDeloadVolume(swapped), deloadNote: session.deloadNote } : swapped;
 }
 
 // ============== Weekly finger-density guard (ADR-0016) ==============

@@ -70,6 +70,17 @@ test('[ADR-0015] Lighter day on Peak-Thursday sport-flavor swaps 30/30 lactic fo
   assertEq(swapped, buildSport.exercises.find(e => e.kind === 'circuit'));
 });
 
+test('[IB-098] an accepted early cut holds on the day a Lighter check-in swaps 30/30 for 60/60', () => {
+  const cut = [{ from: '2026-07-06', to: '2026-07-13' }];
+  const plan = earlyVolumeCuts => ({ focus: 'sport', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, earlyVolumeCuts } });
+  const on = (cuts, label) => Program.build(plan(cuts), '2026-07-09', null, label && { label });
+  const full = on([], 'lighter'), lighter = on(cut, 'lighter'), asked = on(cut, 'suggestRest');
+  assertEq([on(cut).sessionId, full.exercises[0].name, full.exercises[0].prescribedTarget.value], ['thu-3030-lactic', '60/60 intervals', 20], 'fixture');
+  assertEq([lighter.exercises[0].name, lighter.exercises[0].prescribedTarget.value, lighter.exercises[0].originalTarget.value], ['60/60 intervals', 10, 20], 'cut once, minutes rounded to 5');
+  assertEq(lighter.notes, [on(cut).deloadNote, full.readinessNote], 'and the page says both');
+  assertEq(asked.exercises, lighter.exercises, 'the same when a rest day was suggested and not taken');
+});
+
 test('[ADR-0015] suggest-rest: declining keeps the planned session with Lighter levers; accepting swaps for the light template', () => {
   const plan = { settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' }, focus: 'boulder' };
   const declined = Program.build(plan, '2026-05-09', null, { label: 'suggestRest', acceptRestSwap: false });
