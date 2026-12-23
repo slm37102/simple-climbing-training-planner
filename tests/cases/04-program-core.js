@@ -557,6 +557,10 @@ test('[IB-013] a first Monday that went by without its session hands the test to
   assertEq(idOn(WEEK2, { first: { ...opened, status: 'missed' } }), 'mon-cycle-test', 'opened, then marked missed');
   assertEq(idOn(WEEK2, { first: { status: 'completed', sessionId: 'readiness-rest-swap', exercises: [lift('skill', 'Drill', { done: true })] } }),
     'mon-cycle-test', 'swapped for a light day');
+  assertEq(idOn(WEEK2, { first: { ...opened, status: 'missed', exercises: [{ ...opened.exercises[0], notes: 'ill' }] } }), 'mon-cycle-test', 'a note is not a test');
+  assertEq(idOn(WEEK2, { first: { ...opened, exercises: [...opened.exercises, lift('core', 'Core', { done: true })] } }), 'mon-cycle-test', 'only the core work was done');
+  const hangsOnly = { status: 'partial', sessionId: 'mon-hangboard-base', exercises: [lift('hangboard', 'Max hangs (intro)', { kg: 5 }), lift('test', '1RM weighted pull-up')] };
+  assertEq(Program.build(cyclePlan({}, { [CYCLE_START]: hangsOnly }), WEEK2, testedOn([-3, 20, null]), null, WEEK2).label, 'Hangboard (base) + pull-up test', 'a page with only the pull-up test: hangs done, test not');
   // A comp plan's start is worked out backwards, so it is often a Monday already gone.
   assertEq(idOn(WEEK2, { settings: { anchorMode: 'compDate', startDate: null, compDate: '2026-07-26' } }), 'mon-cycle-test');
 

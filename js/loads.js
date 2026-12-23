@@ -8,7 +8,7 @@ import { daysBetween } from './dates.js';
 // loads → monitoring and must stay that way (monitoring depends on dates alone).
 import { painCheckInSignal } from './monitoring.js';
 import { armedOn, ceilingKg } from './tweak-return.js';
-import { hasEntry } from './exercise-inputs.js';
+import { wasDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const Loads = {
@@ -372,7 +372,7 @@ function sameKind(stored, exercise) {
 // can't show what was trained under another plan since then.
 function lastLifted(days, lift, tested, dateISO) {
   const done = days.filter(([d, entry]) => d < dateISO && entry?.exercises?.some(ex =>
-    liftOf(ex) === lift && (entry.status === 'completed' || hasEntry(ex)))).map(([d]) => d);
+    liftOf(ex) === lift && wasDone(entry, ex))).map(([d]) => d);
   const last = [...done, tested].filter(Boolean).sort().pop();
   return last && days.length && days[0][0] <= last ? last : null;
 }

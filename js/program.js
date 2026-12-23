@@ -8,7 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { hasEntry } from './exercise-inputs.js';
+import { hasEntry, wasDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -1112,14 +1112,18 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   if (buildPhasePattern(ctx.cycleWeeks, ctx.peakType)[ctx.weekIdx].retest) return null;
 
   // Week 2 only takes over a test that week 1 did not get: a missed, swapped or sore
-  // Monday, or a start that was already in the past, which is routine for a plan worked
-  // back from a comp date. It stops there, so not logging can never mean a max test every
-  // week.
+  // Monday, one where only the other work was done, or a start that was already in the
+  // past, which is routine for a plan worked back from a comp date. It stops there, so not
+  // logging can never mean a max test every week.
   if (ctx.weekIdx === 2) {
     const first = plan.days?.[start];
     if (!todayISO || todayISO <= start) return null;
-    const putOff = first?.sessionId === 'readiness-rest-swap' || (isSore(first) && !testsOn(first).length);
-    if (wasTrained(first) && !putOff) return null;
+    const lifts = (first?.exercises || []).filter(liftOf), tests = lifts.filter(ex => ex.kind === 'test');
+    // On a test page only the tests count, on an ordinary Monday either lift does. A Monday
+    // that had no test because of pain or a light day still has it to come.
+    const putOff = !tests.length && (isSore(first) || first?.sessionId === 'readiness-rest-swap');
+    const done = first?.status === 'completed' || (tests.length ? tests : lifts).some(ex => wasDone(first, ex));
+    if (done && !putOff) return null;
   }
 
   // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test

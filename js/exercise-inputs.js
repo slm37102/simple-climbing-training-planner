@@ -78,6 +78,12 @@ export function hasEntry(ex) {
   return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
 }
 
+// Was this exercise done that day? A session marked completed counts without numbers.
+// A note alone does not: it may well say "skipped".
+export function wasDone(day, ex) {
+  return day?.status === 'completed' || !!actualHasResult(ex?.actual);
+}
+
 // Returns true when an actual object has at least one logged value.
 // Used by Today (progress count) and Calendar (day-completed indicator).
 export function actualHasResult(actual) {

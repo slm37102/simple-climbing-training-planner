@@ -87,6 +87,7 @@ test('[IB-013] a mid-range start takes the layoff cut too, counted from the last
   assertEq(on('2026-10-05', { '2026-09-28': hung(5, 'mon-hangboard-base') }).suggestedKg, 14.5, 'hangs in another session count');
   assertEq(on('2026-10-05', { '2026-09-28': { ...hung(5, 'mon-hangboard-base'), exercises: [{ kind: 'pullup', actual: { kg: 20 } }] } }).suggestedKg, 13, 'pull-ups do not');
   assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'missed', exercises: [{ kind: 'hangboard', actual: {} }] } }).suggestedKg, 13, 'nor does a day that was only opened');
+  assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'partial', exercises: [{ kind: 'hangboard', actual: {}, notes: 'skipped, finger sore' }] } }).suggestedKg, 13, 'nor a note');
   assertEq(on('2026-10-05', { '2026-09-28': { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ kind: 'hangboard', actual: {} }] } }).suggestedKg, 14.5, 'a session marked completed does');
 
   // No test and no last load either: the first Build hangs ever, after a month off.

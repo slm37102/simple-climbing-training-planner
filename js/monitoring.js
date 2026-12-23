@@ -103,6 +103,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
 // Base are one block apart, so two flat ones in a row are not two flat cycles.
 export function retestTrajectorySignal(history) {
   const h = (history || []).filter(e => e && e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (h.length < 2) return null;
   const latest = h.pop();
   const prev = h.filter(e => !!e.cycleStart === !!latest.cycleStart).pop();
   if (!prev) return null;

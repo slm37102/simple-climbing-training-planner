@@ -29,7 +29,7 @@ A stronger athlete started below the range. A weaker one started above it: 12 kg
 - Only the hang fresh, which is what the retest after a goal ([ADR-0012](0012-benchmark-refresh-slots.md)) leaves behind: the usual hangs, and a pull-up test in place of the pull-ups.
 - Only the pull-up fresh: both are tested. This is rare. It takes a retest during a finger-tweak return, which has no hang test.
 
-**3. A test that did not happen moves to the second Monday, once.** That covers a missed Monday, one swapped for a light day, one with a sore finger or elbow, and a plan worked back from a comp date whose first Monday is already gone. It stops there. Otherwise someone who trains but doesn't log would be asked for a max test every week.
+**3. A test that did not happen moves to the second Monday, once.** That covers a missed Monday, one swapped for a light day, one with a sore finger or elbow, one where only the core and S&C work got done, and a plan worked back from a comp date whose first Monday is already gone. It stops there. Otherwise someone who trains but doesn't log would be asked for a max test every week.
 
 **4. Some first Mondays have no test.**
 
@@ -39,7 +39,7 @@ A stronger athlete started below the range. A weaker one started above it: 12 kg
 
 **5. The newest test sets the loads.** When a lift has been tested since the last session of that kind, the load of that session is set aside, and the next one starts in the middle of the range for the new max. This holds for every saved test, so from the second cycle on the retest at the end of Base does it too. Sets logged on the day of the test stand.
 
-**6. A start in the middle of the range takes the layoff cut too.** Until now only a load that was carried over did ([ADR-0008](0008-missed-session-replanning.md)). Without this, a test followed by three weeks off would have led straight back to full loads. The days are counted from the last time the lift was done in any form: sets in any session, or a test. If the plan's log does not reach back that far, nothing is cut, as before.
+**6. A start in the middle of the range takes the layoff cut too.** Until now only a load that was carried over did ([ADR-0008](0008-missed-session-replanning.md)). Without this, a test followed by three weeks off would have led straight back to full loads. The days are counted from the last time the lift was done in any form: sets in any session, or a test. A note alone is not enough, because it may say "skipped". If the plan's log does not reach back that far, nothing is cut, as before.
 
 **7. After a break, the test stops earlier.** It can follow weeks off that the app never saw. So the text says: after 10 or more days without the lift, keep a few seconds or a rep in reserve (RPE 8.5, not the usual 9.5 cap). A max that reads a little low only makes the first loads lighter. The page also asks for a bodyweight check, because every load depends on it.
 
