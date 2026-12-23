@@ -31,6 +31,14 @@ A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — s
 
 A **deload Monday session at the end of the Base phase** that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
 
+## Finger-tweak return
+
+A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus and max-hang tests are switched off, and volume is left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
+
+## Tweak ceiling
+
+The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. The return ends when it reaches the current phase's own hang band (with several plans running, the heaviest one's). It can only ever lower a suggested load.
+
 ## Load percentage (hangboard / pull-up)
 
 Every `loadPctRange`/`pctRange` in the session library is a percentage of **total system load** — bodyweight plus the stored added-kg benchmark — not the added weight alone (`docs/adr/0013-total-load-intensity-convention.md`). `added = pct × (bodyweight + benchmark) − bodyweight`. Bodyweight is therefore required to compute a kg range at all; the app never falls back to the older added-only math.

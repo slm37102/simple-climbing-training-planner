@@ -203,7 +203,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .gap-note{background:rgba(138,147,166,.1);border:1px solid rgba(138,147,166,.4);color:var(--text2);border-radius:11px;padding:10px 13px;font:600 12px 'Archivo';margin-top:10px}
 .gap-note p{margin:0;font:inherit;color:inherit}
 .gap-note.major{background:rgba(240,96,122,.1);border:1px solid rgba(240,96,122,.4);color:var(--peak)}
-.gap-note.major .row button{font:700 11px 'Archivo'}
+.gap-note.major .row button,.gap-note.major .row .ghost{font:700 11px 'Archivo'}
 
 /* Date nav */
 .date-nav-card{display:flex;align-items:center;gap:8px;padding:0}
@@ -344,6 +344,28 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .review-rows .rr .rk{font:500 13px 'Archivo';color:var(--muted)}
 .review-rows .rr .rv{font:700 13px 'Archivo'}
 .feature-li{display:flex;gap:11px;align-items:center;font:500 13px 'Archivo';color:var(--text2)}
+
+/* ── Finger-tweak return (ADR-0017) ────────────────────── */
+/* The red-flag screen is a real <dialog> in the wizard's clothes: undo the browser's box. */
+dialog.wizard{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;color:var(--text)}
+dialog.wizard p,dialog.wizard li{font:500 14px/1.45 'Archivo';color:var(--text2)}
+dialog.wizard p.muted{font-size:12px;color:var(--muted)}
+dialog.wizard a,.signal-row a{color:var(--accent)}
+dialog.wizard h1:focus{outline:none}
+dialog.wizard ul{padding-left:20px}
+dialog.wizard li{margin:7px 0}
+.tweak-flags b{color:var(--text)}
+.tweak-flags li::marker{color:var(--bad)}
+.tweak-card{border-color:rgba(224,165,60,.4)}
+.tweak-card p{margin:0 0 9px;font:400 13px/1.45 'Archivo';color:var(--text2)}
+.tweak-card .tweak-status{font-weight:700;color:var(--warn)}
+.tweak-card .field{margin:4px 0 14px}
+.tweak-card details{font:400 12px/1.45 'Archivo';margin-bottom:10px}
+.tweak-card .row button,.tweak-card .row .ghost{font-size:11px}
+.tweak-card [hidden]{display:none}
+/* Log signals: the message gets its own line, or an accept button squeezes it to a column. */
+.signal-row{flex-wrap:wrap}
+.signal-row .b-name{flex:1 1 100%}
 
 /* Mini calendar (wizard / plan form date picker) */
 .dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:4px}

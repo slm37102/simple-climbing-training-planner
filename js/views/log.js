@@ -7,6 +7,7 @@ import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today } from '../dates.js';
 import { escHtml as esc, safeColor } from '../ui.js';
+import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
 export function renderLog(root) {
   let activeTab = 'feed';
@@ -121,7 +122,8 @@ export function renderLog(root) {
       days: Storage.listDays(activePlan.id),
       benchmarkHistory: Storage.get().benchmarks?.history,
       dayLog,
-      asOfIso
+      asOfIso,
+      tweakArmed: tweakArmed(asOfIso)
     });
     const active = Object.entries(signals).filter(([, sig]) => sig);
     if (!active.length) { el.innerHTML = ''; return; }
@@ -129,9 +131,9 @@ export function renderLog(root) {
       <h2 style="margin:0 0 10px">Signals</h2>
       <div class="bench-rows">
         ${active.map(([key, sig]) => `
-          <div class="bench-row" data-log-signal="${key}">
-            <div class="b-name" style="max-width:75%">⚠ ${esc(sig.message)}${
-              sig.href ? ` <a href="${esc(sig.href)}" target="_blank" rel="noopener">${esc(sig.action)} →</a>`
+          <div class="bench-row signal-row" data-log-signal="${key}">
+            <div class="b-name">⚠ ${esc(sig.message)}${
+              sig.href ? ` <a href="${esc(sig.href)}" target="_blank" rel="noopener">${esc(sig.hrefLabel || sig.action)} →</a>`
                 : sig.action && !Monitoring.signalHasAccept(sig) ? ` <span class="muted">→ ${esc(sig.action)}</span>` : ''
             }</div>
             ${Monitoring.signalHasAccept(sig) ? `<button class="mini-btn" type="button" data-log-signal-accept="${key}">${esc(sig.action)}</button>` : ''}
@@ -142,16 +144,20 @@ export function renderLog(root) {
     el.querySelectorAll('[data-log-signal-accept]').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.logSignalAccept;
+        if (Monitoring.acceptNeedsRedFlagScreen(signals[key])) {
+          openRedFlagScreen({ onArmed: renderSignalsPanel });
+          return;
+        }
         const patch = Monitoring.acceptSettingsPatch(signals[key], activePlan.settings, asOfIso);
         if (patch) Storage.setPlanSettings(activePlan.id, patch);
-        Storage.setDay(activePlan.id, asOfIso, Monitoring.dismissPatch(Storage.getDay(activePlan.id, asOfIso), key));
+        Storage.setDay(activePlan.id, asOfIso, Monitoring.dismissPatch(Storage.getDay(activePlan.id, asOfIso), key, signals[key]));
         renderSignalsPanel();
       });
     });
     el.querySelectorAll('[data-log-signal-dismiss]').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.logSignalDismiss;
-        Storage.setDay(activePlan.id, asOfIso, Monitoring.dismissPatch(Storage.getDay(activePlan.id, asOfIso), key));
+        Storage.setDay(activePlan.id, asOfIso, Monitoring.dismissPatch(Storage.getDay(activePlan.id, asOfIso), key, signals[key]));
         renderSignalsPanel();
       });
     });

@@ -8,8 +8,10 @@
 //
 // optional: true on an exercise → hide all numeric inputs; show "Done ✓" checkbox only.
 // kind === 'antagonist-block' → no inputs at all (composite item; uses notes).
+// kind === 'switched-off'     → holds the place of an exercise the finger-tweak
+//                               return turned off (ADR-0017); nothing to log.
 
-const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core']);
+const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core', 'switched-off']);
 const KG_KINDS       = new Set(['hangboard', 'pullup', 'test']);
 // Climbing-kind exercises carry a single concrete prescribedTarget (see
 // js/program.js) instead of a separate sets+reps pair — one count input,

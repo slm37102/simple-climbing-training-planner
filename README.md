@@ -64,8 +64,9 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Power-endurance** runs a two-band model (`docs/adr/0006`): 60/60 threshold intervals in Build (sport weeks), 30/30 lactic sharpening only in the final ≤4 weeks, with interval rest tightening 5s/week toward the goal.
 - **Hybrid focus mixes within the week, not across it**, in Base/Build (`docs/adr/0010`) — e.g. Saturday alternates a boulder format with a sport format week to week rather than the whole week flipping identity.
 - **Loads are % of total system load** (bodyweight + benchmark), not added weight alone (`docs/adr/0013`) — a set bodyweight benchmark is required before hangboard/pull-up kg can be computed.
-- **Load resolution**: prev-actual → layoff decay (guards against resuming at full load after a break) → auto-adjust ±5% (or +2.5% on a hit-target streak) by RPE → readiness multiplier (×0.85/1.0/1.05, or a rest suggestion), capped at +5% upward per session. No deload step here — deload is a volume cut, not an intensity cut.
+- **Load resolution**: prev-actual → layoff decay (guards against resuming at full load after a break) → auto-adjust ±5% (or +2.5% on a hit-target streak) by RPE → readiness multiplier (×0.85/1.0/1.05, or a rest suggestion), capped at +5% upward per session → the finger-tweak cap, if a return is running. No deload step here — deload is a volume cut, not an intensity cut.
 - **Readiness gating** (`docs/adr/0015`) can scale down or swap a finger-loading session based on the day's readiness check-in, independent of the deload cadence — both can apply to the same day.
+- **Finger-tweak return** (`docs/adr/0017`): a red pain check-in offers a state that caps hangs at 85% of max total load, open-hand, and switches campus and max-hang tests off. The cap rises one point a week while pain check-ins stay clear. A red-flag check comes first, and it can also be started by hand.
 - **Antagonist block** (push-ups / rows / wrist extensors / farmer's carry) plus a standalone **Core** exercise on Monday main days; auto-dropped during deloads.
 - **Campus board** is gated to Peak boulder weeks only. **ARC** sessions appear on sport-emphasis Saturdays during Base.
 - **Technique drills** (19, across footwork/positioning/reading/pacing/mental) back both the Tuesday light-day picker and the Thu/Sat warm-up picker — see `js/drills.js`.
@@ -94,6 +95,7 @@ js/app.js                Entry, router, SW registration, auth gate
 js/program.js            Macrocycle (configurable length), phase patterns, session library
 js/loads.js              Load ranges → kg, auto-adjust, readiness, layoff decay
 js/monitoring.js         Reactive drift signals (readiness trend, retest trajectory, pain-gate frequency, ...)
+js/tweak-return.js       Finger-tweak return state: the hang ceiling and its pain-gated ramp
 js/limiter.js            Informational benchmark-vs-norm readout for the Profile tab
 js/replan.js             Missed-session gap detection (feeds the Today gap banner)
 js/drills.js             Technique-drill catalog (Tuesday picker + Thu/Sat warm-up picker)
@@ -129,7 +131,7 @@ docs/deep-audit.md            Deep audit (2026-07-25) — 46 findings across coa
 docs/improvement-audit.md     Engineering audit (2026-06-24) — historical record, superseded as a tracker
 docs/trip-conversion-note.md  Converting Peak/Taper for an outdoor trip instead of a comp/gym goal
 docs/end-of-cycle-review.md   Manual walkthrough checklist after each macrocycle completes
-docs/return-from-tweak.md     Return-from-finger-tweak guide — pain gate, de-escalation, reload ramp
+docs/return-from-tweak.md     Return-from-finger-tweak guide — pain gate, de-escalation, reload ramp (partly app logic since ADR-0017)
 CONTEXT.md                    Domain glossary (repo root by convention)
 ```
 

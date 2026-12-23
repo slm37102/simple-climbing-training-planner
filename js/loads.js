@@ -7,6 +7,7 @@ import { daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
 // loads → monitoring and must stay that way (monitoring depends on dates alone).
 import { painCheckInSignal } from './monitoring.js';
+import { armedOn, ceilingKg } from './tweak-return.js';
 
 export const Loads = {
   // ===== readiness =====
@@ -152,8 +153,21 @@ export const Loads = {
     return null;
   },
 
+  // ===== Finger-tweak ceiling (ADR-0017) =====
+  // The added-kg cap a running finger-tweak return puts on this exercise, as
+  // { pct, kg }, or null when there is none. Hangs only: pull-ups load a bar, not an
+  // edge. Read from the benchmarks and the date so that no caller can forget it.
+  tweakCeilingFor({ exercise, dateISO, benchmarks = null }) {
+    if (exercise?.kind !== 'hangboard') return null;
+    const bm = benchmarks ?? Storage.get().benchmarks;
+    const state = armedOn(bm, dateISO);
+    const kg = state && ceilingKg(bm, state.ceilingPct);
+    return kg == null ? null : { pct: state.ceilingPct, kg };
+  },
+
   // Resolve effective kg for today's session, applying:
-  //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust, (4) readiness.
+  //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust, (4) readiness,
+  //   and last of all (5) the finger-tweak ceiling, when a return is running.
   // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
   // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30): holds the
   // ADR-0009 targets-hit progression for the day — the ±5% RPE thermostat still
@@ -161,7 +175,8 @@ export const Loads = {
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
+  // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -171,14 +186,22 @@ export const Loads = {
     // situation the note explains (spec §3 scopes it to "the first sessions
     // after the switch"; this bound makes it naturally transient — it clears
     // as soon as the benchmark refreshes or the working load falls in range).
+    // Not during a finger-tweak return (ADR-0017): a refresh is a max-hang test, the
+    // one thing that state exists to prevent.
     const reason = [base.conventionNote];
     const range = base.addedKgRange;
-    if (previousActualKg != null && previousActualKg > range[1]) {
+    if (!tweakCeiling && previousActualKg != null && previousActualKg > range[1]) {
       reason.push('ADR-0013: ranges re-based to total-load convention — if RPE stays in-range at loads above the new range top, your benchmark may be due for a refresh (ADR-0012 micro-retest).');
     }
 
+    // What the athlete sees. Under a finger-tweak ceiling the range is capped as well,
+    // so the card can't advertise a load the suggestion refuses to give.
+    const shown = tweakCeiling
+      ? { range: range.map(v => Math.min(v, tweakCeiling.kg)), tweakCeiling }
+      : { range };
+
     // C3: when readiness score says "rest", signal that to the UI rather than suggesting 0 kg.
-    if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, range, reason };
+    if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
 
     let kg;
     let decay = 1.0;
@@ -235,7 +258,16 @@ export const Loads = {
       reason.push(`clamped to benchmark ${base.baseMax}kg (negative-benchmark safety cap)`);
     }
 
-    return { suggestedKg: round(kg), range, reason };
+    // ADR-0017: last, and only ever downward, so everything above can take the load
+    // lower still but nothing can push it past the ceiling. It has to be a clamp on
+    // the final kg: lowering the band alone changes nothing for an athlete with
+    // history, because the seed is their last actual, not the band.
+    if (tweakCeiling && kg > tweakCeiling.kg) {
+      kg = tweakCeiling.kg;
+      reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
+    }
+
+    return { suggestedKg: round(kg), ...shown, reason };
   },
 
   // History-aware resolve: owns the "what did the athlete last do for this
@@ -269,7 +301,8 @@ export const Loads = {
       daysSincePrevious: prevDate ? daysBetween(prevDate, dateISO) : null,
       readinessMultiplier,
       benchmarks,
-      holdProgression
+      holdProgression,
+      tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks })
     });
   },
 

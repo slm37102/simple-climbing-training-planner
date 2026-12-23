@@ -8,8 +8,12 @@ import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, daysBetween } from '../dates.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../exercise-inputs.js';
-import { escHtml as esc, safeColor } from '../ui.js';
+import { escHtml as esc, safeColor, flash } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
+import {
+  tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
+  tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText
+} from './tweak-return.js';
 
 const SELECTED_DATE_KEY = 'todaySelectedDate';
 
@@ -45,9 +49,11 @@ function retestBenchmarkValues(session, date = getSelectedDate()) {
   let maxHang20mm = null;
   let pullup1RM = null;
   let pullupOptional = false;
+  let hangTested = false;
 
   session.exercises.forEach((ex, i) => {
     if (/1rm weighted pull-up/i.test(ex.name) && ex.optional) pullupOptional = true;
+    if (/max 10s hang on 20mm edge/i.test(ex.name)) hangTested = true;
     const actual = asActualObj(dayExercises[i]?.actual);
     if (!Number.isFinite(actual.kg)) return;
     if (/max 10s hang on 20mm edge/i.test(ex.name)) maxHang20mm = actual.kg;
@@ -57,9 +63,11 @@ function retestBenchmarkValues(session, date = getSelectedDate()) {
   // ADR-0012: the post-goal retest's pull-up test is optional (max hang is
   // the only mandatory measurement there) — don't block the save on a
   // skipped optional pull-up, but still require both on the Base-block
-  // retest, where pull-up isn't optional.
-  if (!Number.isFinite(maxHang20mm)) return null;
-  if (!pullupOptional && !Number.isFinite(pullup1RM)) return null;
+  // retest, where pull-up isn't optional. ADR-0017: a finger-tweak return
+  // switches the hang test off, so the pull-up is then the only result and
+  // saves on its own.
+  if (hangTested && !Number.isFinite(maxHang20mm)) return null;
+  if (!(hangTested && pullupOptional) && !Number.isFinite(pullup1RM)) return null;
   return { maxHang20mm, pullup1RM: Number.isFinite(pullup1RM) ? pullup1RM : null };
 }
 
@@ -90,6 +98,7 @@ function postGoalRetestCardHtml(session, date) {
       ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session.sessionId)).join('')}
     </div>
     ${retestBenchmarkSection(session, date)}
+    ${tweakStartHtml(date)}
   </div>`;
 }
 
@@ -271,9 +280,9 @@ function gapBannerHtml(gap) {
 }
 
 // ADR-0014: monitoring signals — advisory banners, nothing mutates without a
-// tap (same idiom as the gap banner above). Only readinessTrend has a real
-// accept mutation (the early volume cut); the others are informational
-// pointers, so their "accept" is just a dismissal.
+// tap (same idiom as the gap banner above). readinessTrend (the early volume
+// cut) and red pain (a finger-tweak return, ADR-0017) have a real accept; the
+// others are informational pointers, so their "accept" is just a dismissal.
 const SIGNAL_ORDER = ['painCheckIn', 'readinessTrend', 'rpeDrift', 'retestPlateau'];
 
 function signalsBannerHtml(signals) {
@@ -283,16 +292,17 @@ function signalsBannerHtml(signals) {
     if (!sig) return '';
     const major = sig.severity === 'red' ? ' major' : '';
     // Every signal surfaces its prescribed response (ADR-0014), not just the
-    // one with a mutation: readinessTrend gets the accept button (the only
-    // response that changes the plan); doc-pointer responses render as links
-    // (pain-red → return-from-tweak guide, retest-plateau → end-of-cycle
-    // checklist); the rest show the response as advisory text.
+    // ones that change something: those get an accept button; doc pointers
+    // render as links (red pain → return-from-tweak guide, beside its accept;
+    // retest-plateau → end-of-cycle checklist); the rest show the response as
+    // advisory text.
     let actionEl = '';
     if (Monitoring.signalHasAccept(sig)) {
       actionEl = `<button type="button" class="primary" data-signal-accept="${key}">${sig.action}</button>`;
-    } else if (sig.href) {
-      actionEl = `<a class="ghost" style="text-decoration:none" href="${sig.href}" target="_blank" rel="noopener" data-signal-link="${key}">${sig.action} →</a>`;
-    } else if (sig.action) {
+    }
+    if (sig.href) {
+      actionEl += `<a class="ghost" style="text-decoration:none" href="${sig.href}" target="_blank" rel="noopener" data-signal-link="${key}">${sig.hrefLabel || sig.action} →</a>`;
+    } else if (sig.action && !actionEl) {
       actionEl = `<span class="muted">→ ${sig.action}</span>`;
     }
     return `<div class="gap-note${major}" data-signal-banner="${key}">
@@ -334,25 +344,31 @@ function wireReadinessSwapBanner(root, date) {
   });
 }
 
-function dismissSignalForDay(date, key) {
-  Storage.setDay(date, Monitoring.dismissPatch(Storage.getDay(date), key));
+function dismissSignalForDay(date, key, sig) {
+  Storage.setDay(date, Monitoring.dismissPatch(Storage.getDay(date), key, sig));
 }
 
 function wireSignalsBanner(root, activePlan, date, signals) {
   root.querySelectorAll('[data-signal-accept]').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.signalAccept;
+      // Not dismissed on accept: it is still a red-pain day, so the advice to
+      // skip finger loading stays up (ADR-0017).
+      if (Monitoring.acceptNeedsRedFlagScreen(signals?.[key])) {
+        openRedFlagScreen({ onArmed: () => renderToday(root) });
+        return;
+      }
       // Monitoring owns what an accept DOES (the actionKey adapter) — the
       // view only persists the returned patch.
       const patch = Monitoring.acceptSettingsPatch(signals?.[key], activePlan.settings, date);
       if (patch) Storage.setPlanSettings(activePlan.id, patch);
-      dismissSignalForDay(date, key);
+      dismissSignalForDay(date, key, signals?.[key]);
       renderToday(root);
     });
   });
   root.querySelectorAll('[data-signal-dismiss]').forEach(btn => {
     btn.addEventListener('click', () => {
-      dismissSignalForDay(date, btn.dataset.signalDismiss);
+      dismissSignalForDay(date, btn.dataset.signalDismiss, signals?.[btn.dataset.signalDismiss]);
       renderToday(root);
     });
   });
@@ -375,16 +391,84 @@ function wireGapBanner(root, activePlan, gap) {
   });
 }
 
+// ADR-0014: pain check-in — distinct from generic soreness (0-10 finger/
+// elbow pain + a "worse this morning?" flag), the Silbernagel-model input.
+// Zone coloring mirrors the Silbernagel gate this input feeds (monitoring.js):
+// 0–2 fine, 3–5 hold progression, 6–10 skip finger loading. The colored track
+// + end anchors say which way the scale runs without a separate legend.
+const painZone = v => v <= 2 ? 'pz-green' : v <= 5 ? 'pz-amber' : 'pz-red';
+function painRowHtml(pain) {
+  return `
+    <div class="field">
+      <label id="pill-lbl-pain">Finger/elbow pain</label>
+      <div class="pill-group pain-scale" role="group" aria-labelledby="pill-lbl-pain" data-pill-group="pain" style="flex-wrap:wrap">
+        ${Array.from({ length: 11 }, (_, v) => v).map(v =>
+          `<button type="button" class="pill ${painZone(v)} ${pain?.value === v ? 'active' : ''}" data-pain-pill data-val="${v}" aria-pressed="${pain?.value === v}">${v}</button>`
+        ).join('')}
+      </div>
+      <div class="scale-anchors"><span>0 · no pain</span><span>10 · severe</span></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)">
+        <input type="checkbox" data-pain-worse ${pain?.settledByMorning === false ? 'checked' : ''}> Worse this morning than after yesterday's session
+      </label>
+    </div>`;
+}
+
+function wirePainRow(root, save) {
+  root.querySelectorAll('button[data-pain-pill]').forEach(p => {
+    p.addEventListener('click', () => {
+      const group = root.querySelector('[data-pill-group="pain"]');
+      group.querySelectorAll('.pill').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
+      p.classList.add('active'); p.setAttribute('aria-pressed', 'true');
+      save({ value: parseInt(p.dataset.val, 10) });
+    });
+  });
+  root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
+    save({ settledByMorning: !e.target.checked });
+  });
+}
+
+// A phone can keep this page open overnight, still labelled "Today". A morning
+// check-in would then overwrite yesterday's, and yesterday's pain may be what is
+// holding a finger-tweak cap. So a check-in first moves the page to the new day,
+// and returns true. Session entries still save to the day on screen, because a
+// late session can run past midnight.
+function newDayGuard(root, date) {
+  const drawnToday = date === todayIso();
+  return () => {
+    if (!drawnToday || date === todayIso()) return false;
+    sessionStorage.removeItem(SELECTED_DATE_KEY);
+    renderToday(root);
+    window.scrollTo(0, 0); // the date is at the top; a rest day may have no check-in to show
+    flash("It's a new day, so that tap wasn't saved. This is today's page.", 4500);
+    return true;
+  };
+}
+
+// A pain check-in can raise or clear a warning, and can move the ceiling of a
+// finger-tweak return. Only the banners are redrawn, so open cards and
+// half-typed notes are left alone, unless the ceiling moved: then the loads on
+// the page are out of date as well.
+function afterPainCheckIn(root, page) {
+  if (applyPainCheckIn(page.date)) { renderToday(root); return; }
+  const env = bannerEnv(page);
+  root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
+  wireTopBanners(root, env);
+  // The pain row sits well below the banners, so say where the advice went.
+  const advice = root.querySelector('[data-signal-banner="painCheckIn"]');
+  if (advice && advice.getBoundingClientRect().bottom < 0) flash('Pain logged — see the advice at the top', 3000);
+}
+
 // The top-of-page advisory banners (gap · monitoring signals · suggest-rest
 // swap) as data instead of a per-branch list of render/wire calls. Each is the
 // same consent-banner idiom — a condition, some copy, an accept/dismiss, a
 // persisted flag, a re-render — so adding the next one (ADR-00NN) is one entry
 // here, not an edit to every `renderToday` branch. `model(env)` returns the
 // data the banner needs (falsy = don't show); `html`/`wire` are the existing
-// implementations above, adapted. Interventions that aren't top-of-page consent
-// banners stay where they are: the retest "Save as Benchmark" lives inside the
-// session card, the pain check-in is an input row, and cycle-complete replaces
-// the whole page.
+// implementations above, adapted. The finger-tweak card is the one entry that
+// reports a running state rather than asking something. Interventions that
+// aren't top-of-page consent banners stay where they are: the retest "Save as
+// Benchmark" lives inside the session card, the pain check-in is an input row,
+// and cycle-complete replaces the whole page.
 const TOP_BANNERS = [
   {
     key: 'gap',
@@ -399,6 +483,25 @@ const TOP_BANNERS = [
     wire: (root, signals, env) => wireSignalsBanner(root, env.activePlan, env.date, signals)
   },
   {
+    key: 'tweakReturn', // ADR-0017
+    model: env => tweakCardModel(env.date),
+    // It asks for a pain check-in, so on a page without one it carries its own.
+    html: (model, env) => tweakCardHtml(model, env.painOnly ? painRowHtml(env.dayLog.readiness?.pain) : ''),
+    wire: (root, _m, env) => {
+      wireTweakCard(root, () => renderToday(root));
+      if (!env.painOnly) return;
+      const movedToNewDay = newDayGuard(root, env.date);
+      wirePainRow(root.querySelector('[data-tweak-card]'), patch => {
+        if (movedToNewDay()) return;
+        const day = Storage.getDay(env.date) || {};
+        Storage.setDay(env.date, { ...env.painOnly, ...day, readiness: { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } } });
+        afterPainCheckIn(root, env);
+        // The row was redrawn with the card, so put the keyboard back where it was.
+        root.querySelector('value' in patch ? `[data-pain-pill][data-val="${patch.value}"]` : '[data-pain-worse]')?.focus({ preventScroll: true });
+      });
+    }
+  },
+  {
     key: 'readinessSwap',
     // Only where a swap is actionable: a suggest-rest readiness tier on a
     // non-rest session the athlete hasn't already answered. (The pre-registry
@@ -410,8 +513,31 @@ const TOP_BANNERS = [
   }
 ];
 
+// What the banners decide from: the page's fixed facts plus the day's log and
+// signals, read fresh because the region also redraws by itself.
+function bannerEnv(page) {
+  const { activePlan, date, session } = page;
+  const dayLog = Storage.getDay(date) || {};
+  // ADR-0014: monitoring signals — same real-current-date restriction as the
+  // gap banner; dismissed-today signals stay hidden until they re-fire.
+  const signals = session && date === todayIso()
+    ? Monitoring.activeSignals({
+        days: Storage.listDays(activePlan.id),
+        benchmarkHistory: Storage.get().benchmarks?.history,
+        dayLog,
+        asOfIso: date,
+        tweakArmed: tweakArmed(date)
+      })
+    : null;
+  return { ...page, dayLog, signals };
+}
+
 function topBannersHtml(env) {
   return TOP_BANNERS.map(b => { const m = b.model(env); return m ? b.html(m, env) : ''; }).join('');
+}
+
+function topBannersRegionHtml(env) {
+  return `<div data-top-banners style="display:contents">${topBannersHtml(env)}</div>`;
 }
 
 function wireTopBanners(root, env) {
@@ -422,6 +548,9 @@ function wireTopBanners(root, env) {
 }
 
 export function renderToday(root) {
+  // A field saves when focus leaves it, but on iOS a tap on a button leaves focus
+  // where it was. End the edit first, or this redraw drops what was being typed.
+  if (root.contains(document.activeElement)) document.activeElement.blur();
   const activePlan = Storage.getActivePlan();
   const date = getSelectedDate();
   const realToday = todayIso();
@@ -452,11 +581,16 @@ export function renderToday(root) {
     planSwitcherHtml = `<div class="row" id="planSwitcher" style="gap:6px">${tabs}</div>`;
   }
 
+  // Pages with no session still show a running finger-tweak return: it belongs to
+  // the athlete, and a new or finished cycle must not hide it (ADR-0017).
+  const noSessionEnv = bannerEnv({ activePlan, date, painOnly: { sessionId: 'out-of-cycle' } });
+
   if (!start) {
-    root.innerHTML = dateNavHtml + planSwitcherHtml + `<div class="card"><h2>Set up your cycle</h2>
+    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Set up your cycle</h2>
       <p class="muted">Configure your active plan with a start date or comp date.</p>
       <button class="primary" onclick="location.hash='#profile'">Go to Profile</button></div>`;
     wireDateNav(root);
+    wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root, activePlan);
     wirePlanSwitcher(root, root);
     return;
@@ -471,11 +605,16 @@ export function renderToday(root) {
     // be true in; it's false only when browsing before the cycle's start).
     const postGoalSession = Program.build(activePlan, date, Storage.get().benchmarks);
     const postGoalHtml = postGoalSession?.isRetest ? postGoalRetestCardHtml(postGoalSession, date) : '';
-    const wirePostGoal = () => { if (postGoalSession?.isRetest) wire(root, date, postGoalSession, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0); };
+    const wirePostGoal = () => {
+      if (!postGoalSession?.isRetest) return;
+      wire(root, date, postGoalSession, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0);
+      wireTweakStart(root, () => renderToday(root));
+    };
 
     if (showCycleComplete) {
-      root.innerHTML = dateNavHtml + planSwitcherHtml + completionHtml + postGoalHtml;
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml + postGoalHtml;
       wireDateNav(root);
+      wireTopBanners(root, noSessionEnv);
       wireCycleComplete(root, activePlan);
       wirePlanSwitcher(root, root);
       wirePostGoal();
@@ -485,10 +624,11 @@ export function renderToday(root) {
       ? `Cycle window: ${start} → ${activePlan.settings.compDate}`
       : `Cycle starts ${start}`;
     const weeks = Program.cycleWeeksOf(activePlan.settings);
-    root.innerHTML = dateNavHtml + planSwitcherHtml + `<div class="card"><h2>Outside cycle</h2>
+    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>
       <p class="muted">${date} is outside the ${weeks}-week window. ${which}.</p>
       <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>` + postGoalHtml;
     wireDateNav(root);
+    wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root, activePlan);
     wirePlanSwitcher(root, root);
     wirePostGoal();
@@ -509,31 +649,24 @@ export function renderToday(root) {
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
 
-  // ADR-0014: monitoring signals — same real-current-date restriction as the
-  // gap banner; dismissed-today signals stay hidden until they re-fire.
-  const signals = date === realToday
-    ? Monitoring.activeSignals({
-        days: Storage.listDays(activePlan.id),
-        benchmarkHistory: Storage.get().benchmarks?.history,
-        dayLog,
-        asOfIso: date
-      })
-    : null;
-
   // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks: Storage.get().benchmarks, dateISO: date });
   const { warmup, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
 
-  const bannerEnv = { activePlan, date, gap, signals, readinessGateLabel, dayLog, session };
-  let body = dateNavHtml + planSwitcherHtml + completionHtml + headerHtml(date, ctx, session) + topBannersHtml(bannerEnv);
+  const env = bannerEnv({
+    activePlan, date, gap, readinessGateLabel, session,
+    painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
+  });
+  let body = dateNavHtml + planSwitcherHtml + completionHtml + headerHtml(date, ctx, session) + topBannersRegionHtml(env);
 
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
       <ul class="checklist">${Warmup.restRecoveryChecklist().map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)"><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
-      <p class="muted">Recovered well? It will improve tomorrow's readiness.</p></div>`;
+      <p class="muted">Recovered well? It will improve tomorrow's readiness.</p>
+      ${tweakStartHtml(date)}</div>`;
     root.innerHTML = body;
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
@@ -544,10 +677,13 @@ export function renderToday(root) {
     });
     wireDateNav(root);
     wireCycleComplete(root, activePlan);
-    wireTopBanners(root, bannerEnv);
+    wireTopBanners(root, env);
+    wireTweakStart(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
   }
+
+  if (ctx.slot.endsWith('-main') && dayLog.status !== 'completed') body += beforeTweakHtml(date);
 
   // Readiness — pill selectors (sleep / soreness / fatigue, 1–5)
   const readinessRow = (key) => `
@@ -558,27 +694,6 @@ export function renderToday(root) {
           `<button type="button" class="pill ${readiness[key]===v?'active':''}" data-pill="${key}" data-val="${v}" aria-pressed="${readiness[key]===v}">${v}</button>`
         ).join('')}
       </div>
-    </div>`;
-
-  // ADR-0014: pain check-in — distinct from generic soreness (0-10 finger/
-  // elbow pain + a "worse this morning?" flag), the Silbernagel-model input.
-  const pain = readiness.pain || null;
-  // Zone coloring mirrors the Silbernagel gate this input feeds (monitoring.js):
-  // 0–2 fine, 3–5 hold progression, 6–10 skip finger loading. The colored track
-  // + end anchors say which way the scale runs without a separate legend.
-  const painZone = v => v <= 2 ? 'pz-green' : v <= 5 ? 'pz-amber' : 'pz-red';
-  const painRow = `
-    <div class="field">
-      <label id="pill-lbl-pain">Finger/elbow pain</label>
-      <div class="pill-group pain-scale" role="group" aria-labelledby="pill-lbl-pain" data-pill-group="pain" style="flex-wrap:wrap">
-        ${Array.from({ length: 11 }, (_, v) => v).map(v =>
-          `<button type="button" class="pill ${painZone(v)} ${pain?.value === v ? 'active' : ''}" data-pain-pill data-val="${v}" aria-pressed="${pain?.value === v}">${v}</button>`
-        ).join('')}
-      </div>
-      <div class="scale-anchors"><span>0 · no pain</span><span>10 · severe</span></div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)">
-        <input type="checkbox" data-pain-worse ${pain?.settledByMorning === false ? 'checked' : ''}> Worse this morning than after yesterday's session
-      </label>
     </div>`;
 
   body += `<div>
@@ -597,7 +712,8 @@ export function renderToday(root) {
       </details>
     </div>
     <div class="card" style="margin-top:10px">
-      ${painRow}
+      ${painRowHtml(readiness.pain)}
+      ${tweakStartHtml(date)}
     </div>
   </div>`;
 
@@ -650,8 +766,9 @@ export function renderToday(root) {
   root.innerHTML = body;
   wireDateNav(root);
   wireCycleComplete(root, activePlan);
-  wireTopBanners(root, bannerEnv);
-  wire(root, date, session, ctx, multiplier);
+  wireTopBanners(root, env);
+  wireTweakStart(root, () => renderToday(root));
+  wire(root, date, session, ctx, multiplier, () => afterPainCheckIn(root, env));
   wirePlanSwitcher(root, root);
 }
 
@@ -1000,7 +1117,9 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
       // precedence) is Loads' — the view only supplies the day's context.
       holdProgression: Loads.holdProgressionFor({ ctx, dayLog }),
     });
-    const rangeStr = suggestion?.range ? `${suggestion.range[0]}–${suggestion.range[1]} kg` : '';
+    const [lo, hi] = suggestion?.range || [];
+    // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
+    let loadStr = hi == null ? '' : suggestion.tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;
     // ADR-0013: a kg range needs bodyweight AND the kind's benchmark — resolve
     // returns null (never a silent added-only fallback) when either is unset.
     // Name exactly what's missing so the empty load field isn't a mystery
@@ -1019,6 +1138,10 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
       const what = missing.length ? missing.join(' + ') : 'benchmarks';
       loadHint = `<div class="muted" style="margin:4px 0">Set your ${what} in Profile to see a suggested load.</div>`;
     }
+    // Bodyweight-only hangs get no suggested kg, but bodyweight alone can be over a
+    // finger-tweak ceiling (ADR-0017).
+    const cap = hasLoadPct ? null : Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
+    if (cap?.kg < 0) loadStr = `bodyweight with ${-cap.kg} kg off`;
     const sets = ex.sets || ex.reps || '';
     const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
     // Labeled rows instead of a single "·"-joined line — hang/rest/sets read
@@ -1026,9 +1149,10 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, sessionId) {
     // run-on sentence the athlete has to parse apart.
     prescribedStr = rxGridHtml([
       ex.hang && ['Work', ex.hang],
+      ex.grip && ['Grip', ex.grip],
       sets && ['Sets', sets],
       ex.rest && ['Rest', ex.rest],
-      rangeStr && ['Load', rangeStr],
+      loadStr && ['Load', loadStr],
       rpe && ['Target', rpe]
     ]) + loadHint;
   } else if (ex.drills) {
@@ -1077,7 +1201,7 @@ function notesField(i, value, openByDefault) {
     <textarea data-ex-notes="${i}" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
 }
 
-function wire(root, date, session, ctx, readinessMult) {
+function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   function getOrInitDay() {
     const cur = Storage.getDay(date) || {};
     return {
@@ -1112,10 +1236,13 @@ function wire(root, date, session, ctx, readinessMult) {
     Storage.setDay(date, { ...d, ...patch });
   }
 
+  const movedToNewDay = newDayGuard(root, date);
+
   // ===== Pill selectors =====
   root.querySelectorAll('.pill[data-pill]').forEach(p => {
     p.addEventListener('click', () => {
       const key = p.dataset.pill;
+      if (key !== 'sessionFeel' && movedToNewDay()) return;
       const val = parseInt(p.dataset.val, 10);
       // Toggle active state for siblings
       const group = root.querySelector(`[data-pill-group="${key}"]`);
@@ -1164,21 +1291,13 @@ function wire(root, date, session, ctx, readinessMult) {
 
   // ===== Pain check-in (ADR-0014, distinct from generic soreness) =====
   function persistPain(patch) {
+    if (movedToNewDay()) return;
     const d = getOrInitDay();
     const r = { ...d.readiness, pain: { ...(d.readiness?.pain || {}), ...patch } };
     persist({ readiness: r });
+    onPainCheckIn?.();
   }
-  root.querySelectorAll('button[data-pain-pill]').forEach(p => {
-    p.addEventListener('click', () => {
-      const group = root.querySelector('[data-pill-group="pain"]');
-      group.querySelectorAll('.pill').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
-      p.classList.add('active'); p.setAttribute('aria-pressed', 'true');
-      persistPain({ value: parseInt(p.dataset.val, 10) });
-    });
-  });
-  root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
-    persistPain({ settledByMorning: !e.target.checked });
-  });
+  wirePainRow(root, persistPain);
 
   // ===== Technique-drill category chips (KG-A9 + addendum) =====
   // Chips only control which category's pill-group is visible — no persist.
@@ -1406,7 +1525,9 @@ function wire(root, date, session, ctx, readinessMult) {
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.
     Storage.saveRetestBenchmarks({
       bodyweight: benchmarks.bodyweight ?? null,
-      maxHang20mm: values.maxHang20mm,
+      // ADR-0017: no hang test today, so leave it out. The saved max stands and
+      // the history entry reads null (not tested), not a repeat of the old max.
+      ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       // ADR-0012: a skipped optional pull-up (post-goal retest) must not
       // erase the last known pull-up benchmark with null.
       pullup1RM: values.pullup1RM != null ? values.pullup1RM : (benchmarks.pullup1RM ?? null)

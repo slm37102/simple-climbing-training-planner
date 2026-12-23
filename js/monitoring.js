@@ -75,7 +75,9 @@ function lastTwoOccurrences(days, kind, asOfIso) {
 // carry its own rpeRange (persisted alongside the actual — see
 // today.js's getOrInitDay) since a historical day's target range isn't
 // otherwise reconstructible (phases change which range applied).
-export function rpeDriftSignal(days, asOfIso) {
+// tweakArmed: a finger-tweak return is running (ADR-0017). A micro-retest is a max
+// hang, so on the hangboard the advice becomes "go lighter" until it is over.
+export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
   for (const kind of ['hangboard', 'pullup']) {
     const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
     if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
@@ -86,8 +88,9 @@ export function rpeDriftSignal(days, asOfIso) {
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 sessions in a row at the same load.`,
-        action: 'Confirm with a micro-retest before adjusting anything',
-        actionKey: 'confirm-retest'
+        ...(tweakArmed && kind === 'hangboard'
+          ? { action: 'No max test during your finger-tweak return — go lighter until the RPE is back on target', actionKey: 'go-lighter' }
+          : { action: 'Confirm with a micro-retest before adjusting anything', actionKey: 'confirm-retest' })
       };
     }
   }
@@ -119,7 +122,10 @@ export function retestTrajectorySignal(history) {
 // Silbernagel pain-monitoring model (EXTRAPOLATION from Achilles tendinopathy
 // — see docs/return-from-tweak.md): green ≤3 / amber 3-5 (hold progression) /
 // red >5 or worse-next-morning (skip finger loading today).
-export function painCheckInSignal(pain) {
+//
+// Red offers to start a finger-tweak return (ADR-0017). Once one is running there is
+// nothing left to start, so it goes back to pointing at the guide.
+export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   if (!pain || pain.value == null) return null;
   const worseNextMorning = pain.settledByMorning === false;
   if (pain.value > 5 || worseNextMorning) {
@@ -127,8 +133,9 @@ export function painCheckInSignal(pain) {
       key: 'pain-red',
       severity: 'red',
       message: "Pain above the amber zone (or worse this morning) — suggest skipping today's finger-loading exercises.",
-      action: 'See the return-from-tweak guide',
-      actionKey: 'return-from-tweak',
+      ...(tweakArmed
+        ? { action: 'See the return-from-tweak guide', actionKey: 'return-from-tweak' }
+        : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', hrefLabel: 'Read the guide' }),
       // ADR-0014: the pain-red response links the KG-A7 return-from-tweak
       // doc (the reason ticket #47 blocked #52) — served as a repo file.
       href: 'docs/return-from-tweak.md'
@@ -147,12 +154,12 @@ export function painCheckInSignal(pain) {
 }
 
 // Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso }) {
+export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, tweakArmed = false }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed }),
     retestPlateau: retestTrajectorySignal(benchmarkHistory),
-    painCheckIn: painCheckInSignal(todayPain)
+    painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
   };
 }
 
@@ -163,30 +170,41 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso }) {
 // for the caller to persist via Storage — this module never mutates anything.
 
 // Signals minus the day's dismissals, ready to render. dayLog is the asOf
-// day's stored entry (dismissals + the pain check-in both live there).
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso }) {
+// day's stored entry (dismissals + the pain check-in both live there). A
+// dismissal covers the signal it was given for: red pain after a dismissed
+// amber still shows. `true` is the shape stored before that, and covers any.
+export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
-  const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso });
-  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, dismissed[k] ? null : v]));
+  const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
+  return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, dismissed[k] === true || dismissed[k] === v?.key ? null : v]));
 }
 
-// Day-log patch recording a dismissal (persist with Storage.setDay).
-export function dismissPatch(dayLog, key) {
-  return { ...(dayLog || {}), dismissedSignals: { ...(dayLog?.dismissedSignals || {}), [key]: true } };
+// Day-log patch recording a dismissal (persist with Storage.setDay). sig: the
+// signal on screen, whose key says which level was dismissed.
+export function dismissPatch(dayLog, key, sig) {
+  return { ...(dayLog || {}), dismissedSignals: { ...(dayLog?.dismissedSignals || {}), [key]: sig?.key ?? true } };
 }
 
-// True when the signal's response mutates the plan (renders as a one-tap
-// accept); advisory/doc-link responses are dismissal-only.
+// True when the signal's response changes something (renders as an accept
+// button); advisory/doc-link responses are dismissal-only.
 export function signalHasAccept(sig) {
-  return sig?.actionKey === 'early-deload';
+  return sig?.actionKey === 'early-deload' || acceptNeedsRedFlagScreen(sig);
+}
+
+// ADR-0017: this accept must go through the red-flag screen (views/tweak-return.js)
+// and never be a bare one-tap. It starts a loading plan for a hurt finger, and a torn
+// pulley needs a professional instead. What it writes belongs to the athlete, not the
+// plan, so acceptSettingsPatch has nothing to return for it.
+export function acceptNeedsRedFlagScreen(sig) {
+  return sig?.actionKey === 'start-tweak-return';
 }
 
 // actionKey → settings patch: what accepting a signal DOES (persist with
 // Storage.setPlanSettings). ADR-0014: the readiness-trend accept cuts "the
 // coming week's sessions" — the 7 days from acceptance, whatever the
-// calendar-week boundary. Returns null for signals with no mutation.
+// calendar-week boundary. Returns null for signals that change no setting.
 export function acceptSettingsPatch(sig, settings, asOfIso) {
-  if (!signalHasAccept(sig)) return null;
+  if (sig?.actionKey !== 'early-deload') return null;
   const cur = Array.isArray(settings?.earlyVolumeCuts) ? settings.earlyVolumeCuts : [];
   return { earlyVolumeCuts: [...cur, { from: asOfIso, to: addDays(asOfIso, 7) }] };
 }
@@ -200,5 +218,6 @@ export const Monitoring = {
   activeSignals,
   dismissPatch,
   signalHasAccept,
+  acceptNeedsRedFlagScreen,
   acceptSettingsPatch
 };
