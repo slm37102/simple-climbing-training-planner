@@ -25,11 +25,11 @@ The macrocycle is anchored either by a chosen **start date** or by a **competiti
 
 ## Deload week
 
-A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — see `docs/adr/0004-deload-cadence-3-to-1.md`) inside Base and Build. A deload **drops prescribed volume ~40% while holding intensity** (load kg unchanged) — this preserves the neuromuscular stimulus while letting connective tissue recover. See `docs/adr/0003-deload-as-volume-cut.md`. The last Base deload is also a **retest** week — and because that retest is *forced* onto the final Base week, the loading run into it is the remainder of the phase arithmetic (1–4 hard weeks depending on cycle length), not always three; the "every fourth week" cadence is uniform only up to that seam. See the deload-cadence section of `docs/training-philosophy.md` for the per-cycle table.
+A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — see `docs/adr/0004-deload-cadence-3-to-1.md`) inside Base and Build. A deload **drops prescribed volume ~40% while holding intensity** (load kg unchanged) — this preserves the neuromuscular stimulus while letting connective tissue recover. See `docs/adr/0003-deload-as-volume-cut.md`. The last Base deload is also a **retest** week, except in an 8-week trip or project cycle: its Base is only two weeks long, so its one recovery and retest week is week 5, the first Peak week (`docs/adr/0024`). Because the retest is otherwise *forced* onto the final Base week, the loading run into it is the remainder of the phase arithmetic (1–4 hard weeks depending on cycle length), not always three; the "every fourth week" cadence is uniform only up to that seam. See the deload-cadence section of `docs/training-philosophy.md` for the per-cycle table.
 
 ## Retest
 
-A **deload Monday session at the end of the Base phase** that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
+A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
 
 ## Finger-tweak return
 

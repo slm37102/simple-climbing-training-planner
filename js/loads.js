@@ -137,7 +137,7 @@ export const Loads = {
   //      matters most, not "deload week". Red used to be missing here, so the sorer
   //      finger was the one that still got the step (ADR-0023).
   //   2. 'retest'     — a retest week. Beats deload because the forced
-  //      end-of-Base week sets BOTH flags, and retest is the more specific fact.
+  //      recovery week sets BOTH flags, and retest is the more specific fact.
   //   3. 'deload'     — a deload week (ADR-0009 addendum): the volume cut means
   //      the previous full week's actual clears the reduced target trivially, so
   //      without this the recovery week would earn a +2.5% step.
