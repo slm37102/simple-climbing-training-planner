@@ -49,7 +49,7 @@ export const Warmup = {
   forSession(session, opts = null) {
     if (!session) return { warmup: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
-    const isHangboard = id.startsWith('mon-hangboard') || id === 'mon-retest';
+    const isHangboard = id.startsWith('mon-hangboard') || id === 'mon-cycle-test' || id === 'mon-retest';
     const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-');
     if (session.isRest) return { warmup: [], cooldown: [], skillDrills: null };
 

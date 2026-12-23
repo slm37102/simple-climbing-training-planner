@@ -97,11 +97,15 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false } = {}) {
   return null;
 }
 
-// history: globalBenchmarks.history — each entry {maxHang20mm, pullup1RM, date}.
+// history: globalBenchmarks.history — each entry {maxHang20mm, pullup1RM, date}, and
+// cycleStart: true on the test that opens a cycle. The newest entry is compared with the
+// last one of its own sort (ADR-0025): a start test and the retest that ends the same
+// Base are one block apart, so two flat ones in a row are not two flat cycles.
 export function retestTrajectorySignal(history) {
   const h = (history || []).filter(e => e && e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
-  if (h.length < 2) return null;
-  const [prev, latest] = h.slice(-2);
+  const latest = h.pop();
+  const prev = h.filter(e => !!e.cycleStart === !!latest.cycleStart).pop();
+  if (!prev) return null;
   const measured = [];
   if (latest.maxHang20mm != null && prev.maxHang20mm != null) measured.push(latest.maxHang20mm <= prev.maxHang20mm);
   if (latest.pullup1RM != null && prev.pullup1RM != null) measured.push(latest.pullup1RM <= prev.pullup1RM);
@@ -110,7 +114,7 @@ export function retestTrajectorySignal(history) {
   if (!measured.length || measured.some(flat => !flat)) return null;
   return {
     key: 'retest-plateau',
-    message: 'Your last two retests show no improvement — two flat cycles in a row.',
+    message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement.`,
     action: "Review the end-of-cycle checklist's stimulus-rotation questions",
     actionKey: 'review-checklist',
     // Rendered by the views as a link — the checklist is a repo doc served

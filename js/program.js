@@ -7,7 +7,9 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
-import { armedOn } from './tweak-return.js';
+import { armedOn, checkIn } from './tweak-return.js';
+import { hasEntry } from './exercise-inputs.js';
+import { liftOf, lastTested } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
 export const MAX_CYCLE_WEEKS = 40;
@@ -728,6 +730,11 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
   };
 }
 
+// The two max tests every test session is built from. A result is matched to its
+// benchmark by the exercise name (max-tests.js, and the save button in today.js).
+const HANG_TEST = { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' };
+const PULLUP_TEST = { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts' };
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
@@ -740,10 +747,7 @@ function buildPostGoalRetestSession() {
     label: 'Post-goal retest',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [
-      { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
-      { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts', optional: true }
-    ]
+    exercises: [{ ...HANG_TEST }, { ...PULLUP_TEST, optional: true }]
   };
 }
 
@@ -755,8 +759,8 @@ function buildRetestSession() {
     energySystem: 'Test',
     isRetest: true,
     exercises: [
-      { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
-      { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts' },
+      { ...HANG_TEST },
+      { ...PULLUP_TEST },
       { kind:'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min' },
       { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
     ]
@@ -1069,6 +1073,88 @@ function applyDensityGuard(session) {
   return out;
 }
 
+// ============== Start-of-cycle strength test (ADR-0025) ==============
+// Week 1's Monday measures both maxes, so a cycle's loads start from what the athlete can
+// hold now, not from last cycle's numbers or a guess typed into the wizard. It replaces
+// the hangs and pull-ups of an ordinary Base Monday and leaves the core and S&C work.
+//
+// One test between cycles, not two: a lift tested in the two weeks before that Monday
+// (the post-goal retest, usually) is still fresh and is not tested again. The 14 days are
+// an app convention, unvalidated (KG-C7 posture).
+const CYCLE_TEST_FRESH_DAYS = 14;
+
+// Unlike the other tests, this one can follow a break the app never saw, so the text asks
+// for a margin then. A max that reads a little low only makes the first loads lighter.
+const CYCLE_HANG_TEST = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
+const CYCLE_PULLUP_TEST = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
+
+const wasTrained = day => day?.status === 'completed' || !!day?.exercises?.some(hasEntry);
+const testsOn = day => (day?.exercises || []).filter(ex => ex?.kind === 'test').map(liftOf);
+const isSore = day => checkIn(day) === 'flare';
+
+// What this Monday tests: 'full' (both lifts), 'pullup', or null for an ordinary Monday.
+// 'sore' is an ordinary Monday too, but one that would have been a test.
+// todayISO is the real date. Without it the answer is the plan as scheduled, which has
+// the test in week 1 and nowhere else.
+function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }) {
+  if (ctx?.slot !== 'mon-main' || ctx.weekIdx > 2) return null;
+
+  // Logged work is matched to the session by position, so a day with something on it
+  // stays what it was logged as, whatever has been tested or started since.
+  const day = plan.days?.[dateISO];
+  if (wasTrained(day)) {
+    const tests = testsOn(day);
+    return tests.includes('maxHang20mm') ? 'full' : tests.includes('pullup1RM') ? 'pullup' : null;
+  }
+
+  if (tweakReturn) return null; // it is a max hang (ADR-0017)
+  // The end-of-Base retest is next Monday and measures the same two lifts.
+  if (buildPhasePattern(ctx.cycleWeeks, ctx.peakType)[ctx.weekIdx].retest) return null;
+
+  // Week 2 only takes over a test that week 1 did not get: a missed, swapped or sore
+  // Monday, or a start that was already in the past, which is routine for a plan worked
+  // back from a comp date. It stops there, so not logging can never mean a max test every
+  // week.
+  if (ctx.weekIdx === 2) {
+    const first = plan.days?.[start];
+    if (!todayISO || todayISO <= start) return null;
+    const putOff = first?.sessionId === 'readiness-rest-swap' || (isSore(first) && !testsOn(first).length);
+    if (wasTrained(first) && !putOff) return null;
+  }
+
+  // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
+  // that week 1 didn't need. Counted up to the day before, so saving a result does not
+  // swap the page under it.
+  const fresh = lift => (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
+  const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
+  // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
+  return due && isSore(day) ? 'sore' : due;
+}
+
+function applyCycleTest(session, which) {
+  if (which === 'sore') return { ...session, testNote: 'No strength test today, because of your pain check-in.' };
+  const flags = { isRetest: true, cycleStart: true };
+  if (which === 'pullup') {
+    // The hangs keep their session id and places, so their loads carry on as usual.
+    return {
+      ...session, ...flags,
+      label: session.label.replace('S&C', 'pull-up test'),
+      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...CYCLE_PULLUP_TEST } : ex),
+      testNote: `Strength test: pull-ups only, because you tested your max hang in the last two weeks. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
+    };
+  }
+  // A max is not scaled for readiness, so a Lighter note would claim what didn't happen.
+  const { readinessNote, ...rest } = session;
+  return {
+    ...rest, ...flags,
+    sessionId: 'mon-cycle-test',
+    label: 'Strength test + S&C',
+    energySystem: 'Test',
+    exercises: [{ ...CYCLE_HANG_TEST }, { ...CYCLE_PULLUP_TEST }, ...session.exercises.filter(ex => !liftOf(ex))],
+    testNote: `Strength test: log your maxes, then tap "Save as Benchmark" to set this cycle's loads. Check your bodyweight in Profile first.`
+  };
+}
+
 // ============== Finger-tweak return (ADR-0017) ==============
 // While a declared finger-tweak return is running, take load off the finger with GRIP
 // and INTENSITY and leave VOLUME alone. That is the reverse of every cut above, on
@@ -1105,7 +1191,8 @@ function applyTweakReturn(session) {
   if (exercises.some(ex => ex.kind === 'hangboard')) {
     tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
-    tweakNote = "Finger-tweak return — hang tests are off. It doesn't scale down the boulder test: stay open-handed and skip hard crimps.";
+    tweakNote = 'Finger-tweak return — hang tests are off.'
+      + (session.cycleStart ? '' : " It doesn't scale down the boulder test: stay open-handed and skip hard crimps.");
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
@@ -1127,8 +1214,9 @@ function applyTweakReturn(session) {
 //     early cut is unramped even in the week the range spills into (ADR-0022).
 //     So a cut always scales the authored template. The readiness gate runs
 //     after every volume pass, mirroring where the kg chain applies its own
-//     readiness multiplier; the finger-tweak guard runs last of all, mirroring
-//     where that chain applies its ceiling (ADR-0017).
+//     readiness multiplier; the start-of-cycle test is laid over the result
+//     (ADR-0025); the finger-tweak guard runs last of all, mirroring where the
+//     kg chain applies its ceiling (ADR-0017).
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once. The
@@ -1138,7 +1226,7 @@ function applyTweakReturn(session) {
 //     (readiness gate). Views render target provenance from these.
 //   • A pass with something to tell the athlete writes its note field
 //     (deloadNote / taperNote / rampNote / densityNote / readinessNote /
-//     tweakNote); finishSession collects every note into session.notes[] in
+//     testNote / tweakNote); finishSession collects every note into session.notes[] in
 //     pass order. Notes are NOT mutually exclusive — a deload week can also be
 //     a Lighter readiness day (ADR-0015) — so views must render the whole
 //     array.
@@ -1219,6 +1307,15 @@ const PRESCRIPTION_PASSES = [
     }
   },
   {
+    // ADR-0025: the start-of-cycle test. It comes after the cuts and the gate because
+    // those skip a test session (isRetest): an accepted early cut must still reach this
+    // Monday's core work, and an accepted rest swap must win, which also hands the test
+    // to the next Monday.
+    name: 'cycle-start-test',
+    when: (s, env) => !!env.overrides?.cycleTest && s.sessionId.startsWith('mon-hangboard'),
+    apply: (s, env) => applyCycleTest(s, env.overrides.cycleTest)
+  },
+  {
     // ADR-0017: finger-tweak return. Cuts no volume, so the one-cut rule above is
     // untouched. It must stay after finger-density-guard: switching campus off can
     // drop a week under the near-max-day limit, and a guard that then un-fired
@@ -1231,7 +1328,7 @@ const PRESCRIPTION_PASSES = [
 
 // Note fields collected into session.notes[], in pass order (sunHint last —
 // it's written by the sun-optional builder, not a pass).
-const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'tweakNote', 'sunHint'];
+const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'testNote', 'tweakNote', 'sunHint'];
 
 // Single exit for prescribeForContext: every session leaves as a fresh copy
 // (shared constants like REST_DAY/LIGHT_DAY must not escape by reference),
@@ -1379,7 +1476,8 @@ export const Program = {
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
   // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017).
+  // finger-tweak return is running on this date (ADR-0017). { cycleTest }: which lifts
+  // this Monday tests, 'full' or 'pullup', or 'sore' if pain put the test off (ADR-0025).
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1492,7 +1590,9 @@ export const Program = {
   // week holding each range's START date, exactly one per acceptance.
   // readinessCtx (ADR-0015, optional): { label: 'lighter'|'suggestRest'|'push'|'normal', acceptRestSwap }
   // — label maps from Loads.computeReadinessMultiplier's key; 'push'/'normal'/absent are no-ops.
-  build(plan, dateISO, benchmarks = null, readinessCtx = null) {
+  // todayISO (ADR-0025, optional): the real date, so a start-of-cycle test that week 1
+  // missed can move to week 2. Pages pass it; without it you get the plan as scheduled.
+  build(plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {
     const start = this.effectiveStart(plan?.settings);
     const ctx = this.resolveDate(dateISO, start, this.cycleWeeksOf(plan?.settings), plan?.settings?.peakType);
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
@@ -1501,12 +1601,14 @@ export const Program = {
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched.
     const forcedCutWeeks = new Set(cuts.map(r => Math.floor(daysBetween(start, r.from) / 7) + 1));
+    const tweakReturn = !!armedOn(benchmarks, dateISO);
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap: !!readinessCtx?.acceptRestSwap,
-      tweakReturn: !!armedOn(benchmarks, dateISO)
+      tweakReturn,
+      cycleTest: cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn })
     });
   },
 

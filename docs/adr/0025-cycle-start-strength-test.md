@@ -1,0 +1,71 @@
+# A cycle opens with a strength test, and the newest test sets the loads
+
+**Status:** Implemented 2026-12-23 in [PR #99](https://github.com/slm37102/simple-climbing-training-planner/pull/99). Decided by the athlete that day, without a grill: a strength test (such as max hang and max pull-up) at the start of each cycle, to set its loads. Graduated from IB-013; adjudicates KG-B27.
+
+## Context
+
+Every hang and weighted pull-up is prescribed as a share of a max ([ADR-0013](0013-total-load-intensity-convention.md)). Nothing measured the max a cycle started from. In the first cycle it was a number typed into the wizard. Later it was the last test, usually weeks old.
+
+A new max did not change much either. A load carries on from the last session of the same kind, so a new cycle opened at 85% of last cycle's load, whatever the max said by then. This is a 70 kg athlete with a full cycle logged at maxes of +22 kg (hang) and +32 kg (pull-up), who starts the next cycle stronger or weaker and still tests the same at the end of Base:
+
+| New max (hang / pull-up) | Lift | Range for that max | Before | After |
+|---|---|---|---|---|
+| Stronger: +25 / +36 kg | Base max hangs | 6 to 11 kg | 4 kg | 8.5 kg |
+| | Base pull-ups | 9.5 to 17 kg | 7.5 kg | 13.5 kg |
+| | Build max hangs | 12.5 to 17.5 kg | 12 kg | 15 kg |
+| Weaker: +14 / +24 kg | Base max hangs | −3 to 1.5 kg | 4 kg | −0.5 kg |
+| | Base pull-ups | 0.5 to 7 kg | 7.5 kg | 4 kg |
+| | Build max hangs | 3 to 7.5 kg | **12 kg** | 5.5 kg |
+
+A stronger athlete started below the range. A weaker one started above it: 12 kg in Build is 98% of a +14 kg max, for two sets of four hangs. So a test alone would have fixed nothing. Its result also has to win.
+
+## Decision
+
+**1. Week 1's Monday measures both maxes.** They are the first two tests of the retest that ends Base: the heaviest 10-second hang on the 20 mm edge, and the one-rep-max weighted pull-up. They replace that day's hangs and pull-ups. The core and S&C work stays. There is no boulder-grade test, because it sets no load.
+
+**2. One test between two cycles, not two.** A lift tested in the 14 days before the first Monday is still fresh.
+
+- Both fresh: a normal Monday, from those numbers. Missing it does not bring a test in week 2.
+- Only the hang fresh, which is what the retest after a goal ([ADR-0012](0012-benchmark-refresh-slots.md)) leaves behind: the usual hangs, and a pull-up test in place of the pull-ups.
+- Only the pull-up fresh: both are tested. This is rare. It takes a retest during a finger-tweak return, which has no hang test.
+
+**3. A test that did not happen moves to the second Monday, once.** That covers a missed Monday, one swapped for a light day, one with a sore finger or elbow, and a plan worked back from a comp date whose first Monday is already gone. It stops there. Otherwise someone who trains but doesn't log would be asked for a max test every week.
+
+**4. Some first Mondays have no test.**
+
+- While a finger-tweak return runs ([ADR-0017](0017-finger-tweak-return-state.md)), the first Monday is the usual capped one.
+- With an amber or red pain check-in that day, or "worse this morning", it is the usual Monday too, and the page says why. Amber means "don't advance load" ([ADR-0014](0014-monitoring-model.md)), and a max test is the opposite of that. The retest that ends Base does not do this yet (IB-092).
+- If the retest that ends Base is due the very next Monday, that is the test. This happens in 8-week trip and project cycles until their retest moves to week 5 (IB-002).
+
+**5. The newest test sets the loads.** When a lift has been tested since the last session of that kind, the load of that session is set aside, and the next one starts in the middle of the range for the new max. This holds for every saved test, so from the second cycle on the retest at the end of Base does it too. Sets logged on the day of the test stand.
+
+**6. A start in the middle of the range takes the layoff cut too.** Until now only a load that was carried over did ([ADR-0008](0008-missed-session-replanning.md)). Without this, a test followed by three weeks off would have led straight back to full loads. The days are counted from the last time the lift was done in any form: sets in any session, or a test. If the plan's log does not reach back that far, nothing is cut, as before.
+
+**7. After a break, the test stops earlier.** It can follow weeks off that the app never saw. So the text says: after 10 or more days without the lift, keep a few seconds or a rep in reserve (RPE 8.5, not the usual 9.5 cap). A max that reads a little low only makes the first loads lighter. The page also asks for a bodyweight check, because every load depends on it.
+
+**8. The history knows which tests open a cycle.** The "no improvement" signal ([ADR-0014](0014-monitoring-model.md)) compares a start test with the last start test, and any other test with the last other one. Otherwise two flat tests six weeks apart would have read as two flat cycles. Tests saved on one day become one entry.
+
+The 14 days and the RPE 8.5 are app conventions, not validated numbers (KG-C7 posture). The test itself is on firm ground: max finger strength on a fixed edge of 20–23 mm is consistently a reliable measurement (median ICC 0.85–0.99 in 12 of 15 studies, [verified findings](../research/verified-findings.md)).
+
+## What it trades
+
+- **One Base hangboard session per cycle becomes a test.** The default 12-week Base has four hangboard Mondays instead of five.
+- **One more day of maximal finger load.** A Base Monday already counted as near-maximal for the finger-density guard ([ADR-0016](0016-weekly-finger-density-guard.md)), so no week gets a third hard finger day.
+- **Cycles with a three-week Base test twice in three weeks**: 8-week comp, and 9-week trip and project. The second result says little about progress. It is still there because it closes the block and carries the boulder test.
+- **Small gains between tests are dropped.** After a test the load restarts mid-range, even if the athlete had worked up to the top of the old range.
+
+## Considered and rejected
+
+- **Ask for current grade or training age, and scale the amount of work** (the audit's proposal, [deep-audit §5](../deep-audit.md)). The athlete chose to measure instead. Sets, reps and sessions stay the same for every level. Only the loads follow the test.
+- **Always test, even right after the retest that follows a goal.** That is two maximal days within two weeks to learn one number.
+- **Keep last cycle's load and move it to the nearest edge of the new range.** That is backwards: a stronger athlete would start at the bottom of the range, a weaker one at the top.
+- **Test before the cycle starts.** Nothing is scheduled on those days, so nothing would ask for it.
+
+## Consequences
+
+- **A plan's shape is worked out from its settings, not stored.** A plan in its first two weeks when this ships shows the test if its first Monday has nothing logged. A day with something logged keeps the session it was logged as.
+- **Results count once "Save as Benchmark" is tapped.** A max that is logged but not saved sets nothing. A max typed into Profile moves the ranges, as before, but it is not a dated test: it neither skips the start test nor sets an old load aside.
+- Accepting a gap offer ([ADR-0008](0008-missed-session-replanning.md)) that moves the start of the plan makes a new first Monday. It tests again, unless the last test is under two weeks old.
+- The retest after a goal cannot record its pull-up yet, so the next cycle asks for that one (IB-092).
+
+Pinned by the `[IB-013]` cases, mainly in `tests/cases/04-program-core.js`, `14-limiter-benchmark-refresh.js`, `15-monitoring.js` and `17-deepening-refactors.js`.

@@ -3,6 +3,7 @@
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { actualHasResult } from '../exercise-inputs.js';
+import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { localIso, today, addDays, daysBetween, mondayDow } from '../dates.js';
 
@@ -180,7 +181,7 @@ export function renderCalendar(root) {
       return `<div class="card detail-card"><p class="muted">${pretty(iso)} — outside the cycle window.</p></div>`;
     }
     let session = null;
-    try { session = Program.build(activePlan, iso, Storage.get().benchmarks); } catch (_) { /* ignore */ }
+    try { session = Program.build(activePlan, iso, Storage.get().benchmarks, null, today()); } catch (_) { /* ignore */ }
     const log = Storage.getDay(activePlan.id, iso);
     const isComp = activePlan.settings?.compDate === iso;
 
@@ -246,8 +247,9 @@ function summaryCardHtml(settings, days = {}) {
     for (const ex of exercises) {
       const kg = numericKg(ex?.actual?.kg);
       if (kg == null) continue;
-      if (ex.kind === 'hangboard' || ex.kind === 'test') bestHang = bestHang == null ? kg : Math.max(bestHang, kg);
-      if (ex.kind === 'pullup') bestPull = bestPull == null ? kg : Math.max(bestPull, kg);
+      const lift = liftOf(ex);
+      if (lift === 'maxHang20mm') bestHang = bestHang == null ? kg : Math.max(bestHang, kg);
+      if (lift === 'pullup1RM') bestPull = bestPull == null ? kg : Math.max(bestPull, kg);
     }
   }
 

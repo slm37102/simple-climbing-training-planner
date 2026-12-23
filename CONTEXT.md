@@ -31,6 +31,10 @@ A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — s
 
 A **deload Monday session at the end of the Base phase** that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads.
 
+## Start-of-cycle strength test
+
+The **first Monday of a cycle**, which tests the max hang and the 1RM weighted pull-up instead of training them (`docs/adr/0025-cycle-start-strength-test.md`). The saved results set the cycle's loads. A lift tested in the two weeks before is not tested again, and a test that did not happen moves to the second Monday, once. It is kept apart from a *retest*: the history marks it, and it is only ever compared with the start test of another cycle.
+
 ## Finger-tweak return
 
 A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus and max-hang tests are switched off, and volume is left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.

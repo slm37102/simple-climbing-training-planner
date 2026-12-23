@@ -91,6 +91,14 @@ test('[IB-066] Warmup.forSession routes the progressive finger warm-up to real h
   assertEq(Warmup.forSession({ isRest: true }).warmup.length, 0, 'a rest session carries no warm-up');
 });
 
+test('[IB-013] both forms of the start-of-cycle test get the hang build-up in the warm-up', () => {
+  const plan = { focus: 'boulder', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } };
+  const buildUp = history => Warmup.forSession(Program.build(plan, '2026-05-04', { history })).warmup.filter(w => /progressive hangs|@ 80%/.test(w)).length;
+  const retest = Warmup.forSession(Program.build(plan, '2026-06-08')).warmup.filter(w => /progressive hangs|@ 80%/.test(w)).length;
+  assertEq([buildUp([]), buildUp([{ date: '2026-05-01', maxHang20mm: 20, pullup1RM: null }])], [retest, retest]);
+  assertEq(retest, 3, 'fixture: the retest has the three build-up sets');
+});
+
 test('[KG-A9 addendum] REGRESSION: picking a warm-up drill on the Today tab persists dayLog.warmupDrill without touching exercises', () => {
   resetStorage();
   const plan = Storage.getActivePlan();

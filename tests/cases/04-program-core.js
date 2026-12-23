@@ -462,3 +462,167 @@ test('[IB-069] weekFlavor alternates boulder (odd) / sport (even) from week 1', 
   assertEq(weekFlavor(11), 'boulder');
   assertEq(weekFlavor(12), 'sport');
 });
+
+// ─── IB-013 / ADR-0025: the strength test that opens a cycle ──────────────
+// Week 1's Monday tests both maxes, so the cycle's loads start from what the athlete
+// can hold now. 2026-05-04 is a Monday.
+
+const CYCLE_START = '2026-05-04';
+const WEEK2 = addIsoDays(CYCLE_START, 7);
+const cyclePlan = (settings = {}, days = {}) => ({
+  focus: 'boulder', days,
+  settings: { anchorMode: 'startDate', startDate: CYCLE_START, cycleWeeks: 12, peakType: 'comp', ...settings }
+});
+// Benchmarks whose history holds these tests: [days from the cycle start, max hang, pull-up].
+const testedOn = (...entries) => ({
+  bodyweight: 70, maxHang20mm: 20, pullup1RM: 30,
+  history: entries.map(([day, maxHang20mm, pullup1RM]) => ({ date: addIsoDays(CYCLE_START, day), maxHang20mm, pullup1RM }))
+});
+const NEVER = testedOn();
+const JUST_TESTED = testedOn([-3, 20, 30]);
+const exNames = s => s.exercises.map(e => e.name);
+
+test('[IB-013] a cycle opens with a strength test: the two retest lifts, then the usual core and S&C', () => {
+  const normal = Program.build(cyclePlan(), CYCLE_START, JUST_TESTED);
+  assertEq([normal.sessionId, normal.isRetest, normal.testNote], ['mon-hangboard-base', undefined, undefined], 'fixture');
+  const s = Program.build(cyclePlan(), CYCLE_START, NEVER);
+  assertEq([s.sessionId, s.isRetest, s.cycleStart], ['mon-cycle-test', true, true]);
+  assertEq(exNames(s), ['Max 10s hang on 20mm edge', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
+  assert(s.exercises.slice(0, 2).every(e => inputVisibility(e).kg), 'both results need a kg field');
+  assertEq(s.exercises.slice(2), normal.exercises.slice(3), 'core and S&C are those of any Base Monday');
+  assert(/a few seconds in reserve \(RPE 8\.5\)/.test(s.exercises[0].prescribed), s.exercises[0].prescribed);
+  assert(/a rep in reserve/.test(s.exercises[1].prescribed), s.exercises[1].prescribed);
+  assertEq(s.notes, [s.testNote]);
+  assert(/bodyweight in Profile/.test(s.testNote), s.testNote);
+});
+
+test('[IB-013] the retest at the end of Base and the one after the goal read as before', () => {
+  const hang = 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts';
+  const pull = 'work up to 1 hard rep · 3–5 min rest between attempts';
+  const base = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 35), NEVER);
+  const goal = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 85), NEVER);
+  assertEq([base.sessionId, goal.sessionId], ['mon-retest', 'post-goal-retest'], 'fixture');
+  for (const s of [base, goal]) {
+    assertEq([s.cycleStart, s.testNote], [undefined, undefined], s.sessionId);
+    assertEq(s.exercises.slice(0, 2).map(e => e.prescribed), [hang, pull], s.sessionId);
+  }
+  assertEq([base.exercises.length, goal.exercises.length, goal.exercises[1].optional], [4, 2, true]);
+});
+
+test('[IB-013] in every plan shape only the first Monday becomes a test, and not a week before a retest', () => {
+  const same = (plan, iso, msg) => assertEq(Program.build(plan, iso, NEVER), Program.build(plan, iso, JUST_TESTED), msg);
+  for (const peakType of ['comp', 'trip']) {
+    for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
+      const plan = cyclePlan({ cycleWeeks, peakType });
+      const pattern = buildPhasePattern(cycleWeeks, peakType);
+      for (let wk = 1; wk <= cycleWeeks; wk++) {
+        const mon = addIsoDays(CYCLE_START, (wk - 1) * 7);
+        const label = `${cycleWeeks}wk ${peakType}, week ${wk}`;
+        if (wk === 1 && !pattern[1].retest) assertEq(Program.build(plan, mon, NEVER).sessionId, 'mon-cycle-test', label);
+        else same(plan, mon, label);
+      }
+    }
+  }
+  for (const focus of ['boulder', 'sport', 'hybrid']) {
+    for (let d = 1; d < 84; d++) same({ ...cyclePlan(), focus }, addIsoDays(CYCLE_START, d), `${focus}, day ${d}`);
+  }
+});
+
+test('[IB-013] a lift tested in the two weeks before that Monday is not tested again', () => {
+  const on = (...entries) => Program.build(cyclePlan(), CYCLE_START, testedOn(...entries));
+  assertEq(on([-14, 20, 30]).sessionId, 'mon-hangboard-base', 'both tested 14 days before');
+  assertEq(on([-15, 20, 30]).sessionId, 'mon-cycle-test', '15 days is too old');
+  assertEq(on([-12, 20, null], [-3, null, 30]), on([-3, 20, 30]), 'the two lifts may come from two days');
+
+  // What the retest after a goal leaves behind: a fresh hang, no pull-up.
+  const pull = on([-3, 20, null]), normal = on([-3, 20, 30]);
+  assertEq([pull.sessionId, pull.isRetest, pull.cycleStart], ['mon-hangboard-base', true, true], 'same id, so the hangs keep their loads');
+  assertEq(exNames(pull), ['7/3 Repeaters', 'Max hangs (intro)', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
+  assertEq(pull.exercises.filter((_, i) => i !== 2), normal.exercises.filter((_, i) => i !== 2), 'the hangs are still the usual ones');
+  assert(/last two weeks/.test(pull.testNote), pull.testNote);
+  assertEq(on([-3, null, 30]).sessionId, 'mon-cycle-test', 'a fresh pull-up says nothing about the fingers');
+
+  // Saving the result must not turn the page into another session, and neither may a later test.
+  assertEq(on([0, 22, 32]).sessionId, 'mon-cycle-test', 'saved today');
+  assertEq(on([35, 24, 34]).sessionId, 'mon-cycle-test', 'the page looked at again after the retest');
+});
+
+test('[IB-013] a first Monday that went by without its session hands the test to the next one, once', () => {
+  const lift = (kind, name, actual = {}) => ({ kind, name, actual, notes: '' });
+  const opened = { status: 'partial', sessionId: 'mon-cycle-test', exercises: [lift('test', 'Max 10s hang on 20mm edge')] };
+  const idOn = (iso, { first, today = iso, settings } = {}) =>
+    Program.build(cyclePlan(settings, first ? { [CYCLE_START]: first } : {}), iso, NEVER, null, today).sessionId;
+
+  assertEq(idOn(WEEK2), 'mon-cycle-test', 'nothing logged: missed, or the cycle began midweek');
+  assertEq(idOn(WEEK2, { first: { ...opened, status: 'missed' } }), 'mon-cycle-test', 'opened, then marked missed');
+  assertEq(idOn(WEEK2, { first: { status: 'completed', sessionId: 'readiness-rest-swap', exercises: [lift('skill', 'Drill', { done: true })] } }),
+    'mon-cycle-test', 'swapped for a light day');
+  // A comp plan's start is worked out backwards, so it is often a Monday already gone.
+  assertEq(idOn(WEEK2, { settings: { anchorMode: 'compDate', startDate: null, compDate: '2026-07-26' } }), 'mon-cycle-test');
+
+  assertEq(idOn(WEEK2, { first: { ...opened, status: 'completed' } }), 'mon-hangboard-base', 'marked completed');
+  assertEq(idOn(WEEK2, { first: { ...opened, exercises: [lift('test', 'Max 10s hang on 20mm edge', { kg: 22 })] } }), 'mon-hangboard-base', 'a result logged');
+  assertEq(idOn(WEEK2, { first: { sessionId: 'mon-hangboard-base', exercises: [lift('hangboard', '7/3 Repeaters', { rpe: 8 })] } }), 'mon-hangboard-base', 'trained as an ordinary Monday');
+
+  assertEq(idOn(WEEK2, { today: CYCLE_START }), 'mon-hangboard-base', 'looking ahead from week 1 shows one test, not two');
+  assertEq(idOn(WEEK2, { today: null }), 'mon-hangboard-base', 'the schedule as planned has one test');
+  assertEq(idOn(addIsoDays(CYCLE_START, 14)), 'mon-hangboard-base', 'week 3 never tests: someone who does not log must not be tested every week');
+  assertEq(idOn(WEEK2, { settings: { cycleWeeks: 8 } }), 'mon-hangboard-base', 'an 8-week comp cycle retests the week after');
+  // Tested 10 days before the cycle: week 1 asks for no test, so there is none to pass on.
+  assertEq(Program.build(cyclePlan(), WEEK2, testedOn([-10, 20, 30]), null, WEEK2).sessionId, 'mon-hangboard-base', 'missed, but no test was due');
+  assertEq(Program.build(cyclePlan(), WEEK2, testedOn([-15, 20, 30]), null, WEEK2).sessionId, 'mon-cycle-test', 'missed, and one was due');
+});
+
+test('[IB-013] no max test on a sore finger or elbow: the usual Monday, and the test waits a week', () => {
+  const log = (pain, ...exercises) => ({ status: 'partial', sessionId: 'mon-hangboard-base', readiness: { pain }, exercises });
+  const on = (iso, days, benchmarks = NEVER) => Program.build(cyclePlan({}, days), iso, benchmarks, null, iso);
+  const usual = on(CYCLE_START, {}, JUST_TESTED);
+  for (const pain of [{ value: 3 }, { value: 7 }, { settledByMorning: false }]) {
+    for (const benchmarks of [NEVER, testedOn([-3, 20, null])]) {
+      const { testNote, notes, ...rest } = on(CYCLE_START, { [CYCLE_START]: log(pain) }, benchmarks);
+      const { notes: usualNotes, ...usualRest } = usual;
+      assertEq(rest, usualRest, JSON.stringify(pain));
+      assert(/^No strength test today/.test(testNote), testNote);
+      assertEq(notes, [...usualNotes, testNote]);
+    }
+  }
+  assertEq(on(CYCLE_START, { [CYCLE_START]: log({ value: 2 }) }).sessionId, 'mon-cycle-test', 'green pain does not stop it');
+  assertEq(on(CYCLE_START, { [CYCLE_START]: log({ value: 7 }) }, JUST_TESTED), usual, 'no test was due, so there is nothing to say');
+
+  const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 }, notes: '' };
+  const tested = { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 }, notes: '' };
+  assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, hangs) }).sessionId, 'mon-cycle-test', 'trained on a sore finger: the test is still to come');
+  assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, hangs), [WEEK2]: log({ value: 4 }) }).sessionId, 'mon-hangboard-base', 'still sore');
+  assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, tested) }).sessionId, 'mon-hangboard-base', 'sore after the test: it was done');
+  assertEq(on(CYCLE_START, { [CYCLE_START]: log({ value: 4 }, tested) }).sessionId, 'mon-cycle-test', 'a logged test stays on its page');
+});
+
+test('[IB-013] a day with something logged keeps the session it was logged as', () => {
+  const lift = (kind, name, actual = {}) => ({ kind, name, actual, notes: '' });
+  const build = (benchmarks, ...exercises) => Program.build(cyclePlan({}, { [CYCLE_START]: { status: 'partial', exercises } }), CYCLE_START, benchmarks);
+  const repeaters = lift('hangboard', '7/3 Repeaters', { kg: 0, rpe: 8 }), intro = lift('hangboard', 'Max hangs (intro)', { kg: 6 });
+  // Logged before there was a test: redrawn as one, the 0 and 6 kg would be offered as the new maxes.
+  assertEq(build(NEVER, repeaters, intro).sessionId, 'mon-hangboard-base');
+  // A fresh result that arrives later (another device) must not hide what was logged here.
+  assertEq(build(JUST_TESTED, lift('test', 'Max 10s hang on 20mm edge', { kg: 22 }), lift('test', '1RM weighted pull-up')).sessionId, 'mon-cycle-test');
+  const pull = build(NEVER, repeaters, intro, lift('test', '1RM weighted pull-up', { kg: 32 }));
+  assertEq([pull.sessionId, exNames(pull)[2]], ['mon-hangboard-base', '1RM weighted pull-up']);
+  // Opened for a check-in only: nothing to protect yet.
+  assertEq(build(NEVER, lift('hangboard', '7/3 Repeaters')).sessionId, 'mon-cycle-test');
+});
+
+test('[IB-013] on the test day a rest swap and an early volume cut still work, and Lighter scales nothing', () => {
+  const on = (readiness, settings) => Program.build(cyclePlan(settings), CYCLE_START, NEVER, readiness);
+  const plain = on(null);
+  const swap = on({ label: 'suggestRest', acceptRestSwap: true });
+  assertEq([swap.sessionId, swap.isRetest, swap.testNote], ['readiness-rest-swap', undefined, undefined]);
+  for (const label of ['lighter', 'suggestRest']) {
+    const s = on({ label });
+    assertEq(s.exercises, plain.exercises, label);
+    assertEq(s.notes, [plain.testNote], 'a max test is not scaled, so nothing on the page may say so');
+  }
+  const cut = on(null, { earlyVolumeCuts: [{ from: CYCLE_START, to: WEEK2 }] });
+  assertEq(cut.exercises.slice(0, 2), plain.exercises.slice(0, 2), 'the tests are not volume');
+  assert(cut.exercises[2].prescribed !== plain.exercises[2].prescribed, 'the core work is cut like on any Monday');
+  assertEq(cut.notes, [cut.deloadNote, cut.testNote]);
+});

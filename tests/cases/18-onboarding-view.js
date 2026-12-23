@@ -130,3 +130,11 @@ test('[IB-084] the wizard asks once per crossing: not again on Back → Next, an
     assertEq(c.asked.length, 2, 'a benchmark that was already below zero is old news');
   } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
 });
+
+test('[IB-013] the maxes step says the first Monday measures them', () => {
+  const w = openAtMaxes({ bodyweight: 70 });
+  try {
+    const text = w.wiz.textContent;
+    assert(/estimate if unsure/i.test(text) && /first Monday/i.test(text) && /strength test/i.test(text), text);
+  } finally { document.querySelector('.wizard')?.remove(); }
+});

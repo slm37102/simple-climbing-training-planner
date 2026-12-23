@@ -24,3 +24,9 @@ Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no hist
 - The out-of-cycle state gains its first real behavior (today it renders an empty "Outside cycle" session) — implementation defines the post-goal window (proposal: goal day +1 through +7).
 - Micro-retest needs a "benchmark age" lookup (benchmarks carry `updatedAt` already).
 - W14's layoff-decay-floor question (out of the current map's scope) noted: a forced re-benchmark after long layoffs could reuse this same micro-retest slot machinery when it's eventually decided.
+
+## Addendum (2026-12-23) — the post-goal result opens the next cycle (IB-013)
+
+[ADR-0025](0025-cycle-start-strength-test.md) starts every cycle with a test of both maxes, and the newest test now sets the loads. Before, a new cycle carried on from last cycle's loads, whatever this slot had measured. A lift measured here in the two weeks before the next cycle's first Monday is not tested again. In practice that is the hang: the optional pull-up has no field for its result (IB-092), so the next cycle tests it.
+
+The Build-Monday micro-retest is unchanged. It goes by the newest measured max hang, and a start-of-cycle test counts as one.

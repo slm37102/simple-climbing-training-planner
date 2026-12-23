@@ -669,7 +669,7 @@ test('[Gym-ready] REGRESSION: pull-up rest time and RPE target render in the Tod
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04'); // Mon wk1, base
+  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base (wk1 is the strength test)
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -929,14 +929,14 @@ test('[Gym-ready] REGRESSION: a freshly-initialized day persists kind/drills so 
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04'); // Mon wk1, base
+  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base (wk1 is the strength test)
   const root = document.createElement('div');
   renderToday(root); // touches nothing yet, but mounts the day's default exercise shape via a stepper change below
   document.body.appendChild(root);
   const rpeEl = root.querySelector('#ex-0-rpe');
   rpeEl.value = '8';
   rpeEl.dispatchEvent(new Event('change', { bubbles: true }));
-  const day = Storage.getDay('2026-05-04');
+  const day = Storage.getDay('2026-05-18');
   assertEq(day.exercises[0].kind, 'hangboard', 'persisted exercise 0 should carry kind (was previously dropped, breaking log.js editing)');
   root.remove();
 });

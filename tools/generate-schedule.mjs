@@ -79,7 +79,7 @@ function sessionBlock(dayName, s) {
   if (s.deloadNote) flags.push('deload: volume −40%, intensity held');
   if (s.taperNote) flags.push('taper: volume cut, intensity held');
   if (s.rampNote) flags.push(s.rampNote.replace(/\.$/, '') + ' (ADR-0009)');
-  if (s.isRetest) flags.push('retest — benchmarks recalculate after this');
+  if (s.isRetest) flags.push(s.cycleStart ? "strength test — sets this cycle's loads" : 'retest — benchmarks recalculate after this');
   const head = `- **${dayName}** — ${s.label}${s.energySystem && s.energySystem !== '—' ? ` *(${s.energySystem})*` : ''}${flags.length ? ` — _${flags.join('; ')}_` : ''}`;
   return [head, ...s.exercises.map(exLine)];
 }
