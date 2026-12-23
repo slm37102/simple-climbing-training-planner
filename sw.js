@@ -1,5 +1,5 @@
 // Service worker: cache-first shell, network-first for index.html, bypass Firestore/Auth.
-const CACHE = 'climb-planner-64c979542416';
+const CACHE = 'climb-planner-c99d7925d098';
 const SHELL = [
   './',
   './index.html',

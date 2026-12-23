@@ -371,7 +371,12 @@ export const Storage = {
     const plan = s.plans[planId];
     if (!plan) throw new Error(`Plan not found: ${planId}`);
     if (archive && plan.benchmarks.maxHang20mm != null) {
-      plan.benchmarks.history.push({ ...plan.benchmarks, archivedAt: new Date().toISOString() });
+      // IB-088: the snapshot must not carry `history` — spreading it copies the
+      // array by reference into an element of that same array (a cycle), and the
+      // cycle lands in `state` before _save(), so JSON.stringify throws on this
+      // and every later save. Same field-exclusion posture as saveRetestBenchmarks.
+      const { history, ...snapshot } = plan.benchmarks;
+      history.push({ ...snapshot, archivedAt: new Date().toISOString() });
     }
     plan.benchmarks = { ...plan.benchmarks, ...patch, updatedAt: new Date().toISOString() };
     plan.updatedAt  = new Date().toISOString();
