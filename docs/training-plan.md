@@ -68,12 +68,13 @@ Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capa
 | **Peak** | 5 × 2 | 85–90% 1RM (capped — `adr/0001`) | 9–9.5 |
 | **Taper** | 2 × 2 | 80–90% 1RM | 9–9.5 |
 
-### S&C Antagonist Block *(skipped on deload weeks)*
+### S&C / Press & Shoulder Block *(skipped on deload weeks)*
 
 | Exercise | Prescription |
 |----------|-------------|
 | Push-ups | 3 × 15–25 |
-| Inverted rows / band cactus | 3 × 10–15 |
+| Pike push-ups | 3 × 8–12, 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up |
+| Band cactus (external rotation) | 3 × 10–15 |
 | Wrist extensor curls | 3 × 20 |
 | Farmer's carry | 3 × 20–30 steps |
 | Core (plank / HKR / L-sit) | Choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit |
@@ -154,7 +155,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 - Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks)
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
-- Hangboard days: no S&C antagonist block
+- Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session
 - Climbing sessions: same ~40% volume cut; focus on quality, not quantity
 - No new PRs — keep efforts crisp, stop well short of failure
 - Sleep, nutrition, and recovery are the priority
@@ -203,7 +204,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -224,7 +225,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -245,7 +246,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -266,7 +267,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · (sets today: 3 × 5) · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets · Deload: drop ~40% volume
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Deload: drop ~40% volume; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets · Deload: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Deload: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Deload: drop ~40% volume
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Deload: drop ~40% volume; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled · Deload: drop ~40% volume; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets · Deload: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Deload: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Deload: drop ~40% volume
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -287,7 +288,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -327,7 +328,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -348,7 +349,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -368,7 +369,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -389,7 +390,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **7-53 protocol** — 7s weighted, 3 hangs × 3–4 sets · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
   - **Weighted pull-ups** — 5 × 2 · 3 min between sets · 88–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -409,7 +410,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **7-53 protocol** — 7s weighted, 3 hangs × 3–4 sets · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
   - **Weighted pull-ups** — 5 × 2 · 3 min between sets · 88–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -430,7 +431,7 @@ Update via the **Retest session** at the end of each Base block (week 6 in the d
   - **Near-max hangs (taper touch)** — 10s weighted, 2–3 hangs × 1 set — short & crisp, stop fresh · rest 3 min · 90–94% of max-hang total load · RPE 8.5–9
   - **Weighted pull-ups** — 2 × 2 · 3 min between sets · 87–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
-  - **S&C antagonist block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Inverted rows / band cactus: 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
