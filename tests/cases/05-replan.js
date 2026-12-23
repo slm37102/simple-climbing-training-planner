@@ -189,6 +189,19 @@ test('[IB-008] detectGap: answering "Belayer today?" is not training, so it does
   assertEq(Replan.detectGap(planWith({ [thu]: { belayer: true, status: 'partial', exercises: [] } }), todayIso), null, 'a day that was also saved from still counts');
 });
 
+test('[IB-095] detectGap: dismissing a signal is not training either', () => {
+  const plan = days => ({ createdAt: '2026-05-04', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, days });
+  const thu = addIsoDays('2026-05-04', 17), todayIso = addIsoDays('2026-05-04', 21); // three weeks without training
+  const none = Replan.detectGap(plan({}), todayIso);
+  assertEq([none.severity, none.gapDays, none.missedCount], ['major', 21, 8], 'fixture');
+  for (const before of [null, { belayer: true }]) {
+    const day = { ...Monitoring.dismissPatch(before, 'rpeDrift', { key: 'rpe-high' }), updatedAt: 'x' };
+    assertEq(Replan.detectGap(plan({ [thu]: day }), todayIso), none, JSON.stringify(before));
+  }
+  const saved = Monitoring.dismissPatch({ status: 'partial', exercises: [] }, 'rpeDrift', { key: 'rpe-high' });
+  assertEq(Replan.detectGap(plan({ [thu]: saved }), todayIso), null, 'a day that was also saved from still counts');
+});
+
 test('[IB-091] detectGap: nothing to replan on comp day', () => {
   const plan = { createdAt: '2026-04-27', settings: { anchorMode: 'compDate', compDate: '2026-07-23', cycleWeeks: 12 }, days: {} };
   assertEq(Replan.detectGap(plan, '2026-07-22')?.severity, 'major', 'fixture: nothing was logged');

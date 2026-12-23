@@ -97,6 +97,21 @@ test('[IB-008] a day that only has a belayer answer is planned, not logged: Log 
   } finally { root.remove(); }
 });
 
+test('[IB-095] a day with only a dismissed signal is not a logged day, but a check-in outside the plan is', () => {
+  resetStorage();
+  Storage.setDay('2026-06-18', Monitoring.dismissPatch(null, 'rpeDrift', { key: 'rpe-high' }));
+  Storage.setDay('2026-06-20', Monitoring.dismissPatch({ belayer: false }, 'rpeDrift', { key: 'rpe-high' }));
+  Storage.setDay('2026-06-22', { sessionId: 'out-of-cycle', readiness: { pain: { value: 4 } } }); // the pain row on a page without a session
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    assertEq([...root.querySelectorAll('[data-log-toggle]')].map(r => r.dataset.logToggle.split(':')[1]), ['2026-06-22']);
+    renderProfile(root);
+    assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
+  } finally { root.remove(); }
+});
+
 // ─── IB-091 / ADR-0028: a plan that ends on the comp ──────────────────────
 
 // Renders Today and then the Log on `today`, with a 12-week plan. comp: null for a start date.

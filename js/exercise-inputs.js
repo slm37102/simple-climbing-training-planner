@@ -81,11 +81,11 @@ export function hasEntry(ex) {
   return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
 }
 
-// A day where "Belayer today?" was answered and nothing was saved from the session
-// (ADR-0027): saving from a session always stores a status. It was planned, not trained,
-// so the Log, Profile's day count and the missed-session check skip it.
+// A day where "Belayer today?" was answered (ADR-0027) or a signal was dismissed (ADR-0014)
+// and nothing else was saved: whatever is logged on a page is stored with a status or a
+// session id. So the Log, Profile's day count and the missed-session check skip it.
 export function isAnswerOnly(day) {
-  return !!day && 'belayer' in day && !day.status;
+  return !!day && !day.status && !day.sessionId;
 }
 
 // Is there work on this day? Results are matched to exercises by position, so from then on
