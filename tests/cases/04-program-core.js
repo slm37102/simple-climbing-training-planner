@@ -813,6 +813,25 @@ test('[IB-091] comp day has no training, the day before is a full rest, and the 
   });
 });
 
+test('[IB-093] REGRESSION: a clock change does not change how many days lie between two dates', () => {
+  const pairs = ['2026-03-02', '2026-03-28', '2026-03-29', '2026-10-24', '2026-10-25', '2026-11-02']
+    .flatMap(from => [1, 7, 8, 28, 90].map(n => [from, addIsoDays(from, n), n]));
+  // Midnights as they fall where the clocks go forward on 29 March and back on 25 October: an
+  // hour early in between. Simulated, so that it bites in every zone the suite runs in.
+  const RealDate = globalThis.Date;
+  globalThis.Date = class extends RealDate {
+    constructor(...args) {
+      super(...args);
+      if (args[0] > '2026-03-30' && args[0] < '2026-10-26') this.setTime(this.getTime() - 3600000);
+    }
+  };
+  try {
+    for (const [from, to, n] of pairs) {
+      assertEq([daysBetween(from, to), daysBetween(to, from)], [n, -n], `${from} to ${to}`);
+    }
+  } finally { globalThis.Date = RealDate; }
+});
+
 test('[IB-091] every day from the start to the comp is in the plan, and only the last week changes length', () => {
   eachCompPlan(({ settings }, comp, { cycleWeeks, peakType, focus }) => {
     if (focus !== 'hybrid') return; // the dates don't depend on it

@@ -18,8 +18,10 @@ export function addDays(iso, n) {
   return localIso(d);
 }
 
+// Whole days from A to B. Rounded, because a clock change in between makes the time from
+// one midnight to the other an hour short or long.
 export function daysBetween(isoA, isoB) {
-  return Math.floor(
+  return Math.round(
     (new Date(isoB + 'T00:00:00') - new Date(isoA + 'T00:00:00')) / 86400000
   );
 }

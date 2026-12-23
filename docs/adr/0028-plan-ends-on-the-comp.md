@@ -52,6 +52,6 @@ With a Sunday comp the week was right, but comp day itself said "Optional: easy 
 - **A second phone that still runs the old version can store a day under the old dates again**, and then the day opens there. The app updates itself the next time it is opened online.
 - **A plan with a start date does not change.** It has no comp day, ends on its last Sunday, and counts as complete from that day.
 - **The last week has 4 to 10 days.** The Cycle tab numbers the extra days as the last week, and "This week" counts all of it. The Log's Phases tab expects only the sessions that week has.
-- After a spring clock change the app's day count is one short (IB-093). The last days and the end of a comp plan are told by date, so there is no training on a wrong day. With a comp within a week of a clock change, the retest offer can still start or stop a day off.
+- ~~After a spring clock change the app's day count is one short, so the retest offer can start or stop a day off.~~ Fixed later the same day (IB-093): the count is exact in every time zone.
 
 Pinned by the `[IB-091]` cases in `tests/cases/`: the training core, Today, the Log, the Cycle tab, Profile, the wizard, the warm-up and the gap notice.

@@ -544,9 +544,7 @@ test('[IB-008] Sunday can be the third lead day, and stays easy and optional', (
 });
 
 test('[IB-008] an answer counts for the day it was given on, also after the clocks change', () => {
-  // Only bites where the clocks change, e.g. TZ=Europe/London node tools/run-tests.mjs. From
-  // 29 March the cycle's day count is one short there (`daysBetween` rounds down), but the
-  // weekday is not.
+  // Only bites where the clocks change, e.g. TZ=Europe/London node tools/run-tests.mjs.
   const settings = { anchorMode: 'startDate', startDate: '2026-03-02', cycleWeeks: 12, peakType: 'trip' };
   for (let week = 0; week < 11; week++) {
     for (const offset of [3, 5]) {

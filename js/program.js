@@ -1543,8 +1543,7 @@ export const Program = {
     return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1);
   },
 
-  // Every date of the plan, first to last. Count days with this, not with daysBetween, which
-  // is one short after a spring clock change (IB-093).
+  // Every date of the plan, first to last.
   planDays(settings) {
     const days = [], end = this.effectiveEnd(settings);
     for (let iso = this.effectiveStart(settings); iso && iso <= end; iso = addDays(iso, 1)) days.push(iso);
@@ -1592,8 +1591,8 @@ export const Program = {
     const totalDays = goalDate ? daysBetween(startDateStr, goalDate) + 1 : cycleDays(cycleWeeks);
     // ADR-0012: totalDays/cycleWeeks carry through even when out of cycle so
     // prescribeForContext can detect the post-goal retest window (goal day
-    // +1..+7) without a second date resolve. A comp plan is over once the comp is, by date.
-    if (diffDays < 0 || (goalDate ? dateStr > goalDate : diffDays >= totalDays)) return { outOfCycle: true, start: startDateStr, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
+    // +1..+7) without a second date resolve. A comp plan is over once the comp is.
+    if (diffDays < 0 || diffDays >= totalDays) return { outOfCycle: true, start: startDateStr, diffDays, totalDays, cycleWeeks: clampCycleWeeks(cycleWeeks) };
     const pattern = buildPhasePattern(cycleWeeks, peakType);
     // The last week runs on until the comp, so it can hold up to ten days (ADR-0028).
     const weekIdx = Math.min(Math.floor(diffDays / 7) + 1, pattern.length);
@@ -1601,12 +1600,12 @@ export const Program = {
     const dow = d.getDay();
     // The weekday picks the slot, except on the last days before a comp (ADR-0028): the comp
     // itself, the full rest before it and, two days before, a Saturday's long climbing session
-    // or a Monday's hangs. Thursday's session stays: the taper has already made it short. Told by
-    // date, because after a spring clock change diffDays is one short (IB-093).
+    // or a Monday's hangs. Thursday's session stays: the taper has already made it short.
+    const daysLeft = totalDays - 1 - diffDays;
     const slot = !goalDate ? DOW_TO_SLOT[dow]
-      : dateStr === goalDate ? 'goal'
-      : dateStr === addDays(goalDate, -1) ? 'rest'
-      : dateStr === addDays(goalDate, -2) && (dow === 6 || dow === 1) ? 'last-light'
+      : daysLeft === 0 ? 'goal'
+      : daysLeft === 1 ? 'rest'
+      : daysLeft === 2 && (dow === 6 || dow === 1) ? 'last-light'
       : DOW_TO_SLOT[dow];
     const ph = pattern[weekIdx - 1];
     // Coach-review §8: on a Sunday, look ahead to tomorrow's (Monday's) phase
@@ -1626,7 +1625,7 @@ export const Program = {
       slot,
       start: startDateStr,
       diffDays,
-      preGoalRest: goalDate ? dateStr === addDays(goalDate, -1) : diffDays === totalDays - 2,
+      preGoalRest: daysLeft === 1,
       phase: ph.phase,
       deload: !!ph.deload,
       retest: !!ph.retest,
