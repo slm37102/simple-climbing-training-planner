@@ -12,7 +12,7 @@ The macrocycle is a synthesis of three widely-cited frameworks:
 2. **Eric Hörst — *Training for Climbing*** (USA). Four-protocol fingerboard library (max hangs, repeaters, density, no-hang) mapped to phases. Strong emphasis on technique work alongside strength.
 3. **Mike & Mark Anderson — *Rock Climber's Training Manual*** (USA). The "Rock Prodigy" template: Base / Strength / Power / Power-Endurance / Performance cycle of ~14–18 weeks, with explicit deload weeks and a fixed taper into a performance peak.
 
-The three converge more than they diverge. Where they differ — e.g. Anderson favours density hangs in Strength phase, Lattice favours max hangs — the planner picks whichever protocol best suits the **athlete's level**, which for a V5–V6 intermediate climbing 3× per week is generally the Lattice path: max-hang based Base, with Hörst-style repeaters in Build for capacity.
+The three converge more than they diverge. Where they differ — e.g. Anderson favours density hangs in Strength phase, Lattice favours max hangs — the planner picks whichever protocol best suits the **athlete's level**. For a V5–V6 intermediate climbing 3× per week that is Hörst-style repeaters for capacity plus light max hangs in Base, then Lattice-style weighted max hangs in Build ([ADR-0005](adr/0005-base-build-hangboard-protocols.md)).
 
 ## Mapped phases
 

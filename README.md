@@ -22,7 +22,7 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
 
 ## Smoke tests
 
-Open `http://<your-host>/tests/` (e.g. `http://127.0.0.1:8765/tests/` locally, or the deployed site's `/tests/` path) to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no CLI runner, no test framework). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. The page mutates `localStorage` — click **Clear** before returning to the live app to avoid surprises.
+Open `http://<your-host>/tests/` (e.g. `http://127.0.0.1:8765/tests/` locally, or the deployed site's `/tests/` path) to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no test framework), or run it from a terminal with `node tools/run-tests.mjs` (needs Playwright). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. The page mutates `localStorage` — click **Clear** before returning to the live app to avoid surprises.
 
 ## Enable Firebase sync
 
@@ -70,7 +70,7 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Readiness gating** (`docs/adr/0015`) can scale down or swap a finger-loading session based on the day's readiness check-in, independent of the deload cadence — both can apply to the same day, but volume is cut only once.
 - **Finger-tweak return** (`docs/adr/0017`): a red pain check-in offers a state that caps hangs at 85% of max total load, open-hand, and switches campus, max-hang tests and Thursday's hangs off. The cap rises one point a week while pain check-ins stay clear. A red-flag check comes first, and it can also be started by hand.
 - **Press & shoulder block** (push-ups / pike push-ups / band cactus / wrist extensors / farmer's carry — `docs/adr/0018`) plus a standalone **Core** exercise on Monday main days; volume-cut, not dropped, during deloads.
-- **Campus board** is gated to Peak boulder weeks only. **ARC** sessions appear on sport-emphasis Saturdays during Base.
+- **Campus board** work is in Peak boulder weeks only; a boulder-focus plan also has a few light ladders on Build Mondays. **ARC** sessions appear on sport-emphasis Saturdays during Base.
 - **Technique drills** (19, across footwork/positioning/reading/pacing/mental) back both the Tuesday light-day picker and the Thu/Sat warm-up picker — see `js/drills.js`.
 - **Benchmark retests** append to a dated history (`docs/adr/0014`) rather than overwriting, feeding a stalled-progress monitoring signal; the **limiter readout** (`docs/adr/0011`, Profile tab) is a separate, purely informational comparison of current benchmarks against grade-anchored norms — it never changes a prescription.
 - **Optional exercises** (e.g. optional skill drills, easy open climbing, optional forearm repeater test) render as a single "Done ✓" checkbox instead of numeric inputs — no need to log sets/reps/kg for things that aren't prescribed loads.
@@ -105,12 +105,13 @@ js/drills.js             Technique-drill catalog (Tuesday picker + Thu/Sat warm-
 js/storage.js            LocalStorage + JSON import/export + LWW remote merge, schema migrations
 js/sync.js               Firebase Google sign-in + Firestore mirror
 js/warmup.js             Warm-up & cooldown checklists
-js/exercise-inputs.js    Shared per-kind input-visibility helper (Today + Log)
+js/exercise-inputs.js    Which inputs an exercise shows, and what counts as trained
 js/dates.js              Shared local-time date helpers
 js/ui.js                 Shared UI helpers (toast, HTML escape)
 js/views/                Today, Calendar (Cycle), Log, Profile, Onboarding wizard
 tests/index.html         In-browser smoke-test runner (shell only)
 tests/cases/*.js         Smoke-test cases, one file per domain area
+tools/run-tests.mjs      Runs the smoke tests from a terminal (exit 0 = all green)
 tools/generate-sw.mjs    Regenerates sw.js's cached SHELL list and bumps CACHE
 tools/generate-schedule.mjs  Regenerates docs/training-plan.md's schedule tables from js/program.js
 ```

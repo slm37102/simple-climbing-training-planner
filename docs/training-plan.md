@@ -19,8 +19,7 @@ Load targets are calculated automatically from your benchmarks (max 20mm hang, 1
 
 > **Light no-hangs every day** (`adr/0026-light-no-hangs-daily-second-hard-hang-day.md`): 3 sets of 6 × 7s on / 3s off, 1 min between sets, feet on the floor, big edge, open hand, 20–30% effort. Never tiring; stop if it hurts. They are part of the warm-up, and a line on the recovery list on rest days. Not on the day before the goal.
 
-> **Flavor alternation:** odd weeks lean boulder, even weeks lean sport.  
-> Sessions adapt accordingly (e.g. campus work on boulder weeks, route intervals on sport weeks).
+> **Flavor:** a boulder or a sport plan keeps its flavor all cycle. A hybrid plan alternates: odd weeks boulder, even weeks sport. Its Build is the exception (`adr/0010-hybrid-within-week-mixing.md`): every Thursday is limit bouldering, and Saturday alternates boulder triples (odd weeks) with 60/60 intervals (even weeks).
 
 ---
 
@@ -63,14 +62,16 @@ Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capa
 
 ### Weighted Pull-up Protocol by Phase
 
+The load is a share of total load here too: bodyweight plus your 1RM added weight.
+
 | Phase | Sets × Reps | Load | RPE |
 |-------|-------------|------|-----|
-| **Base** | 5 × 5 | 55–70% 1RM | 7–8.5 |
-| **Build** | 5 × 3 | 80–90% 1RM | 8.5–9.5 |
-| **Peak** | 5 × 2 | 85–90% 1RM (capped — `adr/0001`) | 9–9.5 |
-| **Taper** | 2 × 2 | 80–90% 1RM | 9–9.5 |
+| **Base** | 5 × 5 | 75–82% | 7–8.5 |
+| **Build** | 5 × 3 | 84–89% | 8.5–9.5 |
+| **Peak** | 5 × 2 | 88–90% (capped — `adr/0001`) | 9–9.5 |
+| **Taper** | 2 × 2 | 87–90% | 9–9.5 |
 
-### S&C / Press & Shoulder Block *(skipped on deload weeks)*
+### Core and Press & Shoulder Block *(~40% less volume on deload weeks)*
 
 | Exercise | Prescription |
 |----------|-------------|
@@ -79,7 +80,8 @@ Base is a two-exercise pair (`adr/0005-base-build-hangboard-protocols.md`): capa
 | Band cactus (external rotation) | 3 × 10–15 |
 | Wrist extensor curls | 3 × 20 |
 | Farmer's carry | 3 × 20–30 steps |
-| Core (plank / HKR / L-sit) | Choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit |
+| Core, Base | Choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit |
+| Core, Build to Taper | Choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit |
 
 **Boulder-focus plans, Build Mondays only:** light campus warm-up ladders added after hangboard (2–3 ladders, RPE 7–8). No campus on Peak Mondays (`adr/0001`) — Peak campus work lives in Thursday's session.
 
@@ -106,35 +108,42 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 | Build | Limit bouldering | 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets |
 | Peak | Limit bouldering + Campus | 1–3 limit sequences, stop when power drops + basic campus ladders only, readiness-gated (`adr/0001`) |
 | Taper | Flash-grade boulders | 6–10 problems below max · long rests |
+| Taper, comp | Comp-format touch | 3–4 problems below max · ~4 min each, no rehearsing · full rest between |
 
 ### Sport-flavor Thursdays
 
 | Phase | Session | Prescription |
 |-------|---------|-------------|
-| Base | Route pyramid | 4-3-2-1 routes back-to-back · 1 grade below redpoint |
+| Base | Route pyramid | 4-3-2-1 routes, walking rest between them · 1 grade below redpoint |
 | Build | 60/60 threshold intervals | 60s moderate-hard / 60s rest · 10–30 min · RPE ≤8.5 (band 1 — `adr/0006`) |
 | Peak | 30/30 lactic sharpening | 30s all-out / 30s rest × 6 · 2–3 sets · RPE 9.5–10, rest between sets tightens 5s/week (band 2 — `adr/0006`) |
 | Taper | Project / redpoint attempts | 2–3 quality goes on a project |
+| Taper, comp | Comp-format touch | 2–3 unfamiliar routes · brief preview, one attempt each · full rest between |
 
 ---
 
 ## Saturday — Climbing Session
 
+In Build and Peak, Saturday is usually the week's third hard finger day. Then its volume is cut by about 40% and the intensity stays (`adr/0016-weekly-finger-density-guard.md`), so the target on Today is lower than the range in these tables.
+
 ### Boulder-flavor Saturdays
 
 | Phase | Session | Prescription |
 |-------|---------|-------------|
-| Base / Build | Boulder triples + open climb | 4×4 triples (4 boulders, 4 min rest — tightens 5s/wk in the final 4 weeks, 3–4 sets) + *optional* 30–45 min mileage |
+| Base | Flash pyramid | 15–20 problems well below max, up and down through 2–3 grades · brief rest · RPE 6–7.5 |
+| Build | Boulder triples + open climb | 4×4 triples (4 boulders, 4 min rest — tightens 5s/wk in the final 4 weeks, 3–4 sets) + *optional* 30–45 min mileage |
 | Peak | Project boulder session | 1–3 hard problems · max 5 quality attempts each · 5+ min rest + flash/onsight attempts |
+| Peak, comp | Comp simulation | 4–5 unseen problems · ~4 min and at most 4–5 attempts each · full rest between |
 | Taper | Low-volume bouldering | 45–60 min at 2–3 grades below max · no projecting |
 
 ### Sport-flavor Saturdays
 
 | Phase | Session | Prescription |
 |-------|---------|-------------|
-| Base | ARC — aerobic base | 2 × 30 min continuous easy climbing @ 60–70% effort |
-| Build | 4×4 power-endurance | 4 routes/links · 4 min rest · 1 set (written as 3, cut as the week's third hard finger day — `adr/0016-weekly-finger-density-guard.md`) · 50–60% redpoint |
+| Base | ARC — aerobic base | 2 × 30 min continuous easy climbing, just below the pump · 10 min rest between sets · or 90 min easy laps · RPE 4–6 |
+| Build | 4×4 power-endurance | 4 routes/links · 4 min rest · 3 sets · 50–60% redpoint |
 | Peak | Redpoint session | 2–4 quality redpoint attempts · 20+ min rest between goes |
+| Peak, comp | Lead comp simulation | 2–3 unseen routes · brief preview, one attempt each · full rest between |
 | Taper | Sport route mileage | 6–10 routes at 1–2 grades below redpoint |
 
 ---
@@ -161,6 +170,7 @@ Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 | Light no-hangs | The daily set, as the warm-up — the day's only finger load |
 | 15–20 min mobility | Shoulders, hips, wrists |
 | Skill drills (optional) | Footwork / silent feet / flagging — no finger load |
+| Short shoulder and wrist block | Wrist extensor curls 3 × 20 · band cactus 2 × 12–15 |
 
 ---
 
@@ -175,7 +185,7 @@ Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/002
 
 - A lift tested in the two weeks before is not tested again.
 - A test that did not happen moves to the second Monday, once.
-- There is no test while a finger-tweak return runs, on a day with finger or elbow pain of 3 or more, or a week before the Base retest.
+- There is no test while a finger-tweak return runs, on a day with finger or elbow pain of 3 or more or "worse this morning", or a week before the Base retest.
 
 ---
 
@@ -189,6 +199,8 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 | 1RM weighted pull-up | Work up to 1 hard rep |
 | Max boulder grade | Flash/send hardest in 60 min |
 | Forearm repeater test *(optional)* | 7/3 to failure on 20mm @ bodyweight |
+
+With finger or elbow pain of 3 or more, or "worse this morning", it is the usual Monday of a recovery week instead.
 
 ---
 
@@ -225,7 +237,9 @@ Deload weeks do **not** scale kg — they cut prescribed volume instead (handled
 
 A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`). A midpoint start is also cut after more than 10 days without that lift, like a load that is carried over (`adr/0008-missed-session-replanning.md`).
 
-Each step is shown in the "reason" tooltip next to the suggested load on the Today tab.
+While a **finger-tweak return** runs, hangs are capped last of all (`adr/0017-finger-tweak-return-state.md`).
+
+Today lists the steps behind each suggested load under "Why … kg?" in the exercise card.
 
 ---
 
@@ -235,7 +249,7 @@ Each step is shown in the "reason" tooltip next to the suggested load on the Tod
 |--------|----------|
 | `maxHang20mm` (kg added) | Hangboard load targets |
 | `pullup1RM` (kg added) | Pull-up load targets |
-| `bodyweight` (kg) | Included in total hanging load display |
+| `bodyweight` (kg) | Every suggested load: the percentages are of bodyweight plus added kg. Without it there are none |
 
 Update via the **Retest session** at the end of each Base block (week 6 in the default layout; week 5 in an 8-week trip or project cycle), or manually in Profile.
 

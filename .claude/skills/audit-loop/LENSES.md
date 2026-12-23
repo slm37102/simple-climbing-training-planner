@@ -21,6 +21,14 @@ git -C "$WT" checkout -- sw.js docs/training-plan.md       # ratchet 5, always
 
 **A finding looks like:** the SHELL array gained or lost an entry (a `js/` file was added or renamed without regenerating), or the schedule section no longer matches what `js/program.js` produces.
 
+**The ledgers' IDs need the same check.** They are never reused, but two sessions can mint the same one, and a merge of two ledger edits can keep both versions of a row without a conflict (IB-089). Run it every pass, and after any merge that touches these files:
+
+```
+for f in improvement-backlog grill-queue knowledge-gaps; do
+  grep -oE '^\| \**(IB|KG)-[A-Z]*[0-9]+[a-z]?' "$WT/docs/$f.md" | sort | uniq -d    # empty = clean
+done
+```
+
 ## L2 · Invariant drift
 
 The `domain-invariants` skill (`.claude/skills/domain-invariants/SKILL.md`, "Key invariants" section) and `.github/copilot-instructions.md` both make specific, checkable claims about the code. Either can go stale, and a stale invariant misleads every future agent that reads it.
@@ -59,13 +67,13 @@ Read for: the four volume cuts staying **mutually disjoint by guard** so nothing
 
 Delegate this one — `/improve-codebase-architecture` already owns it, along with the `/codebase-design` vocabulary (**module, interface, depth, seam, adapter, leverage, locality**) and the **deletion test**. Feed its candidates into the ledger instead of letting the temp-dir report evaporate.
 
-Standing hot spots: `js/program.js` and `js/views/today.js` each run ~1350 lines and mix responsibilities; domain logic has leaked into the Today view; the build fraction `0.33` is inlined at three sites.
+Standing hot spots: `js/program.js` and `js/views/today.js` are by far the largest files (`wc -l`) and mix responsibilities (IB-036); domain logic has leaked into the Today view.
 
 **A finding looks like:** a shallow module whose interface costs about as much as its implementation, or a concept you can only understand by bouncing between files.
 
 ## L6 · Coverage holes
 
-Which kinds, views, and invariants no test would catch a regression in. The suite is 228 cases across `tests/cases/01..17-*.js`, and it is thinnest on sync, charts, and the service worker.
+Which kinds, views, and invariants no test would catch a regression in. `node "$WT/tools/run-tests.mjs"` prints how many cases there are now. The suite is thinnest on sync (IB-071) and the service worker.
 
 **A finding looks like:** an `exercise.kind` whose input visibility is unasserted, a view that never gets mounted, or a migration step with no round-trip case.
 
