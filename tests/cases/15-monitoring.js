@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -130,6 +130,39 @@ test('[ADR-0014] painCheckInSignal: green/amber/red per the Silbernagel gate, in
   assertEq(red.key, 'pain-red');
   const worseMorning = Monitoring.painCheckInSignal({ value: 2, settledByMorning: false });
   assertEq(worseMorning.key, 'pain-red', 'worse-next-morning must trigger red even at green-level pain');
+});
+
+test('[IB-096] REGRESSION: "worse this morning" is red without a pain number too', () => {
+  assertEq(Monitoring.painCheckInSignal({ settledByMorning: false })?.key, 'pain-red');
+  assertEq(Monitoring.painCheckInSignal({ value: null, settledByMorning: false })?.key, 'pain-red');
+  for (const pain of [{}, { settledByMorning: true }, { value: null, settledByMorning: true }]) {
+    assertEq(Monitoring.painCheckInSignal(pain), null, `${JSON.stringify(pain)} says nothing about pain`);
+  }
+
+  // On the page: the tick alone brings the advice up, and unticking takes it away.
+  const monday = '2026-05-18';
+  withToday(monday, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      renderToday(root);
+      const tick = on => {
+        const box = root.querySelector('[data-pain-worse]');
+        box.checked = on;
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      const banner = () => root.querySelector('[data-signal-banner="painCheckIn"]')?.textContent ?? '';
+      assertEq(banner(), '');
+      tick(true);
+      assertEq(Storage.getDay(monday).readiness.pain, { settledByMorning: false }, 'fixture: no number was tapped');
+      assert(/worse this morning/.test(banner()), `the advice must come up, got "${banner()}"`);
+      assert(root.querySelector('[data-signal-accept="painCheckIn"]'), 'with the offer to start a finger-tweak return');
+      tick(false);
+      assertEq(banner(), '');
+    } finally { root.remove(); }
+  });
 });
 
 test('[ADR-0014] pain-red carries the return-from-tweak href; retest-plateau carries the checklist href; both render as links on Today', () => {
@@ -408,7 +441,7 @@ test('[IB-028] REGRESSION: holdProgressionFor returns a cause per hold condition
   assertEq(Loads.holdProgressionFor({ ctx: loading, dayLog: amber }), 'pain-amber');
 
   // IB-086: red pain fell through to "no hold", so 7/10 stepped up where 4/10 did not.
-  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }]) {
+  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }, { settledByMorning: false }]) {
     assertEq(Loads.holdProgressionFor({ ctx: loading, dayLog: { readiness: { pain } } }), 'pain-red', JSON.stringify(pain));
   }
   // An accepted early cut makes the week a recovery week (ADR-0022), which the calendar can't see.

@@ -137,7 +137,8 @@ export function retestTrajectorySignal(history) {
 // Red offers to start a finger-tweak return (ADR-0017). Once one is running there is
 // nothing left to start, so it goes back to pointing at the guide.
 export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
-  if (!pain || pain.value == null) return null;
+  if (!pain) return null;
+  // The tick alone is enough: it is a trigger of its own, with or without a number.
   const worseNextMorning = pain.settledByMorning === false;
   if (pain.value > 5 || worseNextMorning) {
     return {

@@ -51,13 +51,12 @@ export function ceilingKg(benchmarks, pct) {
 }
 
 // Stricter than painCheckInSignal alone, which reads an unlogged value as green: here
-// a check-in is 'clear' only if a number was logged. "Worse this morning" is a flare
-// even without a number. program.js asks it too, before a max test (ADR-0025).
+// a check-in is 'clear' only if a number was logged. program.js asks it too, before a
+// max test (ADR-0025).
 export function checkIn(day) {
   const pain = day?.readiness?.pain;
-  if (!pain) return null;
-  if (pain.settledByMorning === false || painCheckInSignal(pain)) return 'flare';
-  return pain.value != null ? 'clear' : null;
+  if (painCheckInSignal(pain)) return 'flare';
+  return pain?.value != null ? 'clear' : null;
 }
 
 // What the ceiling is waiting for on a date, as { status, nextIso, flareIso, nextPct }:

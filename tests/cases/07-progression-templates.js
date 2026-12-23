@@ -633,7 +633,7 @@ test('[IB-086] REGRESSION: red finger pain and an accepted early cut hold the st
   const prev = { iso: '2026-05-11', actual: { hangboard: { kg: 11, rpe: 8.5, sets: 2, reps: 3 }, pullup: { kg: 6, rpe: 8, sets: 5, reps: 5 } } };
   const on = (today, extra = {}, tapFirst = null) => ib056Today({ settings: { ...settings, ...extra }, prev, iso: '2026-05-18', today, tapFirst });
   assertEq(on({}).kg, [13, 8], 'fixture: with neither, both lifts step up');
-  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }]) {
+  for (const pain of [{ value: 7 }, { value: 2, settledByMorning: false }, { settledByMorning: false }]) {
     const { kg, trails } = on({ pain });
     assertEq(kg, [11, 6], `pain ${JSON.stringify(pain)} must hold both loads`);
     for (const t of trails) assert(/pain red — progression held/.test(t), `the trail must name the pain (trail: ${t})`);
