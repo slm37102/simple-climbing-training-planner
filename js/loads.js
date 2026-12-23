@@ -136,6 +136,9 @@ export const Loads = {
   //   3. 'deload'     — a deload week (ADR-0009 addendum): the volume cut means
   //      the previous full week's actual clears the reduced target trivially, so
   //      without this the recovery week would earn a +2.5% step.
+  //   4. 'taper'      — a taper week (ADR-0007 addendum, IB-056): the same
+  //      trivial clear, in the week meant to hold intensity and arrive fresh.
+  //      Asked by phase because a taper never sets `deload` or `retest`.
   //
   // A recovery week does not *progress*, but it still *autoregulates* — the ±5%
   // RPE thermostat is deliberately deload-unaware (grilled and decided; see the
@@ -151,6 +154,7 @@ export const Loads = {
     if (painCheckInSignal(dayLog?.readiness?.pain)?.severity === 'amber') return 'pain-amber';
     if (ctx?.retest) return 'retest';
     if (ctx?.deload) return 'deload';
+    if (ctx?.phase === 'taper') return 'taper';
     return null;
   },
 
@@ -384,7 +388,8 @@ const MAX_SESSION_PROGRESS = 1.05;
 const HOLD_PROGRESSION_REASONS = {
   'pain-amber': 'pain amber — progression held (ADR-0014)',
   deload: 'deload week — progression held (ADR-0009)',
-  retest: 'retest week — progression held (ADR-0009)'
+  retest: 'retest week — progression held (ADR-0009)',
+  taper: 'taper week — progression held (ADR-0007)'
 };
 // Cause-neutral fallback for a bare `true` (or any unrecognised value): still a
 // hold, but asserts no cause it cannot vouch for.

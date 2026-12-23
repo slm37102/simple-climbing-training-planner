@@ -1,6 +1,6 @@
 # Taper: hold intensity, step-cut volume, event-type length lever
 
-**Status:** Accepted — fully implemented 2026-07-04 (intensity fix shipped 2026-07-03; taper volume step-cut, rest-day-before-goal, and `settings.peakType` taper lever shipped 2026-07-04; closes KG-A5).
+**Status:** Accepted — fully implemented 2026-07-04 (intensity fix shipped 2026-07-03; taper volume step-cut, rest-day-before-goal, and `settings.peakType` taper lever shipped 2026-07-04; closes KG-A5). The [2026-08-05 addendum](#addendum-2026-08-05--hold-the-25-targets-hit-step-on-taper-weeks-ib-056--kg-b17) was built 2026-12-23.
 
 ## Context
 
@@ -56,3 +56,10 @@ Directionally identical to IB-028 — a week whose own note says "intensity held
 **Out of scope.** Peak phase (`deload:false, retest:false, phase:'peak'`) is *not* held — it is a genuine expressing/building phase where the +2.5% is intended.
 
 **Build (separate, multi-session).** Changes prescribed kg → trip-wire; ships via `/to-spec → /to-tickets → PR`, not inline. Pin with an `[IB-056]` regression: a taper Monday following a targets-hit taper Monday **holds** (no +2.5%) and its reason trail names the taper; a non-taper week still progresses.
+
+**Build note (2026-12-23).** Built as decided: the one predicate and the one reason entry, no call-site change. Across every day of every plan shape (8–40 weeks × comp/trip/project), only taper days changed, and only from "no hold" to `'taper'`. Pinned by the `[IB-056]` cases: trip, comp, Peak still progressing, the ±5% thermostat still running, and amber pain still winning.
+
+Two claims above about the code were wrong. Neither changes the decision:
+
+- **The taper hang is not the only exercise that gets a kg.** Weighted pull-ups do too (`pctRange [0.87, 0.90]`), and they took the same step: 18 → 18.5 kg on the last Monday before a trip. The hold covers both.
+- **The comp path never raised the load above last cycle's.** The matching Monday is a whole cycle back, where layoff decay is already at its ×0.85 floor, so the step only softened that cut (22 → 19 instead of 18.5). Trip and project are where the load really climbed.
