@@ -110,6 +110,9 @@ test('[IB-041] Today: suggested-load reason[] renders as an info-badge tooltip',
   // kg suggestion, so Loads.resolveForDay populates reason[] (range → … →
   // readiness). Before IB-041 that array was computed and thrown away.
   sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  // The readiness step is added only when the multiplier is not 1.0, so check in
+  // Lighter explicitly (before IB-058 an un-checked-in day read Lighter by itself).
+  Storage.setDay('2026-06-15', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } });
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -118,7 +121,7 @@ test('[IB-041] Today: suggested-load reason[] renders as an info-badge tooltip',
       'expected a "Why this load" info-badge tooltip on the suggested load');
     assert(/class="info-badge"/.test(root.innerHTML), 'expected the info-badge element');
     // The tooltip must carry chain provenance, not just a label — the readiness
-    // step is always appended when a kg suggestion is computed.
+    // step is there because the fixture checks in Lighter.
     const tip = root.innerHTML.match(/title="Why this load:[^"]*/)[0];
     assert(/readiness ×/.test(tip), 'reason tooltip should include the readiness multiplier step');
   } finally { root.remove(); }

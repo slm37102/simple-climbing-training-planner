@@ -36,11 +36,14 @@ export function renderLog(root) {
     return parts.join(' ') || (a.raw || '');
   }
 
+  // IB-058: average the three wellness pills by name, all or nothing (as
+  // monitoring.js's readinessScore does). The stored object also holds a
+  // `multiplier`, and a partial or pain-only day would show a score never reported.
   function fmtReadiness(r) {
     if (!r || typeof r !== 'object') return '';
-    const vals = Object.values(r).filter(v => typeof v === 'number');
-    if (!vals.length) return '';
-    const avg = vals.reduce((s, v) => s + v, 0) / vals.length;
+    const { sleep, soreness, fatigue } = r;
+    if (sleep == null || soreness == null || fatigue == null) return '';
+    const avg = (sleep + soreness + fatigue) / 3;
     return ` · Readiness ${avg.toFixed(1)}`;
   }
 

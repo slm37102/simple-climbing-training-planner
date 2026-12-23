@@ -117,3 +117,18 @@ Three facts, all verified against current source, showed this was a defect and n
 - `js/views/today.js`: at ~L494, pass absent readiness through instead of defaulting to `{3,3,3}` (Normal comes from `computeReadinessMultiplier`'s guard); at ~L1078, drop the `{3,3,3}` fallback in `getOrInitDay()` so readiness persists only when set.
 - Add a test in the readiness/monitoring cases pinning the no-check-in behaviour: no `dayLog.readiness` → `Normal` prescription (no ×0.85, no ≤8.5 cap), pills unfilled, and no fabricated readiness written on a save that omits the pills (so `readinessTrend` ignores the day). No existing case asserts the old `{3,3,3}` behaviour, so nothing needs un-asserting.
 - **No schema bump, no load-chain (`js/loads.js`) change** — `computeReadinessMultiplier` is unchanged; this is a view-layer default fix (render + persist).
+
+### Build note (2026-12-23)
+
+The decision is implemented as written. Most of the code comes from commit `e2e70d0` (2026-08-15), which was never merged; it was re-checked and extended here. What the decision did not foresee:
+
+1. **A check-in has to change the session at once.** A pill tap refreshed only the summary line (and the "tap to use" kg button, when a load is already logged); the targets, the ≤8.5 cap, the pre-filled kg and the rest-swap offer waited for the next render. While silence opened as Lighter, a stale session erred light. Now that it opens as Normal, checking in 2/2/2 would have left the full session on screen. A tap that changes the tier now re-renders Today, keeping the tapped pill in place and focused, and first saving any note still being typed.
+2. **The stored exercise list was frozen too early.** `getOrInitDay` copied the exercise names on the day's first save, which is usually a pill tap and now happens before the gate has acted. A Lighter Peak-sport day would have trained 60/60 and logged "30/30". The list now follows the session until something is entered on an exercise.
+3. **A pain-only day is newly reachable, and would have read Lighter.** The pain check-in stores `{pain:{…}}` with no wellness pills, and `computeReadinessMultiplier` fills each missing pill with 3. `readinessForMultiplier()` in the view returns null when **none** of the three is present. This is deliberately looser than `readinessScore`'s "any missing": that rule suits a 28-day baseline, but on the day it would throw away a real report of sleep 1 + soreness 1. The guard is in the view only because this addendum ruled out a `js/loads.js` change; `computeReadinessMultiplier` is the better home the next time that file is changed.
+4. **The Log view's readiness figure averaged every number stored**, including the `multiplier` saved beside the pills, so a 3/3/3 day showed 2.5 and a partial day could show a score nobody reported. It now averages the three pills by name, and shows nothing unless all three are there.
+5. **One existing test did rely on the old default.** `[IB-041]` expects a readiness step in the load trail, which exists only when the multiplier is not ×1.0. It now checks in explicitly.
+
+**Left alone:**
+
+- **Days already stored with an invented `{3,3,3}`.** An untouched one can be recognised (a real tap has always stored a `multiplier` beside the pills, the default never did), but they drop out of the 28-day trend window by themselves, so there is no clean-up.
+- **A partial check-in.** Untapped pills still count as 3, so sleep 4 on its own reads Lighter until the other two are tapped. Changing that is a load-chain change and needs its own decision.

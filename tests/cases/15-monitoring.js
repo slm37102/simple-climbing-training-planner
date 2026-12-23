@@ -335,12 +335,13 @@ test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday 
     // The live path: tapping a readiness pill recomputes the button through the
     // second resolveForDay call site, so it has to hold there as well.
     root.querySelector('button.pill[data-pill="fatigue"][data-val="5"]').click();
-    const btn = root.querySelector('[data-suggest-btn]');
-    assert(btn, 'fixture: a differing logged kg must render the suggestion button');
-    assertEq(btn.dataset.suggestKg, '20', 'tapping up to 5/5/5 must not lift the held load either');
+    // Looked up each time: a tap that changes the tier redraws the page (IB-058).
+    const btn = () => root.querySelector('[data-suggest-btn]');
+    assert(btn(), 'fixture: a differing logged kg must render the suggestion button');
+    assertEq(btn().dataset.suggestKg, '20', 'tapping up to 5/5/5 must not lift the held load either');
     root.querySelector('button.pill[data-pill="sleep"][data-val="1"]').click();
     root.querySelector('button.pill[data-pill="fatigue"][data-val="3"]').click();
-    assertEq(btn.dataset.suggestKg, '17', 'tapping down to a Lighter check-in must still lighten it');
+    assertEq(btn().dataset.suggestKg, '17', 'tapping down to a Lighter check-in must still lighten it');
   } finally { root.remove(); }
 });
 
