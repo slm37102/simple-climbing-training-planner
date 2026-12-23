@@ -7,6 +7,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
+import { armedOn } from './tweak-return.js';
 
 export const MIN_CYCLE_WEEKS = 8;
 export const MAX_CYCLE_WEEKS = 40;
@@ -160,11 +161,14 @@ const DOW_TO_SLOT = {
 // introductory low-end weighted max-hang block. The old min-edge-to-failure
 // protocol was deleted — no source provenance, and RPE-10 hangs on the smallest
 // holdable edge were the plan's largest unvetted injury exposure.
+const REPEATER_SETS_TWO_GRIPS = '2 sets per grip (half-crimp + open-crimp)';
+const REPEATER_SETS_OPEN_HAND = '4 sets, all open-hand'; // finger-tweak return: same volume, one grip
+const ADD_BY_MARGIN = '; ±2–5 kg between sets by margin'; // dropped during a finger-tweak return
 const BASE_REPEATERS = {
   name: '7/3 Repeaters',
   hang: '7s × 6 reps',
   rest: '3s within / 3 min between sets',
-  sets: '2 sets per grip (half-crimp + open-crimp)',
+  sets: REPEATER_SETS_TWO_GRIPS,
   prescribedSets: 2, prescribedReps: 6,
   rpeRange: [7.5, 8.5],
   edge: '20mm',
@@ -189,7 +193,7 @@ const HANGBOARD = {
     name: 'Max-Weight 10s',
     hang: '10s weighted',
     rest: '3 min',
-    sets: '4 hangs × 2 sets — leave 1–2s in reserve; ±2–5 kg between sets by margin',
+    sets: `4 hangs × 2 sets — leave 1–2s in reserve${ADD_BY_MARGIN}`,
     prescribedSets: 2, prescribedReps: 4,
     rpeRange: [8, 9],
     edge: '20mm',
@@ -726,7 +730,7 @@ function buildPostGoalRetestSession() {
     energySystem: 'Test',
     isRetest: true,
     exercises: [
-      { kind:'test', name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
+      { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
       { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts', optional: true }
     ]
   };
@@ -740,10 +744,10 @@ function buildRetestSession() {
     energySystem: 'Test',
     isRetest: true,
     exercises: [
-      { kind:'test', name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
+      { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' },
       { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts' },
       { kind:'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min' },
-      { kind:'test', name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
+      { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
     ]
   };
 }
@@ -1039,6 +1043,51 @@ function applyDensityGuard(session) {
   return out;
 }
 
+// ============== Finger-tweak return (ADR-0017) ==============
+// While a declared finger-tweak return is running, take load off the finger with GRIP
+// and INTENSITY and leave VOLUME alone. That is the reverse of every cut above, on
+// purpose: return-from-tweak.md §2 finds no evidence for how much volume to cut after a
+// tweak, while an open-hand grip taking load off the A2 pulley is the one validated
+// mechanism in that guide. The intensity half is a ceiling on the kg (loads.js); this
+// half reshapes the session.
+//
+// Campus is switched off, which honours the "skip on any finger tweak" gate that its
+// prescription has always carried as text nothing checked. So are the edge tests: a
+// 10s max hang is 100% of max, which would contradict the ceiling outright. Both keep
+// their place in the list, because logged actuals and notes are matched by index.
+//
+// Climbing is not reduced: nothing supports a number, and the athlete controls it
+// anyway. The note says so rather than letting the session look adjusted. It speaks
+// only for this pass, because a deload or a Lighter day may have cut the same session.
+const TWEAK_RETURN_GRIP = 'open-hand';
+
+function applyTweakReturn(session) {
+  const off = (name, then = '') => ({ kind: 'switched-off', name: `${name} — off`, prescribed: `Off during your finger-tweak return${then}` });
+  const exercises = session.exercises.map(ex => {
+    if (ex.kind === 'hangboard') {
+      // The text must not contradict the note: no crimping, and no adding kg past the cap.
+      const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND).replace(ADD_BY_MARGIN, '');
+      // Repeaters count their sets per grip, and one grip now does both grips' sets.
+      const perGrip = ex.sets.includes(REPEATER_SETS_TWO_GRIPS) ? 2 : 1;
+      return { ...ex, grip: TWEAK_RETURN_GRIP, sets, prescribedSets: ex.prescribedSets * perGrip };
+    }
+    if (ex.kind === 'campus') return off('Campus board');
+    if (ex.edgeTest) return off(ex.optional ? 'Forearm repeater test' : 'Max-hang test', ' · retest once it has finished · your saved max stands until then');
+    return ex;
+  });
+  let tweakNote = null;
+  if (exercises.some(ex => ex.kind === 'hangboard')) {
+    tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
+  } else if (session.isRetest) {
+    tweakNote = "Finger-tweak return — hang tests are off. It doesn't scale down the boulder test: stay open-handed and skip hard crimps.";
+  } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
+    tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
+  }
+  // "Limit Bouldering + Campus" would promise what the session no longer has.
+  const label = session.label.replace(' + Campus', '');
+  return tweakNote ? { ...session, label, exercises, tweakNote } : session;
+}
+
 // ============== Prescription pipeline ==============
 // The ordered post-build passes that shape a slot's built session. This used
 // to be an unnamed run of if-blocks inside prescribeForContext whose ordering,
@@ -1049,8 +1098,9 @@ function applyDensityGuard(session) {
 //   • Ordering is the registration order below. The ramp runs before the
 //     volume cuts (mutually exclusive by guard — hardPhasePos returns null on
 //     deload/retest weeks, so a cut always scales the unramped template); the
-//     readiness gate runs last, mirroring where the kg chain applies its own
-//     readiness multiplier.
+//     readiness gate runs after every volume pass, mirroring where the kg chain
+//     applies its own readiness multiplier; the finger-tweak guard runs last of
+//     all, mirroring where that chain applies its ceiling (ADR-0017).
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once.
@@ -1058,10 +1108,11 @@ function applyDensityGuard(session) {
 //     exercise: originalTarget (cuts), rampedFrom (ramp), readinessScaledFrom
 //     (readiness gate). Views render target provenance from these.
 //   • A pass with something to tell the athlete writes its note field
-//     (deloadNote / taperNote / rampNote / readinessNote); finishSession
-//     collects every note into session.notes[] in pass order. Notes are NOT
-//     mutually exclusive — a deload week can also be a Lighter readiness day
-//     (ADR-0015) — so views must render the whole array.
+//     (deloadNote / taperNote / rampNote / densityNote / readinessNote /
+//     tweakNote); finishSession collects every note into session.notes[] in
+//     pass order. Notes are NOT mutually exclusive — a deload week can also be
+//     a Lighter readiness day (ADR-0015) — so views must render the whole
+//     array.
 //
 // Rest / tue-light / sun-optional slots return before the pipeline runs —
 // they are pipeline-exempt by construction (a deload cut must never touch
@@ -1070,8 +1121,11 @@ function applyDensityGuard(session) {
 const PRESCRIPTION_PASSES = [
   {
     name: 'anti-style-cue', // KG-A10
+    // Silent during a finger-tweak return when the anti-style is crimps/pockets: the
+    // return's own note says to skip them (ADR-0017). Slopers/pinches still show.
     when: (s, env) => (env.slot === 'thu-main' || env.slot === 'sat-main')
-      && env.styleFlavor === 'boulder' && (env.phase === 'base' || env.phase === 'build'),
+      && env.styleFlavor === 'boulder' && (env.phase === 'base' || env.phase === 'build')
+      && !(env.overrides?.tweakReturn && STYLE_OPPOSITES[env.benchmarks?.dominantStyle]?.includes('crimp')),
     apply: (s, env) => attachStyleNote(s, env.benchmarks)
   },
   {
@@ -1133,12 +1187,21 @@ const PRESCRIPTION_PASSES = [
       }
       return applyPeakLacticSwap(s) || applyReadinessLighter(s);
     }
+  },
+  {
+    // ADR-0017: finger-tweak return. Cuts no volume, so the one-cut rule above is
+    // untouched. It must stay after finger-density-guard: switching campus off can
+    // drop a week under the near-max-day limit, and a guard that then un-fired
+    // would hand Saturday back its full volume for being injured.
+    name: 'tweak-return-guard',
+    when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
+    apply: s => applyTweakReturn(s)
   }
 ];
 
 // Note fields collected into session.notes[], in pass order (sunHint last —
 // it's written by the sun-optional builder, not a pass).
-const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'sunHint'];
+const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'tweakNote', 'sunHint'];
 
 // Single exit for prescribeForContext: every session leaves as a fresh copy
 // (shared constants like REST_DAY/LIGHT_DAY must not escape by reference),
@@ -1284,7 +1347,8 @@ export const Program = {
   // recognised pair, Base/Build boulder-flavor Thu/Sat sessions get a session-level
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut } — the readiness-trend
-  // signal's one-tap accept action.
+  // signal's one-tap accept action. { tweakReturn } (ADR-0017): a finger-tweak
+  // return is running on this date.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1294,8 +1358,9 @@ export const Program = {
       // out-of-cycle branch (both null-checked; a bare `{outOfCycle:true}`
       // caller shape still falls through to the generic message below).
       if (ctx && ctx.diffDays != null && ctx.totalDays != null) {
+        // Not offered during a finger-tweak return: it is a max-hang test (ADR-0017).
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
-        if (postGoalOffset >= 0 && postGoalOffset <= 6) {
+        if (postGoalOffset >= 0 && postGoalOffset <= 6 && !overrides?.tweakReturn) {
           return finishSession(buildPostGoalRetestSession(), null);
         }
       }
@@ -1386,7 +1451,8 @@ export const Program = {
   },
 
   // Primary entry point: builds a session from a plan object and an ISO date string.
-  // benchmarks (KG-A10, optional) — see prescribeForContext. ADR-0014: reads
+  // benchmarks (KG-A10, optional) — see prescribeForContext; also carries the
+  // finger-tweak state (ADR-0017), read against the date. ADR-0014: reads
   // settings.earlyVolumeCuts — [{from, to} ISO date ranges, to exclusive] —
   // an accepted readiness-trend signal cuts "the coming week's sessions"
   // (the ADR's words): the 7 days from acceptance, whatever the week
@@ -1402,8 +1468,21 @@ export const Program = {
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       readinessLabel: readinessCtx?.label ?? null,
-      acceptRestSwap: !!readinessCtx?.acceptRestSwap
+      acceptRestSwap: !!readinessCtx?.acceptRestSwap,
+      tweakReturn: !!armedOn(benchmarks, dateISO)
     });
+  },
+
+  // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands
+  // the app already ships. It starts at the top of the Base intro band whatever the
+  // phase, and ends on meeting the top of the current phase's own band. Base's top IS
+  // the start value, which would end a return on the day it began, so Base aims for
+  // Build's: the next band the finger has to meet. Between cycles there is no phase to
+  // rejoin, so the highest band applies.
+  TWEAK_START_PCT: BASE_MAX_INTRO.loadPctRange[1],
+  tweakExitPct(ctx) {
+    if (!ctx || ctx.outOfCycle) return HANGBOARD.peak.loadPctRange[1];
+    return HANGBOARD[ctx.phase === 'base' ? 'build' : ctx.phase].loadPctRange[1];
   },
 
   buildAntiStyleCue,

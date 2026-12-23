@@ -7,6 +7,7 @@ import { WARMUP_DRILLS } from './drills.js';
 // reaching back here and closing a cycle.
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, localIso } from './dates.js';
+import { armedOn } from './tweak-return.js';
 
 const TWO_STAGE_WARMUP = [
   '5 min easy cardio (jog / bike / row)',
@@ -69,14 +70,15 @@ export const Warmup = {
   },
   MICRO_RETEST_STALE_DAYS,
 
-  // ADR-0012: is a Build-Monday micro-retest due for this day? Two conditions,
-  // both domain rules, so they belong beside the threshold and the warm-up step
+  // ADR-0012: is a Build-Monday micro-retest due for this day? Three conditions,
+  // all domain rules, so they belong beside the threshold and the warm-up step
   // they gate rather than in the view (IB-032 — inline in the Today view this
   // could only be exercised by mounting the view):
   //
   //   1. The day is the Monday opening a Build run — both blocks of a
   //      double-block cycle qualify (`isBuildRunStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
+  //   3. No finger-tweak return is running: this is a max hang (ADR-0017).
   //
   // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
   // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
@@ -97,8 +99,10 @@ export const Warmup = {
   // start, so that throw was latent rather than impossible.
   isMicroRetestDue({ ctx, benchmarks, dateISO }) {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
+    if (armedOn(benchmarks, dateISO)) return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
-    const lastRetest = (benchmarks?.history || []).filter(e => e?.date).map(e => e.date).sort().pop();
+    // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
+    const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();
     const anchor = lastRetest || (benchmarks?.updatedAt ? localIso(new Date(benchmarks.updatedAt)) : null);
     if (!anchor) return true;
     return daysBetween(anchor, dateISO) > MICRO_RETEST_STALE_DAYS;

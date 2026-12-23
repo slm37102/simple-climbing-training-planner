@@ -1,6 +1,6 @@
 # Finger-tweak return: a declared, pain-gated state that pre-softens finger load
 
-**Status:** Decided — 2026-08-03. Decision only; the build runs as its own `/to-spec → /to-tickets` pass. Graduated from **IB-014** (P1, G3) via the grill queue ([#60](https://github.com/slm37102/simple-climbing-training-planner/issues/60)); source finding [`deep-audit.md` §5](../deep-audit.md). Tracked as **KG-B15**.
+**Status:** Implemented — decided 2026-08-03; built 2026-12-23. The [build note](#build-note-2026-12-23) covers what the text below left open and one claim that was too strong. Graduated from **IB-014** (P1, G3) via the grill queue ([#60](https://github.com/slm37102/simple-climbing-training-planner/issues/60)); source finding [`deep-audit.md` §5](../deep-audit.md). Tracked as **KG-B15**.
 
 **Partially reverses the 2026-07-17 KG-A7 decision** that [`return-from-tweak.md`](../return-from-tweak.md) stays a printed reference with no app logic. That reversal is deliberate and is argued below, not drifted into.
 
@@ -158,6 +158,48 @@ The three-stage ladder, the eccentric protocol, the per-stage rep schemes and th
 - **The athlete can under-load themselves** by arming and forgetting, since silence stalls the ramp rather than releasing it. That is the intended direction under G3-gates-everything, and the Today card's standing prompt is the mitigation.
 - **`return-from-tweak.md` needs a header amendment** noting that its §1 pain gate and §3 reload principle now have a code consumer, so the doc's "nothing in this repo enforces any of it" line does not become the next piece of drift.
 - **No migration.** `globalBenchmarks.fingerTweak` is read defensively; absent means disarmed.
+
+## Build note (2026-12-23)
+
+Built as decided: the rules in `js/tweak-return.js`, the ceiling as the last step of `Loads.resolveEffective`, the session changes as the `tweak-return-guard` pass, and the red-flag screen and Today card in `js/views/tweak-return.js`. Pinned by the `[IB-014]` cases in `tests/cases/20-finger-tweak.js`.
+
+### One claim above was too strong: the loads under the ceiling can stall
+
+§3 picked the +1 pp ramp because it "never stalls near zero added kg". That holds for the ceiling but not for the load under it. The suggestion is `min(chain, ceiling)`, and the chain starts from the last logged kg, which the ceiling has already pulled down. From there it climbs at its own pace. Simulated with the real load code for bodyweight 70, max +20, hanging +14 kg before the tweak, every session completed:
+
+| Logged RPE | Start | After 7 weeks (return over) | After 11 weeks |
+|---|---|---|---|
+| On target (8.5) | 6.5 kg | 6.5 kg | 6.5 kg |
+| Below target (7) | 6.5 kg | 10 kg | 12 kg |
+
+With RPE on target the step is +2.5% of *added* kg, and below 10 kg added that rounds to nothing at the app's 0.5 kg resolution. This errs light, so the mechanism was left as decided. The card shows the room there is ("up to 8 kg" during a return, the full band after it), and logging a heavier hang moves the next suggestion up with it. The rounding stall is not specific to a return; what the +2.5% should apply to is **IB-086** ([#85](https://github.com/slm37102/simple-climbing-training-planner/issues/85)).
+
+### What the text above left open
+
+| Question | Built | Why |
+|---|---|---|
+| Max-hang tests | Off, like campus: the retest Monday's hang test, the post-goal retest, the Build micro-retest and the forearm repeater test. Boulder and pull-up tests stay, and a pull-up result saves on its own: the saved max hang stands and the retest history records the hang as not tested (`null`) | A ceiling cannot cap a test that asks for the maximum |
+| Where a Base return ends | At Build's 92% | Base's own band tops out at the 85% start, so a return would end the day it began |
+| Where it ends between cycles | At Peak's 96% | No phase to rejoin, so the highest band applies |
+| Where it ends with more than one plan | At the heaviest band any of them asks for today; archived plans and cycles that aren't running don't count | Switching to a new Base plan would otherwise take the cap off a Peak plan |
+| What holds a step back | Amber or red pain, or "worse this morning" without a number, on any of the last 7 days, in any plan's log | `holdProgressionFor` only reads the session's own day, which would miss Tuesday's pain on a Monday |
+| A gap in the check-ins | One step per clear check-in, however long the gap | Five silent weeks are not five clear weeks |
+| Correcting a check-in the same day | Clear to painful takes that day's step back, even the one that finished the return. A finished return therefore keeps its state and gains `endedAt`; only stopping by hand clears it | Otherwise a mis-tap raises the load on a sore finger |
+| Changing the max or bodyweight during a return | The ceiling in kg moves with it | It is a share of the current max, like every other load |
+| Rounding | The ceiling rounds down to 0.5 kg | Rounding to nearest could put it above itself |
+| The red-flag list | All of the guide's §4, which is longer than the list in §1 above | The screen should not be thinner than the page it hands over to |
+| Manual start | On the pain card, on rest days and on the post-goal retest, for the real today only | A tweak is often noticed on a rest day |
+| Days before it started | They keep the session they had. One that isn't done carries a note on what applies if it is done late | The record should not change, but a missed Monday can still be trained on a sore finger |
+| Repeaters | Both grips' sets are done open-hand: 2 sets per grip become 4 sets | Volume is not a lever (§2) |
+| Dismissing a pain warning | Covers the level it was given for, so red still shows after a dismissed amber | The red one carries the start button |
+| Today left open overnight | A readiness or pain check-in first moves the page to the new day, and isn't saved to the old one | It would overwrite yesterday's pain, which may be what holds the ceiling |
+
+Text that would have contradicted the state is silent while it runs: the weekly pointer to crimps or pockets, "±2–5 kg between sets by margin", the "benchmark may be due for a refresh" note, and the RPE-drift advice to confirm with a max test.
+
+**Known limits.**
+
+- The state travels with the benchmarks, which sync as one object, last write wins (§6). A benchmark edit on a second device that hasn't synced yet can therefore overwrite a return, or bring back one that was stopped.
+- Every change to the state counts as a benchmark edit. With no retest on record, the Build micro-retest is timed from the last such edit, so after a return it can come later than it would have. That is the safe direction, so it was left.
 
 ## Sources
 
