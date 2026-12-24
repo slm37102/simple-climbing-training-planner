@@ -3,6 +3,7 @@
 // order they run, and finishSession is the one way out.
 
 import { addDays } from './dates.js';
+import { drillOfWeek } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
@@ -727,6 +728,9 @@ export function finishSession(session, env) {
     const isEasy = isLighter(env) || env.overrides?.sore, pickedOn = i => env.overrides?.logged?.[i]?.actual?.drill;
     const drillsOf = ({ drills }, i) => drills && { drills: drills.filter(d => !isEasy || !d.falls || d.key === pickedOn(i)) };
     out.exercises = out.exercises?.map(({ targetRange, ...ex }, i) => ({ ...ex, ...(targetRange && isOrdinary(ex) && { targetRange }), ...drillsOf(ex, i) }));
+    // ADR-0030: the drill for the warm-up of any day, and for the exercises that are about it.
+    out.drill = drillOfWeek(env.ctx.weekIdx);
+    out.exercises = out.exercises?.map(ex => (ex.usesDrill ? { ...ex, drill: out.drill } : ex));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
   return structuredClone(out);
