@@ -28,11 +28,21 @@ let drawAgain = null; // draws the open view again as the athlete has set it, if
 function navigate(name) {
   const tab = TAB_FOR[name] || name;
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
-  const root = document.getElementById('view');
-  root.innerHTML = '';
-  drawAgain = (views[name] || renderToday)(root);
+  document.getElementById('view').innerHTML = '';
+  drawAgain = show(views[name] || renderToday);
   location.hash = '#' + (views[name] ? name : 'today');
   window.scrollTo(0, 0);
+}
+
+// A page may stumble over data in a shape it does not know. That must not stop the rest: the sync,
+// the backup in Profile, and the update that repairs it.
+function show(render) {
+  const root = document.getElementById('view');
+  try { return render(root); }
+  catch (e) {
+    console.error('A page could not be drawn', e);
+    root.innerHTML = `<div class="card"><h2>This page can't be shown</h2><p class="muted">Your training is still stored on this device. In Profile you can save a backup of it.</p></div>`;
+  }
 }
 
 // Redraws the page after another device changed something. Not while a field has the focus or a
@@ -52,7 +62,7 @@ function inPlace(name) {
   const topOf = card => card.getBoundingClientRect().top;
   const card = y > 0 && (cards().filter(c => topOf(c) < window.innerHeight / 2).at(-1) ?? cards()[0]);
   const top = card && topOf(card);
-  keepFolds(root, drawAgain ?? (() => navigate(name)));
+  keepFolds(root, () => (drawAgain ? show(drawAgain) : navigate(name)));
   const same = card && cards().find(c => c.dataset.fold === card.dataset.fold);
   window.scrollTo(0, same ? window.scrollY + topOf(same) - top : y);
 }

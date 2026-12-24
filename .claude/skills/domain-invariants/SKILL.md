@@ -62,6 +62,7 @@ The load-bearing rules of this repo's training logic, storage layer, and change-
   - **A day drops its dates after 60 days without a change** (`migrate`), because they take more room than the entries.
   - **`mergeState` must give the same result both ways round**, because `hasNewsFor` runs it backwards to find out whether there is something to upload. A rule that favours "mine" makes two devices send copies back and forth.
 - **`Storage.mergeRemote` must NOT emit change events** — emitting would re-trigger upload and loop. An unused startup plan (`auto`) makes way for the synced ones; preserve this or login will silently re-add phantom "Plan 1" entries.
+- **Nothing is written over a state that could not be read** (IB-110, since 2026-12-24). `read()` holds on to the text, and `_save()` puts it aside under `climb-planner:unreadable:<time>` before it writes. Without room for that, the text stays in its place and the app runs on what it has in memory. Each start tries the kept copies again, and removes one only after a save that has taken it in.
 - **Expansion state is intentionally ephemeral.** `log.js` keeps `expandedSet` in memory only — never persist it.
 
 ### When you add a field or file

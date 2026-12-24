@@ -13,8 +13,8 @@ async function until(what, why) {
 }
 
 // The plan starts on Monday 30 November 2026. `worker` is the service worker that the page finds: the
-// one it was loaded through, and the one that is installed.
-async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare }, fn) {
+// one it was loaded through, and the one that is installed. `script` runs before the app does.
+async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '' }, fn) {
   resetStorage();
   withToday('2026-11-30', () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' }));
   Storage.setLocalOnly(localOnly);
@@ -33,6 +33,7 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
       addEventListener('hashchange', () => { window.settled = true; });
       // A tab that sleeps may not hear what another tab saves.
       addEventListener('storage', e => { if (window.asleep) e.stopImmediatePropagation(); });
+      ${script}
     </script>
     <script type="importmap">${JSON.stringify({ imports: Object.fromEntries(FIREBASE.map(url => [url, firebase])) })}</script>`;
   const frame = document.createElement('iframe');
@@ -221,6 +222,30 @@ test('[IB-116] nobody signed in: the question comes up over the page', async () 
   });
 });
 
+test('[IB-116] a page that can\'t be drawn says so, and the rest of the app starts all the same', async () => {
+  // Data that no version stores: an exercise that is null. Today and the Log both stumble over it.
+  const breakDay = () => {
+    Storage.setDay('2026-12-07', { status: 'completed' });
+    const state = JSON.parse(localStorage.getItem('climb-planner:state'));
+    Object.values(state.plans)[0].days['2026-12-07'].exercises = [{ name: 'Hang', kind: 'hangboard', actual: { kg: 10 } }, null];
+    localStorage.setItem('climb-planner:state', JSON.stringify(state));
+  };
+  const says = /can't be shown/;
+  await openApp({ at: '2026-12-10T19:00', localOnly: false, prepare: breakDay }, async it => {
+    await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question about signing in');
+    assert(says.test(it.text()), `Today: ${it.text()}`);
+    await it.tab('profile');
+    assert(it.$('#exportBtn') && !says.test(it.text()), 'Profile still works, with the backup');
+    assert(await it.newVersion(), 'an update still gets in');
+  });
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('log');
+    breakDay();
+    await until(() => says.test(it.text()), 'the same words when such data comes from another tab');
+  });
+});
+
 test('[IB-109] open in two tabs, the app keeps what both have saved and shows it in both', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
@@ -379,6 +404,18 @@ test('[IB-110] a save that fails is not silent', async () => {
     it.set('#ex-0-rpe', '8');
     assertEq(stored(), { '2026-12-10': 'not saved' }, 'the next save that works has it');
   });
+});
+
+test('[IB-110] a storage that is full or blocked does not leave the page blank', async () => {
+  const script = "Object.getPrototypeOf(localStorage).setItem = () => { throw new Error('QuotaExceededError'); };";
+  for (const prepare of [() => localStorage.clear(), () => localStorage.setItem('climb-planner:state', '{"version":6,"pl')]) {
+    await openApp({ at: '2026-12-10T19:00', prepare, script }, async it => {
+      await it.drawn();
+      assert(/Not saved/.test([...it.doc.querySelectorAll('.toast')].map(el => el.textContent)), 'the page says so');
+      await it.tab('log');
+      assert(it.$('[data-log-tab]'), 'and the other tabs work');
+    });
+  }
 });
 
 test('[IB-119] a backup goes out as a copy or a file, and comes in from a file', async () => {

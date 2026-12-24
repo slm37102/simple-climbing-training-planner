@@ -301,6 +301,54 @@ test('[IB-110] data that cannot be read at start is kept, and comes back once it
   } finally { console.error = error; resetStorage(); }
 });
 
+// Runs fn with a storage that is full: nothing in it can get longer.
+function withFullStorage(fn) {
+  const store = Object.getPrototypeOf(localStorage), { setItem } = store, { error } = console;
+  store.setItem = function (key, value) {
+    if (value.length > (this.getItem(key) ?? '').length) throw new Error('QuotaExceededError');
+    setItem.call(this, key, value);
+  };
+  console.error = () => {};
+  try { fn(); } finally { store.setItem = setItem; console.error = error; }
+}
+
+test('[IB-110] kept data leaves its place only when a save has taken it in', () => {
+  const KEPT = 'climb-planner:unreadable:2026-12-01T00:00:00.000Z';
+  resetStorage();
+  const empty = localStorage.getItem('climb-planner:state');
+  Storage.setDay('2026-12-07', { sessionNotes: 'Monday' });
+  localStorage.setItem(KEPT, localStorage.getItem('climb-planner:state'));
+  localStorage.setItem('climb-planner:state', empty);
+  const notes = () => Storage.listPlans().flatMap(p => Object.values(p.days)).map(d => d.sessionNotes);
+  withFullStorage(() => Storage.init());
+  assertEq([notes(), !!localStorage.getItem(KEPT)], [['Monday'], true], 'read, but not saved');
+  Storage.init();
+  assertEq([notes(), localStorage.getItem(KEPT)], [['Monday'], null], 'saved');
+  assert(/Monday/.test(localStorage.getItem('climb-planner:state')));
+  resetStorage();
+});
+
+test('[IB-110] on a full storage, data that cannot be read stays where it is, within reach, and a reset makes room', () => {
+  const KEY = 'climb-planner:state', said = [];
+  resetStorage();
+  Storage.setDay('2026-12-07', { sessionNotes: 'Monday' });
+  const broken = localStorage.getItem(KEY).slice(0, -9);
+  localStorage.clear();
+  localStorage.setItem(KEY, broken);
+  Storage.onProblem(line => said.push(line));
+  withFullStorage(() => {
+    Storage.init();
+    Storage.setDay('2026-12-08', { sessionNotes: 'Tuesday' });
+    assertEq(localStorage.getItem(KEY), broken, 'nothing is written over it');
+    assertEq([Storage.getDay('2026-12-08').sessionNotes, Storage.unreadable().map(kept => kept.text)], ['Tuesday', [broken]]);
+    assert(said.some(line => /could not be read/.test(line)) && said.some(line => /Not saved/.test(line)), `the page says both: ${said}`);
+    Storage.reset();
+    assertEq([JSON.parse(localStorage.getItem(KEY)).version, Storage.unreadable()], [6, []], 'after a reset it is gone');
+  });
+  Storage.onProblem(() => {});
+  resetStorage();
+});
+
 // ─── Import takes backups only (IB-115) ──────────────────────────────────────
 test('[IB-115] a file that is not a backup of this app is refused, and nothing changes', () => {
   resetStorage();
