@@ -198,6 +198,58 @@ test('[IB-132] the Log and Today offer to cut the week only while a cycle runs: 
   } finally { root.remove(); resetStorage(); }
 });
 
+test('[IB-044] two flat tests are no plateau for who climbed harder since, and the warning says when they did not', () => {
+  const [FIRST, SECOND] = ['2026-05-01', '2026-06-08'], flat = [FIRST, SECOND].map(date => ({ date, maxHang20mm: 20, pullup1RM: 30 }));
+  const says = (climbs, history = flat) => Monitoring.retestTrajectorySignal(history, climbs)?.message ?? null;
+  const tests = (first, second, more) => ({ [SECOND]: second, [FIRST]: first, ...more });
+  const boulder = (...climb) => ({ boulder: climb }), route = (...climb) => ({ route: climb });
+  const plain = says(undefined);
+  assertEq(plain, 'Your last two retests show no improvement.');
+
+  for (const [what, ...entries] of [
+    ['a harder boulder', boulder('V5', 1), boulder('V6', 20)], ['a harder route', route('7a', 1), route('7a+', null)],
+    ['V10 is harder than V9', boulder('V9', 1), boulder('V10', 1)], ['6a+ is harder than 6a', route('6a', 1), route('6a+', 1)],
+    ['the same grade in fewer goes', boulder('V6', 4), boulder('V6', 3)],
+    ['harder in one of the two', { boulder: ['V6', 2], route: ['7a', 2] }, { boulder: ['V5', 2], route: ['7b', 9] }],
+    ['entered at the test in between', boulder('V5', 1), boulder('V5', 1), { '2026-05-20': boulder('V6', 1) }]
+  ]) assertEq(says(tests(...entries)), null, what);
+
+  for (const [what, ...entries] of [
+    ['the same', boulder('V6', 4), boulder('V6', 4)], ['more goes', boulder('V6', 4), boulder('V6', 5)], ['an easier one', route('7a', 4), route('6c+', 1)],
+    ['the goes are not known', boulder('V6', 4), boulder('V6', null)], ['nor those of before', boulder('V6', null), boulder('V6', 2)],
+    ['harder than at the last test, but not than ever', boulder('V5', 1), boulder('V6', 1), { '2026-02-01': boulder('V7', 9) }]
+  ]) assertEq(says(tests(...entries)), 'Your last two retests show no improvement, and neither do your hardest climbs.', what);
+
+  for (const [what, ...entries] of [
+    ['none before', undefined, boulder('V6', 4)], ['none since', boulder('V6', 4), undefined], ['one taken back', boulder('V6', 4), { boulder: null }], ['another discipline', boulder('V6', 4), route('7a', 1)]
+  ]) assertEq(says(tests(...entries)), plain, `nothing to compare: ${what}`);
+
+  // They only take a warning away. The same grade twice is no plateau: a new one can take months.
+  const same = tests(boulder('V6', 4), boulder('V6', 4));
+  assertEq([says(same, [flat[0], { ...flat[1], pullup1RM: 31 }]), says(same, [flat[1]]), says(same, [])], [null, null, null]);
+});
+
+test('[IB-044] Today and the Log give the plateau warning the climbs', () => {
+  const today = '2026-06-11', history = ['2026-05-01', '2026-06-08'].map(date => ({ date, maxHang20mm: 20, pullup1RM: 30 }));
+  const warnings = climbs => withToday(today, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ history, climbs });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      return [[renderToday, '[data-signal-banner="retestPlateau"]'], [renderLog, '[data-log-signal="retestPlateau"]']].map(([render, sel]) => {
+        render(root);
+        return /show no improvement(.*?)\./.exec(root.querySelector(sel)?.textContent ?? '')?.[1] ?? null;
+      });
+    } finally { root.remove(); }
+  });
+  const at = (...grades) => Object.fromEntries(grades.map((grade, i) => [history[i].date, { boulder: [grade, null] }]));
+  assertEq(warnings(undefined), ['', '']);
+  assertEq(warnings(at('V6', 'V6')), [', and neither do your hardest climbs', ', and neither do your hardest climbs']);
+  assertEq(warnings(at('V6', 'V7')), [null, null]);
+});
+
 test('[ADR-0014] painCheckInSignal: green/amber/red per the Silbernagel gate, including the worse-next-morning red trigger', () => {
   assertEq(Monitoring.painCheckInSignal(null), null);
   assertEq(Monitoring.painCheckInSignal({ value: 2 }), null, 'green (<3) must not flag');

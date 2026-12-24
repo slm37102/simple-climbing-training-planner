@@ -822,7 +822,8 @@ test('[IB-092] pain after something was logged: the max tests without a result a
       assertEq([isOff(p), says()], [[false, false], false], `${iso}: fixture`);
       pain(4);
       assertEq([isOff(p), says(), p.kg(0), p.kg(1)], [[true, true], true, null, null], iso);
-      assert(!names(p).some((name, i) => / test|boulder grade/i.test(planned[i]) && !/off$/.test(name)), `${iso}: ${names(p)}`);
+      assert(!names(p).some((name, i) => / test/i.test(planned[i]) && !/off$/.test(name)), `${iso}: ${names(p)}`);
+      assert(!/hardest boulder you can/.test(p.root.textContent) && p.root.querySelector('#climb-boulder'), `${iso}: no hour of hard boulders, but what was climbed before can be entered`);
       assertEq(p.root.querySelector('[data-ex-notes="0"]').value, 'warm-up felt odd');
       pain(1);
       assertEq([names(p), says()], [planned, false], `${iso}: corrected`);
@@ -832,6 +833,97 @@ test('[IB-092] pain after something was logged: the max tests without a result a
       assert(p.save(), `${iso}: the other test is off, so nothing is missing`);
     } finally { p.root.remove(); }
   });
+});
+
+// ─── IB-044: the hardest climbs, entered on a test page ───────────────────
+
+const TEST_DAYS = ['2026-05-04', '2026-06-08', '2026-07-29']; // the first Monday, the retest that ends Base, after the goal
+// The climbs card of a page: its fields, and the line under its title.
+const climbCard = p => {
+  const field = sel => p.root.querySelector(sel);
+  return {
+    set(sel, value) { field(sel).value = value; field(sel).dispatchEvent(new Event('change', { bubbles: true })); },
+    step: (type, dir) => field(`[data-step="${dir}"][data-target="climb-${type}-goes"]`).click(),
+    values: () => ['#climb-boulder', '#climb-boulder-goes', '#climb-route', '#climb-route-goes'].map(sel => field(sel).value),
+    line: () => field('#climb-boulder').closest('[data-ex]').querySelector('.acc-sub').textContent
+  };
+};
+const storedClimbs = () => Storage.get().benchmarks.climbs;
+
+test('[IB-044] Today: each test page takes the hardest boulder and route, with their goes, and shows them again', () => {
+  for (const iso of TEST_DAYS) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), climbs = climbCard(p);
+    try {
+      assertEq([climbs.values(), climbs.line()], [['', '', '', ''], 'since your last test'], iso);
+      climbs.set('#climb-boulder', 'V6');
+      assertEq([storedClimbs(), climbs.line()], [{ [iso]: { boulder: ['V6', null] } }, 'V6'], `${iso}: the goes can stay open`);
+      climbs.step('boulder', '+'); climbs.step('boulder', '+');
+      assertEq([storedClimbs()[iso].boulder, climbs.line()], [['V6', 2], 'V6, 2 goes']);
+      // The goes first, then the grade: neither is lost.
+      climbs.set('#climb-route-goes', '1');
+      assertEq(storedClimbs()[iso], { boulder: ['V6', 2] }, 'goes alone say nothing');
+      climbs.set('#climb-route', '7a+');
+      assertEq([storedClimbs()[iso], climbs.line()], [{ boulder: ['V6', 2], route: ['7a+', 1] }, 'V6, 2 goes · 7a+, 1 go']);
+      p.open(iso);
+      assertEq([climbs.values(), climbs.line()], [['V6', '2', '7a+', '1'], 'V6, 2 goes · 7a+, 1 go'], `${iso}: opened again`);
+      climbs.set('#climb-boulder', '');
+      assertEq([storedClimbs()[iso], climbs.values(), climbs.line()], [{ boulder: null, route: ['7a+', 1] }, ['', '', '7a+', '1'], '7a+, 1 go'], `${iso}: taken back`);
+      assertEq(Storage.getDay(iso), null, `${iso}: nothing was logged on the day itself`);
+    } finally { p.root.remove(); }
+  }
+});
+
+test('[IB-044] Today: a test keeps its climbs when the next one gets its own', () => {
+  const [first, next] = TEST_DAYS, p = mountDay(first), climbs = climbCard(p);
+  try {
+    climbs.set('#climb-boulder', 'V5');
+    p.open(next);
+    assertEq(climbs.values(), ['', '', '', ''], 'each test asks anew');
+    climbs.set('#climb-boulder', 'V6');
+    assertEq(storedClimbs(), { [first]: { boulder: ['V5', null] }, [next]: { boulder: ['V6', null] } });
+  } finally { p.root.remove(); }
+});
+
+test('[IB-044] Today: the goes are whole numbers from 1, and an emptied field takes them back', () => {
+  const p = mountDay('2026-05-04'), climbs = climbCard(p), goes = v => { climbs.set('#climb-boulder-goes', v); return [storedClimbs()['2026-05-04'].boulder[1], climbs.values()[1]]; };
+  try {
+    climbs.set('#climb-boulder', 'V6');
+    assertEq([goes('4'), goes('0'), goes('-3'), goes('2.6'), goes('')], [[4, '4'], [1, '1'], [1, '1'], [3, '3'], [null, '']]);
+    climbs.step('boulder', '-');
+    assertEq(storedClimbs()['2026-05-04'].boulder, ['V6', 1], 'the first tap on − too');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-044] the climbs are never asked for to save a test, and a test never touches them', () => {
+  for (const iso of TEST_DAYS) {
+    const p = mountDay(iso, { tested: [[-40, 15, 25]] }), climbs = climbCard(p);
+    try {
+      climbs.set('#climb-boulder', 'V6');
+      const box = p.root.querySelector('#retestBenchmarkBox');
+      assertEq([p.save(), box.textContent.trim(), savedMaxes()], [null, '', [15, 25, 1]], `${iso}: climbs alone are no test result`);
+      p.log(0, 23); p.log(1, 33);
+      climbs.set('#climb-boulder', '');
+      p.save().click();
+      assertEq([savedMaxes(), storedClimbs()[iso].boulder], [[23, 33, 2], null], `${iso}: saved without them`);
+      climbs.set('#climb-route', '7a');
+      assertEq([savedMaxes(), storedClimbs()[iso].route], [[23, 33, 2], ['7a', null]], `${iso}: and entered later`);
+      assertEq(Object.keys(Storage.get().benchmarks.history.at(-1)).filter(key => key !== 'cycleStart'), ['date', 'maxHang20mm', 'pullup1RM']);
+    } finally { p.root.remove(); }
+  }
+});
+
+test('[IB-044] entering climbs is no training: pain still takes the test off the page, and they are there when it is back', () => {
+  for (const iso of ['2026-05-04', '2026-06-08']) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), climbs = climbCard(p), title = p.title();
+    const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    try {
+      climbs.set('#climb-route', '7a');
+      pain(4);
+      assert(/Hangboard/.test(p.title()) && !p.root.querySelector('#climb-route'), `${iso}: ${p.title()}`);
+      pain(1);
+      assertEq([p.title(), climbs.values()], [title, ['', '', '7a', '']], iso);
+    } finally { p.root.remove(); }
+  }
 });
 
 test('[IB-092] a test page marked as completed keeps its fields when the pain comes afterwards, and one completed with the tests off keeps them off', () => {
@@ -917,7 +1009,7 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
     return el;
   };
   const type = (sel, text) => { field(sel).focus(); field(sel).value = text; field(sel).dispatchEvent(new Event('change', { bubbles: true })); };
-  const block = () => [...p.root.querySelectorAll('[data-ex]')].at(-1); // the S&C work, on both pages
+  const block = () => [...p.root.querySelectorAll('[data-ex]')].find(card => /S&C/.test(card.querySelector('summary').textContent)); // on both pages
   const isOff = () => /— off/.test(p.root.textContent), pain = v => field(`[data-pain-pill][data-val="${v}"]`).click();
   try {
     for (const [sel, text, next] of [['[data-ex-notes="3"]', 'press 3x8', '[data-ex-notes="2"]'], ['#ex-0-kg', '21', '#sessionNotes']]) {

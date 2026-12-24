@@ -9,6 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
+import { GRADES, climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
@@ -589,6 +590,7 @@ function bannerEnv(page) {
     ? Monitoring.activeSignals({
         days: Storage.listDays(activePlan.id),
         benchmarkHistory: Storage.get().benchmarks?.history,
+        climbs: Storage.get().benchmarks?.climbs,
         dayLog,
         asOfIso: date,
         tweakArmed: tweakArmed(date),
@@ -996,6 +998,22 @@ function exerciseInputs(i, ex, actual, suggestion) {
   return suggestionBtn + row;
 }
 
+// The hardest climbs since the last test (ADR-0014). They go by the date of the test and not into the
+// day's log: entering them is no training, so it must not hold the session.
+const climbsOn = date => Storage.get().benchmarks?.climbs?.[date];
+const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+function climbFieldsHtml(date) {
+  return Object.entries({ boulder: 'Boulder', route: 'Route' }).map(([discipline, name]) => {
+    const [grade, goes] = climbsOn(date)?.[discipline] || [], id = `climb-${discipline}`;
+    const options = GRADES[discipline].map(g => `<option${g === grade ? ' selected' : ''}>${g}</option>`).join('');
+    return `<div class="stepper-row two">
+      <div><label class="stepper-label" for="${id}">${name} · grade</label>
+        <select id="${id}" data-climb="${discipline}"><option value="">—</option>${options}</select></div>
+      ${stepper(`${id}-goes`, n(goes), `${name} · goes`, 1, false, '—')}
+    </div>`;
+  }).join('');
+}
+
 // Stepper label for the "count" input: capitalized unit from prescribedTarget
 // (e.g. 'problems' → 'Problems'), 'min' → 'Minutes', else the generic 'Reps'.
 function stepperCountLabel(ex) {
@@ -1256,14 +1274,14 @@ function renderExercise(ex, i, stored, suggestion, date) {
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
-        <div class="acc-sub">${esc(accSub(ex, actual, suggestion))}</div>
+        <div class="acc-sub">${esc(ex.kind === 'climbs' ? climbsSub(date) : accSub(ex, actual, suggestion))}</div>
       </div>
       <span class="acc-cv">＋</span>
     </summary>
     <div class="acc-body">
       ${prescribeBlock}
       ${loadReasonHtml(ex, suggestion)}
-      ${exerciseInputs(i, ex, actual, suggestion)}
+      ${ex.kind === 'climbs' ? climbFieldsHtml(date) : exerciseInputs(i, ex, actual, suggestion)}
       ${notesField(i, notes, !!notes)}
     </div>
   </details>`;
@@ -1539,6 +1557,22 @@ function wire(root, date, session, ctx, readinessMult, page) {
       inp.addEventListener('blur', () => { if (typed) save(); });
     });
   }
+
+  // ===== Hardest climbs (ADR-0014) =====
+  // Goes without a grade are not saved, but they stay in their field until there is one.
+  root.querySelectorAll('[data-climb]').forEach(select => {
+    const discipline = select.dataset.climb, goesField = root.querySelector(`#climb-${discipline}-goes`);
+    const save = () => {
+      const goes = goesField.value === '' ? null : Math.max(1, Math.round(goesField.value));
+      goesField.value = n(goes);
+      const { climbs } = Storage.get().benchmarks, climb = select.value ? [select.value, goes] : null;
+      if (!climb && !climbs?.[date]?.[discipline]) return;
+      Storage.setGlobalBenchmarks({ climbs: { ...climbs, [date]: { ...climbs?.[date], [discipline]: climb } } });
+      select.closest('[data-ex]').querySelector('.acc-sub').textContent = climbsSub(date);
+    };
+    goesField.addEventListener('change', save);
+    select.addEventListener('change', () => { if (!select.value) goesField.value = ''; save(); });
+  });
 
   // What was typed can change the page too: without its only entry, the day follows the check-in
   // again. Not at once, so that the tap that ended the typing still finds its button.

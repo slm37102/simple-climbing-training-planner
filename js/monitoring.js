@@ -14,6 +14,7 @@
 import { daysBetween, addDays, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
 import { TEST_FRESH_DAYS } from './max-tests.js';
+import { climbedHarderSince } from './climbs.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
@@ -110,7 +111,11 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, sore = false
 // cycleStart: true on the test that opens a cycle. The newest entry is compared with the
 // last one of its own sort (ADR-0025): a start test and the retest that ends the same
 // Base are one block apart, so two flat ones in a row are not two flat cycles.
-export function retestTrajectorySignal(history) {
+//
+// climbs: globalBenchmarks.climbs, the hardest ones entered at each test (climbs.js). The goal is a
+// grade, so there is no plateau for who climbed harder since. The same grade twice never raises the
+// warning by itself, because a new one can take many months.
+export function retestTrajectorySignal(history, climbs) {
   const h = (history || []).filter(e => e && e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
   if (h.length < 2) return null;
   const latest = h.at(-1), sameSort = h.filter(e => !!e.cycleStart === !!latest.cycleStart);
@@ -124,9 +129,11 @@ export function retestTrajectorySignal(history) {
   // Only fire when every benchmark measured in both retests is flat-or-down
   // — a mixed result (fingers up, pulling down) should not read as a plateau.
   if (!measured.length || measured.some(flat => !flat)) return null;
+  const climbedHarder = climbedHarderSince(climbs, sameSort.filter(e => !isNow(e)).at(-1).date);
+  if (climbedHarder) return null;
   return {
     key: 'retest-plateau',
-    message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement.`,
+    message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement${climbedHarder === false ? ', and neither do your hardest climbs' : ''}.`,
     action: 'Open the review checklist',
     actionKey: 'review-checklist',
     guide: 'cycle-review' // which of the app's guides to open (js/views/guides.js)
@@ -167,11 +174,11 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
 }
 
 // Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, tweakArmed = false }) {
+export function computeSignals({ days, benchmarkHistory, climbs, todayPain, asOfIso, tweakArmed = false }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
     rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: !!painCheckInSignal(todayPain) }),
-    retestPlateau: retestTrajectorySignal(benchmarkHistory),
+    retestPlateau: retestTrajectorySignal(benchmarkHistory, climbs),
     painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
   };
 }
@@ -187,9 +194,9 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
 // painOnly: see isPainOnly.
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
+export function activeSignals({ days, benchmarkHistory, climbs, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
-  const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
+  const raw = computeSignals({ days, benchmarkHistory, climbs, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }

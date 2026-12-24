@@ -260,8 +260,9 @@ const PART = {
   ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer'].map(key => [key, 'session'])),
   ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions'].map(key => [key, 'schedule']))
 };
-// These hold many entries, each with its own path: 'readiness/pain/value', 'exercises/Core/notes'.
-const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals'];
+// These hold many entries, each with its own path: 'readiness/pain/value', 'exercises/Core/notes',
+// 'climbs/2026-05-04/boulder'.
+const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals', 'climbs'];
 // What older versions stored with any tap. There it does not tell whether somebody chose it.
 const PREFILLED = { status: 'partial', sessionFeel: 3 };
 

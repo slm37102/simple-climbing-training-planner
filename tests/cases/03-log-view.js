@@ -213,6 +213,46 @@ test('Log: feed is read-only — expand shows detail, no edit affordance', () =>
   } finally { root.remove(); }
 });
 
+test('[IB-044] Log: the charts come with the hardest climbs of every test, newest first, also without anything to chart', async () => {
+  const list = async (climbs, day) => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ climbs });
+    if (day) Storage.setDay('2026-05-07', day);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      renderLog(root);
+      root.querySelector('[data-log-tab="charts"]').click();
+      await nextFrames();
+      const card = root.querySelector('[data-climbs]');
+      return [card && [...card.querySelectorAll('.bench-row')].map(row => [...row.children].map(el => el.textContent)), root.querySelectorAll('canvas').length, /No data logged yet/.test(root.textContent)];
+    } finally { root.remove(); }
+  };
+  const climbs = { '2001-05-07': { boulder: ['V5', 1] }, '2002-01-07': { boulder: ['V6', 4], route: ['7a+', null] }, '2001-07-30': { boulder: null, route: ['7a', 12] }, '2001-06-11': { boulder: null } };
+  const expected = [['Mon Jan 7, 2002', 'V6, 4 goes · 7a+'], ['Mon Jul 30, 2001', '7a, 12 goes'], ['Mon May 7, 2001', 'V5, 1 go']];
+  assertEq(await list(climbs), [expected, 0, true], 'nothing to chart yet');
+  assertEq(await list(climbs, { status: 'completed', exercises: [lifted('hangboard', 6, 8)] }), [expected, 3, false], 'beside the charts');
+  assertEq(await list(undefined), [null, 0, true], 'no climbs, no card');
+  assertEq((await list({ '2001-06-11': { boulder: null } }))[0], null, 'taken back');
+});
+
+test('[IB-044] Log: a test in the feed shows the climbs that were entered there', () => {
+  resetStorage();
+  Storage.setGlobalBenchmarks({ climbs: { '2026-06-08': { boulder: ['V6', 4], route: ['7a', 1] } } });
+  const day = { sessionId: 'mon-retest', status: 'completed', exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 25 } }, { name: 'Hardest climbs', kind: 'climbs', actual: {}, notes: 'both outside' }] };
+  Storage.setDay('2026-06-08', day);
+  Storage.setDay('2026-05-04', day);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    for (let i = 0; i < 2; i++) root.querySelectorAll('[data-log-toggle]')[i].click();
+    const lines = [...root.querySelectorAll('li')].map(li => li.textContent).filter(line => /climbs/.test(line));
+    assertEq(lines, ['Hardest climbs: V6, 4 goes · 7a, 1 go — both outside', 'Hardest climbs — both outside']);
+  } finally { root.remove(); }
+});
+
 test('[IB-008] a day that only has a belayer answer is planned, not logged: Log skips it, Profile does not count it', () => {
   resetStorage();
   Storage.setDay('2026-06-18', { belayer: true, status: 'partial', sessionId: 'thu-lead-redpoint', exercises: [{ name: 'Redpoint attempts', kind: 'route', actual: { reps: 3 } }] });

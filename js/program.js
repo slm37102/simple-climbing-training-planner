@@ -829,24 +829,33 @@ const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.pre
 
 const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, optional: true });
 
+// ADR-0014: every test also asks for the hardest climbs since the last one, because the goal is a grade
+// and no lift says that. Only the retest that ends Base has an hour to try for a harder boulder.
+const CLIMBS = { kind: 'climbs', name: 'Hardest climbs', prescribed: 'enter your hardest boulder and route since the last test, and how many goes each took · first test? take the last few months · the test saves without them too' };
+const CLIMBS_WITH_TRY = { ...CLIMBS, hasTry: true, prescribed: `flash/send the hardest boulder you can in 60 min · then ${CLIMBS.prescribed}` };
+// What the retest had in that place before.
+const OLD_TRY = { kind: 'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min' };
+// A test that was logged before keeps its page, because results are matched by position.
+const climbsFor = (logged, now = CLIMBS, ...before) => (!logged || logged.some(ex => ex.kind === 'climbs') ? [{ ...now }] : before);
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
 // the cycle is over): max hang mandatory, pull-up 1RM optional (the athlete
 // may not want a second max-effort test the same day). Feeds cycle N+1's
 // starting benchmark and the end-of-cycle review checklist.
-function buildPostGoalRetestSession() {
+function buildPostGoalRetestSession(logged) {
   return {
     sessionId: 'post-goal-retest',
     label: 'Post-goal retest',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
+    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST), ...climbsFor(logged)]
   };
 }
 
 // Retest replaces Mon main on retest deload weeks.
-function buildRetestSession() {
+function buildRetestSession(logged) {
   return {
     sessionId: 'mon-retest',
     label: 'Re-test benchmarks',
@@ -855,7 +864,7 @@ function buildRetestSession() {
     exercises: [
       { ...HANG_TEST_WITH_MARGIN },
       { ...PULLUP_TEST_WITH_MARGIN },
-      { kind:'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min' },
+      ...climbsFor(logged, CLIMBS_WITH_TRY, OLD_TRY),
       { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
     ]
   };
@@ -1290,20 +1299,21 @@ function testedLastMonday(plan, dateISO, sessionId) {
 const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name} — off`, prescribed });
 
 // Pain on a test page that has to stay: something is logged on it, or it is the one after a goal.
-// The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
-// except a test that was already off by that time.
+// The tests without a result go off then (ADR-0025), and so does the hour of hard boulders. What was
+// marked as completed counts as done, except a test that was already off by that time.
 function applySoreDay(session, { logged, completed }) {
   const isDone = ex => (completed ? !isOff(ex) : actualHasResult(ex?.actual));
-  const goesOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
+  const goesOff = (ex, i) => (ex.kind === 'test' || ex.hasTry) && !isDone(logged?.[i]);
   if (!session.exercises.some(goesOff)) return session;
+  const off = ex => (ex.hasTry ? { ...CLIMBS } : switchedOff(ex.name, 'Off today, because of your pain check-in'));
   return {
     ...session,
-    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
+    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? off(ex) : ex)),
     testNote: 'The max tests without a result are off today, because of your pain check-in.'
   };
 }
 
-function applyCycleTest(session, which) {
+function applyCycleTest(session, which, logged) {
   if (which === 'sore') return { ...session, testNote: 'No strength test today, because of your pain check-in.' };
   const flags = { isRetest: true, cycleStart: true };
   if (which === 'pullup') {
@@ -1311,7 +1321,7 @@ function applyCycleTest(session, which) {
     return {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
-      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
+      exercises: [...session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex), ...climbsFor(logged)],
       testNote: `Strength test: pull-ups only, because you tested your max hang in the last two weeks. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
@@ -1322,7 +1332,7 @@ function applyCycleTest(session, which) {
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex)), ...climbsFor(logged)],
     testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up in the last two weeks. ' : ''}Check your bodyweight in Profile first.`
   };
 }
@@ -1370,7 +1380,7 @@ function applyTweakReturn(session, logged) {
     tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
     tweakNote = 'Finger-tweak return — hang tests are off.'
-      + (session.sessionId === 'mon-retest' ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
+      + (session.sessionId === 'mon-retest' ? " It doesn't scale down the hour of hard boulders: stay open-handed and skip hard crimps." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
@@ -1500,7 +1510,7 @@ const PRESCRIPTION_PASSES = [
     // to the next Monday.
     name: 'cycle-start-test',
     when: (s, env) => !!env.overrides?.cycleTest && s.sessionId.startsWith('mon-hangboard'),
-    apply: (s, env) => applyCycleTest(s, env.overrides.cycleTest)
+    apply: (s, env) => applyCycleTest(s, env.overrides.cycleTest, env.overrides.logged)
   },
   {
     // ADR-0017: finger-tweak return. Cuts no volume, so the one-cut rule above is
@@ -1779,7 +1789,7 @@ export const Program = {
         // was logged before the return started keeps its page.
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
         if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
-          let retest = buildPostGoalRetestSession();
+          let retest = buildPostGoalRetestSession(overrides?.logged);
           if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides.logged);
           if (overrides?.sore) retest = applySoreDay(retest, overrides);
           return finishSession(retest, null);
@@ -1844,7 +1854,7 @@ export const Program = {
 
     let session;
     if (slot === 'mon-main') {
-      if (deload && retest) session = buildRetestSession();
+      if (deload && retest) session = buildRetestSession(overrides?.logged);
       else session = buildMonHangboard(phase, deload, focus);
     } else if (slot === 'thu-main') {
       session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);

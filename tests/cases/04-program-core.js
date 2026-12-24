@@ -629,21 +629,75 @@ test('[IB-013] a cycle opens with a strength test: the two retest lifts, then th
   assertEq([normal.sessionId, normal.isRetest, normal.testNote], ['mon-hangboard-base', undefined, undefined], 'fixture');
   const s = Program.build(cyclePlan(), CYCLE_START, NEVER);
   assertEq([s.sessionId, s.isRetest, s.cycleStart], ['mon-cycle-test', true, true]);
-  assertEq(exNames(s), ['Max 10s hang on 20mm edge', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
+  assertEq(exNames(s), ['Max 10s hang on 20mm edge', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block', 'Hardest climbs']);
   assert(s.exercises.slice(0, 2).every(e => inputVisibility(e).kg), 'both results need a kg field');
-  assertEq(s.exercises.slice(2), normal.exercises.slice(3), 'core and S&C are those of any Base Monday');
+  assertEq(s.exercises.slice(2, 4), normal.exercises.slice(3), 'core and S&C are those of any Base Monday');
   assert(/a few seconds in reserve \(RPE 8\.5\)/.test(s.exercises[0].prescribed), s.exercises[0].prescribed);
   assert(/a rep in reserve/.test(s.exercises[1].prescribed), s.exercises[1].prescribed);
   assertEq(s.notes, [s.testNote]);
   assert(/bodyweight in Profile/.test(s.testNote), s.testNote);
 });
 
-test('[IB-013] the retest at the end of Base and the one after the goal have no start note, and four and two tests', () => {
+test('[IB-013] the retest at the end of Base and the one after the goal have no start note, and ask for four and three things', () => {
   const base = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 35), NEVER);
   const goal = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 85), NEVER);
   assertEq([base.sessionId, goal.sessionId], ['mon-retest', 'post-goal-retest'], 'fixture');
   for (const s of [base, goal]) assertEq([s.cycleStart, s.testNote], [undefined, undefined], s.sessionId);
-  assertEq([base.exercises.length, goal.exercises.length, goal.exercises[1].optional], [4, 2, true]);
+  assertEq([base.exercises.length, goal.exercises.length, goal.exercises[1].optional], [4, 3, true]);
+});
+
+// ─── IB-044: every test asks for the hardest climbs since the last one ────
+
+const AFTER_GOAL = addIsoDays(CYCLE_START, 85);
+
+test('[IB-044] every test page asks for the hardest climbs, once and in one place, and no other page does', () => {
+  const pages = new Set();
+  for (const focus of ['boulder', 'sport', 'hybrid']) for (const [cycleWeeks, peakType] of [[8, 'comp'], [8, 'trip'], [12, 'comp'], [24, 'trip']]) {
+    for (const benchmarks of [NEVER, testedOn([-3, 20, null]), testedOn([-3, null, 30])]) for (let d = 0; d < cycleWeeks * 7 + 9; d++) {
+      const iso = addIsoDays(CYCLE_START, d), s = Program.build({ ...cyclePlan({ cycleWeeks, peakType }), focus }, iso, benchmarks);
+      const exercises = s.exercises || [], places = exercises.flatMap((ex, i) => (ex.kind === 'climbs' ? [i] : []));
+      // The last thing on the page. Only the retest that ends Base has the optional forearm test after it.
+      assertEq(places, !s.isRetest ? [] : [s.sessionId === 'mon-retest' ? 2 : exercises.length - 1], `${focus} ${cycleWeeks} ${peakType}, ${iso}`);
+      if (s.isRetest) pages.add(`${s.sessionId} ${exercises.length}`);
+    }
+  }
+  assertEq([...pages].sort(), ['mon-cycle-test 5', 'mon-hangboard-base 6', 'mon-retest 4', 'post-goal-retest 3'], 'fixture: every kind of test page');
+  // Not a max test, so it has no field for kilos, and no pain check-in takes it off.
+  assertEq([inputVisibility({ kind: 'climbs' }).none, exNames(Program.build(cyclePlan(), RETEST, NEVER))[2]], [true, 'Hardest climbs']);
+});
+
+test('[IB-044] a test that was logged before that keeps its page, with every result in its place', () => {
+  const ex = (name, actual = {}, kind = 'test') => ({ kind, name, actual, notes: '' });
+  const HANG = 'Max 10s hang on 20mm edge', PULL = '1RM weighted pull-up';
+  const before = {
+    [CYCLE_START]: ['mon-cycle-test', 1, ex(HANG, { kg: 22 }), ex(PULL), ex('Core', {}, 'core'), ex('S&C / press & shoulder block', {}, 'antagonist-block')],
+    [RETEST]: ['mon-retest', 6, ex(HANG, { kg: 22 }), ex(PULL, { kg: 32 }), ex('Max boulder grade today', { rpe: 9 }), ex('(optional) Forearm repeater test', { done: true })],
+    [AFTER_GOAL]: ['post-goal-retest', null, ex(HANG, { kg: 22 }), ex(`${PULL} (optional)`)]
+  };
+  for (const [iso, [sessionId, week, ...exercises]] of Object.entries(before)) {
+    const on = (list, more = {}) => Program.build(cyclePlan({}, { [iso]: { status: 'partial', sessionId, week, exercises: list, ...more } }), iso, NEVER, null, iso);
+    assertEq([on(exercises).sessionId, exNames(on(exercises))], [sessionId, exNames({ exercises })], `${iso}: logged before`);
+    assertEq(exNames(on([], { status: 'completed' })), exNames({ exercises }), `${iso}: completed before, without numbers`);
+    // Opened then, and nothing entered yet: today's page, which keeps its climbs once something is.
+    const now = on(exercises.map(e => ({ ...e, actual: {} }))), names = exNames(now);
+    assert(names.includes('Hardest climbs') && !names.includes('Max boulder grade today'), `${iso}: ${names}`);
+    assertEq(exNames(on(now.exercises.map(({ name, kind }, i) => ex(name, i ? {} : { kg: 22 }, kind)))), names, `${iso}: logged now`);
+  }
+});
+
+test('[IB-044] only the retest that ends Base has an hour to try for a harder boulder, and pain takes that away', () => {
+  const tries = s => s.exercises.filter(ex => /60 min/.test(ex.prescribed)).map(ex => ex.name);
+  assertEq([CYCLE_START, RETEST, AFTER_GOAL].map(iso => tries(Program.build(cyclePlan(), iso, NEVER))), [[], ['Hardest climbs'], []]);
+  const page = Program.build(cyclePlan(), RETEST, NEVER);
+  const sore = (...results) => Program.build(cyclePlan({}, { [RETEST]: { week: 6, status: 'partial', sessionId: 'mon-retest', readiness: { pain: { value: 4 } },
+    exercises: page.exercises.map(({ name, kind }, i) => ({ name, kind, actual: results[i] || {}, notes: '' })) } }), RETEST, NEVER, null, RETEST);
+  for (const s of [sore({ kg: 22 }), sore({ kg: 22 }, { kg: 32 }, {}, { done: true })]) {
+    assertEq([tries(s), exNames(s)[2], !!s.testNote], [[], 'Hardest climbs', true], 'what was climbed before can still be entered');
+    assertEq(s.exercises[2], Program.build(cyclePlan(), CYCLE_START, NEVER).exercises.at(-1), 'as on the other test pages');
+  }
+  const done = Program.build(cyclePlan({}, { [AFTER_GOAL]: { sessionId: 'post-goal-retest', readiness: { pain: { value: 4 } }, exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 } },
+    { kind: 'test', name: '1RM weighted pull-up (optional)', actual: { kg: 32 } }, { kind: 'climbs', name: 'Hardest climbs', actual: {} }] } }), AFTER_GOAL, NEVER);
+  assertEq(done.testNote, undefined, 'both lifts are in, so nothing is off');
 });
 
 test('[IB-125] the retest that ends Base asks for the same margin after a break as the start test; the one after the goal does not', () => {
@@ -682,8 +736,8 @@ test('[IB-013] a lift tested in the two weeks before that Monday is not tested a
   // What the retest after a goal leaves behind: a fresh hang, no pull-up.
   const pull = on([-3, 20, null]), normal = on([-3, 20, 30]);
   assertEq([pull.sessionId, pull.isRetest, pull.cycleStart], ['mon-hangboard-base', true, true], 'same id, so the hangs keep their loads');
-  assertEq(exNames(pull), ['7/3 Repeaters', 'Max hangs (intro)', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
-  assertEq(pull.exercises.filter((_, i) => i !== 2), normal.exercises.filter((_, i) => i !== 2), 'the hangs are still the usual ones');
+  assertEq(exNames(pull), ['7/3 Repeaters', 'Max hangs (intro)', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block', 'Hardest climbs']);
+  assertEq(pull.exercises.slice(0, 5).filter((_, i) => i !== 2), normal.exercises.filter((_, i) => i !== 2), 'the hangs are still the usual ones');
   assert(/last two weeks/.test(pull.testNote), pull.testNote);
   assertEq(on([-3, null, 30]).sessionId, 'mon-cycle-test', 'a fresh pull-up says nothing about the fingers');
 

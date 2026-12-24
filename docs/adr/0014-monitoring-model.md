@@ -62,3 +62,19 @@ Base and Build weeks now hold two hang sessions, each with its own load ([ADR-00
 
 - **"No improvement" goes lift by lift.** Pain can spread a start-of-cycle test over two Mondays ([ADR-0025](0025-cycle-start-strength-test.md)). The second one was compared with the first, so a cycle that had begun far stronger got the warning. Results within the two weeks in which a test counts as fresh are one test now, and each lift is compared with its last result before that.
 - **After the goal and before the start, the Log shows only the pain advice, like Today** ([ADR-0028](0028-plan-ends-on-the-comp.md)). It still offered to cut "this week's volume", and the cut landed in the first week of the next cycle.
+
+## Addendum (2026-12-24) — the hardest climbs at each test (IB-044)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+The goal is a grade, but the app never stored one that was climbed. "No improvement" went by the hang and the pull-up alone. The retest that ends Base asked for the "max boulder grade today" and had no field for it.
+
+- **Every test page has a card "Hardest climbs":** the hardest boulder and the hardest route since the last test, and how many goes each took. That is the first Monday, the retest that ends Base and the one after the goal ([ADR-0012](0012-benchmark-refresh-slots.md)), so up to three times a cycle.
+- **Nothing is required.** The test saves without the climbs, and they save without the test, at any time. They set no loads. Entering them is no training, so it doesn't hold the page the way a result does.
+- **On the retest that ends Base the card takes the place of "Max boulder grade today".** The hour of hard boulders is its first line. Pain makes that day the usual Monday, which has no such card ([ADR-0025](0025-cycle-start-strength-test.md)). If a result is already on the page, only the hour goes, and what was climbed before can still be entered. A test that was logged before this keeps its old page.
+- **Harder is a harder grade, or the same grade in fewer goes.** It has to beat everything entered up to the older of the two tests, so getting an old grade back is no progress. Without the goes of both, the same grade counts as the same.
+- **The climbs only take the warning away.** Two flat tests are no plateau for who climbed harder since the older one. If the climbs were entered and are not harder, the warning says so. The same grade twice raises no warning by itself: a new grade can take many months, so most of those would be false alarms.
+- **The Log lists them** under Charts and with the test in the feed.
+- **They are kept by the date of the test**, in `globalBenchmarks.climbs` and not in the history of the tests. That history has one date for the whole list ([ADR-0029](0029-sync-merges-before-it-writes.md)), so a device with an old copy could undo a correction. Here every climb has its own date. A grade and its goes are one entry, because goes say nothing about another grade.
+
+Known limit: a climb can only be corrected on the page of its test. If the start of the plan moves, that page is gone.

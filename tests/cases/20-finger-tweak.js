@@ -343,7 +343,7 @@ test('[IB-014] no max-hang test while armed: retest Monday, the post-goal retest
   assertEq(armed.exercises.length, free.exercises.length);
   armed.exercises.forEach((ex, i) => {
     const edgeTest = /hang on 20mm|repeater test/i.test(free.exercises[i].name);
-    if (!edgeTest) { assertEq(ex, free.exercises[i], 'pull-up and boulder tests stay'); return; }
+    if (!edgeTest) { assertEq(ex, free.exercises[i], 'the pull-up test and the climbs stay'); return; }
     assert(inputVisibility(ex).none && !ex.optional, `${free.exercises[i].name} must be off`);
     assert(/finger-tweak return/i.test(ex.prescribed));
   });
@@ -997,7 +997,7 @@ test('[IB-013] while a return runs the cycle opens with the normal capped Monday
   assertEq(Program.build(planOf(), addIsoDays(START, 7), over, null, addIsoDays(START, 7)).sessionId, 'mon-cycle-test');
 });
 
-test('[IB-013] a return started after the test was logged keeps the page, and never mentions a boulder test', () => {
+test('[IB-013] a return started after the test was logged keeps the page, and never mentions hard boulders', () => {
   const tested = { [START]: { sessionId: 'mon-cycle-test', exercises: [
     { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: {} }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: 32 } }
   ] } };
@@ -1005,7 +1005,7 @@ test('[IB-013] a return started after the test was logged keeps the page, and ne
   assertEq(s.sessionId, 'mon-cycle-test');
   assert(inputVisibility(s.exercises[0]).none && /off/.test(s.exercises[0].name), 'the hang test is off');
   assert(/hang tests are off/.test(s.tweakNote) && !/boulder/.test(s.tweakNote), s.tweakNote);
-  assert(/boulder test/.test(Program.build(planOf(), RETEST_MON, armedBm()).tweakNote), 'the end-of-Base retest has one');
+  assert(/hour of hard boulders/.test(Program.build(planOf(), RETEST_MON, armedBm()).tweakNote), 'the end-of-Base retest has an hour of them');
 });
 
 test('[IB-092] REGRESSION: a return started on a test day leaves a logged result on the page, and it is saved', () => {
@@ -1058,7 +1058,7 @@ test('[IB-092] a return switches off only what has no result yet, and its note a
   assertEq(off(build(RETEST_MON, [{}, {}, {}, { done: false }])), ['Max-hang test — off', 'Forearm repeater test — off'], 'un-ticked is no result');
   const noted = Program.build({ ...planOf({}), days: { [RETEST_MON]: { status: 'partial', sessionId: 'mon-retest', exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: {}, notes: 'finger feels odd' }] } } }, RETEST_MON, armed(RETEST_MON));
   assertEq([noted.sessionId, off(noted)[0]], ['mon-retest', 'Max-hang test — off'], 'and neither is a note');
-  assert(!/boulder/.test(build('2026-07-29', [{}, { kg: 37 }]).tweakNote), 'there is no boulder test after the goal');
+  assert(!/boulder/.test(build('2026-07-29', [{}, { kg: 37 }]).tweakNote), 'there are none after the goal');
 });
 
 test('[IB-013] Profile suggests no working pull-up load on the day the pull-up is tested', () => {

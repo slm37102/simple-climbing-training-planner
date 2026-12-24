@@ -7,6 +7,7 @@ import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone } from '../exercise-inputs.js';
+import { climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 import { guideButton } from './guides.js';
@@ -126,6 +127,7 @@ export function renderLog(root) {
     const signals = Monitoring.activeSignals({
       days: Storage.listDays(activePlan.id),
       benchmarkHistory: Storage.get().benchmarks?.history,
+      climbs: Storage.get().benchmarks?.climbs,
       dayLog,
       asOfIso,
       tweakArmed: tweakArmed(asOfIso),
@@ -231,7 +233,7 @@ export function renderLog(root) {
 
       // Expanded detail
       const exRows = (e.exercises || []).map(x => {
-        const actual = fmtActual(x.actual);
+        const actual = x.kind === 'climbs' ? climbsText(Storage.get().benchmarks?.climbs?.[date]) : fmtActual(x.actual);
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
@@ -281,6 +283,17 @@ export function renderLog(root) {
 
   // ── Tab 2: Charts ─────────────────────────────────────────────────────
 
+  // The hardest climbs of every test (ADR-0014). They are the athlete's, so no plan or range filters them.
+  function climbsCardHtml() {
+    const rows = Object.entries(Storage.get().benchmarks?.climbs || {}).map(([date, test]) => [date, climbsText(test)]).filter(([, text]) => text);
+    if (!rows.length) return '';
+    return `<div class="card" data-climbs>
+        <h3 style="margin:0 0 10px">Hardest climbs, entered at each test</h3>
+        <div class="bench-rows">${rows.sort().reverse().map(([date, text]) =>
+          `<div class="bench-row"><span class="b-name">${esc(fmtDateHuman(date))}</span><span class="muted">${esc(text)}</span></div>`).join('')}</div>
+      </div>`;
+  }
+
   function renderCharts() {
     const rangeBtn = r => `<button data-chart-range="${r}" class="${chartRange === r ? 'active' : ''}">${r === 'all' ? 'All' : r}</button>`;
     document.getElementById('logContent').innerHTML = `
@@ -296,7 +309,8 @@ export function renderLog(root) {
       <div class="card">
         <h3 style="margin:0 0 10px">Average RPE by Week</h3>
         <canvas id="chartRpe" style="width:100%;height:130px"></canvas>
-      </div>`;
+      </div>
+      ${climbsCardHtml()}`;
 
     document.querySelectorAll('[data-chart-range]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -372,8 +386,8 @@ export function renderLog(root) {
         const note = chartRange === 'all'
           ? 'No data logged yet. Complete sessions to see charts.'
           : `No data in the last ${chartRange}. Try a wider range.`;
-        document.querySelectorAll('#logContent .card').forEach(c => { c.remove(); });
-        document.getElementById('logContent').insertAdjacentHTML('beforeend',
+        document.querySelectorAll('#logContent .card:not([data-climbs])').forEach(c => { c.remove(); });
+        document.querySelector('#logContent .seg').insertAdjacentHTML('afterend',
           `<p class="muted" style="padding:10px 0">${note}</p>`);
         return;
       }
