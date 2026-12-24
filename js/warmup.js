@@ -23,7 +23,7 @@ const HANGBOARD_PROGRESSION = [
 ];
 
 const CLIMBING_PROGRESSION = [
-  '4–6 easy boulders / routes V0–V3 (or 5.7–5.9), focus footwork',
+  '4–6 easy boulders / routes V0–V3 (or 5.7–5.9), climbed neatly',
   '2–3 moderate problems (~2 grades below working level)',
   '1 problem near working level to flip the switch'
 ];
@@ -35,7 +35,7 @@ const LIGHT_NO_HANGS = 'Light no-hangs: 3 sets of 6 × 7s on / 3s off, 1 min bet
 // The climbing build-up when hangs come first (Base and Build Thursdays): the fingers are
 // warm by then, so it is about half as long.
 const CLIMBING_AFTER_HANGS = [
-  'After the hangs: 2–3 easy boulders / routes V0–V3 (or 5.7–5.9), focus footwork',
+  'After the hangs: 2–3 easy boulders / routes V0–V3 (or 5.7–5.9), climbed neatly',
   '1–2 moderate problems (~2 grades below working level)',
   CLIMBING_PROGRESSION[2]
 ];
@@ -85,8 +85,9 @@ export const Warmup = {
       warmup: steps.map(s => s.text),
       warmupKeys: steps.map(s => s.key),
       cooldown: COOLDOWN_GENERIC,
-      // Optional technique-drill picker (KG-A9 addendum), Thu/Sat only — narrowed
-      // to footwork+positioning so it doesn't clutter the pre-session checklist.
+      // Technique-drill picker (KG-A9 addendum), Thu/Sat only — narrowed to
+      // footwork+positioning so it doesn't clutter the pre-session checklist.
+      // It opens on session.drill, the one the app sets (ADR-0030).
       skillDrills: isClimbing && !isGoalDay ? WARMUP_DRILLS : null
     };
   },

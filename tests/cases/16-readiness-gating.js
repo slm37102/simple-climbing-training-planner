@@ -172,7 +172,8 @@ const NOTE_SCALED = 'Readiness: lighter — climbing targets scaled ×0.85, cap 
 const NOTE_CAP_ONLY = 'Readiness: lighter — cap on higher-intensity work.';
 
 for (const [cut, noteField, date, settings, from, to] of [
-  ['deload',               'deloadNote',  '2026-05-28', {}, { value: 75, unit: 'min' }, { value: 45, unit: 'min' }],          // wk4 Thu projecting
+  ['deload',               'deloadNote',  '2026-09-24', { cycleWeeks: 24 },
+    { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }],                                                          // wk21 Thu limit boulders
   ['taper',                'taperNote',   '2026-07-23', {}, { value: 6, unit: 'problems' }, { value: 3, unit: 'problems' }],  // wk12 Thu comp touch
   ['accepted early cut',   'deloadNote',  '2026-06-18', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] },
     { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }],                                                          // wk7 Thu limit boulders

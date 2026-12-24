@@ -63,6 +63,7 @@ function exLine(ex) {
   } else if (ex.prescribed) {
     bits.push(ex.prescribed);
   }
+  if (ex.drill) bits.push(`drill: ${ex.drill.name}`);
   if (ex.rpeRange) bits.push(`RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`);
   const target = targetBit(ex);
   if (target) bits.push(target);

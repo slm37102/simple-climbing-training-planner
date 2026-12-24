@@ -58,7 +58,7 @@ const CYCLE_REVIEW = `
   <ul>
     <li>The app repeats its sessions every cycle. After two cycles with the same hangs and pull-ups, think about another edge, hang time or rhythm.</li>
     <li>Did the 60/60 and 30/30 intervals feel routine by the end? Then rest a little less next time.</li>
-    <li>The same few drills every time? Pick one from a group you haven't used yet.</li>
+    <li>The app sets a new footwork or body-position drill every two weeks. Was it route reading, pacing or nerves that held you back? Then pick those drills on Tuesdays.</li>
   </ul>
   <h2>3. What holds you back</h2>
   <ul>

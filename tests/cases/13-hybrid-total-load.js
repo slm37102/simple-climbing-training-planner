@@ -64,7 +64,7 @@ test('[ADR-0010] hybrid Build, third odd week (wk9): confirms alternation, not a
 
 test('[ADR-0010] hybrid Base regression: odd + even weeks stay byte-identical to pre-ADR-0010 sessionIds', () => {
   const thuOdd = Program.prescribeForContext(Program.resolveDate('2026-05-21', '2026-05-04', 12), 'hybrid'); // wk3 Thu, boulder
-  assertEq(thuOdd.sessionId, 'thu-projecting-base');
+  assertEq(thuOdd.sessionId, 'thu-technique-base');
   const satOdd = Program.prescribeForContext(Program.resolveDate('2026-05-09', '2026-05-04', 12), 'hybrid'); // wk1 Sat, boulder
   assertEq(satOdd.sessionId, 'sat-flash-pyramid');
   const thuEven = Program.prescribeForContext(Program.resolveDate('2026-05-14', '2026-05-04', 12), 'hybrid'); // wk2 Thu, sport
@@ -314,13 +314,13 @@ const nearMax = s => (s.exercises || []).some(e => FINGER_KINDS.has(e.kind) && e
 test('[IB-008] with a belayer the day is its lead session, without one its bouldering session, in every phase', () => {
   const expected = {
     comp: {
-      base:  { thu: ['thu-route-pyramid', 'thu-projecting-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
+      base:  { thu: ['thu-route-pyramid', 'thu-technique-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
       build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
       peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-comp-sim-sport', 'sat-comp-sim-boulder'] },
       taper: { thu: ['thu-comp-touch-sport', 'thu-comp-touch-boulder'], sat: ['rest-pre-goal', 'rest-pre-goal'] }
     },
     trip: {
-      base:  { thu: ['thu-route-pyramid', 'thu-projecting-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
+      base:  { thu: ['thu-route-pyramid', 'thu-technique-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
       build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
       peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-redpoint-peak', 'sat-proj-boulder'] },
       taper: { thu: ['thu-projects', 'thu-flash'], sat: ['sat-route-mileage', 'sat-volume-down'] }
@@ -457,7 +457,7 @@ test('[IB-008] the Base ramp and the deload cut reach whichever session was pick
   // wk3 is Base hard week 3 (+20%), wk4 the deload (×0.6)
   assertEq([target({}, 1, 3, YES), target({}, 3, 3, YES), target({}, 4, 3, YES)], [10, 12, 6], 'lead route pyramid');
   assertEq([target({}, 1, 5, NO), target({}, 3, 5, NO), target({}, 4, 5, NO)], [18, 22, 10], 'boulder flash pyramid');
-  assertEq([target({}, 1, 3, NO), target({}, 3, 3, NO)], [75, 75], 'projecting is not aerobic, so it never ramped');
+  assertEq([target({}, 1, 3, NO), target({}, 3, 3, NO)], [8, 8], 'technique is not aerobic, so it never ramps');
   const deloadWk = buildPhasePattern(24, 'comp').findIndex(x => x.phase === 'build' && x.deload) + 1;
   const cut = { thu: answered({ cycleWeeks: 24 }, deloadWk, 3, YES, YES), sat: answered({ cycleWeeks: 24 }, deloadWk, 5, YES, YES) };
   assertEq([cut.thu.sessionId, cut.sat.sessionId], ['thu-lead-redpoint', 'sat-lead-laps'], 'fixture');
