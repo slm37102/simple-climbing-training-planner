@@ -677,6 +677,27 @@ test('[IB-013] in the next cycle the test replaces last cycle\'s loads: up when 
   assert(weakHang < 5 * 0.85 && weakPull < 14 * 0.85, `weaker: below even the old load with its layoff cut, got ${weakHang} and ${weakPull}`);
 });
 
+test('[IB-138] a load below zero can be typed on an iPhone, whose decimal keypad has no minus sign', () => {
+  const keypads = [20, -10].map(maxHang20mm => {
+    const p = mountDay('2026-05-11', { benchmarks: { maxHang20mm }, tested: [[0, maxHang20mm, 30]] });
+    try { return [Number(p.kg(1).value) < 0, p.kg(1).getAttribute('inputmode')]; } finally { p.root.remove(); }
+  });
+  assertEq(keypads, [[false, 'decimal'], [true, null]]);
+  // An empty field may get one as well: the repeaters are hung with kilos off after a tweak.
+  const p = mountDay('2026-05-11'), rpe = p.root.querySelector('#ex-0-rpe');
+  try { assertEq([p.kg(0).value, p.kg(0).getAttribute('inputmode'), rpe.getAttribute('inputmode')], ['', null, 'decimal']); } finally { p.root.remove(); }
+});
+
+test('[IB-138] Profile: a stepper counts from the number on the page, whatever another device has saved since', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+  try {
+    p.toggle();
+    Storage.setGlobalBenchmarks({ maxHang20mm: 26 });
+    p.root.querySelector('[data-bench-step="+"][data-bench-field="maxHang20mm"]').click();
+    assertEq([Storage.get().benchmarks.maxHang20mm, p.root.querySelector('[data-bench-input="maxHang20mm"]').value], [21, '21']);
+  } finally { p.root.remove(); }
+});
+
 test('[IB-137] the retest after the goal has a warm-up to tick, unless there is nothing to test', () => withToday('2026-07-29', () => {
   const p = mountDay('2026-07-29'), fold = () => p.root.querySelector('[data-post-goal-retest] [data-fold="warm-up"]');
   try {

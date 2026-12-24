@@ -33,7 +33,8 @@ export const profileInUse = () => !!document.querySelector('#view #pf-card') || 
 function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 'No dates set';
-  return `${start} → ${Program.effectiveEnd(plan.settings)} · ${Program.cycleWeeksOf(plan.settings)}wk`;
+  const missed = Program.missedWeeks(plan.settings);
+  return `${start} → ${Program.effectiveEnd(plan.settings)} · ${Program.cycleWeeksOf(plan.settings)}wk${missed ? ` + ${missed} missed` : ''}`;
 }
 
 function planProgressPct(plan) {
@@ -437,7 +438,8 @@ export function renderProfile(root) {
     }
     if (startHint) {
       const next = formSettings('startDate'), start = Program.effectiveStart(next);
-      startHint.textContent = start ? `Cycle: ${start} → ${Program.effectiveEnd(next)} (${weeks} wk)` : '';
+      const missed = Program.missedWeeks(next);
+      startHint.textContent = start ? `Cycle: ${start} → ${Program.effectiveEnd(next)} (${weeks} wk${missed ? ` + ${missed} missed` : ''})` : '';
     }
     if (compHint) {
       const v = pickerState.compDate;

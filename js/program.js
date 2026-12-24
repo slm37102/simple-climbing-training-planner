@@ -1639,6 +1639,9 @@ export const Program = {
     return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1 + extendedBy(settings));
   },
 
+  // The weeks that "Extend plan" added in the middle (ADR-0008). cycleWeeks doesn't count them.
+  missedWeeks: settings => extendedBy(settings) / 7,
+
   // Every date of the plan, first to last. An extended plan has the missed weeks in it, so
   // a date's place in this list is not its week.
   planDays(settings) {

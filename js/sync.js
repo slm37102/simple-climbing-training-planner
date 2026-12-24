@@ -34,7 +34,7 @@ let uploading = false;
 let uploadAttempt = 0;
 
 function setStatus(s) { onStatusCb(s); }
-const showOffline = () => setStatus(isUnsynced() ? 'offline — not synced yet' : 'offline');
+const showOffline = () => setStatus(Storage.localOnly() ? 'local-only' : isUnsynced() ? 'offline — not synced yet' : 'offline');
 
 // Does this device have something the server has not confirmed? Stored, because the app may be
 // closed before there is a connection again.
@@ -82,7 +82,10 @@ export const Sync = {
     if (onStatus) onStatusCb = onStatus;
     if (onRemoteUpdate) onRemoteCb = onRemoteUpdate;
     if (onUser) onUserCb = onUser;
-    Storage.onChange(() => setUnsynced(true)); // also while signed out or local only
+    Storage.onChange(() => { // also while signed out or local only
+      setUnsynced(true);
+      if (connected === false) showOffline();
+    });
     window.addEventListener('online', () => this._wake());
     document.addEventListener('visibilitychange', () => (document.hidden ? this._saveNow() : this._wake()));
     if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
@@ -95,8 +98,9 @@ export const Sync = {
   // someone is signed in, or to null without a connection: then _wake() tries again.
   _start() {
     if (!SYNC_ENABLED || !configValid()) { setStatus('offline'); return Promise.resolve(null); }
+    if (!db) { connected = false; showOffline(); } // on a slow line the library takes a while
     started ??= loadFirebase().then(ok => {
-      if (!ok) { started = null; setStatus('offline'); return null; }
+      if (!ok) { started = null; connected = false; showOffline(); return null; }
       return new Promise(resolve => this._auth.onAuthStateChanged(auth, async u => {
         await this._onUser(u);
         onUserCb();
@@ -198,7 +202,7 @@ export const Sync = {
   _save() {
     setUnsynced(true);
     uploadAttempt = 0; // a fresh edit restarts the backoff and supersedes any pending retry
-    if (connected === false) { showOffline(); return; } // the next answer from the server brings it up
+    if (connected === false) return; // the next answer from the server brings it up
     setStatus('saving…');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => this._upload(), SAVE_DELAY);

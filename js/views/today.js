@@ -1059,12 +1059,14 @@ function prescribedClauseRows(prescribed) {
 
 function stepper(id, value, label, step, isDefault = false, placeholder = '') {
   const wrapCls = isDefault ? 'stepper stepper-default' : 'stepper';
-  const inputAttrs = isDefault ? ' data-default="1"' : '';
+  // An iPhone's decimal keypad has no minus sign, which an assisted load needs.
+  const mayGetMinus = id.endsWith('-kg') && !(value > 0);
+  const inputAttrs = (mayGetMinus ? '' : ' inputmode="decimal"') + (isDefault ? ' data-default="1"' : '');
   return `<div>
     <label class="stepper-label" for="${id}">${label}</label>
     <div class="${wrapCls}">
       <button type="button" data-step="-" data-target="${id}" data-step-amount="${step}">−</button>
-      <input type="number" id="${id}" inputmode="decimal" step="${step}" value="${esc(value)}" placeholder="${esc(placeholder)}"${inputAttrs}>
+      <input type="number" id="${id}" step="${step}" value="${esc(value)}" placeholder="${esc(placeholder)}"${inputAttrs}>
       <button type="button" data-step="+" data-target="${id}" data-step-amount="${step}">+</button>
     </div>
   </div>`;

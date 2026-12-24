@@ -72,11 +72,11 @@ export function renderCalendar(root) {
   }
 
   function rangeBarHtml() {
-    const weeks = Program.cycleWeeksOf(activePlan.settings);
+    const weeks = Program.cycleWeeksOf(activePlan.settings), missed = Program.missedWeeks(activePlan.settings);
     const endIso = Program.effectiveEnd(activePlan.settings);
     return `<div class="cycle-range">
       <span>${pretty(start)}</span><span class="arrow">→</span><span>${pretty(endIso)}</span>
-      <span class="len">${weeks} weeks</span>
+      <span class="len">${weeks} weeks${missed ? ` + ${missed} missed` : ''}</span>
     </div>`;
   }
 

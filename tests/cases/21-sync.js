@@ -19,7 +19,6 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
   resetStorage();
   server.reset();
   server.signIn(uid);
-  prepare?.();
   window.setTimeout = (f, ms = 0, ...args) => realTimeout(f, ms / speed, ...args);
   const it = {
     Sync: null, status: '', statuses: [], redraws: 0,
@@ -39,6 +38,7 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
       Storage.setLocalOnly(false);
     }
   };
+  prepare?.(it);
   try { await it.open(); await fn(it); } finally {
     await it.close();
     window.setTimeout = realTimeout;
@@ -139,14 +139,43 @@ test('[IB-106] when everything is synced, nothing more is written', async () => 
 });
 
 test('[IB-106] the app opens where Firebase cannot be loaded: sync starts once there is a connection', async () => {
-  await phone({ prepare() { server.libraryDown = true; } }, async it => {
-    assertEq([it.status, it.start.needsAuthGate], ['offline', false]);
-    log('2026-12-14', 'gym');
-    server.libraryDown = false;
-    window.dispatchEvent(new Event('online'));
-    await it.synced();
-    assertEq(serverDays(), ['2026-12-14 gym']);
-  });
+  for (const [unsynced, status] of [['0', 'offline'], ['1', 'offline — not synced yet']]) {
+    await phone({ prepare() { server.libraryDown = true; localStorage.setItem('climb-planner:unsynced', unsynced); } }, async it => {
+      assertEq([it.status, it.start.needsAuthGate], [status, false]);
+      log('2026-12-14', 'gym');
+      assertEq(it.status, 'offline — not synced yet');
+      server.libraryDown = false;
+      window.dispatchEvent(new Event('online'));
+      await it.synced();
+      assertEq(serverDays(), ['2026-12-14 gym']);
+    });
+  }
+});
+
+test('[IB-138] while the library is still loading, the status says what is not synced yet, and "Local only" stays', async () => {
+  for (const localOnly of [false, true]) {
+    const shown = [];
+    await phone({ prepare(it) {
+      localStorage.setItem('climb-planner:unsynced', '0');
+      server.libraryDown = true;
+      server.onLoad = () => {
+        shown.push(it.status);
+        log('2026-12-14', 'gym');
+        shown.push(it.status);
+        if (localOnly) it.Sync.setLocalOnly(true);
+      };
+    } }, async it => {
+      assertEq(shown, ['offline', 'offline — not synced yet']);
+      const after = localOnly ? 'local-only' : 'offline — not synced yet';
+      assertEq(it.status, after);
+      log('2026-12-17', 'crag');
+      assertEq(it.status, after);
+      server.libraryDown = false;
+      if (localOnly) it.Sync.setLocalOnly(false); else window.dispatchEvent(new Event('online'));
+      await it.synced();
+      assertEq(serverDays(), ['2026-12-14 gym', '2026-12-17 crag']);
+    });
+  }
 });
 
 test('[IB-106] a failed upload is tried again, and the status says so', async () => {

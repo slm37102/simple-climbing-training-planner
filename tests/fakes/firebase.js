@@ -21,6 +21,7 @@ export const server = {
     Object.assign(this, {
       transactions: 0,
       libraryDown: false,     // the CDN cannot be reached
+      onLoad: null,           // called once, while the library is still loading
       failing: 0,             // how many of the next transactions fail
       signInExpired: false,   // and it cannot be renewed
       onRead: null            // called once, between a transaction's read and its write
@@ -59,6 +60,9 @@ server.reset();
 
 // firebase-app
 export function initializeApp(config) {
+  const { onLoad } = server;
+  server.onLoad = null;
+  onLoad?.();
   if (server.libraryDown) throw new Error('Failed to fetch dynamically imported module');
   return { config };
 }

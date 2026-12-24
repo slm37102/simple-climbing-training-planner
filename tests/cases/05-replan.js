@@ -455,7 +455,7 @@ test('[IB-097] Cycle and Log: an extended plan still shows and counts the weeks 
     assertEq(root.querySelectorAll('.cyc-cell .cdot').length, Object.keys(done.days).length, 'a dot for every trained day');
     assertEq([...root.querySelectorAll('.wk-row .rail')].slice(0, 9).map(r => r.textContent), ['1', '2', '3', '4', '5', '6', '5', '6', '7'], 'two missed weeks, then the plan goes on');
     assertEq(root.querySelectorAll('.cyc-cell.out').length, 0);
-    assert(/4 May.*9 Aug/.test(flat(root.querySelector('.cycle-range'))), flat(root.querySelector('.cycle-range')));
+    assert(/4 May.*9 Aug 12 weeks \+ 2 missed/.test(flat(root.querySelector('.cycle-range'))), flat(root.querySelector('.cycle-range')));
     const card = flat(root.querySelector('[data-cycle-summary]'));
     assert(/Week 5 of 12/.test(card) && /1 \/ 5 sessions/.test(card), card);
     renderLog(root);
@@ -524,7 +524,7 @@ test('[IB-097] Profile: a changed start date is the date the plan starts, and ot
   const edit = change => onExtendedPlan(plan, '2026-06-20', (root, id) => {
     renderProfile(root);
     root.querySelector(`[data-action="edit"][data-pid="${id}"]`).click();
-    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 2026-05-11 → 2026-08-16 (12 wk)', 'the form shows the dates the plan has');
+    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 2026-05-11 → 2026-08-16 (12 wk + 2 missed)', 'the form shows the dates the plan has');
     change(root);
     root.querySelector('#pf-save').click();
   });
