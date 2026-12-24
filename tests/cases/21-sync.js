@@ -390,6 +390,7 @@ test('[IB-109] what another tab has saved is news as well when a sync comes acro
 test('[IB-109] a note saved in another tab that is then closed goes up from this one', async () => {
   await phone(withOtherTab, async it => {
     await it.synced();
+    await sleep(5); // the server's answer to that upload, which looks at what is stored as well
     localStorage.setItem(KEY, otherTab);
     await sleep(60);
     assertEq(serverDays().length, 1, 'fixture: nobody has uploaded it');
