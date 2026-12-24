@@ -185,6 +185,34 @@ test('[IB-116] the page is there while Google\'s library is still loading, and w
   });
 });
 
+test('[IB-114] an update and news wait until an open form is closed, because what is typed there is kept nowhere yet', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    const click = sel => () => it.$(sel).click();
+    const forms = { // where it is, what opens it, what closes it
+      'the plan form': ['profile', click('[data-action="edit"]'), click('#pf-cancel')],
+      'the benchmark editor': ['profile', click('[data-bench-toggle]'), click('[data-bench-toggle]')],
+      'the new-plan wizard': ['profile', click('#new-plan-btn'), click('[data-ob="cancel"]')],
+      'a pasted backup': ['profile', () => { it.$('#importBtn').click(); it.type('#ioArea', '{'); }, () => it.tab('today')],
+      'the finger-tweak screen': ['today', click('[data-tweak-start]'), click('[data-tweak-close]')]
+    };
+    const overThePage = ['the new-plan wizard', 'the finger-tweak screen'];
+    await it.drawn();
+    for (const [name, [tab, open, close]] of Object.entries(forms)) {
+      const { setTimeout } = it.win, { doc } = it;
+      it.win.setTimeout = (fn, ms, ...args) => setTimeout.call(it.win, fn, ms / 20, ...args);
+      if (it.win.location.hash !== '#' + tab) await it.tab(tab);
+      open();
+      const page = it.$('#view').firstElementChild;
+      Storage.setDay('2026-12-07', { sessionNotes: name });
+      assertEq(await it.newVersion(), false, `${name} is open`);
+      assertEq(it.$('#view').firstElementChild === page, !overThePage.includes(name), `the page with ${name}`);
+      close();
+      await until(() => it.doc !== doc, `the reload once ${name} is closed`);
+      await it.drawn();
+    }
+  });
+});
+
 test('[IB-116] nobody signed in: the question comes up over the page', async () => {
   await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
     await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question');

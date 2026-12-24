@@ -39,9 +39,8 @@ function navigate(name) {
 // form is open, because typed text is only saved when the field is left: then it waits for that.
 let redrawDue = false;
 function redraw(draw = inPlace) {
-  const name = currentView();
-  redrawDue = isTyping() || ((TAB_FOR[name] || name) === 'profile' && profileInUse());
-  if (!redrawDue) draw(name);
+  redrawDue = isTyping() || profileInUse();
+  if (!redrawDue) draw(currentView());
 }
 
 // News can come between two taps. So what was folded out stays that way, and the card in the middle
@@ -60,6 +59,14 @@ function inPlace(name) {
 
 // What is being typed is only saved when the field is left.
 const leaveField = () => document.activeElement?.blur();
+
+// P3: an update is installed, so reload to get its files. An open form comes first, because what is
+// typed there is kept nowhere until it is saved.
+function reload() {
+  if (profileInUse() || document.querySelector('.wizard')) { setTimeout(reload, 1000); return; }
+  leaveField();
+  location.reload();
+}
 
 // A phone keeps this page open for days. It would still say "Today", and log Saturday's session over
 // Thursday's. So the app starts over when it is opened again on another day.
@@ -111,11 +118,9 @@ function init() {
     // update. Any later one is, also for a page that was loaded past the worker (Ctrl+Shift+R).
     let firstEver = false;
     navigator.serviceWorker.register('./sw.js').then(r => { firstEver = !r.active; }).catch(console.warn);
-    // P3: reload, so users get the new version's files immediately.
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (firstEver) { firstEver = false; return; }
-      leaveField();
-      location.reload();
+      if (firstEver) firstEver = false;
+      else reload();
     });
   }
 }
