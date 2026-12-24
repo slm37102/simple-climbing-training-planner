@@ -172,7 +172,8 @@ const note = (...changes) => `Readiness: lighter — ${changes.join(', ')}.`;
 const NOTHING_MORE = note('the volume is cut already, so nothing more changes');
 
 for (const [cut, noteField, date, settings, from, to, says] of [
-  ['deload',               'deloadNote',  '2026-05-28', {}, { value: 75, unit: 'min' }, { value: 45, unit: 'min' }, note(LOADS, CAP)], // wk4 Thu hangs + projecting
+  ['deload',               'deloadNote',  '2026-09-24', { cycleWeeks: 24 },
+    { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }, note(LOADS, CAP)],                                                 // wk21 Thu hangs + limit boulders
   ['taper',                'taperNote',   '2026-07-23', {}, { value: 6, unit: 'problems' }, { value: 3, unit: 'problems' }, note(CAP)], // wk12 Thu comp touch
   ['accepted early cut',   'deloadNote',  '2026-06-18', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] },
     { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }, note(LOADS, CAP)],                                                 // wk7 Thu hangs + limit boulders

@@ -17,7 +17,7 @@ Answer every line. Where a line names a source, that's a verified finding or a s
 
 - Has any single hangboard/pull-up protocol (e.g. Base repeaters+intro-max-hangs, Build weighted max-hangs 2×4) run for 2+ consecutive cycles unchanged? → the app's own session library is static cycle-to-cycle by design ([KG-A8](knowledge-gaps.md#kg-a8--no-inter-cycle-progression-model-p2-g1)); rotating edge depth, hang duration, or repeater cadence is a judgment call this checklist exists to prompt, not something backed by an RCT ([training-philosophy.md](training-philosophy.md#peer-reviewed-support-and-gaps) has no head-to-head trial on protocol rotation cadence either).
 - Has the power-endurance stimulus (Build 60/60 threshold, Peak 30/30 lactic — [ADR-0006](adr/0006-power-endurance-two-band-model.md)) felt routine rather than hard by the end of Build? → consider tightening interval rest further or shifting the aerobic/anaerobic split, still within the two verified energy-system bands — don't invent a third band.
-- Has the same handful of anti-style/technique drills been picked every cycle ([KG-A9](knowledge-gaps-archive.md#kg-a9--no-techniqueskill-programming-p2-g1), 19-drill catalog)? → force a rotation through an unpicked category next cycle; the picker doesn't do this for you.
+- The app sets a new footwork or body-positioning drill every two weeks ([ADR-0030](adr/0030-base-technique-thursday-and-set-drill.md)). Was it route reading, pacing or composure that held you back? → pick those drills on Tuesdays next cycle; the app never sets them.
 
 ## 3. Phase-ratio shift toward the evolving limiter
 
