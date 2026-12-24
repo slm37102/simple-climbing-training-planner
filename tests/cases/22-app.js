@@ -98,6 +98,15 @@ test('[IB-113] an app left open since Thursday shows Saturday, and Saturday is n
   });
 });
 
+test('[IB-113] a day that the last version of the app kept as chosen no longer counts', async () => {
+  const prepare = () => sessionStorage.setItem('todaySelectedDate', '2026-12-10'); // it stored no more than that
+  await openApp({ at: '2026-12-12T10:00', prepare }, async it => {
+    await it.drawn();
+    it.set('#sessionNotes', 'Saturday');
+    assertEq(stored(), { '2026-12-12': 'Saturday' });
+  });
+});
+
 test('[IB-113] a session that runs past midnight stays on its day', async () => {
   await openApp({ at: '2026-12-10T23:40' }, async it => {
     await it.drawn();
@@ -173,6 +182,26 @@ test('[IB-114] a note that is being typed survives the phone being locked, and a
     assert(await it.newVersion(), 'the reload');
     assertEq(it.$('#sessionNotes').value, 'half a note, and the rest');
   });
+});
+
+test('[IB-114] on an iPhone, going to another page keeps what was being typed', async () => {
+  for (const leave of [it => it.$('[data-view="log"]').click(), it => it.win.history.back()]) {
+    await openApp({ at: '2026-12-10T19:00' }, async it => {
+      await it.drawn();
+      await it.tab('cycle');
+      await it.tab('today');
+      it.type('#sessionNotes', 'good evening');
+      // A tap on a button leaves the focus in the field there, and a field that is taken off the page
+      // sends no event any more. So those events are held back here.
+      const view = it.$('#view'), { get, set } = Object.getOwnPropertyDescriptor(it.win.Element.prototype, 'innerHTML');
+      let removing = false;
+      Object.defineProperty(view, 'innerHTML', { get, set(html) { removing = true; set.call(view, html); removing = false; } });
+      for (const type of ['change', 'blur', 'focusout']) it.win.addEventListener(type, e => { if (removing) e.stopImmediatePropagation(); }, true);
+      leave(it);
+      await until(() => !it.$('#sessionNotes'), 'the other page');
+      assertEq(stored(), { '2026-12-10': 'good evening' });
+    });
+  }
 });
 
 test('[IB-114] every page follows an update; only the worker of a first visit is no update', async () => {

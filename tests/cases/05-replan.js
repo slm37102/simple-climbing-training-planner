@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -426,7 +426,7 @@ function onExtendedPlan(plan, todayIso, fn) {
     try { fn(root, id); } finally { root.remove(); }
   });
 }
-const openDay = (root, iso) => { sessionStorage.setItem('todaySelectedDate', iso); renderToday(root); };
+const openDay = (root, iso) => { setSelectedDate(iso); renderToday(root); };
 const flat = el => el.textContent.replace(/\s+/g, ' ').trim();
 
 test('[IB-097] Today: after "Extend plan" the page carries on with the next week, and old days open as they were logged', () => {

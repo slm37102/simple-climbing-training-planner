@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -75,7 +75,7 @@ test('[IB-092] a drill picker shows what is stored: nothing until a tap, and a s
         renderToday(root);
         assertEq(seen(), [keys, keys, keys.length > 0], `${iso}, opened again: ${msg}`);
       };
-      sessionStorage.setItem('todaySelectedDate', iso);
+      setSelectedDate(iso);
       renderToday(root);
       const [first, other] = pills().map(b => b.dataset.drillPill), tap = key => pills().find(b => b.dataset.drillPill === key).click();
       const line = () => root.querySelector('[data-ex="1"] .acc-sub').textContent, before = line();
@@ -192,7 +192,7 @@ test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
   const ticked = () => [...root.querySelectorAll('input[data-warmup]:checked, input[data-rest-check]:checked')].map(c => c.closest('label').textContent.trim());
   const count = () => root.querySelector('input[data-warmup]').closest('details').querySelector('.count').textContent;
   try {
-    sessionStorage.setItem('todaySelectedDate', '2026-06-22');
+    setSelectedDate('2026-06-22');
     renderToday(root);
     const [cardio, jug] = ticked();
     assert(ticked().length === 2 && /cardio/.test(cardio) && /40% load/.test(jug), ticked().join(' | '));
@@ -206,19 +206,19 @@ test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
 
     // A tweak return that starts at lunch takes the hang lines away: their ticks don't count.
     Storage.setDay('2026-06-25', { warmup: { 0: true, 'hang-0': true, 4: true } });
-    sessionStorage.setItem('todaySelectedDate', '2026-06-25');
+    setSelectedDate('2026-06-25');
     renderToday(root);
     assertEq([ticked().length, count()], [3, '3/11']);
     Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-06-25', ceilingPct: 0.85, lastRampIso: '2026-06-25', redFlagsAckAt: '2026-06-25' } });
     renderToday(root);
     assertEq([ticked().length, count()], [2, '2/8']);
 
-    sessionStorage.setItem('todaySelectedDate', '2026-06-17');
+    setSelectedDate('2026-06-17');
     renderToday(root);
     assert(ticked().length === 1 && /no hard hangs, no climbing/i.test(ticked()[0]), ticked().join(' | '));
     assert(root.querySelector('input[data-rest-check="6"]'), 'the light no-hangs come last, on a key of their own');
 
-    sessionStorage.setItem('todaySelectedDate', '2026-07-25'); // the day before the goal
+    setSelectedDate('2026-07-25'); // the day before the goal
     renderToday(root);
     assert(/no hangboard, no climbing today/i.test(root.textContent) && !/light no-hangs/i.test(root.textContent), 'a full rest');
   } finally { root.remove(); }
@@ -247,7 +247,7 @@ test('[KG-A9 addendum] REGRESSION: picking a warm-up drill on the Today tab pers
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-07'); // Thu wk1
+  setSelectedDate('2026-05-07'); // Thu wk1
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -272,7 +272,7 @@ test('[KG-A9 addendum] category chips filter the visible pill-group without chan
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-05'); // Tue wk1 — full 19-drill Tuesday picker
+  setSelectedDate('2026-05-05'); // Tue wk1 — full 19-drill Tuesday picker
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

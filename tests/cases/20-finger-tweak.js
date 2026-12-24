@@ -14,7 +14,7 @@ import { Monitoring } from '../../js/monitoring.js';
 import { TweakReturn } from '../../js/tweak-return.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -274,7 +274,7 @@ test('[IB-009] every text that lists what a return switches off names Thursday\'
     said(root.querySelector('[data-tweak-stop-ask]'), 'before stopping');
   });
   onDay('2026-06-19', { benchmarks: armedBm({ armedAt: '2026-06-19', lastRampIso: '2026-06-19' }) }, root => {
-    sessionStorage.setItem('todaySelectedDate', '2026-06-18'); renderToday(root);
+    setSelectedDate('2026-06-18'); renderToday(root);
     said(root.querySelector('[data-before-tweak]'), 'yesterday\'s Thursday, done late');
   });
 });
@@ -642,7 +642,7 @@ test('[IB-014] Today: a tweak that never got a pain value can be started by hand
     assertEq(tweakState().armedAt, BUILD_MON);
     assert(!root.querySelector('[data-tweak-start]'), 'nothing to start once it runs');
     Storage.setGlobalBenchmarks({ fingerTweak: null });
-    sessionStorage.setItem('todaySelectedDate', '2026-06-18');
+    setSelectedDate('2026-06-18');
     renderToday(root);
     assert(!root.querySelector('[data-tweak-start]'), 'not from a browsed date');
   });
@@ -777,7 +777,7 @@ test('[IB-014] Today: a redraw keeps a note that is still being typed', () => {
 test('[IB-014] Today: a missed day from before the return says what applies if it is done late', () => {
   const benchmarks = armedBm({ armedAt: '2026-06-16', lastRampIso: '2026-06-16' });
   const noteOn = (iso, { now = '2026-06-16', ...opts } = {}) => { let note; onDay(now, { benchmarks, ...opts }, root => {
-    sessionStorage.setItem('todaySelectedDate', iso); renderToday(root);
+    setSelectedDate(iso); renderToday(root);
     note = root.querySelector('[data-before-tweak]')?.textContent ?? null;
   }); return note; };
   assert(/open-handed.*85%.*up to 6\.5 kg added.*skip campus/.test(noteOn(BUILD_MON)), noteOn(BUILD_MON));
@@ -804,7 +804,7 @@ test('[IB-014] Today: a clear check-in steps the ceiling and the suggested load 
 
 test('[IB-014] Today: only today\'s check-in counts; backfilling an old day moves nothing', () => {
   onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' }) }, root => {
-    sessionStorage.setItem('todaySelectedDate', '2026-06-13');
+    setSelectedDate('2026-06-13');
     renderToday(root);
     root.querySelector('button[data-pain-pill][data-val="0"]').click();
     assertEq(tweakState().ceilingPct, 0.85);

@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -206,7 +206,7 @@ test('[IB-085] Today strikes through the authored target on a cut week and shows
   Storage.updatePlan(plan.id, { focus: 'sport' });
   Storage.setPlanSettings(plan.id, acceptCut(rampPlan('sport'), cutDay(6, MON)).settings);
   const saturday = cutDay(6, SAT);
-  sessionStorage.setItem('todaySelectedDate', saturday);
+  setSelectedDate(saturday);
   Storage.setDay(saturday, { readiness: { sleep: 4, soreness: 4, fatigue: 4 } }); // Normal, so the cut owns the callout
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -419,7 +419,7 @@ test('[IB-028] REGRESSION: a deload week HOLDS the load off the previous full we
   assert(ctx.deload && !ctx.retest, 'fixture must be a natural (non-retest) deload week');
   assertEq(ctx.slot, 'mon-main', 'fixture must be the Monday hangboard slot');
 
-  sessionStorage.setItem('todaySelectedDate', '2026-05-25');
+  setSelectedDate('2026-05-25');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -477,7 +477,7 @@ test('[IB-028] REGRESSION: an ordinary loading week still earns the +2.5% step',
   assert(!prevCtx.deload && !prevCtx.retest, 'fixture: the previous week must be a hard week too');
   assert(!ctx.deload && !ctx.retest, 'fixture: today must be a hard week');
 
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18');
+  setSelectedDate('2026-05-18');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -539,7 +539,7 @@ function ib056Today({ prev, iso, settings, today = {}, tapFirst = null, linkedBy
     ...(tapFirst && { sessionId: session.sessionId, exercises: session.exercises.map(e => ({ kind: e.kind, actual: e.kind === 'hangboard' || e.kind === 'pullup' ? { kg: 1 } : {} })) })
   });
 
-  sessionStorage.setItem('todaySelectedDate', iso);
+  setSelectedDate(iso);
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -723,7 +723,7 @@ test('[Gym-ready] REGRESSION: pull-up rest time and RPE target render in the Tod
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base (wk1 is the strength test)
+  setSelectedDate('2026-05-18'); // Mon wk3, base (wk1 is the strength test)
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -956,7 +956,7 @@ test('[Gym-ready] REGRESSION: picking a skill drill on the Today tab persists th
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-05'); // Tue wk1
+  setSelectedDate('2026-05-05'); // Tue wk1
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -983,7 +983,7 @@ test('[Gym-ready] REGRESSION: a freshly-initialized day persists kind/drills so 
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base (wk1 is the strength test)
+  setSelectedDate('2026-05-18'); // Mon wk3, base (wk1 is the strength test)
   const root = document.createElement('div');
   renderToday(root); // touches nothing yet, but mounts the day's default exercise shape via a stepper change below
   document.body.appendChild(root);

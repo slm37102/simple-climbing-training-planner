@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { GUIDES } from '../../js/views/guides.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
@@ -473,7 +473,7 @@ test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday 
   });
   assert(Program.resolveForSettings(Storage.getActivePlan().settings, '2026-05-25').deload, 'fixture: wk4 Mon must be a deload');
 
-  sessionStorage.setItem('todaySelectedDate', '2026-05-25');
+  setSelectedDate('2026-05-25');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -752,7 +752,7 @@ test('[ADR-0014] REGRESSION: pain check-in persists value + worse-this-morning f
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04');
+  setSelectedDate('2026-05-04');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

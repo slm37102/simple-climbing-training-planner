@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -355,7 +355,7 @@ test('[pipeline] REGRESSION: Today renders BOTH notes when deload and readiness 
   const plan = Storage.getActivePlan();
   Storage.updatePlan(plan.id, { focus: 'boulder' });
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-30'); // wk4 Sat, natural deload
+  setSelectedDate('2026-05-30'); // wk4 Sat, natural deload
   Storage.setDay('2026-05-30', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }); // avg 3.0 → Lighter
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -373,7 +373,7 @@ test('[pipeline] REGRESSION: ramp + Lighter callout shows "Readiness target ↓ 
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-16'); // wk2 Sat (hybrid even week → sport → ARC)
+  setSelectedDate('2026-05-16'); // wk2 Sat (hybrid even week → sport → ARC)
   Storage.setDay('2026-05-16', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }); // avg 3.0 → Lighter
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -397,7 +397,7 @@ test('[IB-043] deload callout leads with the cut value, original demoted to dimm
   const plan = Storage.getActivePlan();
   Storage.updatePlan(plan.id, { focus: 'boulder' });
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-30'); // wk4 Sat — natural deload
+  setSelectedDate('2026-05-30'); // wk4 Sat — natural deload
   Storage.setDay('2026-05-30', { readiness: { sleep: 4, soreness: 4, fatigue: 4 } }); // avg 4.0 → Normal, no scaling
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -418,7 +418,7 @@ test('Today: Missed status persists from the Today tab (Log is a read-only feed 
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon, wk 3
+  setSelectedDate('2026-05-18'); // Mon, wk 3
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -433,7 +433,7 @@ test('Today: Missed status persists from the Today tab (Log is a read-only feed 
 test('[IB-092] Today: the status buttons say what is stored, also after a change of mind', () => {
   resetStorage();
   Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18');
+  setSelectedDate('2026-05-18');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

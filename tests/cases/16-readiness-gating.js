@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -242,7 +242,7 @@ test('[IB-030] Today shows the deload target, not a readiness target, on a deloa
   const plan = Storage.getActivePlan();
   Storage.updatePlan(plan.id, { focus: 'boulder' });
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-30'); // wk4 Sat, natural deload
+  setSelectedDate('2026-05-30'); // wk4 Sat, natural deload
   Storage.setDay('2026-05-30', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }); // avg 3.0 → Lighter
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -258,7 +258,7 @@ test('[ADR-0015] REGRESSION: suggest-rest banner renders on Today with accept/de
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-09'); // wk1 Sat
+  setSelectedDate('2026-05-09'); // wk1 Sat
   Storage.setDay('2026-05-09', { readiness: { sleep: 1, soreness: 1, fatigue: 1 } }); // avg 1.0 → suggest-rest
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -285,7 +285,7 @@ test('[banner-registry] suggest-rest swap banner is absent on a rest day (was re
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-06'); // wk1 Wed — rest slot
+  setSelectedDate('2026-05-06'); // wk1 Wed — rest slot
   Storage.setDay('2026-05-06', { readiness: { sleep: 1, soreness: 1, fatigue: 1 } }); // avg 1.0 → suggest-rest
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -301,7 +301,7 @@ test('[ADR-0015] REGRESSION: RPE-cap note renders on the Today tab for a capped 
   const plan = Storage.getActivePlan();
   Storage.updatePlan(plan.id, { focus: 'boulder' });
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-07-09'); // wk10 Thu, Peak boulder = thu-limit-campus
+  setSelectedDate('2026-07-09'); // wk10 Thu, Peak boulder = thu-limit-campus
   Storage.setDay('2026-07-09', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }); // avg 3.0 → Lighter
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -323,7 +323,7 @@ function withToday(date, { focus = 'boulder', day = null } = {}, fn) {
   Storage.updatePlan(plan.id, { focus });
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40 });
-  sessionStorage.setItem('todaySelectedDate', date);
+  setSelectedDate(date);
   if (day) Storage.setDay(date, day);
   const root = document.createElement('div');
   document.body.appendChild(root);
@@ -450,7 +450,7 @@ test('[IB-058] REGRESSION: a week logged without checking in stores no readiness
     }
     const unchecked = ['2026-06-08', '2026-06-09', '2026-06-11', '2026-06-13'];
     for (const date of unchecked) {
-      sessionStorage.setItem('todaySelectedDate', date);
+      setSelectedDate(date);
       renderToday(root);
       tapPill(root, 'sessionFeel', 4);
       assertEq(Storage.getDay(date).sessionFeel, 4, 'fixture: the save must have happened');

@@ -14,7 +14,7 @@ import { limiterReadout, Limiter } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -230,7 +230,7 @@ test('[ADR-0012] REGRESSION: default 12-week cycle shows no micro-retest on the 
   // so a fixed test date must be set directly on the raw state afterward.
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
   Storage.raw().globalBenchmarks.updatedAt = '2026-06-08T00:00:00.000Z';
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15'); // wk7 Mon, first Build Monday
+  setSelectedDate('2026-06-15'); // wk7 Mon, first Build Monday
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -245,7 +245,7 @@ test('[ADR-0012] REGRESSION: micro-retest appears on the first Build Monday when
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
   Storage.raw().globalBenchmarks.updatedAt = '2026-04-01T00:00:00.000Z';
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  setSelectedDate('2026-06-15');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -268,7 +268,7 @@ test('[ADR-0012] REGRESSION: micro-retest never appears on a mid-run Build Monda
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 24, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
   Storage.raw().globalBenchmarks.updatedAt = '2026-01-01T00:00:00.000Z';
-  sessionStorage.setItem('todaySelectedDate', addIsoDays('2026-05-04', (9 - 1) * 7)); // wk9 Mon, second week of block-1's Build run
+  setSelectedDate(addIsoDays('2026-05-04', (9 - 1) * 7)); // wk9 Mon, second week of block-1's Build run
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -288,7 +288,7 @@ test('[ADR-0012] REGRESSION: micro-retest fires on block-2\'s Build-run start wh
   Storage.saveRetestBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }, addIsoDays(wk18Mon, -40));
   Storage.setGlobalBenchmarks({ bodyweight: 71 });
   Storage.raw().globalBenchmarks.updatedAt = addIsoDays(wk18Mon, -1) + 'T00:00:00.000Z'; // "yesterday" relative to the fixture Monday
-  sessionStorage.setItem('todaySelectedDate', wk18Mon);
+  setSelectedDate(wk18Mon);
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -389,7 +389,7 @@ test('[ADR-0012] REGRESSION: post-goal retest card renders and saves with just m
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 15, pullup1RM: 25 });
-  sessionStorage.setItem('todaySelectedDate', addIsoDays('2026-07-26', 3));
+  setSelectedDate(addIsoDays('2026-07-26', 3));
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -498,7 +498,7 @@ function mountRetest(stored, hangKg, pullKg) {
   resetStorage();
   Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, ...stored });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-08'); // wk6 retest Mon
+  setSelectedDate('2026-06-08'); // wk6 retest Mon
   Storage.setDay('2026-06-08', {
     sessionId: 'mon-retest',
     exercises: [
@@ -566,7 +566,7 @@ function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], day
     history: tested.map(([day, maxHang20mm, pullup1RM]) => ({ date: addIsoDays(start, day), maxHang20mm, pullup1RM }))
   });
   for (const [d, log] of Object.entries(days)) Storage.setDay(d, log);
-  sessionStorage.setItem('todaySelectedDate', iso);
+  setSelectedDate(iso);
   const root = document.createElement('div');
   document.body.appendChild(root);
   renderToday(root);
@@ -577,7 +577,7 @@ function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], day
     save: () => root.querySelector('[data-retest-benchmark]'),
     title: () => root.querySelector('.display-title').textContent,
     badges: () => [...root.querySelectorAll('.badge')].map(b => b.textContent),
-    open(d) { sessionStorage.setItem('todaySelectedDate', d); renderToday(root); }
+    open(d) { setSelectedDate(d); renderToday(root); }
   };
 }
 

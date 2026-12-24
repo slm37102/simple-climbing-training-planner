@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -212,7 +212,7 @@ function firstOnToday() {
   try {
     for (let i = 0; i < 42 && !(first.hangboard && first.pullup); i++) {
       const iso = addIsoDays(datesToday(), i);
-      sessionStorage.setItem('todaySelectedDate', iso);
+      setSelectedDate(iso);
       renderToday(root);
       const { exercises } = Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks, null, datesToday());
       (exercises ?? []).forEach((ex, n) => {

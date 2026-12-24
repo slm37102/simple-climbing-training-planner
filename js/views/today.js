@@ -29,7 +29,7 @@ function prettyDate(iso) {
 // The date of the page: today, or the one that was chosen. A choice only counts on the day it was
 // made, because the phone may stop this page and load it again two days later.
 function getSelectedDate() {
-  const [iso, chosenOn = todayIso()] = (sessionStorage.getItem(SELECTED_DATE_KEY) || todayIso()).split(' ');
+  const [iso, chosenOn] = (sessionStorage.getItem(SELECTED_DATE_KEY) || '').split(' ');
   return chosenOn === todayIso() ? iso : todayIso();
 }
 

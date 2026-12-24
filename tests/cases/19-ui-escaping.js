@@ -8,7 +8,7 @@ import { test, assert, assertEq, resetStorage } from '../harness.js';
 import { Storage } from '../../js/storage.js';
 import { escHtml, safeColor } from '../../js/ui.js';
 import { renderProfile } from '../../js/views/profile.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog } from '../../js/views/log.js';
 
 // ─── IB-068: escHtml contract ─────────────────────────────────────────────
@@ -123,7 +123,7 @@ test('[IB-102] a stored number is text on Today and in the Log, whatever is in i
   try {
     for (const actual of [{ kg: bad, sets: bad, reps: bad, rpe: bad }, { rpe: bad }]) {
       Storage.setDay(date, { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ name: '7/3 Repeaters', kind: 'hangboard', actual: {} }, { name: 'Max hangs (intro)', kind: 'hangboard', actual }] });
-      sessionStorage.setItem('todaySelectedDate', date);
+      setSelectedDate(date);
       for (const draw of [renderToday, renderLog]) { root.innerHTML = ''; draw(root); assert(!root.querySelector('img'), `${draw.name}: no element came out of ${JSON.stringify(actual)}`); }
     }
   } finally { root.remove(); }
@@ -136,7 +136,7 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
   Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date, maxHang20mm: 20, pullup1RM: 30 }] });
   Storage.setDay('2026-05-18', { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ name: '7/3 Repeaters', kind: 'hangboard', actual: {} }, { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 8, rpe: 8 } }] });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-25');
+  setSelectedDate('2026-05-25');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

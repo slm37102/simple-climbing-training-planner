@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -483,7 +483,7 @@ test('[KG-B13] REGRESSION: Today tab renders a singular cut target grammatically
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 24, peakType: 'comp' });
   Storage.updatePlan(plan.id, { focus: 'boulder' });
-  sessionStorage.setItem('todaySelectedDate', '2026-09-21'); // wk21 Mon, Build deload
+  setSelectedDate('2026-09-21'); // wk21 Mon, Build deload
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

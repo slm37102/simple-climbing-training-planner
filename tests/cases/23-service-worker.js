@@ -51,7 +51,7 @@ test('[IB-114] a new version gets its files from the server, not from the browse
   assertEq([it.boxes.has('an older version'), it.boxes.size, it.self.claimed], [false, 1, true], 'then the older version goes, and open pages hear of it');
 });
 
-test('[IB-110] every file that the app loads is kept for later, so nothing is missing without signal', async () => {
+test('[IB-116] every file that the app loads is kept for later, so nothing is missing without signal', async () => {
   const kept = (await worker(weakSignal)).asked.map(file => file.url), found = new Set(), open = [HOME + 'index.html'];
   const names = { html: /(?:src|href)="([^"]+)"/g, js: /\b(?:from|import)\s*\(?["'](\.[^"']+)/g, css: /url\(["']?([^"')]+)/g };
   while (open.length) {

@@ -26,9 +26,11 @@ let drawAgain = null; // draws the open view again as the athlete has set it, if
 // bundle was a seam with zero receivers (no view ever read it, no test ever
 // substituted a fake), so it was deleted rather than kept as a fiction.
 function navigate(name) {
-  const tab = TAB_FOR[name] || name;
+  const tab = TAB_FOR[name] || name, root = document.getElementById('view');
+  // On iOS the tap on a tab leaves the focus in the field, and a field taken off the page saves nothing.
+  if (root.contains(document.activeElement)) leaveField();
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
-  document.getElementById('view').innerHTML = '';
+  root.innerHTML = '';
   drawAgain = show(views[name] || renderToday);
   location.hash = '#' + (views[name] ? name : 'today');
   window.scrollTo(0, 0);

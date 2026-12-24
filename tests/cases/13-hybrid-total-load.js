@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -250,7 +250,7 @@ test('[ADR-0013] REGRESSION: Today tab shows a "set bodyweight" hint when bodywe
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: null, maxHang20mm: 20, pullup1RM: 30 });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon wk3, base — hangboard exercises present
+  setSelectedDate('2026-05-18'); // Mon wk3, base — hangboard exercises present
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -280,7 +280,7 @@ test('[IB-052] REGRESSION: Today badge on a sport-parity Thursday reads "boulder
   resetStorage();
   const plan = Storage.getActivePlan(); // default focus 'hybrid'
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-25'); // wk8 Thu — sport week, boulder session
+  setSelectedDate('2026-06-25'); // wk8 Thu — sport week, boulder session
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {

@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -25,7 +25,7 @@ test('Today: renders without throwing for a valid plan', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // Mon, wk 3
+  setSelectedDate('2026-05-18'); // Mon, wk 3
   const root = document.createElement('div');
   renderToday(root);
   assert(root.innerHTML.length > 0, 'empty render');
@@ -55,7 +55,7 @@ test('Today: change events on stepper inputs persist actual', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18');
+  setSelectedDate('2026-05-18');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -85,7 +85,7 @@ test('Today: kg + rpe inputs pre-fill defaults with data-default flag', () => {
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40 });
   // 2026-06-15 = Mon of Wk 7 = Build phase, ex[0] is "Max-Weight 10s" w/ loadPctRange → computes kg suggestion.
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  setSelectedDate('2026-06-15');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -109,7 +109,7 @@ test('[IB-041][IB-102] Today: why a load is suggested opens on a tap in its card
   // 2026-06-15 = Mon Wk 7 Build — ex[0] is a weighted max-hang that computes a
   // kg suggestion, so Loads.resolveForDay populates reason[] (range → … →
   // readiness). Before IB-041 that array was computed and thrown away.
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  setSelectedDate('2026-06-15');
   // The readiness step is added only when the multiplier is not 1.0, so check in
   // Lighter explicitly (before IB-058 an un-checked-in day read Lighter by itself).
   Storage.setDay('2026-06-15', { readiness: { sleep: 3, soreness: 3, fatigue: 3 } });
@@ -143,7 +143,7 @@ test('[IB-042] Today: flavor badge carries an explanatory title (not bare jargon
   resetStorage();
   const plan = Storage.getActivePlan(); // default focus 'hybrid' → ctx.flavor always set
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15'); // Mon Wk 7 Build
+  setSelectedDate('2026-06-15'); // Mon Wk 7 Build
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -165,7 +165,7 @@ test('Today: default pre-fill is NOT persisted until user touches that field', (
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40 });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  setSelectedDate('2026-06-15');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -190,7 +190,7 @@ test('Today: stepper +/- click clears data-default and persists', () => {
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40 });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-15');
+  setSelectedDate('2026-06-15');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -238,7 +238,7 @@ test('[IB-102] Today: a number typed over the same pre-filled one is saved, howe
       assert(!kg.closest('.stepper-default'), `${way}: a typed number is not greyed`);
       leave(root);
       assertEq(Storage.getDay(iso)?.exercises?.[i].actual, { kg: +number }, way);
-      sessionStorage.setItem('todaySelectedDate', iso);
+      setSelectedDate(iso);
       renderToday(root);
       assert(!root.querySelector(field).hasAttribute('data-default'), `${way}: it shows as logged`);
     });
@@ -316,7 +316,7 @@ test('[IB-009] Today: a Thursday logged before the hangs shows and saves its res
     Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
     Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
     Storage.setDay(thu, day);
-    sessionStorage.setItem('todaySelectedDate', thu);
+    setSelectedDate(thu);
     const root = document.createElement('div');
     document.body.appendChild(root);
     try { renderToday(root); fn(root); } finally { root.remove(); }
@@ -367,7 +367,7 @@ test('Today: retest benchmark button only shows when both test kg values are log
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   // wk6 Mon = the retest Monday (session.isRetest gates the button)
-  sessionStorage.setItem('todaySelectedDate', '2026-06-08');
+  setSelectedDate('2026-06-08');
   Storage.setDay('2026-06-08', {
     sessionId: 'mon-retest',
     exercises: [
@@ -398,7 +398,7 @@ test('Today: retest Save as Benchmark updates global benchmarks + shows confirma
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
   Storage.setGlobalBenchmarks({ bodyweight: 72, maxHang20mm: 10, pullup1RM: 20 });
-  sessionStorage.setItem('todaySelectedDate', '2026-06-08'); // wk6 retest Mon
+  setSelectedDate('2026-06-08'); // wk6 retest Mon
   Storage.setDay('2026-06-08', {
     sessionId: 'mon-retest',
     exercises: [
@@ -433,7 +433,7 @@ test('Today: renders the cycle-complete screen without throwing (cycleStats actu
     exercises: [{ name: 'Hangboard', kind: 'hangboard', actual: { kg: 30, sets: 4, reps: 5, rpe: 7 } }]
   });
   // Select a date well past the 12-week cycle end → cycle-complete view renders.
-  sessionStorage.setItem('todaySelectedDate', '2027-01-01');
+  setSelectedDate('2027-01-01');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -448,7 +448,7 @@ test('Today: cycle-complete screen prompts the end-of-cycle review before starti
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  sessionStorage.setItem('todaySelectedDate', '2027-01-01'); // past the cycle end
+  setSelectedDate('2027-01-01'); // past the cycle end
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -472,7 +472,7 @@ test('Today: kg exercise with no benchmarks shows an empty load field + a hint n
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
   Storage.setGlobalBenchmarks({ bodyweight: null, maxHang20mm: null, pullup1RM: null });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-18'); // wk3 Mon — hangboard (wk1 is the strength test)
+  setSelectedDate('2026-05-18'); // wk3 Mon — hangboard (wk1 is the strength test)
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -489,7 +489,7 @@ test('Today: pain scale pills carry severity zones + the row has direction ancho
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
-  sessionStorage.setItem('todaySelectedDate', '2026-05-04');
+  setSelectedDate('2026-05-04');
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -514,7 +514,7 @@ function onDay(iso, { focus = 'hybrid', days = {}, today = iso } = {}, fn) {
     Storage.updatePlan(plan.id, { focus });
     Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
     for (const [d, day] of Object.entries(days)) Storage.setDay(d, day);
-    if (iso !== today) sessionStorage.setItem('todaySelectedDate', iso);
+    if (iso !== today) setSelectedDate(iso);
     const root = document.createElement('div');
     document.body.appendChild(root);
     try { renderToday(root); fn(root); } finally {
