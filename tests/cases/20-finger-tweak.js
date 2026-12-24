@@ -834,13 +834,15 @@ test('[IB-014] Today: only today\'s check-in counts; backfilling an old day move
   });
 });
 
-test('[IB-014] Today: pain logged in another plan still holds the ceiling', () => {
-  onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' }), days: { '2026-06-13': pain(6) } }, root => {
+test('[IB-014] Today: pain logged in another plan still holds the ceiling, until that day is corrected (IB-162)', () => {
+  for (const [corrected, pct] of [[false, 0.85], [true, 0.86]]) onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' }), days: { '2026-06-13': pain(6) } }, root => {
+    const old = Storage.activeId();
     Storage.setActivePlan(Storage.addPlan({ name: 'Next cycle', anchorMode: 'startDate', startDate: BUILD_MON }));
+    if (corrected) Storage.setDay(old, '2026-06-13', pain(1));
     renderToday(root);
     assert(root.querySelector('[data-tweak-card]'), 'a new cycle must not silently end the return');
     root.querySelector('button[data-pain-pill][data-val="0"]').click();
-    assertEq(tweakState().ceilingPct, 0.85, 'Saturday\'s red pain happened to the same finger');
+    assertEq(tweakState().ceilingPct, pct, 'Saturday\'s red pain happened to the same finger');
   });
 });
 

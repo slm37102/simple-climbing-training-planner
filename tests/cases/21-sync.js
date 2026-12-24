@@ -610,6 +610,38 @@ test('[IB-106] a pain number on one device and the sleep on the other: the check
   assertEq([day.readiness.pain.value, day.readiness.soreness, day.readiness.sleep], [6, 2, 4]);
 });
 
+test('[IB-162] one finger, two plans and two devices: the last answer about pain counts, or the sorer one if they had not heard of each other', () => {
+  let ids;
+  const two = at(base(), '07:00', () => {
+    ids = [Storage.activeId(), Storage.addPlan({ name: 'Boulder block', focus: 'boulder' })];
+    Storage.setPlanSettings(ids[1], { startDate: '2026-11-30', anchorMode: 'startDate' });
+  });
+  const inPlan = (i, state, time, act) => use(at(state, time, () => Storage.setActivePlan(ids[i])), time, act);
+  const pain = (i, state, time, value) => inPlan(i, state, time, page.tap(`[data-pain-pill][data-val="${value}"]`)), note = (i, state, time) => inPlan(i, state, time, page.set('#sessionNotes', 'x'));
+  // What the page says in each of the two plans: the number, and whether it warns.
+  const says = state => ids.map((id, i) => { let read; inPlan(i, state, '23:00', root => { read = `${root.querySelector('[data-pain-pill].active')?.dataset.val} ${!!root.querySelector('[data-signal-banner="painCheckIn"]')}`; }); return read; });
+  const [clear, sore] = [['0 false', '0 false'], ['7 true', '7 true']];
+
+  for (const [value, other, result] of [[7, 0, sore], [0, 7, clear]]) {
+    const start = pain(0, pain(1, two, '08:00', value), '09:00', other);
+    const phone = pain(1, start, '10:00', value), laptop = note(1, start, '11:00');
+    let isNews;
+    at(phone, '12:00', () => { isNews = Storage.hasNewsFor(laptop); });
+    assertEq([says(both(phone, laptop, says)), isNews], [result, true], `${value}, ${other} in the other plan, and ${value} again`);
+  }
+  assertEq(says(both(pain(0, two, '10:00', 0), pain(1, two, '09:00', 7), says)), sore, 'one answer on each device');
+
+  // An older version saves a day with a single date, also for what was entered hours before.
+  const old = at(two, '12:00', () => {}), saved = (value, time) => ({ status: 'partial', sessionFeel: 3, readiness: { pain: { value } }, updatedAt: `${THU}T${time}:00.000Z` });
+  Object.assign(old.plans[ids[0]].days, { [THU]: saved(0, '10:00') });
+  Object.assign(old.plans[ids[1]].days, { [THU]: saved(7, '09:00') });
+  assertEq([old, note(0, old, '20:00'), both(old, note(0, old, '20:00'), says)].map(says), [sore, sore, sore], 'days from an older version');
+
+  // The clock was two hours ahead when the first answer was given.
+  const ahead = pain(1, pain(0, two, '11:00', 0), '09:00', 7);
+  assertEq([says(ahead), says(pain(0, ahead, '09:10', 0))], [sore, clear], 'a wrong clock');
+});
+
 test('[IB-106] the laptop knows only the first numbers: an entry beside them does not bring them back', () => {
   const pain = v => page.tap(`[data-pain-pill][data-val="${v}"]`), note = (i, text) => page.set(`textarea[data-ex-notes="${i}"]`, text);
   const start = use(base(), '17:00', page.set('#ex-0-rpe', '8'), page.set('#ex-0-reps', '2'), pain(1), page.tap('input[data-warmup="0"]'));

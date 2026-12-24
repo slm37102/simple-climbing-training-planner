@@ -4,7 +4,7 @@
 // saves what they return.
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
-import { TweakReturn } from '../tweak-return.js';
+import { TweakReturn, withEveryPain } from '../tweak-return.js';
 import { today } from '../dates.js';
 import { flash, openScreen, screenHtml } from '../ui.js';
 import { RED_FLAGS, guideButton } from './guides.js';
@@ -26,6 +26,13 @@ export function tweakArmed(date = today()) {
   return !!TweakReturn.armedOn(Storage.get().benchmarks, date);
 }
 
+// The plan a page is built from. A page that is open keeps its own when another device puts a different
+// one in use.
+export function planToRead(plan = Storage.getActivePlan()) {
+  return plan && withEveryPain(plan, Storage.listPlans());
+}
+export const daysOf = plan => Object.entries(plan.days).sort(([a], [b]) => a.localeCompare(b));
+
 // What the rules need to know about today. Every plan counts, for its log (the finger
 // doesn't start over when a new cycle does) and for where the return ends: the heaviest
 // hang band asked for today, so switching to an easier plan can't uncap a harder one.
@@ -34,7 +41,7 @@ function rampInputs(date) {
   const running = plans.filter(p => !p.archived)
     .map(p => Program.resolveForSettings(p.settings, date)).filter(ctx => ctx && !ctx.outOfCycle);
   return {
-    days: plans.flatMap(p => Storage.listDays(p.id)),
+    days: daysOf(planToRead()),
     asOfIso: date,
     exitPct: Math.max(...(running.length ? running : [null]).map(ctx => Program.tweakExitPct(ctx)))
   };

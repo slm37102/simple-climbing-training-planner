@@ -12,6 +12,7 @@ import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.j
 import { Replan, MAJOR_GAP_DAYS } from '../../js/replan.js';
 import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
+import { withEveryPain, checkIn } from '../../js/tweak-return.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
 import { renderToday, setSelectedDate } from '../../js/views/today.js';
@@ -1011,6 +1012,276 @@ test('[IB-163] Today and the Log: a cut that was accepted is not offered again t
       assertEq([offered(renderToday, iso, '[data-signal-banner="readinessTrend"]'), offered(renderLog, iso, '[data-log-signal="readinessTrend"]')], [!runs, !runs], iso);
     }
     assertEq(Storage.getActivePlan().settings.earlyVolumeCuts, [{ from: '2026-05-06', to: '2026-05-13' }]);
+  } finally { root.remove(); resetStorage(); }
+});
+
+// ─── IB-162: two plans, one finger ────────────────────────────────────────
+test('[IB-162] a day has one pain row for all plans, and where their answers differ the sorer one counts', () => {
+  const iso = '2026-08-17', day = (pain, more) => ({ ...more, readiness: { sleep: 4, ...(pain && { pain }) } });
+  const painIn = (own, ...others) => withEveryPain({ id: 'b', days: own ? { [iso]: own } : {} }, [{ id: 'b' }, ...others.map((other, i) => ({ id: `a${i}`, days: { [iso]: other } }))]).days[iso]?.readiness.pain ?? null;
+  const [worse, notWorse] = [{ settledByMorning: false }, { settledByMorning: true }];
+  assertEq([painIn(day({ value: 0 }), day({ value: 7 })), painIn(day({ value: 7 }), day({ value: 0 })), painIn(null, day({ value: 4 }), day({ value: 10 }), day({ value: 9 }))], [{ value: 7 }, { value: 7 }, { value: 10 }], 'the number');
+  assertEq([painIn(null, day(worse)), painIn(day(notWorse), day(worse)), painIn(day(worse), day(notWorse)), painIn(day(notWorse), day(notWorse))], [worse, worse, worse, notWorse], 'the tick');
+  assertEq([painIn(day({ value: 2 }), day({ value: 1, ...worse })), painIn(day({ value: null }), day({ value: 0 })), painIn(day({ value: null }), day(worse))], [{ value: 2, ...worse }, { value: 0 }, worse], 'each for itself, and no answer is none');
+  assertEq(painIn(day(null), day(null)), null, 'no pain anywhere');
+  const own = { id: 'b', name: 'B', days: { [iso]: day(null, { status: 'completed' }) } }, before = JSON.stringify(own);
+  const { days, ...rest } = withEveryPain(own, [own, { id: 'a', days: { [iso]: day({ value: 4 }), '2026-08-20': day({ value: 0 }), '2026-08-21': day(null) } }, { id: 'd' }]);
+  assertEq([rest, days[iso].status, days[iso].readiness, days['2026-08-20'].readiness, days['2026-08-21']], [{ id: 'b', name: 'B' }, 'completed', { sleep: 4, pain: { value: 4 } }, { pain: { value: 0 } }, undefined], 'and nothing else comes along');
+  assertEq(JSON.stringify(own), before, 'the plan itself stays as it is');
+});
+
+test('[IB-162] a new answer about pain replaces the one of every plan that has one for that day, and goes into no other', () => {
+  const root = document.body.appendChild(document.createElement('div')), [friday, monday] = ['2026-08-14', '2026-08-17'], noted = { sessionNotes: 'x', readiness: { sleep: 3 } };
+  try {
+    resetStorage();
+    withToday(monday, () => {
+      const trained = Storage.activeId(), [archived, silent, inUse] = ['Old', 'Silent', 'In use'].map(name => Storage.addPlan({ name, focus: 'hybrid' })), all = [trained, archived, silent, inUse];
+      for (const id of all) Storage.setPlanSettings(id, { anchorMode: 'startDate', startDate: '2026-08-03', cycleWeeks: 12 });
+      for (const iso of [friday, monday]) {
+        Storage.setDay(trained, iso, { ...noted, readiness: { sleep: 4, pain: { value: 7 } } });
+        Storage.setDay(archived, iso, { readiness: { pain: { value: 5, settledByMorning: false } } });
+      }
+      Storage.setDay(silent, monday, noted);
+      Storage.archivePlan(archived);
+      Storage.setActivePlan(inUse);
+      const answers = iso => all.map(id => Storage.getDay(id, iso)?.readiness?.pain ?? null), silentDay = JSON.stringify(Storage.getDay(silent, monday));
+      for (const iso of [monday, friday]) { // today, and the rest day before it, which has a page of its own
+        setSelectedDate(iso);
+        renderToday(root);
+        root.querySelector('[data-pain-pill][data-val="1"]').click();
+        assertEq(answers(iso), [{ value: 1 }, { value: 1, settledByMorning: false }, null, { value: 1 }], iso);
+        root.querySelector('[data-pain-worse]').click();
+        assertEq(answers(iso), [{ value: 1 }, { value: 1, settledByMorning: true }, null, { value: 1, settledByMorning: true }], iso);
+        const { sessionNotes, readiness } = Storage.getDay(trained, iso);
+        assertEq([sessionNotes, readiness.sleep], ['x', 4], 'the rest of that day stays');
+      }
+      assertEq([JSON.stringify(Storage.getDay(silent, monday)), Storage.getDay(silent, friday)], [silentDay, null]);
+      assertEq(Storage.activeId(), inUse);
+    });
+  } finally { root.remove(); sessionStorage.removeItem('todaySelectedDate'); resetStorage(); }
+});
+
+test('[IB-162] an answer that is tapped again counts, though this plan has had it before', () => {
+  const root = document.body.appendChild(document.createElement('div')), ids = {};
+  const box = () => root.querySelector('[data-pain-worse]'), pill = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`), warned = () => !!root.querySelector('[data-signal-banner="painCheckIn"]');
+  const open = (name, iso, time, fn) => withToday(iso, () => { Storage.setActivePlan(ids[name]); renderToday(root); return fn(); }, time);
+  const start = more => {
+    resetStorage();
+    ids.a = Storage.activeId();
+    ids.b = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' });
+    Storage.setPlanSettings(ids.a, { anchorMode: 'startDate', startDate: '2026-06-01', cycleWeeks: 12 });
+    Storage.setPlanSettings(ids.b, { anchorMode: 'startDate', startDate: '2026-08-17', cycleWeeks: 12 });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30, ...more });
+  };
+  try {
+    for (const iso of ['2026-08-17', '2026-08-21']) { // the second plan's strength test, and a rest day
+      start();
+      const isTest = () => /Strength test/.test(root.querySelector('.display-title').textContent), before = open('b', iso, '07:00', isTest);
+      open('b', iso, '08:00', () => pill(7).click());
+      open('a', iso, '09:00', () => pill(0).click());
+      open('b', iso, '10:00', () => {
+        assertEq([warned(), isTest()], [false, before], 'fixture');
+        pill(7).click();
+        assertEq([warned(), isTest()], [true, false], iso);
+      });
+      open('a', iso, '11:00', () => assertEq([warned(), pill(7).classList.contains('active')], [true, true], 'and so it reads in the other plan'));
+      // The tick is an answer of its own.
+      start();
+      open('b', iso, '08:00', () => box().click());
+      open('a', iso, '09:00', () => box().click());
+      open('b', iso, '10:00', () => { assertEq([box().checked, warned()], [false, false], 'fixture'); box().click(); assertEq([box().checked, warned()], [true, true], iso); });
+    }
+    // In a finger-tweak return the 0 raised the cap. The 7 takes that back.
+    start({ fingerTweak: { armedAt: '2026-08-10', ceilingPct: 0.85, lastRampIso: '2026-08-10' } });
+    const cap = () => Storage.get().benchmarks.fingerTweak.ceilingPct;
+    open('b', '2026-08-17', '08:00', () => pill(7).click());
+    open('a', '2026-08-17', '09:00', () => pill(0).click());
+    assertEq(cap(), 0.86, 'fixture');
+    open('b', '2026-08-17', '10:00', () => pill(7).click());
+    assertEq(cap(), 0.85);
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] "Worse this morning" from another plan can be taken back, and then nothing of it is left', () => {
+  const root = document.body.appendChild(document.createElement('div')), [first, second] = ['The first', 'Boulder block'], ids = {};
+  const box = () => root.querySelector('[data-pain-worse]'), pill = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`), warned = () => !!root.querySelector('[data-signal-banner="painCheckIn"]');
+  const open = (name, iso, time, fn) => withToday(iso, () => { Storage.setActivePlan(ids[name]); renderToday(root); fn(); }, time);
+  try {
+    for (const iso of ['2026-08-17', '2026-08-21']) { // the second plan's strength test, and a rest day
+      resetStorage();
+      ids[first] = Storage.activeId();
+      ids[second] = Storage.addPlan({ name: second, focus: 'boulder' });
+      Storage.setPlanSettings(ids[first], { anchorMode: 'startDate', startDate: '2026-06-01', cycleWeeks: 12 });
+      Storage.setPlanSettings(ids[second], { anchorMode: 'startDate', startDate: '2026-08-17', cycleWeeks: 12 });
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30 });
+      open(first, iso, '08:00', () => box().click());
+      open(second, iso, '09:00', () => {
+        assertEq([box().checked, warned()], [true, true], 'fixture');
+        box().click();
+        assertEq([box().checked, warned()], [false, false], iso);
+        pill(0).click();
+        assertEq([box().checked, warned(), pill(0).classList.contains('active')], [false, false, true], iso);
+        assertEq(Storage.getDay(ids[second], iso).readiness.pain, { settledByMorning: true, value: 0 }, 'what the page showed');
+        assertEq(/Strength test/.test(root.querySelector('.display-title').textContent), iso === '2026-08-17');
+      });
+      open(first, iso, '10:00', () => assertEq([box().checked, warned()], [false, false], 'nor in the first plan'));
+    }
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] Today, Cycle and Log: pain entered in one plan takes the max test off in the other, until it is answered there', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), monday = '2026-08-17';
+  const starts = (id, startDate) => Storage.setPlanSettings(id, { anchorMode: 'startDate', startDate, cycleWeeks: 12 });
+  const pain = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`), isTest = () => /Strength test/.test(root.querySelector('.display-title').textContent);
+  const warned = () => !!root.querySelector('[data-signal-banner="painCheckIn"]');
+  try {
+    withToday(monday, () => {
+      starts(first, '2026-06-01');
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30 });
+      renderToday(root);
+      pain(7).click();
+      const second = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' });
+      starts(second, monday);
+      Storage.setActivePlan(second);
+      renderToday(root);
+      assertEq([isTest(), warned(), pain(7).classList.contains('active')], [false, true, true]);
+      renderLog(root);
+      assert(root.querySelector('[data-log-signal="painCheckIn"]'), 'the Log says so too');
+      sessionStorage.setItem('cycleSelectedDay', monday);
+      renderCalendar(root);
+      assert(!/Strength test/.test(root.querySelector('.detail-title').textContent), 'and the Cycle tab has the same session');
+
+      // The Log calls the day like Today, also once this plan has an entry of its own for it.
+      renderToday(root);
+      root.querySelector('[data-pill="sleep"][data-val="4"]').click();
+      renderLog(root);
+      const row = root.querySelector(`[data-log-toggle="${second}:${monday}"]`).textContent;
+      assert(/Hangboard/.test(row) && !/Strength test/.test(row), row);
+
+      // Only what is tapped is stored here. Another number is the new answer for both.
+      renderToday(root);
+      root.querySelector('[data-pain-worse]').click();
+      assertEq([Storage.getDay(second, monday).readiness.pain, pain(7).classList.contains('active')], [{ settledByMorning: false }, true]);
+      root.querySelector('[data-pain-worse]').click();
+      pain(1).click();
+      assertEq([isTest(), warned()], [true, false]);
+      assertEq([second, first].map(id => Storage.getDay(id, monday).readiness.pain.value), [1, 1]);
+    });
+  } finally { root.remove(); sessionStorage.removeItem('cycleSelectedDay'); resetStorage(); }
+});
+
+test('[IB-162] a page goes by its own plan, also after another device put a different one in use', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), saturday = '2026-08-22';
+  const settings = { anchorMode: 'startDate', startDate: '2026-08-10', cycleWeeks: 12 }, box = () => root.querySelector('[data-pain-worse]');
+  try {
+    withToday(saturday, () => {
+      const second = Storage.addPlan({ name: 'The other', focus: 'hybrid' });
+      Storage.updatePlan(first, { focus: 'hybrid' });
+      for (const id of [first, second]) Storage.setPlanSettings(id, settings);
+      for (const [iso, day] of trendDays(saturday)) if (iso < saturday) Storage.setDay(second, iso, day);
+      renderToday(root);
+      Storage.setActivePlan(second); // a Saturday has no loads, so both pages have the same content and only the banners are drawn again
+      root.querySelector('[data-pain-pill][data-val="4"]').click();
+      assertEq([...root.querySelectorAll('[data-signal-banner]')].map(el => el.dataset.signalBanner), ['painCheckIn'], 'not the falling readiness of the other plan');
+      Storage.setDay(second, saturday, { readiness: { pain: { value: 8 } } });
+      box().click();
+      assertEq(Storage.getDay(first, saturday).readiness.pain, { value: 4, settledByMorning: false }, 'its own number');
+    });
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] an old check-in in another plan does not make the log of this one older, so no load comes down for it', () => {
+  // The last test was in May. What was trained since then is in the other plan, and this log can't tell (ADR-0008).
+  const root = document.body.appendChild(document.createElement('div')), monday = '2026-06-15';
+  const loadsOn = pain => {
+    resetStorage();
+    const other = Storage.activeId(), plan = Storage.addPlan({ name: 'New', focus: 'hybrid' });
+    Storage.setPlanSettings(plan, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+    Storage.setActivePlan(plan);
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: '2026-05-04', maxHang20mm: 20, pullup1RM: 30 }] });
+    if (pain) Storage.setDay(other, '2026-04-20', { readiness: { pain } });
+    withToday(monday, () => renderToday(root));
+    return [...root.textContent.matchAll(/([\d.]+) kg suggested/g)].map(m => Number(m[1]));
+  };
+  try {
+    const usual = loadsOn(null);
+    assertEq(usual.length, 2, `fixture: a hang and a pull-up load, got ${usual}`);
+    assertEq(loadsOn({ value: 3 }), usual);
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] pain entered in another plan holds the loads here, and the advice to test a max with them', () => {
+  const root = document.body.appendChild(document.createElement('div')), base = ['2026-05-25', '2026-06-01'], build = ['2026-06-15', '2026-06-22'];
+  // Both plans began in May. The hangs are logged in this one, the pain in the other.
+  const show = (render, mondays, iso, effort, pain) => {
+    resetStorage();
+    const other = Storage.activeId(), plan = Storage.addPlan({ name: 'In use', focus: 'hybrid' });
+    for (const id of [other, plan]) Storage.setPlanSettings(id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+    Storage.setActivePlan(plan);
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30 });
+    for (const monday of mondays) {
+      const { sessionId, phase, exercises } = Program.build(Storage.getPlan(plan), monday, Storage.get().benchmarks);
+      Storage.setDay(plan, monday, { sessionId, phase, status: 'completed', exercises: exercises.map(({ name, kind, rpeRange, prescribedSets: sets, prescribedReps: reps }) =>
+        ({ name, kind, ...(rpeRange && { rpeRange }), actual: ['hangboard', 'pullup'].includes(kind) ? { kg: 6, sets, reps, rpe: effort(rpeRange) } : {} })) });
+    }
+    for (const [day, value] of pain) Storage.setDay(other, day, { readiness: { pain: { value } } });
+    withToday(iso, () => render(root));
+    return root;
+  };
+  const loads = pain => [...show(renderToday, base, build[0], ([low]) => low, pain).textContent.matchAll(/([\d.]+) kg suggested/g)].map(m => Number(m[1]));
+  const advice = (render, pain) => /while it hurts/.test(show(render, build, '2026-06-24', ([, high]) => high + .5, pain).querySelector('[data-signal-banner="rpeDrift"], [data-log-signal="rpeDrift"]').textContent);
+  try {
+    // On the first Monday of Build a sore finger starts no heavier than the last load (IB-121).
+    const usual = loads([]), sore = ['2026-06-11', 4], sorer = ['2026-06-18', 4];
+    assert(usual.length === 2 && usual.every(kg => kg > 6), `fixture: heavier than the 6 kg of Base for both, got ${usual}`);
+    assertEq([loads([sore]), loads([sore, ['2026-06-13', 1]])], [[6, 6], usual]);
+    for (const render of [renderToday, renderLog]) assertEq([[], [sorer], [sorer, ['2026-06-20', 1]]].map(pain => advice(render, pain)), [false, true, false], render.name);
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] the pain of the other plan shows after the goal of this one too, and a tap leaves open cards alone', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), active = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`).classList.contains('active');
+  const settings = startDate => ({ anchorMode: 'startDate', startDate, cycleWeeks: 12 });
+  try {
+    const second = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' }), [afterGoal, monday] = ['2026-07-28', '2026-08-03'];
+    Storage.setActivePlan(second);
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30 });
+    for (const day of [afterGoal, monday]) Storage.setDay(first, day, { readiness: { pain: { value: 7 } } });
+    Storage.setPlanSettings(second, settings('2026-05-04'));
+    withToday(afterGoal, () => renderToday(root));
+    assertEq([!!root.querySelector('[data-post-goal-retest]'), active(7)], [true, true]);
+    // On its first Monday the pain takes the strength test off, which only the pain of the other plan can tell.
+    Storage.setPlanSettings(second, settings(monday));
+    withToday(monday, () => {
+      renderToday(root);
+      const card = root.querySelector('[data-ex="0"]');
+      root.querySelector('[data-pill="sleep"][data-val="5"]').click(); // still "Normal"
+      assert(card && card.isConnected, 'nothing on the page has changed');
+    });
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-162] what is saved in one plan stays without the pain of the other', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), monday = '2026-08-24';
+  try {
+    withToday(monday, () => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 30 });
+      Storage.setDay(first, monday, { readiness: { pain: { value: 4 } } });
+      const second = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' });
+      Storage.setPlanSettings(second, { anchorMode: 'startDate', startDate: '2026-08-03', cycleWeeks: 12 });
+      Storage.setActivePlan(second);
+      renderToday(root);
+      root.querySelector('[data-pill="sleep"][data-val="4"]').click();
+      const kg = root.querySelector('#ex-0-kg');
+      kg.value = '9';
+      kg.dispatchEvent(new Event('change', { bubbles: true }));
+      const { readiness, exercises } = Storage.getDay(second, monday);
+      assertEq([readiness, exercises[0].actual.kg], [{ sleep: 4 }, 9]);
+    });
   } finally { root.remove(); resetStorage(); }
 });
 
