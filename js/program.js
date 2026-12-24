@@ -17,7 +17,7 @@ import {
   buildSat6060Threshold, buildSatMain, buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY,
   PRE_GOAL_REST_DAY, LAST_REST_DAY, GOAL_DAY, LAST_LIGHT_DAY
 } from './sessions.js';
-import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applySoreDay, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
+import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applySoreDay, hadPainLately, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
 
 export const Program = {
   ...Cycle,
@@ -70,6 +70,7 @@ export const Program = {
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
   // { sore, completed }: a day with pain (see sorenessOn), or marked as completed. { isRedDay }:
   // a red one, which says to skip what loads the finger.
+  // { painLately }: the last pain answer of the past week was a sore one (ADR-0001 addendum).
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -244,6 +245,7 @@ export const Program = {
       logged,
       get sore() { return sorenessOn(dateISO, { plan, benchmarks, todayISO }); }, // read only where it matters, because it goes through the log
       isRedDay: isRed(day),
+      painLately: hadPainLately(plan, dateISO),
       completed: isAllDone(day),
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
