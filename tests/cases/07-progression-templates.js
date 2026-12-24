@@ -106,7 +106,7 @@ test('[ADR-0009] deload weeks stay exempt: cut applies to the unramped template,
   assert(!arc.rampedFrom, 'deload week exercises must not be ramped');
 });
 
-test('[ADR-0009] ramp is aerobic-only and Base-only: hangboard, projecting, and Build sessions unchanged', () => {
+test('[ADR-0009] ramp is aerobic-only and Base-only: hangboard, technique, and Build sessions unchanged', () => {
   // wk3 Mon, boulder flavor — strength/alactic hangboard must not ramp despite being a hard base week
   const hangboard = Program.prescribeForContext(Program.resolveDate('2026-05-18', '2026-05-04', 12), 'boulder');
   assertEq(hangboard.sessionId, 'mon-hangboard-base');
@@ -120,9 +120,9 @@ test('[ADR-0009] ramp is aerobic-only and Base-only: hangboard, projecting, and 
   assertEq(satBuild.exercises[0].prescribedTarget, { value: 2, unit: 'sets' });
   assertEq(satBuild.exercises[0].originalTarget, { value: 4, unit: 'sets' }, 'pre-cut template volume');
   assert(!satBuild.rampNote, 'Build sessions must not ramp (ramp is Base-only)');
-  // wk3 Thu projecting (Skill / Strength) must not ramp
-  const proj = Program.prescribeForContext(Program.resolveDate('2026-05-21', '2026-05-04', 12), 'boulder');
-  assertEq(proj.exercises.find(e => e.kind === 'boulder').prescribedTarget, { value: 75, unit: 'min' });
+  // wk3 Thu technique (Skill) must not ramp
+  const technique = Program.prescribeForContext(Program.resolveDate('2026-05-21', '2026-05-04', 12), 'boulder');
+  assertEq(technique.exercises.find(e => e.kind === 'boulder').prescribedTarget, { value: 8, unit: 'problems' });
   // wk8 Thu Build must not ramp (ramp is Base-only). ADR-0010: hybrid Build
   // Thursday is now always thu-limit (was thu-6060-threshold on this
   // even/sport-parity week) — the load-bearing assertion the mixing spec
@@ -978,10 +978,10 @@ test('[KG-B10] retest-week Thursday session still gets the deload volume cut', (
   assert(ctx.deload && ctx.retest, `fixture must be the retest week, got deload=${ctx.deload} retest=${ctx.retest}`);
   assertEq(ctx.slot, 'thu-main');
   const sess = Program.prescribeForContext(ctx, 'boulder');
-  assertEq(sess.sessionId, 'thu-projecting-base');
+  assertEq(sess.sessionId, 'thu-technique-base');
   const ex = sess.exercises.find(e => e.kind === 'boulder');
-  assertEq(ex.originalTarget, { value: 75, unit: 'min' }, 'deload must record the pre-cut template value');
-  assertEq(ex.prescribedTarget, { value: 45, unit: 'min' }, 'round(75 × 0.6 / 5) × 5 = 45');
+  assertEq(ex.originalTarget, { value: 8, unit: 'problems' }, 'deload must record the pre-cut template value');
+  assertEq(ex.prescribedTarget, { value: 4, unit: 'problems' }, 'floor(8 × 0.6) = 4');
   assert(sess.deloadNote, 'retest-week Thursday must carry the deload note like any other deload week');
 });
 
@@ -1009,10 +1009,10 @@ test('[KG-B10] normal (non-retest) deload-week Thursday is unaffected by the Mon
   const ctx = Program.resolveDate('2026-05-28', '2026-05-04', 12); // wk4 Thu, natural (non-retest) deload
   assert(ctx.deload && !ctx.retest, `fixture must be a natural deload week, got deload=${ctx.deload} retest=${ctx.retest}`);
   const sess = Program.prescribeForContext(ctx, 'boulder');
-  assertEq(sess.sessionId, 'thu-projecting-base');
+  assertEq(sess.sessionId, 'thu-technique-base');
   const ex = sess.exercises.find(e => e.kind === 'boulder');
-  assertEq(ex.originalTarget, { value: 75, unit: 'min' });
-  assertEq(ex.prescribedTarget, { value: 45, unit: 'min' });
+  assertEq(ex.originalTarget, { value: 8, unit: 'problems' });
+  assertEq(ex.prescribedTarget, { value: 4, unit: 'problems' });
   assert(sess.deloadNote, 'natural deload Thursday must still carry the deload note (regression guard)');
 });
 

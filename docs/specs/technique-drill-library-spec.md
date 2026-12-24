@@ -4,6 +4,8 @@
 
 > **This is a decision/spec, not the change itself.** It defines *what* to build; the `js/` edits are the hand-off.
 
+> **2026-12-24:** "manual pick only, no rotation" below no longer holds. The app sets one of the eight warm-up drills for two weeks at a time, and another one can still be picked ([ADR-0030](../adr/0030-base-technique-thursday-and-set-drill.md)).
+
 ## Purpose
 
 [KG-A9](../knowledge-gaps.md) closed 2026-07-14 with a deliberately small scope: 4 finger-neutral drills, one Tuesday picker. The athlete asked to revisit that with more variety. This spec grows the catalog to 19 drills across 5 categories and adds a second surface (Thu/Sat warm-up), while holding the same line KG-A9 drew: manual pick only, no progression/rotation engine, no style-bias automation ([KG-A10](../knowledge-gaps.md) stays separate and open).
