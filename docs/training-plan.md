@@ -208,7 +208,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 | Forearm repeater test *(optional)* | 7/3 to failure on 20mm @ bodyweight |
 | Hardest climbs *(optional)* | Enter the grade of the hardest boulder and route since the last test |
 
-With finger or elbow pain of 3 or more, or "worse this morning", it is the usual Monday of a recovery week instead.
+With finger or elbow pain of 3 or more, or "worse this morning", it is the light Base Monday of a recovery week instead, also in an 8-week trip or project cycle.
 
 The retest in the week after the goal (`adr/0012-benchmark-refresh-slots.md`) has the max hang, an optional pull-up, and the hardest climbs too.
 

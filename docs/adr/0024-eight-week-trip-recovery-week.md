@@ -19,7 +19,7 @@ That left one hard Base week, followed by a recovery week and a test that had on
 
 In week 5:
 
-- **Monday is the retest**, the same session as at the end of any Base block. Its results set the loads of the last Peak week and the taper.
+- **Monday is the retest**, the same session as at the end of any Base block. Its results set the loads of the last Peak week and the taper. With finger or elbow pain it is the light Base Monday that every other plan gives there ([ADR-0025](0025-cycle-start-strength-test.md), addendum of 2026-12-24).
 - **Thursday and Saturday are the usual Peak sessions at recovery volume**, intensity held. Saturday is no shorter than before, because the finger-density guard ([ADR-0016](0016-weekly-finger-density-guard.md)) already cut Peak Saturdays by the same amount.
 - **No load steps up**, as in any retest week.
 
