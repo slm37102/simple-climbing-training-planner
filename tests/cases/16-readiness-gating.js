@@ -694,8 +694,7 @@ test('[IB-092] un-ticking "Done" takes the entry back too: the belayer answer an
   });
   withToday(date, { focus: 'hybrid', day: SPENT }, root => {
     box(root).click();
-    swapOffer(root).click();
-    assert(!/Light/.test(dayTitle(root)), 'fixture: something is logged');
+    assert(!swapOffer(root), 'something is logged, so the session stays (IB-143)');
     box(root).click();
     swapOffer(root).click();
     assert(/Light/.test(dayTitle(root)), dayTitle(root));

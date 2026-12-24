@@ -307,6 +307,28 @@ test('[IB-094] Today: an effort outside 1–10 is not saved, and the field goes 
   });
 });
 
+test('[IB-143] Today: sets and reps below zero are not saved, tapped or typed; a load below zero is', () => {
+  const said = () => [...document.querySelectorAll('.toast')].some(el => /Only a load can be below zero, so -\d+ was not saved/.test(el.textContent));
+  onDay('2026-05-18', {}, root => {
+    const actual = () => Storage.getDay('2026-05-18')?.exercises[0].actual;
+    const minus = (k, times) => { for (let i = 0; i < times; i++) root.querySelector(`[data-step="-"][data-target="ex-0-${k}"]`).click(); };
+    assertEq(['kg', 'sets', 'reps'].map(k => root.querySelector(`#ex-0-${k}`).value), ['', '2', '6'], 'fixture');
+    minus('sets', 2);
+    assertEq([actual(), said()], [{ sets: 0 }, false], 'none is right: the exercise was skipped');
+    minus('sets', 1);
+    assertEq([actual(), root.querySelector('#ex-0-sets').value, said()], [{ sets: 0 }, '0', true]);
+    typeInto(root.querySelector('#ex-0-reps'), '-5'); root.querySelector('#ex-0-reps').blur();
+    assertEq([actual(), root.querySelector('#ex-0-reps').value], [{ sets: 0 }, '6'], 'typed');
+    minus('kg', 3);
+    assertEq(actual(), { sets: 0, kg: -1.5 });
+  });
+  // A max test has no planned number of reps, so there is nothing to step down from.
+  onDay('2026-06-08', {}, root => {
+    root.querySelector('[data-step="-"][data-target="ex-0-reps"]').click();
+    assertEq([root.querySelector('#ex-0-reps').value, Storage.getDay('2026-06-08')], ['', null]);
+  });
+});
+
 test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
   const thu = '2026-06-18'; // wk 7, Build
   const open = (day, fn) => {

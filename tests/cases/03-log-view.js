@@ -394,3 +394,8 @@ test('[IB-101] Log Phases: results count the same in the sessions, the effort an
   for (const status of ['completed', 'partial', 'missed', undefined]) assertEq(phaseLines(day(status))[0], '1/18 sessions · Avg RPE: 9.0 · Vol: 5 sets', status);
   assertEq(phaseLines({ '2026-05-18': { status: 'missed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: {}, notes: 'Shoulder hurt, skipped' }] } })[0], '0/18 sessions · Avg RPE: —', 'a note alone is no session');
 });
+
+test('[IB-143] Log Phases: a number of sets below zero, from an older version, takes nothing off the volume', () => {
+  const sets = (iso, n) => ({ [iso]: { status: 'completed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { sets: n, reps: 5 } }] } });
+  assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], '2/18 sessions · Avg RPE: — · Vol: 5 sets');
+});

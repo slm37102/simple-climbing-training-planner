@@ -452,7 +452,7 @@ export function renderLog(root) {
           const a = ex.actual;
           if (a && typeof a === 'object') {
             if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
-            if (a.sets != null) setsByPhase[ph] += a.sets;
+            if (a.sets > 0) setsByPhase[ph] += a.sets; // an older version could save -1
           }
         }
       }

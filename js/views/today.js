@@ -1506,6 +1506,8 @@ function wire(root, date, session, ctx, readinessMult, page) {
       inp.value = isNaN(cur) ? first : cur + dir * amount;
       clearDefaultFlag(inp);
       inp.dispatchEvent(new Event('change', { bubbles: true }));
+      // At once, so that the next of some quick taps lands on the new button.
+      followEntry(`[data-target="${targetId}"][data-step="${btn.dataset.step}"]`);
     });
   });
 
@@ -1525,9 +1527,9 @@ function wire(root, date, session, ctx, readinessMult, page) {
 
   // ===== Exercise field updates =====
   // Puts back what is stored, or the greyed pre-fill if nothing is.
-  function refuseEffort(i, inp) {
-    flash(`RPE goes from 1 to 10, so ${inp.value} was not saved.`, 3000);
-    const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual).rpe;
+  function refuse(i, field, inp, why) {
+    flash(`${why}, so ${inp.value} was not saved.`, 3000);
+    const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual)[field];
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
@@ -1563,7 +1565,9 @@ function wire(root, date, session, ctx, readinessMult, page) {
       let typed = false;
       const save = () => {
         typed = false;
-        if (k === 'rpe' && inp.value !== '' && !isEffort(inp.value)) return refuseEffort(i, inp);
+        // A load below zero is help.
+        const isRight = inp.value === '' || k === 'kg' || (k === 'rpe' ? isEffort(inp.value) : inp.value >= 0);
+        if (!isRight) return refuse(i, k, inp, k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero');
         clearDefaultFlag(inp);
         saveNumber(i, k, inp);
       };
@@ -1573,8 +1577,15 @@ function wire(root, date, session, ctx, readinessMult, page) {
     });
   }
 
-  // What was typed can change the page too: without its only entry, the day follows the check-in
-  // again. Not at once, so that the tap that ended the typing still finds its button.
+  // An entry can change more than its field: the first one brings the loads of a check-in that
+  // suggested rest, and answers the offer of a light day. Without its only entry, the day follows
+  // the check-in again.
+  function followEntry(control) {
+    const isAnswered = root.querySelector('[data-readiness-swap-banner]') && wasTrained(getDay(date));
+    if (isAnswered || isOutdated(page)) refresh(root, page, control);
+  }
+
+  // After typing not at once, so that the tap that ended it still finds its button.
   let later;
   root.querySelectorAll('[data-ex] input:not([type="checkbox"]), [data-ex] textarea, #sessionNotes').forEach(field => field.addEventListener('blur', () => {
     clearTimeout(later);
@@ -1582,7 +1593,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
       if (!field.isConnected) return;
       if (isTyping()) { later = setTimeout(catchUp, 400); return; }
       const card = field.closest('[data-ex]');
-      if (isOutdated(page)) refresh(root, page, card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes');
+      followEntry(card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes');
     }, 400);
   }));
 
@@ -1591,7 +1602,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
     cb.addEventListener('change', () => {
       const i = +cb.dataset.optionalDone;
       saveActual(i, { done: cb.checked });
-      if (!cb.checked) refresh(root, page, `[data-optional-done="${i}"]`);
+      refresh(root, page, `[data-optional-done="${i}"]`);
     });
   });
 

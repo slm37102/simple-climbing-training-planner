@@ -722,6 +722,49 @@ test('[IB-134] the plan on the page is deleted while something is typed: the app
   });
 });
 
+test('[IB-143] the page follows an entry made with "+" or typed, and quick taps on "+" all count', async () => {
+  // The check-in suggests rest, and the athlete trains all the same: a Monday with loads, a Saturday without.
+  const tired = iso => () => {
+    Storage.setGlobalBenchmarks({ ...MAXES, history: [{ date: '2026-11-30', maxHang20mm: 20, pullup1RM: 30, cycleStart: true }] });
+    Storage.setDay(iso, { readiness: { sleep: 1, soreness: 1, fatigue: 1 } });
+  };
+  for (const [iso, field, loads] of [['2026-12-07', 'ex-1-kg', ['rest suggested', 'kg suggested']], ['2026-12-12', 'ex-0-reps', [undefined, undefined]]]) {
+    const asksForRest = it => [!!it.$('[data-readiness-swap-banner]'), it.$(`[data-ex="${field[3]}"] .acc-sub`).textContent.match(/(rest|kg) suggested/)?.[0]];
+    await openApp({ at: `${iso}T19:00`, prepare: tired(iso) }, async it => {
+      await it.drawn();
+      assertEq(asksForRest(it), [true, loads[0]], 'fixture');
+      const plus = () => it.$(`[data-step="+"][data-target="${field}"]`), first = Number(it.$('#' + field).value);
+      plus().closest('details').open = true;
+      plus().scrollIntoView({ block: 'center' });
+      const { left, top } = plus().getBoundingClientRect();
+      for (const taps of [1, 2, 3]) {
+        const hit = it.doc.elementFromPoint(left + 9, top + 9);
+        hit.focus(); hit.click();
+        assertEq([Number(it.$('#' + field).value), asksForRest(it), it.doc.activeElement === plus()], [first + taps * plus().dataset.stepAmount, [false, loads[1]], true], `${iso}, tap ${taps}`);
+        assert(Math.abs(plus().getBoundingClientRect().top - top) <= 1, `${iso}: the button moved by ${plus().getBoundingClientRect().top - top}`);
+      }
+    });
+    await openApp({ at: `${iso}T19:00`, prepare: tired(iso) }, async it => {
+      await it.drawn();
+      it.$('#' + field).closest('details').open = true;
+      it.typeOver('#' + field, '3');
+      it.$('#' + field).blur();
+      await until(() => !asksForRest(it)[0], 'the page without the offer');
+      assertEq(asksForRest(it), [false, loads[1]], `${iso}, typed`);
+    });
+  }
+  // On an iPhone the cursor stays in a field while a button is tapped.
+  await openApp({ at: '2026-12-07T19:00', prepare: tired('2026-12-07') }, async it => {
+    await it.drawn();
+    it.asOnIphone();
+    it.$('[data-ex="1"]').open = true;
+    it.typeOver('#ex-1-reps', '4');
+    it.$('[data-step="+"][data-target="ex-1-kg"]').click();
+    Storage.init();
+    assertEq([Storage.getDay('2026-12-07').exercises[1].actual, it.$('#ex-1-reps').value], [{ reps: 4, kg: 0.5 }, '4']);
+  });
+});
+
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
