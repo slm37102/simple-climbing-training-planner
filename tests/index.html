@@ -68,12 +68,17 @@ const button = document.getElementById('run');
 async function start() {
   // Right after a release the browser can still have one of these files from the version before. Up to
   // IB-150 they worked on the storage of the app, so then nothing runs: it would delete the training log.
-  if (!window.useTestStorage || !inFrames.openApp) {
-    document.getElementById('summary').textContent = 'Not run: this browser still has files of the last version. Open the page again in an hour.';
+  // An older browser doesn't know the import map above. There js/sync.js would get the real Firebase, and
+  // with it the account.
+  const standIn = import.meta.resolve?.('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+  const problem = !window.useTestStorage || !inFrames.openApp ? 'this browser still has files of the last version. Open the page again in an hour.'
+    : !standIn?.endsWith('/fakes/firebase.js') && 'this browser is too old for the tests.';
+  if (problem) {
+    document.getElementById('summary').textContent = `Not run: ${problem}`;
     return;
   }
   button.disabled = true; // two runs at once would disturb each other
-  await runAll();
+  await runAll(inFrames);
   button.disabled = false;
 }
 button.addEventListener('click', start);

@@ -54,7 +54,10 @@ export function stubConfirm(...answers) {
   return { asked, restore() { window.confirm = real; } };
 }
 
-export async function runAll() {
+// inFrames: the cases that open the app in a frame (22-app.js). The page from before IB-150 doesn't pass them. If the
+// browser still has that one, it may have those cases from then as well, and they worked on the training log.
+export async function runAll(inFrames) {
+  if (!inFrames?.openApp) return;
   const results = document.getElementById('results');
   const summaryEl = document.getElementById('summary');
   results.innerHTML = '';
