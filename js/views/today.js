@@ -1171,7 +1171,7 @@ function categoryPillsHtml(drills, selectedKey, slug) {
   const cats = DRILL_CATEGORIES.filter(c => drills.some(d => d.category === c.key));
   const activeCat = selected ? selected.category : cats[0]?.key;
   const chips = cats.map(c =>
-    `<button type="button" class="chip ${c.key === activeCat ? 'active' : ''}" data-drill-chip="${c.key}" data-drill-slug="${slug}">${c.name}</button>`
+    `<button type="button" class="chip ${c.key === activeCat ? 'active' : ''}" data-drill-chip="${c.key}" data-drill-slug="${slug}" aria-pressed="${c.key === activeCat}">${c.name}</button>`
   ).join('');
   const groups = cats.map(c => {
     const pills = drills.filter(d => d.category === c.key).map(d =>
@@ -1179,7 +1179,7 @@ function categoryPillsHtml(drills, selectedKey, slug) {
     ).join('');
     return `<div class="pill-group drill-pills" role="group" aria-label="${c.name} drills" data-drill-cat-group="${c.key}" data-drill-slug="${slug}"${c.key === activeCat ? '' : ' style="display:none"'}>${pills}</div>`;
   }).join('');
-  return `<div class="chip-row" role="tablist" aria-label="Drill category">${chips}</div>${groups}
+  return `<div class="chip-row" role="group" aria-label="Drill category">${chips}</div>${groups}
     <div class="howto" id="drill-focus-${slug}">${drillFocusHtml(selected)}</div>`;
 }
 
@@ -1464,7 +1464,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
       const slug = btn.dataset.drillSlug;
       const cat = btn.dataset.drillChip;
       root.querySelectorAll(`button[data-drill-chip][data-drill-slug="${slug}"]`).forEach(b => {
-        b.classList.toggle('active', b === btn);
+        b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', b === btn);
       });
       root.querySelectorAll(`[data-drill-cat-group][data-drill-slug="${slug}"]`).forEach(g => {
         g.style.display = g.dataset.drillCatGroup === cat ? '' : 'none';

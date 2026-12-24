@@ -4,13 +4,12 @@ import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, addedKg } from '../ui.js';
+import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
 
-const COLORS = ['#5FD4E8', '#F0607A', '#3FB6A8', '#E0A53C', '#6E8BF0', '#F07850'];
 
 // Climbing-style personalization (IB-015). The prescription reads
 // benchmarks.dominantStyle / dominantAngle to bias 2 anti-style boulders into
@@ -215,8 +214,8 @@ export function renderProfile(root) {
   // Legacy inline edit form (existing plans only — new plans go through the wizard)
   function editFormHtml() {
     const { name, focus, color, anchorMode, cycleWeeks, peakType } = formOpened;
-    const swatches = COLORS.map(c =>
-      `<button type="button" class="color-swatch${c === color ? ' swatch-sel' : ''}" data-color="${c}"
+    const swatches = Object.entries(PLAN_COLORS).map(([c, name]) =>
+      `<button type="button" class="color-swatch${c === color ? ' swatch-sel' : ''}" data-color="${c}" aria-label="${name}" aria-pressed="${c === color}"
         style="background:${c};border:${c === color ? '3px solid #fff' : '2px solid transparent'}"></button>`
     ).join('');
 
@@ -245,7 +244,7 @@ export function renderProfile(root) {
       </div>
       <div class="field">
         <label>Color</label>
-        <div id="pf-colors" class="color-swatches">${swatches}</div>
+        <div id="pf-colors" class="color-swatches" role="group" aria-label="Color">${swatches}</div>
       </div>
       <div class="field">
         <label for="pf-cycleWeeks">Cycle length (weeks)</label>
@@ -508,7 +507,7 @@ export function renderProfile(root) {
         const cDate = settings.compDate  || null;
         const anchorMode = settings.anchorMode || 'startDate';
         formOpened = {
-          name: name || '', focus: focus || 'hybrid', color: color || COLORS[0],
+          name: name || '', focus: focus || 'hybrid', color: color || Object.keys(PLAN_COLORS)[0],
           anchorMode, startDate: anchorMode === 'startDate' ? sDate : null, compDate: anchorMode === 'compDate' ? cDate : null,
           cycleWeeks: Program.cycleWeeksOf(settings), peakType: settings.peakType || 'comp'
         };
@@ -669,10 +668,10 @@ export function renderProfile(root) {
     planForm.querySelectorAll('.color-swatch').forEach(swatch => {
       swatch.addEventListener('click', () => {
         planForm.querySelectorAll('.color-swatch').forEach(s => {
-          s.classList.remove('swatch-sel');
+          s.classList.remove('swatch-sel'); s.setAttribute('aria-pressed', 'false');
           s.style.border = '2px solid transparent';
         });
-        swatch.classList.add('swatch-sel');
+        swatch.classList.add('swatch-sel'); swatch.setAttribute('aria-pressed', 'true');
         swatch.style.border = '3px solid #fff';
       });
     });

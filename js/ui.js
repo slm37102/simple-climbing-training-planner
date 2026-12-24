@@ -17,6 +17,9 @@ export function flash(msg, ms = 1600) {
   setTimeout(() => el.remove(), ms);
 }
 
+// What a plan can be coloured with, and what a screen reader calls it.
+export const PLAN_COLORS = { '#5FD4E8': 'light blue', '#F0607A': 'pink', '#3FB6A8': 'green', '#E0A53C': 'yellow', '#6E8BF0': 'blue', '#F07850': 'orange' };
+
 // Is somebody typing, or choosing from a list? A redraw would take the field away.
 export const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea, select');
 

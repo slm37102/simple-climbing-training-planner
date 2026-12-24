@@ -7,12 +7,12 @@
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
-import { flash, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, escHtml, addedKg } from '../ui.js';
+import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, escHtml, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
-const COLORS = ['#5FD4E8', '#F0607A', '#3FB6A8', '#E0A53C', '#6E8BF0', '#F07850'];
+const COLORS = Object.keys(PLAN_COLORS);
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
@@ -160,11 +160,13 @@ export function openOnboarding({ onDone } = {}) {
     </div>`;
   }
 
+  const choiceHtml = (key, val, label, chosen) =>
+    `<button type="button" class="choice ${chosen === val ? 'active' : ''}" data-${key}="${val}" aria-pressed="${chosen === val}">${label}</button>`;
+
   function s1Html() {
     const g = grades();
     const idx = Math.min(state.gradeIdx, g.length - 1);
-    const choice = (val, label) =>
-      `<button type="button" class="choice ${state.discipline === val ? 'active' : ''}" data-disc="${val}">${label}</button>`;
+    const choice = (val, label) => choiceHtml('disc', val, label, state.discipline);
     return `<div style="display:flex;flex-direction:column;gap:22px;padding-top:6px">
       <div><div class="wiz-h">What's the goal?</div><div class="wiz-sub">Sets the emphasis of your sessions.</div></div>
       <div>
@@ -242,16 +244,14 @@ export function openOnboarding({ onDone } = {}) {
 
   function s3Html() {
     const d = derived();
-    const mode = (val, label) =>
-      `<button type="button" class="choice ${state.schedMode === val ? 'active' : ''}" data-schmode="${val}">${label}</button>`;
+    const mode = (val, label) => choiceHtml('schmode', val, label, state.schedMode);
+    const field = (val, label, iso) => choiceHtml('activefield', val, `${label}${iso ? ` · ${pretty(iso).slice(0, 6)}` : ''}`, state.activeField);
+    const peak = (val, label) => choiceHtml('peaktype', val, label, state.peakType);
     const showWeeks = state.schedMode !== 'start-end';
     const dateLabel = state.schedMode === 'start-weeks' ? 'Start date'
       : state.schedMode === 'end-weeks' ? 'Comp / end date' : '';
     const fieldToggle = state.schedMode === 'start-end'
-      ? `<div class="choice-row" style="margin-bottom:9px">
-          <div class="choice ${state.activeField === 'start' ? 'active' : ''}" data-activefield="start">Start${state.startDate ? ` · ${pretty(state.startDate).slice(0, 6)}` : ''}</div>
-          <div class="choice ${state.activeField === 'end' ? 'active' : ''}" data-activefield="end">End${state.endDate ? ` · ${pretty(state.endDate).slice(0, 6)}` : ''}</div>
-        </div>`
+      ? `<div class="choice-row" style="margin-bottom:9px">${field('start', 'Start', state.startDate)}${field('end', 'End', state.endDate)}</div>`
       : `<div class="section-label" style="margin-bottom:9px">${dateLabel}</div>`;
 
     return `<div style="display:flex;flex-direction:column;gap:18px;padding-top:6px">
@@ -261,11 +261,7 @@ export function openOnboarding({ onDone } = {}) {
       </div>
       <div>
         <div class="section-label" style="margin-bottom:9px">Peaking for</div>
-        <div class="choice-row">
-          <button type="button" class="choice ${state.peakType === 'comp' ? 'active' : ''}" data-peaktype="comp">Comp</button>
-          <button type="button" class="choice ${state.peakType === 'trip' ? 'active' : ''}" data-peaktype="trip">Trip</button>
-          <button type="button" class="choice ${state.peakType === 'project' ? 'active' : ''}" data-peaktype="project">Project</button>
-        </div>
+        <div class="choice-row">${peak('comp', 'Comp')}${peak('trip', 'Trip')}${peak('project', 'Project')}</div>
         <div style="font:400 11px 'Archivo';color:var(--muted);margin-top:8px">Comp: 1-week taper + full rest before the day. Trip / project: 2-week taper riding the peak window.</div>
       </div>
       <div>
@@ -333,6 +329,7 @@ export function openOnboarding({ onDone } = {}) {
   function render() {
     // The same step stays where it was scrolled to, or the next of two quick taps hits something else.
     const scrolled = drawn === state.step ? overlay.querySelector('.wizard-body').scrollTop : 0;
+    const used = overlay.contains(document.activeElement) ? JSON.stringify(document.activeElement.dataset) : null;
     drawn = state.step;
     const bodies = [s0Html, s1Html, s2Html, s3Html, s4Html];
     const nextLabel = state.step === 0 ? "Let's go"
@@ -354,6 +351,8 @@ export function openOnboarding({ onDone } = {}) {
     // Safari can draw a step with what was typed there the last time, even in a wizard that was cancelled.
     overlay.querySelectorAll('input').forEach(inp => { inp.value = inp.defaultValue; });
     overlay.querySelector('.wizard-body').scrollTop = scrolled;
+    // The button that was used keeps the focus, for whoever goes by the keys.
+    [...overlay.querySelectorAll('button')].find(btn => JSON.stringify(btn.dataset) === used)?.focus({ preventScroll: true });
 
     wire();
   }

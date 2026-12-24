@@ -184,6 +184,23 @@ test('[IB-091] a chosen Monday start and end date keep that Monday, and Profile 
   }
 });
 
+test('[IB-155] the wizard works with the keys alone: every choice is a button, says if it is chosen, and keeps the focus', () => {
+  withToday('2026-05-01', () => {
+    const w = openAtMaxes({ bodyweight: 70 });
+    const use = selector => { w.wiz.querySelector(selector).focus(); document.activeElement.click(); return document.activeElement === w.wiz.querySelector(selector); };
+    const check = () => { for (const el of w.wiz.querySelectorAll('.choice')) assertEq([el.tagName, el.getAttribute('aria-pressed')], ['BUTTON', String(el.classList.contains('active'))], el.textContent); };
+    try {
+      w.back(); // maxes → goal
+      check();
+      assert(use('[data-disc="sport"]'), 'the discipline');
+      w.next(); w.next();
+      for (const selector of ['[data-peaktype="trip"]', '[data-schmode="start-end"]', '[data-activefield="end"]', '[data-cal-nav="1"]']) assert(use(selector), selector);
+      check();
+      assertEq(w.wiz.querySelector('[data-activefield].active').dataset.activefield, 'end');
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+});
+
 // ─── IB-099: the review page says what the plan will really be ────────────
 
 // Walks the wizard to its review page with a start date, and hands over its rows.

@@ -296,15 +296,15 @@ export function renderLog(root) {
     document.getElementById('logContent').innerHTML = `
       <div class="seg" style="width:200px;margin-left:auto">${rangeBtn('4w')}${rangeBtn('8w')}${rangeBtn('12w')}${rangeBtn('all')}</div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Heaviest training hang of the week · kg</h3>
+        <h3 aria-level="2" style="margin:0 0 10px">Heaviest training hang of the week · kg</h3>
         <canvas id="chartHangboard" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Weighted pull-ups in training · kg</h3>
+        <h3 aria-level="2" style="margin:0 0 10px">Weighted pull-ups in training · kg</h3>
         <canvas id="chartPullup" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Average RPE by Week</h3>
+        <h3 aria-level="2" style="margin:0 0 10px">Average RPE by Week</h3>
         <canvas id="chartRpe" style="width:100%;height:130px"></canvas>
       </div>`;
 

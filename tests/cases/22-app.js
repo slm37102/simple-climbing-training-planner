@@ -847,6 +847,51 @@ test('[IB-152] a row of the Log says in full what was trained, also on a narrow 
   });
 });
 
+test('[IB-155] every button has a name for a screen reader, and pale numbers can still be read', async () => {
+  const prepare = () => { Storage.setGlobalBenchmarks(MAXES); Storage.setDay('2026-12-07', { status: 'completed' }); Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate: '2027-02-25' }); };
+  await openApp({ at: '2026-12-08T19:00', prepare }, async it => {
+    await it.drawn();
+    const rgb = color => color.match(/[\d.]+/g).map(Number), over = ([r, g, b, a = 1], below) => [r, g, b].map((v, i) => v * a + below[i] * (1 - a));
+    const light = color => color.map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const groundOf = el => (el ? over(rgb(it.win.getComputedStyle(el).backgroundColor), groundOf(el.parentElement)) : [0, 0, 0]);
+    const contrastOf = el => {
+      const { color, opacity } = it.win.getComputedStyle(el), page = groundOf(el.parentElement);
+      const [a, b] = [rgb(color), groundOf(el)].map(part => light(over([...part, Number(opacity)], page))).sort((x, y) => y - x);
+      return (a + 0.05) / (b + 0.05);
+    };
+    const check = page => {
+      const pale = [...it.doc.querySelectorAll('.badge, .cyc-cell, .dp-cell')].filter(el => contrastOf(el) < 4.5);
+      assertEq(pale.map(el => `${el.className} ${contrastOf(el).toFixed(2)}`), [], page);
+      const unnamed = [...it.doc.querySelectorAll('button')].filter(btn => !(btn.getAttribute('aria-label') ?? btn.textContent).trim());
+      assertEq(unnamed.map(btn => btn.outerHTML.slice(0, 90)), [], page);
+      assertEq([...it.doc.querySelectorAll('[role="tablist"]')].filter(list => !list.querySelector('[role="tab"]')).length, 0, `${page}: tabs without a tab`);
+    };
+    check('Today');
+    const chips = [...it.doc.querySelectorAll('[data-drill-chip]')];
+    chips[1].click();
+    assertEq(chips.map(chip => chip.getAttribute('aria-pressed')), chips.map((_, i) => String(i === 1)));
+    await it.tab('log');
+    check('Log');
+    it.$('[data-log-tab="charts"]').click();
+    const levels = [...it.doc.querySelectorAll('h1, #view h2, #view h3')].map(el => +(el.getAttribute('aria-level') ?? el.tagName[1]));
+    assertEq(levels, [1, 2, 2, 2], 'no level of the titles is skipped');
+    it.$('[data-log-tab="phases"]').click();
+    check('Phases');
+    await it.tab('profile');
+    it.$('[data-action="edit"]').click();
+    check('Profile');
+    const colours = () => [...it.doc.querySelectorAll('.color-swatch')].map(btn => [btn.getAttribute('aria-label'), btn.getAttribute('aria-pressed')]);
+    assertEq(new Set(colours().map(([name]) => name)).size, 6, 'six names');
+    for (const color of ['#F0607A', '#6E8BF0']) it.$(`.color-swatch[data-color="${color}"]`).click();
+    assertEq(colours().filter(([, pressed]) => pressed === 'true'), [['blue', 'true']]);
+
+    await it.tab('cycle');
+    check('Cycle');
+    const nameOf = iso => it.$(`[data-date="${iso}"]`).getAttribute('aria-label');
+    assertEq(['2026-12-07', '2026-12-09', '2026-12-28', '2027-02-25'].map(nameOf), ['Mon 7 Dec: base, done', 'Wed 9 Dec: base, rest day', 'Mon 28 Dec: base, deload', 'Thu 25 Feb: taper, goal']);
+  });
+});
+
 test('[IB-144] on a narrow phone no word on a button is cut in two', async () => {
   await openApp({ at: '2026-12-07T19:00' }, async it => {
     await it.drawn();

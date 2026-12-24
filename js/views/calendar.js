@@ -131,7 +131,8 @@ export function renderCalendar(root) {
       const missed = !logged && entry?.status === 'missed';
       const dot = logged ? '<span class="cdot"></span>' : missed ? '<span class="cdot missed"></span>' : '';
       const comp = activePlan.settings?.compDate === iso ? '<span class="comp-mark"></span>' : '';
-      const aria = `${iso}${ctx && !ctx.outOfCycle ? ': ' + ctx.phase + (ctx.deload ? ', deload' : '') : ''}`;
+      const facts = [ctx?.phase, ctx?.deload && 'deload', ctx?.isRest && 'rest day', comp && 'goal', logged && 'done', missed && 'missed'];
+      const aria = `${DOW_SHORT[rec.dow]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}: ${facts.filter(Boolean).join(', ')}`;
       return `<button type="button" class="${classes.join(' ')}" data-date="${iso}" aria-label="${aria}">
           <span>${d.getDate()}</span>${dot}${comp}
         </button>`;
