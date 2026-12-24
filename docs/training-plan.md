@@ -110,9 +110,11 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 |-------|---------|-------------|
 | Base | Technique boulders | About 8 problems below your limit · each one twice, better the second time · RPE 6–8 · with the drill of these two weeks (`adr/0030`) |
 | Build | Limit bouldering | 3–5 problems · 3–5 attempts each · 3–5 min rest |
-| Peak | Limit bouldering + Campus | 1–3 limit sequences, stop when power drops + basic campus ladders only, readiness-gated (`adr/0001`) |
+| Peak | Limit bouldering (boulder plan: + Campus) | 1–3 limit sequences, stop when power drops · boulder plan: + basic campus ladders only, readiness-gated (`adr/0001`) |
 | Taper | Flash-grade boulders | 6–10 problems below max · long rests |
 | Taper, comp | Comp-format touch | 3–4 problems below max · ~4 min each, no rehearsing · full rest between |
+
+**Hybrid and sport plans:** the first problem of a limit-bouldering Thursday, in Build and in Peak, is a dynamic one, on big holds with a good landing. They have no campus board (`adr/0001`, last addendum). Not asked for with a sore finger, during a finger-tweak return, or on a day with less volume, like a recovery week.
 
 ### Sport-flavor Thursdays
 
@@ -423,7 +425,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
+  - **Limit boulders** — make the first one dynamic, on big holds with a good landing · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders back-to-back = 1 set · 4 min rest between sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
@@ -445,7 +447,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
+  - **Limit boulders** — make the first one dynamic, on big holds with a good landing · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
 - **Fri** — Rest day
 - **Sat** — 60/60 threshold intervals (Build, Sat) *(Aerobic power)*
   - **60/60 intervals** — 60s moderately hard climbing / 60s rest · stop before the deep pump (never above 8.5) · RPE 7–8.5 · target: 20 min (10–30)
@@ -466,7 +468,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
+  - **Limit boulders** — make the first one dynamic, on big holds with a good landing · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems (3–5)
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders back-to-back = 1 set · 3:55 rest between sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
@@ -506,9 +508,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Straight-arm traverse · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Limit Bouldering + Campus (Peak) *(Strength → Power)*
-  - **Limit boulders** — limit sequences of 3–5 moves · 4–8 attempts each · 3–5 min rest · stop when power drops (~20–30 min) · RPE 9–9.5 · target: 2 sequences (1–3)
-  - **Campus board: basic ladders (1-3-5, matched feet)** — 2–3 attempts per set · 3–5 min rest · only if you can do 15–20 strict pull-ups and a 1-2-3-4-5 ladder without matching · skip on any finger tweak · RPE 8.5–9 · target: 2 sets
+- **Thu** — Limit Bouldering (Peak) *(Strength → Power)*
+  - **Limit boulders** — make the first one dynamic, on big holds with a good landing · limit sequences of 3–5 moves · 4–8 attempts each · 3–5 min rest · stop when power drops (~20–30 min) · RPE 9–9.5 · target: 2 sequences (1–3)
 - **Fri** — Rest day
 - **Sat** — Boulder comp simulation (Peak) *(Strength / Power)*
   - **Unseen problems — comp rounds** — unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds · RPE 8.5–9.5 · target today: 2 problems (cut from 4)
