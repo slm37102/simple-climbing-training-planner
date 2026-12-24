@@ -512,6 +512,33 @@ test('[IB-135] Profile: text that is no number leaves the benchmark as it is, an
   } finally { p.root.remove(); }
 });
 
+test('[IB-139] Profile: a bodyweight below 30 kg is half a number, so the old one stays', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  const field = () => p.root.querySelector('[data-bench-input="bodyweight"]');
+  const enter = value => { field().value = value; field().dispatchEvent(new Event('change', { bubbles: true })); return [field().value, Storage.get().benchmarks.bodyweight]; };
+  const toasts = () => [...document.querySelectorAll('.toast')].map(el => el.textContent), before = toasts().length;
+  try {
+    p.toggle();
+    assertEq([enter('7'), enter('29.5')], [['70', 70], ['70', 70]]);
+    assertEq(toasts().slice(before), ['Not saved: check your bodyweight.', 'Not saved: check your bodyweight.']);
+    assertEq([enter('30'), enter('')], [['30', 30], ['', null]]);
+    p.root.querySelector('[data-bench-step="+"][data-bench-field="bodyweight"]').click();
+    assertEq(field().value, '30', 'from an empty field "+" gave 0.5 kg');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-139] the steppers of a max count by one at any value', () => {
+  const inProfile = dir => {
+    const p = mountProfile({ bodyweight: 90, maxHang20mm: -35, pullup1RM: 20 });
+    try {
+      p.toggle();
+      p.root.querySelector(`[data-bench-step="${dir}"][data-bench-field="maxHang20mm"]`).click();
+      return Storage.get().benchmarks.maxHang20mm;
+    } finally { p.root.remove(); }
+  };
+  assertEq([inProfile('-'), inProfile('+')], [-36, -34], '"−" jumped to -30, which is more load');
+});
+
 test('[IB-084] Profile: a first-ever negative value asks too, pull-ups get their own wording, and each benchmark is answered separately', () => {
   const p = mountProfile({ bodyweight: 70 });
   const c = stubConfirm(true, false);

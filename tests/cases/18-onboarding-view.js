@@ -131,6 +131,26 @@ test('[IB-084] the wizard asks once per crossing: not again on Back → Next, an
   } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
 });
 
+test('[IB-139] the wizard does not go on with a bodyweight below 30 kg', () => {
+  const w = openAtMaxes({ bodyweight: 70 });
+  try {
+    w.set('bodyKg', 7);
+    w.next();
+    assertEq([w.step(), w.input('bodyKg').value], ['3', '70'], 'half a number: the old one is back in the field');
+    w.set('bodyKg', 68);
+    w.next(); w.back();
+    w.set('bodyKg', 6);
+    w.click('[data-max-step="+"][data-field="bodyKg"]');
+    assertEq(w.input('bodyKg').value, '30');
+    w.set('bodyKg', 6);
+    w.next();
+    assertEq([w.step(), w.input('bodyKg').value], ['3', '68']);
+    w.set('hangAddKg', -35);
+    w.click('[data-max-step="-"][data-field="hangAddKg"]');
+    assertEq(w.input('hangAddKg').value, '-36', 'the maxes have no such limit');
+  } finally { document.querySelector('.wizard')?.remove(); }
+});
+
 test('[IB-013] the maxes step says the first Monday measures them', () => {
   const w = openAtMaxes({ bodyweight: 70 });
   try {

@@ -38,6 +38,15 @@ export function confirmBelowZero(field, before, after) {
   return confirm(`${name}: ${after} kg\n\nBelow zero means assisted — you need help to ${need}. Is that right?`);
 }
 
+// The loads are shares of bodyweight plus added kilos. Half a number, like the 7 of 70, would take
+// about 17 kg of help away from the hangs. False means it is not a bodyweight: don't save it.
+export const MIN_BODYWEIGHT = 30;
+export function checkBodyweight(kg) {
+  if (kg == null || kg >= MIN_BODYWEIGHT) return true;
+  flash('Not saved: check your bodyweight.');
+  return false;
+}
+
 // Loads are weight added to the body, so one below zero is help.
 export const addedKg = kg => (kg < 0 ? `${kg} kg (assisted)` : `+${kg} kg`);
 

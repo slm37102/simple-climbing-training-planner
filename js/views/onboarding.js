@@ -7,7 +7,7 @@
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
-import { flash, confirmBelowZero, escHtml, addedKg } from '../ui.js';
+import { flash, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, escHtml, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
@@ -132,10 +132,13 @@ export function openOnboarding({ onDone } = {}) {
   const checkedMax = { ...state.draft };
   function maxesConfirmed() {
     let ok = true;
-    for (const [key, field] of [['hangAddKg', 'maxHang20mm'], ['pullMaxKg', 'pullup1RM']]) {
-      if (confirmBelowZero(field, checkedMax[key], state.draft[key])) checkedMax[key] = state.draft[key];
+    const check = (key, isRight) => {
+      if (isRight(state.draft[key])) checkedMax[key] = state.draft[key];
       else { state.draft[key] = checkedMax[key]; ok = false; }
-    }
+    };
+    check('hangAddKg', kg => confirmBelowZero('maxHang20mm', checkedMax.hangAddKg, kg));
+    check('pullMaxKg', kg => confirmBelowZero('pullup1RM', checkedMax.pullMaxKg, kg));
+    check('bodyKg', checkBodyweight);
     return ok;
   }
 
@@ -179,11 +182,11 @@ export function openOnboarding({ onDone } = {}) {
     </div>`;
   }
 
-  function maxRow(label, sub, field, step, min) {
+  function maxRow(label, sub, field, step) {
     return `<div style="display:flex;justify-content:space-between;align-items:center">
       <div><div style="font:600 13px 'Archivo'">${label}</div><div style="font:400 10px 'Archivo';color:var(--muted)">${sub}</div></div>
       <div class="stepper" style="width:auto">
-        <button type="button" data-max-step="-" data-field="${field}" data-step-amount="${step}" data-min="${min}">−</button>
+        <button type="button" data-max-step="-" data-field="${field}" data-step-amount="${step}">−</button>
         <input type="number" data-max-input="${field}" aria-label="${label}" value="${state.draft[field]}" step="${step}" style="width:56px">
         <button type="button" data-max-step="+" data-field="${field}" data-step-amount="${step}">＋</button>
       </div>
@@ -194,9 +197,9 @@ export function openOnboarding({ onDone } = {}) {
     return `<div style="display:flex;flex-direction:column;gap:18px;padding-top:6px">
       <div><div class="wiz-h">Your current maxes</div><div class="wiz-sub">We set your starting loads from these. Estimate if unsure: the first Monday is normally a strength test that measures both lifts.</div></div>
       <div style="display:flex;flex-direction:column;gap:13px">
-        ${maxRow('Max-hang added load', 'kg · best 10s hang on 20mm', 'hangAddKg', 1, -30)}
-        ${maxRow('1RM weighted pull-up', 'kg added', 'pullMaxKg', 1, -30)}
-        ${maxRow('Bodyweight', 'kg', 'bodyKg', 1, 30)}
+        ${maxRow('Max-hang added load', 'kg · best 10s hang on 20mm', 'hangAddKg', 1)}
+        ${maxRow('1RM weighted pull-up', 'kg added', 'pullMaxKg', 1)}
+        ${maxRow('Bodyweight', 'kg', 'bodyKg', 1)}
       </div>
     </div>`;
   }
@@ -374,8 +377,8 @@ export function openOnboarding({ onDone } = {}) {
       const f = btn.dataset.field;
       const amount = parseFloat(btn.dataset.stepAmount);
       const dir = btn.dataset.maxStep === '+' ? 1 : -1;
-      const min = btn.dataset.min != null ? parseFloat(btn.dataset.min) : -Infinity;
-      state.draft[f] = Math.max(min, (Number(state.draft[f]) || 0) + dir * amount);
+      const next = (Number(state.draft[f]) || 0) + dir * amount;
+      state.draft[f] = f === 'bodyKg' ? Math.max(MIN_BODYWEIGHT, next) : next;
       const inp = overlay.querySelector(`[data-max-input="${f}"]`);
       if (inp) inp.value = state.draft[f];
     }));

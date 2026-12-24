@@ -4,7 +4,7 @@ import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, confirmBelowZero, addedKg } from '../ui.js';
+import { flash, escHtml, safeColor, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -85,12 +85,12 @@ export function renderProfile(root) {
       flash('Below-zero value not saved');
       justDeclined = field;
       setTimeout(() => { justDeclined = null; }, 500);
-    } else Storage.setGlobalBenchmarks({ [field]: value });
+    } else if (field !== 'bodyweight' || checkBodyweight(value)) Storage.setGlobalBenchmarks({ [field]: value });
     const input = root.querySelector(`[data-bench-input="${field}"]`);
     if (input) input.value = Storage.get().benchmarks[field] ?? '';
   }
 
-  function benchRow(field, name, unitLabel, step, min) {
+  function benchRow(field, name, unitLabel, step) {
     const v = Storage.get().benchmarks[field];
     if (!benchEditing) {
       return `<div class="bench-row">
@@ -101,7 +101,7 @@ export function renderProfile(root) {
     return `<div class="bench-row">
       <div><div class="b-name">${name}</div><div class="b-unit">${unitLabel}</div></div>
       <div class="stepper" style="width:auto">
-        <button type="button" data-bench-step="-" data-bench-field="${field}" data-step-amount="${step}" data-min="${min}">−</button>
+        <button type="button" data-bench-step="-" data-bench-field="${field}" data-step-amount="${step}">−</button>
         <input type="number" data-bench-input="${field}" aria-label="${name}" value="${v ?? ''}" step="${step}" style="width:56px">
         <button type="button" data-bench-step="+" data-bench-field="${field}" data-step-amount="${step}">＋</button>
       </div>
@@ -145,9 +145,9 @@ export function renderProfile(root) {
       </div>
       <p class="muted" style="margin:0 0 14px;font-size:.75rem">Drives every prescribed load. Strength tests and retests update the first two; keep your bodyweight current.</p>
       <div class="bench-rows">
-        ${benchRow('maxHang20mm', 'Max-hang added load', 'kg · best 10s hang on 20mm', 1, -30)}
-        ${benchRow('pullup1RM', '1RM weighted pull-up', 'kg · added weight', 1, -30)}
-        ${benchRow('bodyweight', 'Bodyweight', 'kg', 0.5, 30)}
+        ${benchRow('maxHang20mm', 'Max-hang added load', 'kg · best 10s hang on 20mm', 1)}
+        ${benchRow('pullup1RM', '1RM weighted pull-up', 'kg · added weight', 1)}
+        ${benchRow('bodyweight', 'Bodyweight', 'kg', 0.5)}
         ${styleBlockHtml()}
       </div>
       ${sugg != null ? `<div class="callout"><span class="k">→ Suggested pull-up work load</span><span class="v">${addedKg(sugg)}</span></div>` : ''}
@@ -565,9 +565,8 @@ export function renderProfile(root) {
         if (justDeclined === field) return;
         const amount = parseFloat(btn.dataset.stepAmount);
         const dir = btn.dataset.benchStep === '+' ? 1 : -1;
-        const min = btn.dataset.min != null ? parseFloat(btn.dataset.min) : -Infinity;
-        const shown = Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0;
-        saveBench(field, Math.max(min, shown + dir * amount));
+        const next = (Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0) + dir * amount;
+        saveBench(field, field === 'bodyweight' ? Math.max(MIN_BODYWEIGHT, next) : next);
       });
     });
     root.querySelectorAll('[data-bench-input]').forEach(inp => {
