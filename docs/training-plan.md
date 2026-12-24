@@ -221,23 +221,28 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 ## Load Calculation Logic
 
 1. **Benchmark %** — load range set from `maxHang20mm` or `pullup1RM`
-2. **Seed** — previous actual kg if logged; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's. On a day with finger pain a phase starts no heavier than the last load of that lift, and the first check-in without pain then starts it at the midpoint (`adr/0014-monitoring-model.md`)
+2. **Seed** — the kilos of the last session like this in this phase, Lighter days passed over; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's. On a day with finger pain a phase starts no heavier than the last load of that lift, and the first check-in without pain then starts it at the midpoint (`adr/0014-monitoring-model.md`)
 3. **Adjust by last session's effort** (`adr/0009-intra-phase-progression.md`, `adr/0023-progression-step-of-total-load.md`). A **step** is **2.5% of bodyweight plus added kg**, about 2 kg at 70 kg bodyweight:
    - **All sets and reps done, RPE on target or easier** → one step up, but not past the top of the phase's range. A load already above the range stays where it is
    - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load
    - **RPE above target** → one step back
    - **RPE on target but a set or rep short** → same load
    - **RPE below target, with a set short or already at the top** → +5% of the added kg
-4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
+4. **Readiness multiplier** — from daily readiness check-in: ×0.85 (or one step less, where that is more) / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
 5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
+6. **Limits** (`adr/0031-time-off-in-steps-of-total-load.md`) — the lowest one counts:
+   - **Always, for hangs:** 8.75% of total load above the load of a week earlier. A normal cycle never gets there
+   - **First day back after a break:** the last load before it, less one step for every two weeks off, four at most
+   - **On the way back** from a break, from more than two weeks with finger pain or from a finger-tweak return: one step above the load of a week earlier, for as long as that lasted
+   - **With a sore finger:** no more than the last load
 
-While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut. After a break, the next steps go back to the load from before it first, and only then past it (`adr/0023`).
+While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut.
 
 Base-phase aerobic sessions (route and flash pyramid, ARC) **add 10% of the template's volume per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
 Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/program.js`, see the Deload Rules above).
 
-A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`). A midpoint start is also cut after more than 10 days without that lift, like a load that is carried over (`adr/0008-missed-session-replanning.md`).
+A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`).
 
 While a **finger-tweak return** runs, hangs are capped last of all (`adr/0017-finger-tweak-return-state.md`).
 
@@ -263,7 +268,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 
 > **Auto-generated from `js/program.js`** (`Program.build`, default 12-week cycle, `focus: hybrid`, `peakType: comp`).
 > Regenerate with `node tools/generate-schedule.mjs` after changing `js/program.js` — do not hand-edit this section.
-> Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and applies targets-hit progression / auto-adjust / readiness / layoff-decay on the day (ADR-0009).
+> Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and adjusts them for last week's effort, readiness and time off on the day (ADR-0009, ADR-0031).
 > Deload/taper volume cuts and the Base aerobic volume ramp are shown already applied. Every training day starts with the warm-up from `js/warmup.js`, light no-hangs included, and ends with its cool-down. Rest days have the light no-hangs too, except the day before the goal (ADR-0026).
 
 ### Week 1 — Base · boulder-flavor week
