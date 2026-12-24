@@ -1306,8 +1306,13 @@ function applySoreDay(session, { logged, completed }) {
   };
 }
 
-function applyCycleTest(session, which) {
-  if (which === 'sore') return { ...session, testNote: `No strength test today, because of your pain check-in. ${ALREADY_DONE}` };
+function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
+  if (which === 'sore') {
+    // Once something is logged the day stays the usual Monday, so no test comes back. During a
+    // finger-tweak return the hang test doesn't either.
+    const alreadyDone = logged ? '' : ` ${tweakReturn ? ALREADY_DONE.replace('Already', 'Pull-up test already') : ALREADY_DONE}`;
+    return { ...session, testNote: `No strength test today, because of your pain check-in.${alreadyDone}` };
+  }
   const flags = { isRetest: true, cycleStart: true };
   if (which === 'pullup') {
     // The hangs keep their session id and places, so their loads carry on as usual.
@@ -1500,7 +1505,7 @@ const PRESCRIPTION_PASSES = [
     // to the next Monday.
     name: 'cycle-start-test',
     when: (s, env) => !!env.overrides?.cycleTest && s.sessionId.startsWith('mon-hangboard'),
-    apply: (s, env) => applyCycleTest(s, env.overrides.cycleTest)
+    apply: (s, env) => applyCycleTest(s, env.overrides)
   },
   {
     // ADR-0017: finger-tweak return. Cuts no volume, so the one-cut rule above is

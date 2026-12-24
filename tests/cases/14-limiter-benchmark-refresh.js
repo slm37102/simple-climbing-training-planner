@@ -945,6 +945,35 @@ test('[IB-140] a test was done, but its pain was logged first: the page says how
   });
 });
 
+test('[IB-140] "Already done?" stands exactly where clearing the pain check-in brings a test back', () => {
+  const tests = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()).filter(name => /^(Max 10s hang|1RM|Max boulder)/.test(name) && !/ — off$/.test(name));
+  const said = p => p.root.textContent.match(/(\S+ \S+ already|Already) done\? Clear the pain check-in/)?.[1] ?? '';
+  const note = (p, i) => { const el = p.root.querySelector(`[data-ex-notes="${i}"]`); if (el) { el.value = 'elbow fine'; el.dispatchEvent(new Event('change', { bubbles: true })); } };
+  const startReturn = () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: datesToday(), ceilingPct: 0.85, lastRampIso: datesToday() } });
+  const next = {
+    'nothing': () => {}, 'a note': p => note(p, 0), 'a load': p => { const i = [0, 1, 2].find(n => p.kg(n)); if (i != null) p.log(i, 5); }, 'completed': p => p.root.querySelector('#markCompleted')?.click(),
+    'a return': startReturn, 'a note, a return': p => { note(p, 0); startReturn(); }, 'a return, a note': (p, iso) => { startReturn(); p.open(iso); note(p, 0); }
+  };
+  const says = [];
+  // The test that opens a cycle, the same with the pull-up only, the retest that ends Base, and the one after a goal.
+  for (const [page, iso, tested] of [['start', '2026-05-04', []], ['pull-up', '2026-05-04', [[-5, 15, null]]], ['retest', '2026-06-08', [[0, 15, 25]]], ['goal', '2026-07-29', [[0, 15, 25]]]]) withToday(iso, () => {
+    for (const first of ['pain', 'a note, pain']) for (const [then, act] of Object.entries(next)) {
+      const p = mountDay(iso, { tested }), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`)?.click();
+      try {
+        if (first !== 'pain') note(p, 0);
+        pain(6); act(p, iso); p.open(iso);
+        const sentence = said(p), before = tests(p);
+        pain(0);
+        const back = tests(p).filter(name => !before.includes(name));
+        assertEq(!!sentence, back.length > 0, `${page}: ${first}, ${then}: "${sentence}", but clearing it brings back [${back}]`);
+        if (sentence && first === 'pain') says.push(`${page}, ${then}: ${sentence}`);
+      } finally { p.root.remove(); }
+    }
+  });
+  assertEq(says, ['start, nothing: Already', 'pull-up, nothing: Already', 'retest, nothing: Already', 'retest, a return: Pull-up test already',
+    ...['nothing', 'a note', 'a load', 'completed', 'a note, a return'].map(then => `goal, ${then}: Already`)]);
+});
+
 test('[IB-092] a test page marked as completed keeps its fields when the pain comes afterwards, and one completed with the tests off keeps them off', () => {
   const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
   try {
