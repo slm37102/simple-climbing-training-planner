@@ -86,7 +86,7 @@ out.push(MARKER + ' (hybrid focus, comp peak)');
 out.push('');
 out.push('> **Auto-generated from `js/program.js`** (`Program.build`, default 12-week cycle, `focus: hybrid`, `peakType: comp`).');
 out.push('> Regenerate with `node tools/generate-schedule.mjs` after changing `js/program.js` — do not hand-edit this section.');
-out.push('> Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and applies targets-hit progression / auto-adjust / readiness / layoff-decay on the day (ADR-0009).');
+out.push('> Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and adjusts them for last week\'s effort, readiness and time off on the day (ADR-0009, ADR-0031).');
 out.push('> Deload/taper volume cuts and the Base aerobic volume ramp are shown already applied. Every training day starts with the warm-up from `js/warmup.js`, light no-hangs included, and ends with its cool-down. Rest days have the light no-hangs too, except the day before the goal (ADR-0026).');
 out.push('');
 

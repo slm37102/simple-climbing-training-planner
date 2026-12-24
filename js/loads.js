@@ -7,9 +7,10 @@ import { daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
 // loads → monitoring and must stay that way.
 import { painCheckInSignal, isSoreOn } from './monitoring.js';
-import { armedOn, ceilingKg } from './tweak-return.js';
-import { hasNumber, isEffort, wasDone } from './exercise-inputs.js';
+import { armedOn, ceilingKg, checkIn } from './tweak-return.js';
+import { actualHasResult, isEffort, wasSurelyDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
+import { BASE_REPEATERS } from './program.js';
 
 export const Loads = {
   // ===== readiness =====
@@ -40,15 +41,19 @@ export const Loads = {
     return { multiplier: 0,  label: 'Suggest rest / mobility only', key: 'rest', avg };
   },
 
-  // ===== Layoff decay (ADR-0008) =====
-  // Decay a previous-actual seed for time off *that session type*: full credit
-  // within the grace window, then −3% per week, floored at ×0.85 (~5 weeks off).
-  // Guards the classic pulley-injury trigger of resuming at full load after a layoff.
-  // A load that starts mid-band takes the same cut, counted from the last time the lift
-  // was done at all (ADR-0025).
-  layoffDecay(daysSincePrevious) {
-    if (daysSincePrevious == null || daysSincePrevious <= LAYOFF_GRACE_DAYS) return 1.0;
-    return Math.max(LAYOFF_FLOOR, 1 - LAYOFF_DECAY_PER_WEEK * (daysSincePrevious - LAYOFF_GRACE_DAYS) / 7);
+  // ===== Time off (ADR-0031, before that ADR-0008's decay) =====
+  // How many steps (LOAD_STEP) the load comes down after a stretch of days without the lift:
+  // one for every two weeks, four at most. None up to 14 days, so a missed weekly session
+  // costs only the step it would have earned. Guards the classic pulley-injury trigger of
+  // resuming at full load after a layoff.
+  breakSteps(days) {
+    return days == null ? 0 : Math.min(BREAK_MAX_STEPS, Math.max(0, Math.ceil(days / 14) - 1));
+  },
+
+  // The days since a lift was last done in any session or test, or null if the log shows none.
+  daysWithout(lift, { days, dateISO, benchmarks }) {
+    const last = liftedOn(days, lift, dateISO, benchmarks).at(-1);
+    return last ? daysBetween(last, dateISO) : null;
   },
 
   // ===== Auto-adjust from previous actual =====
@@ -186,7 +191,7 @@ export const Loads = {
   },
 
   // Resolve effective kg for today's session, applying:
-  //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust or a full step,
+  //   (1) prev-actual seed, (2) time off, (3) auto-adjust or a full step,
   //   (4) readiness, and last of all (5) the finger-tweak ceiling, when a return is
   //   running.
   // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
@@ -199,16 +204,14 @@ export const Loads = {
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
-  // preBreakKg (ADR-0023): the load from before a break, when the previous session was
-  // the first one back from it.
+  // daysSincePrevious: since the previous actual. More than ten hold the step.
+  // daysOff (ADR-0031): since the lift was last done, in whatever session. It sets the cut.
+  // limit: the most that today allows, as { kg, why }, the lowest of what resolveForDay found, or null.
   // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
   // testedOn (ADR-0025): the day of a max test that set the previous actual aside, or
   // null. Only the trail reads it; the caller has already dropped the actual.
-  // lastLoad (ADR-0014): the most today's load may be because of pain, or null. It is what this
-  // lift was last trained with, in whatever session, as { kg, daysOff }.
-  // lastTick: { kg, date } of the load that the last session showed, if that one was only marked completed.
-  // startsAfterPain: the phase starts today, because its days until now were with pain. For the trail.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, startsAfterPain = false }) {
+  // passedOver: why the load of the last session like this doesn't count, 'light' or 'sore'.
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, daysOff = daysSincePrevious, passedOver = null, limit = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -229,32 +232,33 @@ export const Loads = {
       ? { range: range.map(v => Math.min(v, tweakCeiling.kg)), tweakCeiling }
       : { range };
 
-    // Nothing may lift today's load above the suggested one: with pain, on a Lighter day, in a recovery
-    // week or a taper, and on the first day back. So the card names it as the most, without the range.
-    const isMost = !!holdProgression || readinessMultiplier < 1 || this.layoffDecay(daysSincePrevious) < 1;
-
     // C3: when readiness score says "rest", signal that to the UI rather than suggesting 0 kg.
     if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
+
+    const stepAt = load => stepOf(load, base.bodyweight);
+    const lost = this.breakSteps(daysOff);
+    // Nothing may lift today's load above the suggested one: with pain, on a Lighter day, in a recovery
+    // week or a taper, on the first day back, and at a limit of ADR-0031. So the card names it as the
+    // most, without the range.
+    let isMost = !!holdProgression || readinessMultiplier < 1 || lost > 0;
 
     let kg;
     // The most today's load may rise to. A first session has no last load to rise from.
     let cap = null;
 
     if (previousActualKg != null) {
-      const assisted = previousActualKg < 0;
-      const decay = this.layoffDecay(daysSincePrevious);
-      const seed = scaleLoad(previousActualKg, decay);
+      const seed = previousActualKg - lost * stepAt(previousActualKg);
+      const assisted = seed < 0;
       // With a sore finger an easy session raises nothing either (ADR-0014).
       const adj = Math.min(this.autoAdjust(previousAvgRpe, exercise.rpeRange), isPain(holdProgression) ? 1 : Infinity);
       let autoText = assisted && adj !== 1 ? `, auto-adj → ${assistanceChange(adj)}` : ` × auto-adj ${adj.toFixed(3)}`;
       kg = scaleLoad(seed, adj);
       cap = {
         kg: scaleLoad(seed, MAX_SESSION_PROGRESS),
-        text: seed < 0 ? `${assistanceChange(MAX_SESSION_PROGRESS)} per session` : '+5% of the added kg per session'
+        text: assisted ? `${assistanceChange(MAX_SESSION_PROGRESS)} per session` : '+5% of the added kg per session'
       };
 
-      // ADR-0023: one step is 2.5% of what the athlete HOLDS, not of the kilos added.
-      const step = LOAD_STEP * (base.bodyweight + seed);
+      const step = stepAt(seed);
       if (adj < 1) {
         // Too hard: back off by at least a step, or a step that was too much takes
         // weeks to undo. ×0.95 of the added kg rounds to nothing at 5 kg and below.
@@ -267,15 +271,13 @@ export const Loads = {
           && this.targetsHit(exercise, previousActualSets, previousActualReps)) {
         // All targets hit earns a step up (ADR-0009). So does an RPE below target: its
         // ×1.05 is worth less than a step, and easy must not gain less than on target.
-        // A step is about as big as the cut after a break or on a Lighter day and would
-        // cancel it, so both of those hold the step.
-        const held = holdProgression || (decay < 1 && 'layoff') || (readinessMultiplier < 1 && 'lighter');
+        // A step would cancel the cut after a break or on a Lighter day, so both of those
+        // hold it. So does the first normal day after a Lighter one, which repeats its load.
+        const held = holdProgression || (readinessMultiplier < 1 && 'lighter')
+          || (passedOver === 'light' && 'after-lighter') || (daysSincePrevious > HOLD_AFTER_DAYS && 'layoff');
         // Steps stop at the top of the range. Past it only the logged RPE could stop
         // them, and someone who always logs "on target" would climb all phase long.
-        // After a break they first stop at the load from before it.
-        const returning = preBreakKg != null && previousActualKg < preBreakKg && preBreakKg < range[1];
-        const top = returning ? preBreakKg : range[1];
-        const stepped = Math.min(seed + step, top);
+        const stepped = Math.min(seed + step, range[1]);
         if (held) {
           if (adj === 1) reason.push(holdProgressionReason(held));
         } else if (previousAvgRpe === exercise.rpeRange[1]) {
@@ -287,8 +289,7 @@ export const Loads = {
           autoText = '';
           // Let the step through the cap, but nothing on top of it: no Push on a full step.
           if (stepped > cap.kg) cap = { kg: stepped, text: 'one step per session' };
-          const stop = returning ? 'the load before your break' : 'the top of the range';
-          reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? `, up to ${stop}` : ''}`);
+          reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? ', up to the top of the range' : ''}`);
         } else if (adj === 1) {
           reason.push('targets hit, but no step goes above this phase\'s range');
         } else if (!tweakCeiling && previousActualKg <= range[1] && seed + step > range[1]) {
@@ -297,38 +298,17 @@ export const Loads = {
           // finger-tweak return, which exists to prevent a max test. With pain the step is held.
           reason.push('easy at the top of the range — your saved max may be out of date');
         }
+      } else if (adj === 1 && previousAvgRpe != null && previousActualSets != null) {
+        reason.push('no step up: that needs all of today\'s sets and reps last time');
       }
-      const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
       reason.push(`prev ${kgText(previousActualKg)}${autoText} (RPE ${previousAvgRpe ?? '—'})`);
-      if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
     } else {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
       reason.push(`midpoint of range ${rangeText(range)}`);
       if (testedOn) reason.push(`you tested your max on ${testedOn}, after your last session like this (ADR-0025)`);
-      if (startsAfterPain) reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
-      const cut = this.layoffDecay(daysSincePrevious);
-      if (cut < 1) {
-        reason.push(`layoff decay ${kg < 0 ? `→ ${assistanceChange(cut)}` : `×${cut.toFixed(2)}`} (${daysSincePrevious} days since you last did this lift)`);
-        kg = scaleLoad(kg, cut);
-      }
     }
-
-    // The last session was only marked completed (IB-154). Nobody says how its load went, so at most one step on from it.
-    if (lastTick) {
-      const most = lastTick.kg + LOAD_STEP * (base.bodyweight + lastTick.kg), canStep = !tweakCeiling && kg < range[1];
-      if (!cap || most < cap.kg) cap = { kg: most, text: `one step above the ${kgText(lastTick.kg)} shown on ${lastTick.date}` };
-      if (!holdProgression) reason.push(`you marked your last session like this completed without numbers${canStep ? '. Log them to step up' : ''}`);
-    }
-
-    // A new phase is no reason to load a sore finger with more than last time (ADR-0014).
-    if (lastLoad) {
-      const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut);
-      if (most < kg) {
-        kg = most;
-        reason.push(`${holdProgressionReason(holdProgression)}: no more than your last load, ${kgText(lastLoad.kg)}${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}`);
-      }
-    }
+    if (passedOver === 'light') reason.push('your last session like this was on a Lighter day, so its load doesn\'t count');
 
     // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
     // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
@@ -338,11 +318,27 @@ export const Loads = {
       reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
       readinessMultiplier = 1.0;
     }
-
-    if (readinessMultiplier !== 1.0) {
-      kg = scaleLoad(kg, readinessMultiplier);
-      reason.push(`readiness ×${readinessMultiplier}${kg < 0 ? ` → ${assistanceChange(readinessMultiplier)}` : ''}`);
+    const applyReadiness = () => {
+      const scaled = scaleLoad(kg, readinessMultiplier), stepDown = kg - stepAt(kg);
+      // A share of the added kilos is next to nothing on a light load, so a Lighter day takes a
+      // step at least (ADR-0031).
+      const isStep = readinessMultiplier < 1 && stepDown < scaled;
+      reason.push(isStep ? 'Lighter check-in → −2.5% of total load' : `readiness ×${readinessMultiplier}${kg < 0 ? ` → ${assistanceChange(readinessMultiplier)}` : ''}`);
+      kg = isStep ? stepDown : scaled;
+    };
+    // The limit goes after a Push, which must not lift the load over it, and before a Lighter check-in,
+    // because a Lighter day is lighter on the way back too.
+    if (readinessMultiplier > 1.0) applyReadiness();
+    if (limit && kg >= limit.kg) {
+      kg = limit.kg;
+      isMost = true;
+      reason.push(limit.why);
+    } else if (passedOver === 'sore') {
+      reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
+    } else if (lost && previousActualKg != null) {
+      reason.push(`${daysOff} days without this lift → −${percentOf(lost)} of total load (ADR-0031)`);
     }
+    if (readinessMultiplier < 1.0) applyReadiness();
 
     // ADR-0009 guardrail: cap the total upward move per session, so that ×1.05 for an
     // easy RPE and a ×1.05 Push can't stack. The cap is +5% of the (decayed) previous
@@ -393,83 +389,128 @@ export const Loads = {
   // at the same index is the continuity match (builders keep kg-kind exercise
   // order stable within a sessionId). See carriesOnFrom for the exception.
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
+    const done = []; // the sessions with a load, the latest first
+    let lastTime = null; // the last time it was done, with a load or without
     const list = days || [], bm = benchmarks ?? Storage.get().benchmarks;
-    const lift = liftOf(exercise), tested = lastTested(bm, lift, dateISO);
-    // The finger is sore from a check-in with pain until one without, or until a max is tested. A
-    // day without one says nothing.
-    // Only marked completed, without a number: that is no time off, but no load to go on from (ADR-0008, IB-154). It
-    // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
-    // the loads down (a sore finger or elbow, a Lighter day).
-    const wasTicked = (date, day, ex) => day.status === 'completed' && ex.suggestedKg != null && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
-      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(list, date, tested);
-    const done = [], ticks = [];
+    const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
     for (let i = list.length - 1; i >= 0; i--) {
       const [d, entry] = list[i];
       if (d >= dateISO) continue;
       const stored = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId });
+      if (!stored) continue;
+      const { actual } = stored, hasLoad = actual?.kg != null;
+      const wasTooHard = this.autoAdjust(effortOf(actual ?? {}), exercise.rpeRange) < 1, isLight = !wasTooHard && this.isLighterDay(entry);
+      // Marked completed, or an effort without its kilos: no load to go on from, but no time off either.
+      // Only if that was too hard, the next one must not step up to the same load again.
+      if (wasLifted(stored, d, list, bm) && (hasLoad || !wasTooHard)) lastTime ??= { date: d, isLight, kg: actual?.kg ?? stored.suggestedKg, actual: actual ?? {} };
       // A day that was opened (a check-in, "missed") but has no load says nothing about
       // the last load. Taking it for the last session restarted from the middle of the
       // range: 9 kg that felt too hard came back as 11.
-      if (stored?.actual?.kg != null) done.push({ date: d, actual: stored.actual, phase: entry.phase });
-      else if (stored && wasTicked(d, entry, stored)) ticks.push({ date: d, kg: stored.suggestedKg, at: dateOf(entry, 'status', entry.status) });
+      if (hasLoad) done.push({ date: d, actual, phase: entry.phase, isLight, wasTooHard });
     }
     // ADR-0025: a max tested since a session says more than its load does, so the load
     // starts again mid-band. On the day of the test the logged sets stand.
+    const lift = liftOf(exercise);
+    const tested = lastTested(bm, lift, dateISO);
     const since = done.filter(({ date }) => !(tested > date));
     const testedOn = done.length && !since.length ? tested : null;
-    // Such days hold a phase back and say nothing about its load, so it starts as soon as the finger
-    // is fine, and so does the next block of that phase (ADR-0014). Not if one of them felt too hard
-    // even so, or if the last one came within a step of the start. And after a finger-tweak return
-    // the phase goes on step by step (ADR-0017).
-    const otherPhase = iso => list.findLast(([d, { phase }]) => d < iso && phase && phase !== since[0].phase)?.[0];
-    const startsPhase = !since.length || otherPhase(dateISO) > since[0].date;
-    const blockFrom = since.length ? otherPhase(since[0].date) : null, block = since.filter(({ date }) => !(blockFrom > date)); // a long cycle has two Build blocks
-    const { armedAt } = bm?.fingerTweak || {}, hadReturn = !startsPhase && armedAt <= dateISO && armedAt > block.at(-1).date;
-    const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
-    const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isBelowStart = ({ kg }) => kg + LOAD_STEP * (bm.bodyweight + kg) < (lo + hi) / 2;
     // Until a check-in says that the finger is fine, a day without an answer is like one with pain.
-    const hold = isSoreOn(list, dateISO, tested) && !isPain(holdProgression) ? 'unanswered' : holdProgression, isSore = isPain(hold);
-    const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
-      isSoreOn(list, date, tested) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
-    const [prev, before] = heldBack ? [] : since;
+    const hold = isSoreOn(list, dateISO, tested) && !isPain(holdProgression) ? 'unanswered' : holdProgression, isSore = isPain(hold), inReturn = !!armedOn(bm, dateISO);
+    const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], start = (lo + hi) / 2;
+
+    // The session to go on from, or null for the middle of the range. A Lighter day lowers that day's
+    // load and no other (ADR-0031), unless it felt too hard even so. `own` has those of this run of the
+    // phase, the latest first: a long cycle has two Build blocks.
+    const otherPhase = list.findLast(([d, { phase }]) => d < dateISO && phase && phase !== since[0]?.phase)?.[0];
+    const isThisRun = ({ date }) => !(otherPhase > date);
+    const own = since.filter(s => !s.isLight && isThisRun(s));
+    // A sore finger holds a phase back (ADR-0014).
+    const hasBegun = own.some(s => s.wasTooHard || !isSoreOn(list, s.date, tested) || armedOn(bm, s.date));
+    let prev = null;
+    if (own.length) {
+      // It begins as soon as the finger is fine, so not during a return. From the last load if that is
+      // within a step, so that a check-in without pain never costs kilos.
+      const isClose = own[0].actual.kg + stepOf(own[0].actual.kg, bm.bodyweight) >= start;
+      if (hasBegun || isSore || inReturn || isClose) prev = own[0];
+    }
     const prevActual = prev?.actual ?? {};
-    const tick = ticks[0]?.date > (done[0]?.date ?? '') && !(tested > ticks[0].date) ? ticks[0] : null;
-    // Without a logged load to go on from, the load comes from the max. The one that the tick showed came from the old max.
-    const isNewMax = !prev && dateOf(bm, lift, bm?.[lift]) > tick?.at;
-    const gapFrom = before && (ticks.find(({ date }) => date > before.date && date < prev.date) ?? before).date;
-    const firstBack = !!before && this.layoffDecay(daysBetween(gapFrom, prev.date)) < 1;
-    const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
-    // Sore: no more than last time, if that was with a sore finger too or in another phase.
-    const last = lastLoad(list, lift, dateISO);
-    const isCapped = last && isSore && (startsPhase || isSoreOn(list, last.date, tested));
+    const loads = loadsOf(list, lift, dateISO, bm);
+    const limits = this.limitsOn({ list, loads, lift, tested, dateISO, start, benchmarks: bm });
+    // No more than last time, until the phase has begun or if the finger was sore then too. If that session
+    // was only marked completed, no more than what was logged last either: nobody says how its load went.
+    const [last] = [loads.at(-1), loads.findLast(({ isLogged }) => isLogged)].sort((a, b) => a.kg - b.kg);
+    if (last && isSore && (!hasBegun || isSoreOn(list, last.date, tested))) {
+      limits.unshift({ kg: last.kg, why: `${holdProgressionReason(hold)}: no more than your last load, ${loadText(last)}` });
+    }
+    const lowest = most => most.sort((a, b) => a.kg - b.kg)[0] ?? null;
     const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,
       previousAvgRpe: effortOf(prevActual),
       previousActualSets: prevActual.sets ?? null,
       previousActualReps: prevActual.reps ?? null,
-      lastTick: isNewMax ? null : tick,
-      daysSincePrevious: prev ? daysBetween((tick ?? prev).date, dateISO) : daysOff,
-      preBreakKg: firstBack ? before.actual.kg : null,
+      daysSincePrevious: prev ? daysBetween(lastTime.date, dateISO) : null,
+      daysOff: this.daysWithout(lift, { days: list, dateISO, benchmarks: bm }),
+      passedOver: since.find(isThisRun) !== own[0] || (own.length && lastTime.isLight) ? 'light' : own.length && !prev ? 'sore' : null,
+      limit: lowest(limits),
       readinessMultiplier,
       benchmarks,
       holdProgression: hold,
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
-      testedOn,
-      lastLoad: isCapped ? { kg: last.kg, daysOff } : null,
-      startsAfterPain: heldBack && !startsPhase
+      testedOn
     };
     const load = this.resolveEffective(options);
     // Is the load lower because of the time off? Today's note on a break may only say so if it is.
-    const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, lastLoad: options.lastLoad && { ...options.lastLoad, daysOff: null } }) ?? {};
-    // Does the load stay the same only because the sets or the RPE weren't logged (ADR-0023)? Then on target they would
-    // mean more kilos today. A session that was only ticked has a line of its own, and a day whose load is the most asks for no more.
-    const missing = [options.previousActualSets == null && 'sets', options.previousAvgRpe == null && 'RPE'].filter(Boolean);
-    const onTarget = { ...options, previousActualSets: options.previousActualSets ?? exercise.prescribedSets, previousAvgRpe: options.previousAvgRpe ?? exercise.rpeRange?.[0] };
-    if (load && !load.isMost && !options.lastTick && missing.length && this.resolveEffective(onTarget).suggestedKg > load.suggestedKg) {
-      load.reason.push(`you logged no ${missing.join(' and no ')} last time. Log ${missing.length > 1 ? 'both' : missing[0] === 'sets' ? 'them' : 'it'} to step up`);
+    const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, daysOff: null, limit: lowest(limits.filter(({ isBreak }) => !isBreak)) }) ?? {};
+    // Does the load stay the same only because of what wasn't logged last time (ADR-0023)? Then numbers on target
+    // would mean more kilos today. A day whose load is the most asks for no more.
+    const was = lastTime && !lastTime.isLight && load && !load.isMost ? lastTime.actual : null;
+    const missing = was ? [was.kg == null && 'kilos', was.sets == null && 'sets', effortOf(was) == null && 'RPE'].filter(Boolean) : [];
+    const onTarget = was && { ...options, previousActualKg: lastTime.kg, previousActualSets: was.sets ?? exercise.prescribedSets, previousActualReps: was.reps ?? null, previousAvgRpe: effortOf(was) ?? exercise.rpeRange?.[0] };
+    if (missing.length && this.resolveEffective(onTarget).suggestedKg > load.suggestedKg) {
+      const [what, them] = missing.length > 2 ? ['numbers', 'them'] : [missing.join(' and no '), missing.length > 1 ? 'both' : missing[0] === 'RPE' ? 'it' : 'them'];
+      load.reason.push(`you logged no ${what} last time. Log ${them} to step up`);
     }
     return load && { ...load, isEased: load.suggestedKg < suggestedKg };
+  },
+
+  // Did the check-in lower the loads that day? A rest-level one does, for whoever trains anyway.
+  isLighterDay(day) {
+    return this.computeReadinessMultiplier(day?.readiness).multiplier < 1;
+  },
+
+  // ADR-0031: the most that a day allows, each limit as { kg, why }. `loads` are those of the lift in any
+  // session (loadsOf), `start` is the middle of today's range.
+  limitsOn({ list, loads, lift, tested, dateISO, start, benchmarks: bm }) {
+    const { bodyweight, fingerTweak } = bm;
+    const isWeekOld = ({ date }) => daysBetween(date, dateISO) >= 7;
+    const stepsFrom = ({ kg }, steps) => kg + steps * stepOf(kg, bodyweight);
+    const limits = [];
+
+    // The fingers never get further than this above the load of a week earlier. A new max starts that again.
+    const sinceTest = loads.filter(({ date }) => !(tested > date)), base = sinceTest.findLast(isWeekOld) ?? sinceTest[0];
+    if (base && lift === 'maxHang20mm') limits.push({ kg: stepsFrom(base, WEEK_MAX_STEPS), why: `no more than ${percentOf(WEEK_MAX_STEPS)} of total load above your load on ${base.date}, ${loadText(base)} (ADR-0031)` });
+
+    // On the way back only one step above it. The way back takes as long as the break or the pain did,
+    // or until a new max is tested.
+    const isOnTheWayBack = ({ from, to }) => !(tested >= to) && daysBetween(to, dateISO) <= daysBetween(from, to);
+    const weekOld = loads.findLast(isWeekOld);
+    const weekly = after => ({ kg: stepsFrom(weekOld, 1), why: `${after}: one step a week (ADR-0031)` });
+    for (const { after } of soreSpells({ list, lift, tested, dateISO, fingerTweak }).filter(isOnTheWayBack)) {
+      if (weekOld) limits.push(weekly(after));
+    }
+    // After a break it is at least the last load before it, less the cut.
+    const lifted = [...liftedOn(list, lift, dateISO, bm), dateISO];
+    for (const { from, to } of lifted.slice(1).map((to, i) => ({ from: lifted[i], to })).filter(isOnTheWayBack)) {
+      const days = daysBetween(from, to), steps = this.breakSteps(days);
+      if (!steps) continue;
+      const before = loads.findLast(({ date }) => date <= from) ?? { kg: start };
+      const what = before.date ? `your last load before that, ${loadText(before)}` : 'the middle of the range';
+      const first = { kg: stepsFrom(before, -steps), why: `${days} days off: no more than ${what}, less ${percentOf(steps)} of total load (ADR-0031)` };
+      const later = weekOld?.date >= to ? weekly(`after ${days} days off`) : first;
+      limits.push({ ...(later.kg > first.kg ? later : first), isBreak: true });
+    }
+    return limits;
   }
 };
 
@@ -495,28 +536,82 @@ const rangeText = ([low, high]) => (high <= 0 ? `${-high}–${kgText(low)}` : lo
 // Pain today, or no answer since the last one that was pain.
 const isPain = cause => /^pain|^unanswered/.test(cause);
 
+// ADR-0023: one step is 2.5% of what the athlete HOLDS, not of the kilos added.
+const stepOf = (kg, bodyweight) => LOAD_STEP * (bodyweight + kg);
+const percentOf = steps => `${steps * 2.5}%`; // of total load
+
 // ADR-0025: a pull-up test sits where that Monday's pull-ups usually do, and its result is
 // a max, not a working load. Days stored without a kind still match.
 function sameKind(stored, exercise) {
   return !stored?.kind || stored.kind === exercise.kind;
 }
 
-// The last day before dateISO on which a lift was done in any form: sets in any session,
-// or a test (`tested`). Null when this plan's log doesn't go back that far, because it
-// can't show what was trained under another plan since then.
-function lastLifted(days, lift, tested, dateISO) {
-  const done = days.filter(([d, entry]) => d < dateISO && entry?.exercises?.some(ex =>
-    liftOf(ex) === lift && wasDone(entry, ex))).map(([d]) => d);
-  const last = [...done, tested].filter(Boolean).sort().pop(), start = days.find(([, entry]) => !entry?.isElsewhere)?.[0];
-  return last && start && start <= last ? last : null;
+// Was this lift done that day? With a sore finger the hangs of a completed day may have been skipped, as
+// the app advises (ADR-0014), but not in a finger-tweak return, which has hangs of its own.
+function wasLifted(ex, date, days, bm) {
+  const lift = liftOf(ex), maySkip = () => lift === 'maxHang20mm' && !armedOn(bm, date) && isSoreOn(days, date, lastTested(bm, lift, date));
+  return wasSurelyDone(days.find(([d]) => d === date)[1], ex) && (!!actualHasResult(ex.actual) || !maySkip());
 }
 
-// The heaviest set of a lift on the latest earlier day that has one, in any session, as { date, kg }.
-// A max test is no training load. Null if there is none.
-function lastLoad(days, lift, dateISO) {
-  const loads = entry => (entry?.exercises || []).filter(ex => ex?.kind !== 'test' && liftOf(ex) === lift).map(ex => ex.actual?.kg).filter(kg => kg != null);
-  const last = days.findLast(([d, entry]) => d < dateISO && loads(entry).length);
-  return last ? { date: last[0], kg: Math.max(...loads(last[1])) } : null;
+// The days before dateISO on which a lift was done in any form, oldest first: sets in any session,
+// or a test. From this plan's first logged day on, because the log can't show what was trained under
+// another plan before that.
+function liftedOn(days, lift, dateISO, bm) {
+  const tested = lastTested(bm, lift, dateISO), done = days.filter(([d, entry]) => d < dateISO && entry?.exercises?.some(ex =>
+    liftOf(ex) === lift && wasLifted(ex, d, days, bm))).map(([d]) => d);
+  const start = days.find(([, entry]) => !entry?.isElsewhere)?.[0];
+  return [...new Set([...done, tested])].filter(d => d && d >= start).sort();
+}
+
+// The stretches from a check-in with pain to one without that need a way back: more than two weeks, or for
+// hangs any with a finger-tweak return in it (pull-ups load a bar, not an edge). Pain again within a week
+// means that it was never over. One that is still running ends today, because the loads of a finger-tweak
+// return go up a step a week as well. A day without a check-in says nothing, and neither does a return that
+// was stopped by hand.
+function soreSpells({ list, lift, tested, dateISO, fingerTweak }) {
+  const { armedAt, endedAt, stoppedAt } = (lift === 'maxHang20mm' && fingerTweak) || {};
+  const isIn = d => d >= armedAt && !(d >= (endedAt ?? stoppedAt));
+  const answers = [...list.map(([d, day]) => [d, isIn(d) ? 'flare' : checkIn(day)]), [armedAt, 'flare'], [endedAt, 'clear']]
+    .filter(([d, answer]) => answer && d <= dateISO && !(tested > d)).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const spells = [];
+  let from = null;
+  for (const [d, answer] of [...answers, [dateISO, 'clear']]) {
+    if (answer === 'flare') {
+      if (!from && spells.length && daysBetween(spells.at(-1).to, d) <= 7) ({ from } = spells.pop());
+      from ??= d;
+    } else if (from) {
+      spells.push({ from, to: d, wasReturn: armedAt >= from && armedAt < d });
+      from = null;
+    }
+  }
+  return spells.filter(({ from, to, wasReturn }) => wasReturn || daysBetween(from, to) > PAIN_SPELL_DAYS)
+    .map(({ from, to, wasReturn }) => ({ from, to, after: wasReturn ? `${isIn(dateISO) ? 'during' : 'after'} a finger-tweak return` : 'after weeks with pain' }));
+}
+
+// The earlier days on which a lift has a load, in any session, oldest first, each with its heaviest set. A
+// max test is no training load, and neither are repeaters. Without a note of the kilos those on the page
+// count, if the lift was done: numbers for the repeaters say so for the max hangs beside them. A Lighter
+// day counts with what it would have been without that check-in (ADR-0031), unless it was too hard even so.
+// But never with more than the load before it, for whoever did the full load all the same. And not in a
+// finger-tweak return, where the ceiling sets the load of the hangs.
+function loadsOf(days, lift, dateISO, bm) {
+  const loads = [];
+  for (const [date, entry] of days) {
+    const all = date < dateISO ? (entry?.exercises || []).filter(ex => liftOf(ex) === lift) : [];
+    const sets = all.filter(ex => ex.kind !== 'test' && ex.name !== BASE_REPEATERS.name), isDone = ex => wasLifted(ex, date, days, bm);
+    const kgs = sets.map(ex => ex.actual?.kg ?? (isDone(ex) || (!ex.notes && all.some(isDone)) ? ex.suggestedKg : null)).filter(kg => kg != null);
+    if (!kgs.length) continue;
+    const wasTooHard = sets.some(ex => isEffort(ex.actual?.rpe) && Loads.autoAdjust(ex.actual.rpe, ex.rpeRange) < 1);
+    const kg = Math.max(...kgs), isLight = Loads.isLighterDay(entry) && !wasTooHard && !(lift === 'maxHang20mm' && armedOn(bm, date)), most = Math.max(kg, loads.at(-1)?.kg ?? kg);
+    loads.push({ date, isLight, isLogged: sets.some(ex => ex.actual?.kg != null), kg: isLight ? round(Math.min(most, withoutLighter(kg, bm.bodyweight))) : kg });
+  }
+  return loads;
+}
+const loadText = ({ kg, isLight }) => `${kgText(kg)}${isLight ? ' for a normal day' : ''}`;
+
+// The load that a Lighter day turns into this one: 15% of the added kilos came off, or a step where that is more.
+function withoutLighter(kg, bodyweight) {
+  return Math.max(kg / (kg < 0 ? 2 - Loads.LIGHTER : Loads.LIGHTER), (kg + LOAD_STEP * bodyweight) / (1 - LOAD_STEP));
 }
 
 // ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
@@ -547,12 +642,12 @@ function clampToBenchmark(value, baseMax) {
   return baseMax < 0 ? Math.min(value, baseMax) : value;
 }
 
-// ADR-0008 layoff-decay constants. App convention (like the readiness multipliers,
-// see docs/knowledge-gaps.md KG-C7) — direction is evidence-backed, exact numbers
-// are not. Permanent, not awaiting calibration (ADR-0020).
-const LAYOFF_GRACE_DAYS = 10;
-const LAYOFF_DECAY_PER_WEEK = 0.03;
-const LAYOFF_FLOOR = 0.85;
+// Time off (ADR-0031). App convention, like the readiness multipliers (KG-C7): the direction is
+// evidence-backed, the numbers are not. Permanent, not awaiting calibration (ADR-0020).
+const HOLD_AFTER_DAYS = 10; // no step up after more days than this (ADR-0008's grace window)
+const BREAK_MAX_STEPS = 4;  // 10% of all that is held
+const PAIN_SPELL_DAYS = 14; // more days with pain than this, and the loads come back step by step
+const WEEK_MAX_STEPS = 3.5; // the most above the load of a week earlier. Base to Build takes up to 3.3
 
 // ADR-0009 progression constants. +2.5% is the bottom of the verified "+2.5–10% once
 // targets hit" band (research § Strength), conservative for tendon-limited lifts.
@@ -578,8 +673,9 @@ const HOLD_PROGRESSION_REASONS = {
   taper: 'taper week — progression held (ADR-0007)',
   'early-cut': 'early volume cut — progression held (ADR-0022)',
   unanswered: 'no check-in without pain yet — progression held (ADR-0014)',
-  // Only resolveEffective can see these two, so it sets them itself (ADR-0023).
+  // Only resolveEffective can see these, so it sets them itself (ADR-0023).
   layoff: 'first time back at this session — progression held (ADR-0023)',
+  'after-lighter': 'first normal day after a Lighter one — progression held (ADR-0031)',
   lighter: 'Lighter check-in — progression held (ADR-0023)'
 };
 // Cause-neutral fallback for a bare `true` (or any unrecognised value): still a

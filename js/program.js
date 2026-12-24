@@ -172,7 +172,7 @@ const REPEATER_SETS_TWO_GRIPS = '2 sets per grip (half-crimp + open-crimp)';
 // ADR-0005 changes the load between sets by the seconds left. Shown only on a day whose load may
 // rise, because it would lift the load on a sore finger, a Lighter day or a recovery week as well.
 const BETWEEN_SETS = "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.";
-const BASE_REPEATERS = {
+export const BASE_REPEATERS = {
   name: '7/3 Repeaters',
   hang: '7s × 6 reps, 20mm edge',
   rest: '3s within / 3 min between sets',
@@ -1503,13 +1503,16 @@ const PRESCRIPTION_PASSES = [
     // ADR-0014: the readiness-trend signal's one-tap "accept" — an athlete-
     // triggered early volume cut, reusing the deload mechanism as a pass
     // rather than touching the phase-pattern's deload/retest flags. The guard
-    // is what makes it never double-cut an already-cut week.
+    // is what makes it never double-cut an already-cut week. The first week back
+    // from a break takes the same cut, if the athlete leaves its box ticked (ADR-0031).
     name: 'forced-volume-cut',
     when: (s, env) => !!env.overrides?.forceVolumeCut
       && !env.deload && env.phase !== 'taper' && !s.isRest && !s.isRetest,
-    apply: s => ({
+    apply: (s, env) => ({
       ...applyDeloadVolume(s),
-      deloadNote: 'Early volume cut — accepted from the readiness-trend signal (ADR-0014).'
+      deloadNote: env.overrides.forceVolumeCut.afterBreak
+        ? 'First week back after a break — fewer sets, same effort (ADR-0031).'
+        : 'Early volume cut — accepted from the readiness-trend signal (ADR-0014).'
     })
   },
   {
@@ -1945,7 +1948,7 @@ export const Program = {
   // Primary entry point: builds a session from a plan object and an ISO date string.
   // benchmarks (KG-A10, optional) — see prescribeForContext; also carries the
   // finger-tweak state (ADR-0017), read against the date. ADR-0014: reads
-  // settings.earlyVolumeCuts — [{from, to} ISO date ranges, to exclusive] —
+  // settings.earlyVolumeCuts — [{from, to, afterBreak?} ISO date ranges, to exclusive] —
   // an accepted readiness-trend signal cuts "the coming week's sessions"
   // (the ADR's words): the 7 days from acceptance, whatever the week
   // boundary, not the already-in-progress calendar week's index. The Base ramp
@@ -1965,7 +1968,7 @@ export const Program = {
     const start = ctx?.start ?? null;
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
       .filter(r => r && r.from && r.to);
-    const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
+    const forceVolumeCut = ctx && !ctx.outOfCycle ? cuts.find(r => dateISO >= r.from && dateISO < r.to) : null;
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched. Each is counted from the start
     // of its own date: the plan may have been extended since (ADR-0008). A week can run

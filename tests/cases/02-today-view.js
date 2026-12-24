@@ -825,6 +825,25 @@ test('[IB-132] a day logged before the plan changed shows its results where they
   });
 });
 
+test('[ADR-0031] a completed day keeps the loads that it showed, because those count as done', () => {
+  const MON = '2026-06-15';
+  onDay(MON, {}, root => {
+    const draw = maxHang20mm => { Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm, pullup1RM: 30 }); renderToday(root); };
+    const kg = () => root.querySelector('#ex-0-kg').value, reasons = () => root.querySelector('[data-ex="0"] [data-load-reason]').textContent;
+    draw(24);
+    const was = kg(), why = reasons();
+    root.querySelector('#markCompleted').click();
+    draw(24);
+    assertEq([kg(), reasons()], [was, why], 'the same page');
+    draw(40);
+    assertEq([kg(), Storage.getDay(MON).exercises[0].suggestedKg], [was, +was], 'a new max says nothing about what was done');
+    assert(reasons().includes(`Why ${was} kg?`) && /when you completed the day/.test(reasons()) && !/midpoint/.test(reasons()), reasons());
+    root.querySelector('#markPartial').click();
+    draw(40);
+    assert(+kg() > +was, 'not completed any more: the loads of now');
+  });
+});
+
 test('[IB-153] a day stays the session that was done on it, whatever is saved there after the plan changed', () => {
   const change = settings => Storage.setPlanSettings(Storage.activeId(), settings);
   const tap = (root, sel) => root.querySelector(sel).click();
@@ -987,7 +1006,7 @@ test('[IB-154] Today: a session that is only marked completed is no time off, un
     root.querySelector('#markCompleted').click();
     assertEq(Storage.getDay('2026-06-22').exercises.map(ex => ex.suggestedKg ?? null).slice(0, 3), [+shown, +root.querySelector('#ex-1-kg').value, null]);
     assertEq(kgOn('2026-06-29'), shown);
-    assert(/completed without numbers/.test(root.querySelector('[data-ex="0"]').textContent), 'and "Why … kg?" says so');
+    assert(!/first time back/.test(root.querySelector('[data-ex="0"]').textContent), 'and "Why … kg?" speaks of no time off');
     for (const field of ['[data-ex-notes="0"]', '#sessionNotes']) {
       const note = text => {
         setSelectedDate('2026-06-22');
@@ -1035,8 +1054,10 @@ test('[IB-167] a hang card invites more load only on a day whose load may rise',
   const flare = { ...days, '2026-06-25': pain(4) };
   assertEq(load(MONDAY, { days: flare }), most(11), 'nor within a phase');
   assertEq(load(MONDAY, { days: { ...flare, '2026-06-27': pain(1) } }), ['+8.5–13 kg', true], 'fine again');
-  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 2, soreness: 3, fatigue: 3 } } }), most(9.5), 'Lighter');
-  assertEq(load('2026-07-06', { days: { '2026-06-15': hung(11) } }), most(10.5), 'the first one after a break');
+  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 2, soreness: 3, fatigue: 3 } } }), most(9), 'Lighter');
+  assertEq(load('2026-07-06', { days: { '2026-06-15': hung(11) } }), most(9), 'the first one after a break');
+  const inBase = kg => hung(kg, { sessionId: 'mon-hangboard-base', phase: 'base' });
+  assertEq(load('2026-06-22', { days: { '2026-05-25': inBase(6), '2026-06-15': inBase(4.5) } }), most(6.5), 'and the next one, a step above it');
   assertEq(load('2026-07-13', { days: { '2026-07-06': hung(11) } }), most(11), 'a recovery week');
   assertEq(load(MONDAY, { days, today: { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } }), [null, false], 'asked to rest');
 });

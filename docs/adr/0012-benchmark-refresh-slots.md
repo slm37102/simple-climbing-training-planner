@@ -72,3 +72,7 @@ That page has no "Mark completed", so its day stayed partial in the Log for good
 The app only knew the dates of the plan as they are now. Whoever planned the next cycle right after the goal had no retest any more: until the new first Monday, Today said "Outside cycle". Now the plan remembers when the cycle before ended (`settings.previousEnd`), and the retest is offered on days 1 to 7 after that, up to the day before the next cycle starts. The card on top gives the new dates then. "Cycle Complete" doesn't come back, and nothing else shows the old end.
 
 `Program.newStart` works it out wherever a plan gets new dates: on Today, in Profile, and for a new plan from the wizard, which takes over from the plan in use. It keeps the last cycle that got to its end, so choosing another start before the first Monday loses nothing. A cycle that was given up earlier leaves no retest.
+
+## Addendum (2026-12-24) — not on the first day back after a break (ADR-0031)
+
+After more than two weeks without hangs the first ones are light, down to 3 kg where Build would have 11. The warm-up of the same session still built up to a max hang. So the Build-Monday micro-retest is left out on that day.
