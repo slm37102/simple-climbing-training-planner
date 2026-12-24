@@ -4,7 +4,7 @@
 // live in js/tweak-return.js; this file shows them and saves what they return.
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
-import { TweakReturn } from '../tweak-return.js';
+import { TweakReturn, CRIMP_DAYS } from '../tweak-return.js';
 import { today } from '../dates.js';
 import { flash, openScreen, screenHtml } from '../ui.js';
 import { RED_FLAGS, guideButton } from './guides.js';
@@ -27,7 +27,7 @@ export function tweakArmed(date = today()) {
 }
 
 // What the rules need to know about today. Every plan counts, for its log (the finger
-// doesn't start over when a new cycle does) and for where the return ends: the heaviest
+// doesn't start over when a new cycle does) and for where the cap stops: the heaviest
 // hang band asked for today, so switching to an easier plan can't uncap a harder one.
 function rampInputs(date) {
   const plans = Storage.listPlans();
@@ -53,6 +53,8 @@ export function applyPainCheckIn(date) {
   const cap = pctText(next.ceilingPct);
   if (next.endedAt) flash('Finger-tweak return finished — normal hangs are back', 4000);
   else if (state.endedAt) flash(`Finger-tweak return running again — hang cap ${cap}`, 4000);
+  else if (next.crimpAt) flash('Half-crimp is back, under the same cap', 4000);
+  else if (state.crimpAt) flash(`Hangs are open-hand again — hang cap ${cap}`, 4000);
   else flash(`Hang cap ${next.ceilingPct > state.ceilingPct ? 'raised' : 'back'} to ${cap}`, 2500);
   return true;
 }
@@ -68,6 +70,7 @@ function doesHtml() {
         <li>cap your hangs at ${pctText(Program.TWEAK_START_PCT)} of your max${kg == null ? '' : ` (${capText(kg)})`}, open-hand only</li>
         <li>switch off campus, max-hang tests and Thursday's hangs</li>
         <li>raise the cap by one point a week, as long as you keep logging clear pain check-ins</li>
+        <li>then bring half-crimp back first, and the rest after two hang Mondays in a row without pain</li>
         <li>leave your climbing and the number of sets alone, so keep those easy by feel</li>
       </ul>
       <p class="muted">The numbers are this app's convention, not a tested rule. This is not medical advice. ${guideLink()}</p>`;
@@ -177,7 +180,8 @@ export function beforeTweakHtml(date) {
   const state = TweakReturn.armedOn(benchmarks, today());
   if (!state || date >= state.armedAt) return '';
   const kg = TweakReturn.ceilingKg(benchmarks, state.ceilingPct);
-  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? Hang open-handed, capped at ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests, Thursday's hangs and hard crimps.</div>`;
+  const how = state.crimpAt ? 'Cap your hangs at' : 'Hang open-handed, capped at';
+  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? ${how} ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests, Thursday's hangs and hard crimps.</div>`;
 }
 
 // ===== Today's status card =====
@@ -189,18 +193,23 @@ export function tweakCardModel(date) {
   if (date !== today()) return null;
   if (benchmarks.fingerTweak?.endedAt === date) return redFlagSince() ? null : { finished: true };
   if (!tweakArmed(date)) return null;
-  const { ceilingPct } = benchmarks.fingerTweak;
+  const { ceilingPct, crimpAt } = benchmarks.fingerTweak;
   const inputs = rampInputs(date);
   return {
     ceilingPct,
+    crimpBack: !!crimpAt,
     kg: TweakReturn.ceilingKg(benchmarks, ceilingPct),
     exitPct: inputs.exitPct,
     ...TweakReturn.progress(benchmarks.fingerTweak, inputs)
   };
 }
 
-function statusHtml({ status, nextIso, flareIso, nextPct }) {
-  const step = nextPct == null ? 'ends the return' : `raises the cap to ${pctText(nextPct)}`;
+function statusHtml({ status, nextIso, flareIso, nextPct, crimpBack, row }) {
+  if (status === 'crimp') {
+    return `<p class="tweak-status">Half-crimp is back. So far ${row} of ${CRIMP_DAYS} pain-free hang Mondays in a row.</p>
+      <p>The rest comes back after the second one. Log your pain on each hang Monday: only a clear check-in (0–2, not worse this morning) counts, and pain on any day starts the count again.</p>`;
+  }
+  const step = crimpBack ? 'ends the return' : nextPct == null ? 'brings half-crimp back, under the same cap' : `raises the cap to ${pctText(nextPct)}`;
   if (status === 'log-pain') {
     return `<p class="tweak-status">Log your pain to progress the return.</p>
       <p>A clear check-in today (0–2, not worse this morning) ${step}.</p>`;
@@ -220,19 +229,22 @@ export function tweakCardHtml(model, painRow = '') {
       ${painRow}
     </div>`;
   }
-  const { ceilingPct, kg, exitPct } = model;
+  const { ceilingPct, kg, exitPct, nextPct, crimpBack } = model;
   return `<div class="card tweak-card" data-tweak-card>
     <h2>Finger-tweak return</h2>
     ${statusHtml(model)}
     ${painRow}
-    <p>Hangs are open-hand and capped at <b>${pctText(ceilingPct)} of your max</b>${
+    <p>Hangs ${crimpBack ? 'have their usual grips, still' : 'are open-hand and'} capped at <b>${pctText(ceilingPct)} of your max</b>${
       kg == null ? '. Set your bodyweight and max hang in Profile to see that in kg' : ` (${capText(kg)})`
-    }. Campus, max-hang tests and Thursday's hangs are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}.` : ''}</p>
+    }. Campus, max-hang tests and Thursday's hangs are off.${
+      nextPct == null ? '' : ` Instead of the step to ${pctText(exitPct)}, half-crimp comes back.`}${
+      crimpBack ? '' : ' Two hang Mondays in a row without pain then bring back the rest.'}</p>
     <details class="muted" data-fold="tweak return">
       <summary>About these numbers</summary>
-      The ${pctText(Program.TWEAK_START_PCT)} start and the one-point weekly step are this app's convention, not a tested
-      rule: nobody has measured a safe reload rate for a tweaked finger. Going open-hand is the part with real evidence
-      behind it. Trust the finger over the numbers, and get it checked if it isn't settling.
+      The ${pctText(Program.TWEAK_START_PCT)} start, the one-point weekly step and the two Mondays are this app's
+      convention, not a tested rule: nobody has measured a safe reload rate for a tweaked finger. Going open-hand is the
+      part with real evidence behind it. A plan from your physio beats all of it. Trust the finger over the numbers, and
+      get it checked if it isn't settling.
     </details>
     <div class="row" data-tweak-actions>
       ${guideButton('finger-tweak', 'Read the guide')}

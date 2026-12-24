@@ -265,6 +265,33 @@ test('[IB-009] no second hard fingerboard day while a return runs, and nothing l
   assert(Program.build(planOf({}, 'sport'), sat, BM).densityNote, 'fixture: this Saturday is cut');
 });
 
+// Half-crimp comes back before the rest (IB-045). A day goes by its own date, so the days before
+// it keep the open hand they were done with.
+test('[IB-045] once half-crimp is back, the hangs are the usual ones under the cap, and everything else stays off', () => {
+  const from = '2026-05-20'; // a Wednesday in wk3: every phase has hangs after it
+  const tested = { ...BM, history: [{ date: addIsoDays(START, -1), maxHang20mm: 20, pullup1RM: 30 }] };
+  const phases = new Set();
+  for (const focus of ['boulder', 'sport', 'hybrid']) {
+    for (let d = 0; d < 92; d++) {
+      const iso = addIsoDays(START, d), build = bm => Program.build(planOf({}, focus), iso, bm);
+      const free = build(tested), open = build(armedBm({}, tested)), crimp = build(armedBm({ crimpAt: from }, tested));
+      if (iso < from || !open.exercises?.some(ex => ex.kind === 'hangboard')) { assertEq(crimp, open, `${focus} ${iso}`); continue; }
+      phases.add(crimp.phase);
+      crimp.exercises.forEach((ex, i) => {
+        if (ex.kind !== 'hangboard') return assertEq(ex, open.exercises[i], `${focus} ${iso}`);
+        assertEq(ex, { ...free.exercises[i], sets: free.exercises[i].sets.replace('; ±2–5 kg between sets by margin', '') }, `${focus} ${iso}`);
+        assert(/half-crimp/.test(ex.grip), 'fixture');
+      });
+      assertEq(crimp.label, open.label);
+      assert(/half-crimp is back/.test(crimp.tweakNote) && /stay under the cap/.test(crimp.tweakNote), crimp.tweakNote);
+      assertEq(crimp.notes, open.notes.map(note => (note === open.tweakNote ? crimp.tweakNote : note)), 'in the same place');
+    }
+  }
+  assertEq([...phases], ['base', 'build', 'peak', 'taper']);
+  const at = iso => Loads.tweakCeilingFor({ exercise: HANG, dateISO: iso, benchmarks: armedBm({ ceilingPct: 0.91, crimpAt: from }) });
+  assertEq([at('2026-05-18'), at(BUILD_MON)], [{ pct: 0.91, kg: 11.5 }, { pct: 0.91, kg: 11.5 }]);
+});
+
 // Four texts list what a return switches off, and none of them reads it from the program.
 test('[IB-009] every text that lists what a return switches off names Thursday\'s hangs', () => {
   const said = (el, what) => assert(/campus, max-hang tests.*Thursday's hangs/i.test(el.textContent), `${what}: ${el.textContent.replace(/\s+/g, ' ').trim()}`);
@@ -273,6 +300,7 @@ test('[IB-009] every text that lists what a return switches off names Thursday\'
     said([...root.querySelectorAll('[data-tweak-card] > p')].pop(), 'the card');
     said(root.querySelector('[data-tweak-stop-ask]'), 'before stopping');
   });
+  onDay(BUILD_MON, { benchmarks: armedBm({ crimpAt: BUILD_MON }) }, root => said([...root.querySelectorAll('[data-tweak-card] > p')].pop(), 'the card with half-crimp back'));
   onDay('2026-06-19', { benchmarks: armedBm({ armedAt: '2026-06-19', lastRampIso: '2026-06-19' }) }, root => {
     setSelectedDate('2026-06-18'); renderToday(root);
     said(root.querySelector('[data-before-tweak]'), 'yesterday\'s Thursday, done late');
@@ -348,16 +376,19 @@ test('[IB-014] no max-hang test while armed: retest Monday, the post-goal retest
     assert(/finger-tweak return/i.test(ex.prescribed));
   });
   assert(armed.tweakNote);
+  const crimp = armedBm({ crimpAt: START }); // IB-045: nor once half-crimp is back
+  assertEq(Program.build(planOf(), RETEST_MON, crimp), armed);
 
   const postGoal = addIsoDays(START, 84); // goal day +1
   assertEq(Program.build(planOf(), postGoal, BM).sessionId, 'post-goal-retest', 'fixture');
   const off = Program.build(planOf(), postGoal, armedBm());
   assertEq(off.sessionId, 'out-of-cycle');
   assert(!off.isRetest);
+  assertEq(Program.build(planOf(), postGoal, crimp), off);
 
   const ctx = Program.resolveForSettings(planOf().settings, BUILD_MON);
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: BM, dateISO: BUILD_MON }), 'fixture: normally due');
-  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: armedBm(), dateISO: BUILD_MON }));
+  for (const benchmarks of [armedBm(), crimp]) assert(!Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: BUILD_MON }));
 });
 
 // ─── the ramp ─────────────────────────────────────────────────────────────
@@ -409,52 +440,130 @@ test('[IB-014] correcting a mis-tapped clear check-in takes the step back the sa
   assertEq(adv(stepped, [[d9, pain(6)]], d9), stepped);
 });
 
-test('[IB-014] it ends when the ceiling meets the phase band: 7 clear weeks to Build, 11 to Peak', () => {
+// A day with its hangs done. Half-crimp comes back before the rest, and the rest after two of
+// those in a row without pain (IB-045).
+const hung = (log = pain(1), actual = { kg: 11, rpe: 8.5, sets: 2, reps: 4 }) =>
+  ({ ...log, exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', actual }, { kind: 'pullup', name: 'Weighted pull-ups', actual: {} }] });
+
+test('[IB-045] where the ceiling meets the phase band, half-crimp comes back under the same cap: 7 clear weeks to Build, 11 to Peak', () => {
   for (const [exitPct, weeks] of [[0.92, 7], [0.96, 11]]) {
-    let state = st(), iso = A, n = 0;
-    while (!state.endedAt && n < 20) { iso = addIsoDays(iso, 7); n++; state = adv(state, [[iso, pain(0)]], iso, exitPct); }
-    assertEq(state.endedAt, iso);
+    let state = st(), before, iso = A, n = 0;
+    while (!state.crimpAt && n < 20) { before = state; iso = addIsoDays(iso, 7); n++; state = adv(state, [[iso, pain(0)]], iso, exitPct); }
     assertEq(n, weeks);
-    // Over from that day on, while the days it did cover keep the session they had.
-    const on = d => !!TweakReturn.armedOn({ fingerTweak: state }, d);
-    assertEq([addIsoDays(A, -1), A, addIsoDays(iso, -1), iso, addIsoDays(iso, 1)].map(on), [false, true, true, false, false]);
+    assertEq(state, { ...before, crimpAt: iso }, 'the grip changes, and nothing else on the same day');
+    assert(TweakReturn.armedOn({ fingerTweak: state }, iso), 'the return is still running');
   }
   // Peak → Taper lowers the band under a ceiling already above it: nothing is left
-  // to cap, so the next clear check-in ends it without waiting out the week.
+  // to cap, so the next clear check-in is enough, without waiting out the week.
   const late = st({ ceilingPct: 0.95, lastRampIso: addIsoDays(A, 70) });
   const d72 = addIsoDays(A, 72);
   assertEq(adv(late, [], d72, 0.94), late, 'still not without a check-in');
   assertEq(adv(late, [[addIsoDays(d72, -2), pain(4)], [d72, pain(0)]], d72, 0.94), late, 'nor in a week with pain');
-  assertEq(adv(late, [[d72, pain(0)]], d72, 0.94).endedAt, d72);
+  assertEq(adv(late, [[d72, pain(0)]], d72, 0.94), { ...late, crimpAt: d72 });
 });
 
-test('[IB-014] a painful correction on the day it finishes brings the return back', () => {
-  const d7 = addIsoDays(A, 7), d8 = addIsoDays(A, 8);
-  const last = st({ ceilingPct: 0.91 });
-  const done = adv(last, [[d7, pain(1)]], d7);
-  assertEq(done.endedAt, d7);
-  assertEq(adv(done, [[d7, pain(2)]], d7), done, 'another clear value that day changes nothing');
-  for (const log of [pain(4), pain(7), pain(1, false)]) {
-    const back = adv(done, [[d7, log]], d7);
-    assertEq(back.ceilingPct, 0.91);
-    assert(TweakReturn.armedOn({ fingerTweak: back }, d7), 'running again');
-    assertEq(adv(back, [[d7, pain(1)]], d7), done, 'and a clear value finishes it again');
+// The stage with half-crimp back, from a Monday on.
+const C = addIsoDays(A, 42), onC = n => addIsoDays(C, n);
+const cr = (over = {}) => st({ ceilingPct: 0.91, lastRampIso: addIsoDays(A, 35), crimpAt: C, ...over });
+const clearOn = n => [onC(n), pain(0)];
+
+test('[IB-045] the rest comes back after two pain-free hang Mondays in a row, on the next clear check-in', () => {
+  const two = [[C, hung()], [onC(7), hung()]];
+  assertEq(adv(cr(), two.slice(0, 1), C), cr(), 'the first Monday');
+  assertEq(adv(cr(), two.slice(0, 1).concat([clearOn(1)]), onC(1)), cr(), 'one is not enough');
+  assertEq(adv(cr(), two, onC(7)), cr(), 'the second one has to be over, because the morning after counts too');
+  assertEq(adv(cr(), two, onC(8)), cr(), 'and silence ends nothing');
+  const over = adv(cr(), [...two, clearOn(8)], onC(8));
+  assertEq(over, cr({ endedAt: onC(8) }));
+  // Over from that day on, while the days it did cover keep the session they had.
+  const on = d => !!TweakReturn.armedOn({ fingerTweak: over }, d);
+  assertEq([addIsoDays(A, -1), A, onC(7), onC(8), onC(9)].map(on), [false, true, true, false, false]);
+  // The phase does not matter any more: a heavier one only keeps the cap below its own range.
+  for (const exitPct of [0.92, 0.94, 0.96]) assertEq(adv(cr(), [...two, clearOn(8)], onC(8), exitPct), over, `exit ${exitPct}`);
+  assertEq(adv(cr(), [...two, clearOn(14)], onC(14)), cr({ endedAt: onC(14) }), 'a check-in on Mondays only is enough');
+});
+
+test('[IB-045] which Mondays count: hangs that were done, with a clear check-in that day, and no pain since', () => {
+  const ends = (...days) => { const last = days[days.length - 1][0]; return adv(cr(), days, last).endedAt === last; };
+  const mon = (n, day) => [onC(7 * n), day];
+  assert(ends(mon(0, hung()), mon(1, hung()), clearOn(8)), 'fixture');
+  const no = {
+    'hangs, but no check-in': hung({}), 'amber pain': hung(pain(4)), 'red pain': hung(pain(7)), 'worse this morning': hung(pain(0, false)),
+  };
+  for (const [what, day] of Object.entries(no)) {
+    assert(!ends(mon(0, hung()), mon(1, day), clearOn(8)), what);
+    assert(!ends(mon(0, hung()), mon(1, day), mon(2, hung()), clearOn(15)), `${what}: the count starts again`);
+    assert(ends(mon(0, day), mon(1, hung()), mon(2, hung()), clearOn(15)), `${what}: and two after it are enough`);
   }
-  assertEq(adv(done, [[d8, pain(7)]], d8), done, 'the day after, new pain needs a new start and its red-flag check');
+  const none = {
+    'a Monday off': pain(0), 'only a note on the hangs': { ...hung(pain(0), {}), exercises: [{ kind: 'hangboard', name: 'x', actual: {}, notes: 'skipped' }] },
+    'a hang test that was off': { ...pain(0), exercises: [{ kind: 'switched-off', name: 'Max-hang test — off', actual: {} }, { kind: 'pullup', name: 'x', actual: { kg: 15 } }] },
+  };
+  for (const [what, day] of Object.entries(none)) {
+    assert(!ends(mon(0, hung()), mon(1, day), clearOn(8)), `${what} is no hang Monday`);
+    assert(ends(mon(0, hung()), mon(1, day), mon(2, hung()), clearOn(15)), `${what}, and the row goes on after it`);
+  }
+  assert(ends(mon(0, hung()), mon(1, { ...hung(pain(1), {}), status: 'completed' }), clearOn(8)), 'marked completed, without numbers');
+  // Pain on any other day starts the count again, also when it is filled in later.
+  for (const n of [1, 3, 6]) assert(!ends(mon(0, hung()), [onC(n), pain(3)], mon(1, hung()), clearOn(8)), `pain ${n} days after the first`);
+  assert(!ends(mon(0, hung()), mon(1, hung()), [onC(8), pain(0, false)], clearOn(9)), 'worse the morning after the second');
+  // Two in a row are two in a row: from then on only pain can start the count again.
+  assert(ends(mon(0, hung()), mon(1, hung()), mon(2, hung({})), clearOn(15)), 'a third without a check-in');
+  assert(!ends(mon(0, hung()), mon(1, hung()), mon(2, hung(pain(4))), clearOn(15)), 'a third with pain');
+  // Open-handed Mondays from before don't count.
+  assert(!ends([onC(-7), hung()], mon(0, hung()), clearOn(1)));
+  // Two plans are one finger: hangs in one log, the check-in in the other.
+  const { readiness, ...noCheckIn } = hung();
+  assert(ends(mon(0, noCheckIn), mon(0, pain(0)), mon(1, pain(0)), mon(1, noCheckIn), clearOn(8)));
+  assert(!ends(mon(0, hung()), mon(0, pain(5)), mon(1, hung()), clearOn(8)), 'pain in either one is pain');
+  assert(!ends(mon(0, pain(5)), mon(0, hung()), mon(1, hung()), clearOn(8)), 'in any order');
 });
 
-test('[IB-014] it always ends: a year of weekly clear check-ins finishes from any ceiling, and pain never raises it', () => {
+test('[IB-045] hangs already done open-handed that day: half-crimp comes back the day after, and that Monday does not count', () => {
+  const due = cr({ crimpAt: undefined }), done = hung();
+  for (const day of [done, { ...pain(0), status: 'completed', exercises: hung(pain(0), {}).exercises }]) assertEq(adv(due, [[C, day]], C), { ...due, crimpAt: onC(1) });
+  assertEq(adv(due, [[C, pain(0)], [C, done]], C).crimpAt, onC(1), 'in the log of another plan as well');
+  assertEq(adv(due, [[onC(-7), done], [C, pain(0)]], C).crimpAt, C, "last week's hangs don't matter");
+  const later = cr({ crimpAt: onC(1) });
+  assertEq(adv(later, [[C, done], [onC(7), hung()], clearOn(8)], onC(8)), later);
+  assert(adv(later, [[onC(7), hung()], [onC(14), hung()], clearOn(15)], onC(15)).endedAt);
+});
+
+test('[IB-045] a painful correction takes back what the check-in brought that day: half-crimp, or the end', () => {
+  const due = cr({ crimpAt: undefined }), two = [[C, hung()], [onC(7), hung()]], d8 = onC(8), d9 = onC(9);
+  const back = adv(due, [[C, pain(1)]], C), over = adv(cr(), [...two, clearOn(8)], d8);
+  assertEq([back.crimpAt, over.endedAt], [C, d8], 'fixture');
+  assertEq([adv(back, [[C, pain(2)]], C), adv(over, [...two, [d8, pain(2)]], d8)], [back, over], 'another clear value changes nothing');
+  for (const log of [pain(4), pain(7), pain(1, false)]) {
+    assertEq(adv(back, [[C, log]], C), due, 'open-handed again, at the cap it had');
+    assertEq(adv(due, [[C, pain(1)]], C), back, 'and a clear value brings half-crimp back again');
+    assertEq(adv(adv(due, [[C, hung(pain(0))]], C), [[C, hung(log)]], C), due, 'also when it was to come the day after');
+    const running = adv(over, [...two, [d8, log]], d8);
+    assertEq(running, cr(), 'running again, still with half-crimp');
+    assertEq(adv(running, [...two, clearOn(8)], d8), over);
+  }
+  assertEq(adv(due, [[C, pain(4)], clearOn(1)], onC(1)), due, 'real pain that day: a week open-handed first');
+  assertEq(adv(back, [[onC(2), pain(7)]], onC(2)), back, 'pain on a later day only starts the count again');
+  assertEq(adv(over, [...two, clearOn(8), [d9, pain(7)]], d9), over, 'the day after the end, new pain needs a new start and its red-flag check');
+  // A return that finished under the old rule, on the day the app was updated.
+  assertEq(adv(st({ ceilingPct: 0.92, lastRampIso: C, endedAt: C }), [[C, pain(5)]], C), st({ ceilingPct: 0.91, lastRampIso: onC(-7) }));
+});
+
+test('[IB-014] it always ends: a year of pain-free hang Mondays finishes from any ceiling, and pain never raises it', () => {
   for (const exitPct of [0.92, 0.94, 0.96]) {
     for (let start = 85; start <= 97; start++) {
       let state = st({ ceilingPct: start / 100 }), iso = A, n = 0, last = state.ceilingPct;
+      const days = [];
       while (!state.endedAt && n < 52) {
         iso = addIsoDays(iso, 7); n++;
-        const hurt = adv(state, [[iso, pain(4)]], iso, exitPct);
-        assertEq(hurt, state, `pain moved the ceiling at ${last}`);
-        state = adv(state, [[iso, pain(2)]], iso, exitPct);
-        if (!state.endedAt) { assert(state.ceilingPct > last && state.ceilingPct < exitPct); last = state.ceilingPct; }
+        assertEq(adv(state, [...days, [iso, hung(pain(4))]], iso, exitPct), state, `pain moved something at ${last}`);
+        state = adv(state, [...days, [iso, pain(2)]], iso, exitPct);
+        days.push([iso, hung(pain(2))]);
+        if (!state.crimpAt) { assert(state.ceilingPct > last && state.ceilingPct < exitPct); last = state.ceilingPct; }
+        else assertEq(state.ceilingPct, last, 'the cap stays where it is once half-crimp is back');
       }
-      assertEq(state.endedAt, iso, `${start}% never reached ${exitPct}`);
+      assertEq(state.endedAt, iso, `${start}% never finished at ${exitPct}`);
+      assertEq(daysBetween(state.crimpAt, state.endedAt), 14);
     }
   }
 });
@@ -469,9 +578,26 @@ test('[IB-014] progress() says what the ceiling is waiting for, and what a clear
   assertEq(at([[A, pain(8)]], d3), { status: 'waiting', nextIso: d7, flareIso: null, nextPct: 0.86 });
   // Future-dated entries (another device's clock) say nothing about today.
   assertEq(at([[addIsoDays(d3, 2), pain(8)]], d3), { status: 'waiting', nextIso: d7, flareIso: null, nextPct: 0.86 });
-  // The last step ends it, and a ceiling already at the band has nothing to wait for.
+  // After the last step comes half-crimp, and a ceiling already at the band has nothing to wait for.
   assertEq(at([], d9, st({ ceilingPct: 0.91 })).nextPct, null);
   assertEq(at([], d3, st({ ceilingPct: 0.95 }), 0.94), { status: 'log-pain', nextIso: d3, flareIso: null, nextPct: null });
+});
+
+test('[IB-045] progress() counts the pain-free hang Mondays, and says from when a check-in ends the return', () => {
+  const at = (n, ...days) => TweakReturn.progress(cr(), { days, asOfIso: onC(n), exitPct: 0.92 });
+  const count = row => ({ status: 'crimp', row });
+  assertEq(at(0), count(0));
+  assertEq(at(0, [C, hung()]), count(1), 'counted the same day');
+  assertEq(at(3, [C, hung()], clearOn(3)), count(1));
+  assertEq(at(7, [C, hung()], [onC(7), hung({})]), count(1), 'hangs before the check-in: today can still be logged');
+  assertEq(at(8, [C, hung()], [onC(7), hung({})]), count(0), 'the day after, that is a Monday without a check-in');
+  assertEq(at(5, [C, hung()], [onC(5), pain(4)]), count(0), 'pain today shows at once');
+  assertEq(at(5, [C, hung()], [onC(6), pain(8)]), count(1), 'a date still to come says nothing about today');
+  const two = [[C, hung()], [onC(7), hung()]];
+  const over = status => ({ status, nextIso: onC(8), flareIso: null, nextPct: null });
+  assertEq(at(7, ...two), over('waiting'));
+  assertEq(at(8, ...two), over('log-pain'));
+  assertEq(at(21, ...two, [onC(14), hung()]), over('log-pain'), 'a third one changes nothing');
 });
 
 // ─── the signal ───────────────────────────────────────────────────────────
@@ -768,9 +894,9 @@ test('[IB-014] Today: the card shows the cap and what it is waiting for, and lab
   const due = armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' });
   onDay(BUILD_MON, { benchmarks: due }, root => {
     const card = root.querySelector('[data-tweak-card]');
-    assert(/85%/.test(card.textContent) && /6\.5 kg/.test(card.textContent) && /ends on its own at 92%/.test(card.textContent), card.textContent);
+    assert(/85%/.test(card.textContent) && /6\.5 kg/.test(card.textContent) && /Instead of the step to 92%, half-crimp comes back/.test(card.textContent), card.textContent);
     assert(/log your pain to progress the return/i.test(card.textContent));
-    assert(/convention/i.test(card.textContent), 'KG-C7: the numbers are disclosed as unvalidated');
+    assert(/start, the one-point weekly step and the two Mondays are this app's\s+convention/.test(card.textContent), 'KG-C7: the numbers are disclosed as unvalidated');
     assert(card.querySelector('[data-guide="finger-tweak"]'));
   });
   onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: BUILD_MON, lastRampIso: BUILD_MON }) }, root => {
@@ -782,11 +908,11 @@ test('[IB-014] Today: the card shows the cap and what it is waiting for, and lab
     const text = root.querySelector('[data-tweak-card]').textContent;
     assert(/13 Jun/.test(text) && /20 Jun/.test(text), `a hold names the pain day and when it lifts: ${text}`);
   });
-  // Above the phase's band already (Peak → Taper): "ends at 92%" beside "capped at 94%"
-  // would read as a mistake.
-  onDay(BUILD_MON, { benchmarks: armedBm({ ceilingPct: 0.94 }) }, root => {
+  // The next check-in is that step, also above the phase's band already (Peak → Taper): "the step
+  // to 92%" beside "capped at 94%" would read as a mistake.
+  for (const [ceilingPct, shown] of [[0.94, /94%/], [0.91, /91%/]]) onDay(BUILD_MON, { benchmarks: armedBm({ ceilingPct }) }, root => {
     const text = root.querySelector('[data-tweak-card]').textContent;
-    assert(/94%/.test(text) && !/92%/.test(text) && /ends the return/.test(text), text);
+    assert(shown.test(text) && !/92%/.test(text) && /brings half-crimp back, under the same cap/.test(text) && !/ends the return/.test(text), text);
   });
 });
 
@@ -799,8 +925,9 @@ test('[IB-014] Today: an assisted hanger is told the least help to use, not "up 
 
 test('[IB-014] Today: a check-in that finished the return can still be corrected that day', () => {
   // On the rest day the pain row sits in the return's own card, so that card has to stay.
+  const crimpAt = '2026-05-25', days = { [crimpAt]: hung(), '2026-06-01': hung() };
   for (const iso of [BUILD_MON, '2026-06-17']) {
-    onDay(iso, { benchmarks: armedBm({ ceilingPct: 0.91, lastRampIso: addIsoDays(iso, -7) }) }, root => {
+    onDay(iso, { benchmarks: armedBm({ ceilingPct: 0.91, lastRampIso: '2026-05-18', crimpAt }), days }, root => {
       const card = () => root.querySelector('[data-tweak-card]')?.textContent ?? 'no card';
       const campus = () => /Campus warmup/.test(root.textContent);
       root.querySelector('button[data-pain-pill][data-val="1"]').click();
@@ -810,12 +937,79 @@ test('[IB-014] Today: a check-in that finished the return can still be corrected
       const worse = root.querySelector('[data-pain-worse]');
       worse.checked = true; worse.dispatchEvent(new Event('change', { bubbles: true }));
       assert(/capped at 91%/.test(card()) && !campus(), `${iso}, running again: ${card()}`);
-      assert(!tweakState().endedAt && root.querySelector('[data-tweak-stop]'));
+      assert(!tweakState().endedAt && root.querySelector('[data-tweak-stop]') && /running again/.test(lastToast()), lastToast());
       assert(!root.querySelector('[data-signal-accept="painCheckIn"]'), 'so there is nothing to start');
     });
   }
   onDay('2026-06-16', { benchmarks: armedBm({ endedAt: BUILD_MON }) }, root =>
     assert(!root.querySelector('[data-tweak-card]') && root.querySelector('[data-tweak-start]'), 'the day after, it is simply over'));
+});
+
+const rxRow = (root, i, name) => [...root.querySelectorAll(`[data-ex="${i}"] .rx-row`)].find(r => r.textContent.trim().toLowerCase().startsWith(name))?.textContent ?? '';
+const tapPain = (root, value) => root.querySelector(`button[data-pain-pill][data-val="${value}"]`).click();
+const lastToast = () => [...document.querySelectorAll('.toast')].pop()?.textContent ?? '';
+
+test('[IB-045] Today: on the test Monday of a new cycle, the last check-in brings half-crimp back and not a max', () => {
+  const benchmarks = armedBm({ armedAt: addIsoDays(START, -49), ceilingPct: 0.91, lastRampIso: addIsoDays(START, -7) });
+  onDay(START, { benchmarks }, root => {
+    const card = () => root.querySelector('[data-tweak-card]').textContent;
+    assert(/open-hand/.test(rxRow(root, 0, 'grip')) && /Hangs are open-hand and capped at 91%/.test(card()), 'fixture');
+    tapPain(root, 0);
+    assertEq(tweakState(), { ...benchmarks.fingerTweak, crimpAt: START });
+    assert(!/Max 10s hang/.test(root.textContent), 'the first crimp hang after weeks open-handed must not be a max');
+    for (const i of [0, 1]) assert(/half-crimp \+ open-crimp/.test(rxRow(root, i, 'grip')), rxRow(root, i, 'grip'));
+    assert(/half-crimp is back/.test(root.querySelector('.deload-note')?.textContent ?? ''), 'and the session says so');
+    assert(/Half-crimp is back/.test(card()) && /0 of 2/.test(card()), card());
+    assert(/usual grips, still capped at 91% of your max \(up to 11\.5 kg added\)/.test(card()), card());
+    assert(!/open-hand|Instead of the step|then bring back/.test(card().split('About')[0]), 'and nothing of the first stage is left');
+    assert(/half-crimp/i.test(lastToast()) && /same cap/.test(lastToast()), lastToast());
+    tapPain(root, 4);
+    assertEq(tweakState(), benchmarks.fingerTweak, 'a corrected mis-tap takes it back');
+    assert(/open-hand/.test(rxRow(root, 0, 'grip')) && /open-hand/.test(lastToast()), lastToast());
+  });
+});
+
+test('[IB-045] Today: the card counts the pain-free hang Mondays, then a check-in the day after ends the return', () => {
+  const benchmarks = armedBm({ ceilingPct: 0.91, lastRampIso: RETEST_MON, crimpAt: BUILD_MON });
+  const second = '2026-06-22', days = { [BUILD_MON]: hung(), [second]: hung() };
+  const card = (iso, log) => { let text; onDay(iso, { benchmarks, days: log }, root => { text = root.querySelector('[data-tweak-card]').textContent.replace(/\s+/g, ' '); }); return text; };
+  assert(/1 of 2/.test(card('2026-06-17', days)), 'the second one is still to come');
+  assert(/0 of 2/.test(card('2026-06-20', { ...days, '2026-06-19': pain(4) })), 'after pain in between');
+  const monday = card(second, days);
+  assert(/From Tue 23 Jun, a clear pain check-in .* ends the return/.test(monday) && !/of 2/.test(monday), monday);
+  onDay('2026-06-23', { benchmarks, days }, root => {
+    assert(/A clear check-in today .* ends the return/.test(root.querySelector('[data-tweak-card]').textContent.replace(/\s+/g, ' ')));
+    tapPain(root, 0);
+    assertEq(tweakState(), { ...benchmarks.fingerTweak, endedAt: '2026-06-23' });
+    assert(/finished/.test(lastToast()) && /Finished today/.test(root.querySelector('[data-tweak-card]').textContent));
+    setSelectedDate('2026-06-25'); renderToday(root);
+    assert(/Thursday max hangs/.test(root.textContent) && !/finger-tweak/i.test(root.textContent), "and Thursday's hangs are back");
+  });
+});
+
+test('[IB-045] Today: hangs logged before the check-in keep their open hand, and the next Monday has half-crimp', () => {
+  onDay(BUILD_MON, { benchmarks: armedBm({ ceilingPct: 0.91, lastRampIso: RETEST_MON }) }, root => {
+    const kg = root.querySelector('#ex-0-kg');
+    kg.value = '11'; kg.dispatchEvent(new Event('change', { bubbles: true }));
+    tapPain(root, 1);
+    assertEq(tweakState().crimpAt, '2026-06-16', 'from the day after');
+    assert(/open-hand/.test(rxRow(root, 0, 'grip')) && root.querySelector('#ex-0-kg').value === '11', rxRow(root, 0, 'grip'));
+    assert(/0 of 2/.test(root.querySelector('[data-tweak-card]').textContent));
+    setSelectedDate('2026-06-22'); renderToday(root);
+    assert(/half-crimp \+ open-crimp/.test(rxRow(root, 0, 'grip')));
+  });
+});
+
+// The screen before a start, the card and the guide each say it in their own words.
+test('[IB-045] every text that says how a return ends names both steps', () => {
+  const said = (el, what) => { const text = el.textContent.replace(/\s+/g, ' ').trim(); assert(/half-crimp.*two hang Mondays in a row without pain/i.test(text), `${what}: ${text}`); };
+  onDay(BUILD_MON, {}, root => {
+    root.querySelector('[data-tweak-start]').click();
+    said(screenEl().querySelector('.tweak-does'), 'before starting');
+    screenEl().querySelector('[data-guide="finger-tweak"]').click();
+    said(guideEl(), 'the guide');
+  });
+  for (const ceilingPct of [0.85, 0.91]) onDay(BUILD_MON, { benchmarks: armedBm({ ceilingPct }) }, root => said(root.querySelector('[data-tweak-card]'), `the card at ${ceilingPct}`));
 });
 
 test('[IB-014] Today: a check-in on a page left open overnight cannot overwrite yesterday\'s', () => {
@@ -891,6 +1085,9 @@ test('[IB-014] Today: a missed day from before the return says what applies if i
   for (const iso of ['2026-06-09', '2026-06-12', '2026-06-14']) assertEq(noteOn(iso), null, `${iso}: a light, rest or optional day`);
   assertEq(noteOn('2026-06-18', { now: '2026-06-19' }), null, 'a day the return covers is capped already');
   assertEq(noteOn(BUILD_MON, { benchmarks: BM }), null, 'no return running');
+  // IB-045: with half-crimp back, the normal session is right about the grip.
+  const crimp = noteOn(BUILD_MON, { benchmarks: armedBm({ armedAt: '2026-06-16', lastRampIso: '2026-06-16', crimpAt: '2026-06-16' }) });
+  assert(/Cap your hangs at 85%.*up to 6\.5 kg added.*skip campus/.test(crimp) && !/open-handed/.test(crimp), crimp);
 });
 
 test('[IB-014] Today: a clear check-in steps the ceiling and the suggested load with it', () => {
@@ -929,7 +1126,7 @@ test('[IB-014] Today: pain logged in another plan still holds the ceiling', () =
   });
 });
 
-test('[IB-014] Today: with two plans on the go, the return ends at the heavier one\'s band', () => {
+test('[IB-014] Today: with two plans on the go, half-crimp comes back at the heavier one\'s band', () => {
   const tapInNewPlan = (oldPlan, settings) => { let state; onDay(PEAK_THU, { benchmarks: armedBm({ ceilingPct: 0.92, lastRampIso: addIsoDays(PEAK_THU, -1) }), settings }, root => {
     const old = Storage.getActivePlan();
     Storage.setActivePlan(Storage.addPlan({ name: 'Next cycle', anchorMode: 'startDate', startDate: '2026-07-06' }));
@@ -938,9 +1135,9 @@ test('[IB-014] Today: with two plans on the go, the return ends at the heavier o
     root.querySelector('button[data-pain-pill][data-val="1"]').click();
     state = tweakState();
   }); return state; };
-  assert(!tapInNewPlan({}).endedAt, 'the other plan is in Peak and still asks for 96%');
-  assertEq(tapInNewPlan({ archived: true }).endedAt, PEAK_THU, 'archived, it asks for nothing: Base ends at 92%');
-  assertEq(tapInNewPlan({}, { startDate: '2026-01-05' }).endedAt, PEAK_THU, 'nor does a cycle that is over');
+  assert(!tapInNewPlan({}).crimpAt, 'the other plan is in Peak and still asks for 96%');
+  assertEq(tapInNewPlan({ archived: true }).crimpAt, PEAK_THU, 'archived, it asks for nothing: in Base that is 92%');
+  assertEq(tapInNewPlan({}, { startDate: '2026-01-05' }).crimpAt, PEAK_THU, 'nor does a cycle that is over');
 });
 
 test('[IB-014] Today: the post-goal retest offers a start, and starting one takes its max hang away', () => {
@@ -954,7 +1151,8 @@ test('[IB-014] Today: the post-goal retest offers a start, and starting one take
 });
 
 test('[IB-092] Today: a return that finishes in the week after the goal brings the retest at once', () => {
-  onDay('2026-07-28', { benchmarks: armedBm({ armedAt: '2026-06-01', ceilingPct: 0.99, lastRampIso: '2026-07-20' }) }, root => {
+  const benchmarks = armedBm({ armedAt: '2026-06-01', ceilingPct: 0.95, lastRampIso: '2026-07-06', crimpAt: '2026-07-13' });
+  onDay('2026-07-28', { benchmarks, days: { '2026-07-13': hung(), '2026-07-20': hung() } }, root => {
     assert(!root.querySelector('[data-post-goal-retest]'), 'fixture: not during the return');
     root.querySelector('[data-pain-pill][data-val="0"]').click();
     assertEq(tweakState().endedAt, '2026-07-28', 'fixture');

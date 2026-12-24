@@ -1395,19 +1395,23 @@ function applyDynamicProblem(session, tweakReturn) {
 // Climbing is not reduced: nothing supports a number, and the athlete controls it
 // anyway. The note says so rather than letting the session look adjusted. It speaks
 // only for this pass, because a deload or a Lighter day may have cut the same session.
+//
+// crimpBack: the second stage (IB-045). The hangs have their usual grips and sets again, still
+// under the ceiling, and all the rest stays off.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-function applyTweakReturn(session, logged) {
+function applyTweakReturn(session, { logged, crimpBack }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
-      // The text must not contradict the note: no crimping, and no adding kg past the cap.
-      const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND).replace(ADD_BY_MARGIN, '');
+      // The text must not contradict the note: no adding kg past the cap, and no crimping yet.
+      const sets = ex.sets.replace(ADD_BY_MARGIN, '');
+      if (crimpBack) return { ...ex, sets };
       // Repeaters count their sets per grip, and one grip now does both grips' sets.
       const perGrip = ex.sets.includes(REPEATER_SETS_TWO_GRIPS) ? 2 : 1;
-      return { ...ex, grip: TWEAK_RETURN_GRIP, sets, prescribedSets: ex.prescribedSets * perGrip };
+      return { ...ex, grip: TWEAK_RETURN_GRIP, sets: sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND), prescribedSets: ex.prescribedSets * perGrip };
     }
     if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');
@@ -1417,7 +1421,9 @@ function applyTweakReturn(session, logged) {
   const has = kind => exercises.some(ex => ex.kind === kind);
   let tweakNote = null;
   if (has('hangboard')) {
-    tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
+    tweakNote = crimpBack
+      ? "Finger-tweak return — half-crimp is back. Still stay under the cap even if it feels easy, and hang open-handed if crimping hurts. It doesn't cut your sets, so stop early if the finger gets sore."
+      : "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
     tweakNote = 'Finger-tweak return — hang tests are off.'
       + (session.sessionId === 'mon-retest' ? " It doesn't scale down the hour of hard boulders: stay open-handed and skip hard crimps." : '');
@@ -1564,7 +1570,7 @@ const PRESCRIPTION_PASSES = [
     // would hand Saturday back its full volume for being injured.
     name: 'tweak-return-guard',
     when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
-    apply: (s, env) => applyTweakReturn(s, env.overrides.logged)
+    apply: (s, env) => applyTweakReturn(s, env.overrides)
   },
   {
     // ADR-0025: pain on a test page that has to stay. After the return, whose reason for
@@ -1816,8 +1822,8 @@ export const Program = {
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
-  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, crimpBack }: a
+  // finger-tweak return is running on this date (ADR-0017), and half-crimp is back. { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
@@ -1838,7 +1844,7 @@ export const Program = {
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
         if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
           let retest = buildPostGoalRetestSession(overrides?.logged);
-          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides.logged);
+          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
           if (overrides?.sore) retest = applySoreDay(retest, overrides);
           return finishSession(retest, null);
         }
@@ -1992,6 +1998,7 @@ export const Program = {
       sore: isSore(day),
       completed: day?.status === 'completed',
       tweakReturn,
+      crimpBack: tweakReturn && dateISO >= benchmarks.fingerTweak.crimpAt,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
@@ -2009,7 +2016,7 @@ export const Program = {
   // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands
   // the app already ships. It starts at the top of the Base intro band whatever the
   // phase, and ends on meeting the top of the current phase's own band. Base's top IS
-  // the start value, which would end a return on the day it began, so Base aims for
+  // the start value, which would bring half-crimp back on the day the return began, so Base aims for
   // Build's: the next band the finger has to meet. Between cycles there is no phase to
   // rejoin, so the highest band applies.
   TWEAK_START_PCT: BASE_MAX_INTRO.loadPctRange[1],

@@ -221,6 +221,34 @@ The tick is now saved, as the day in `flaggedAt` in `globalBenchmarks.fingerTwea
 
 The plan itself doesn't change, and the refusal screen says so. Taking hangs, campus and hard bouldering out until the check-up was considered and not picked: the app would need a plan without fingers for it. The reminder has no end date, because only a check-up can answer it.
 
+## Addendum (2026-12-24) — Half-crimp comes back first (IB-045)
+
+A return used to end all at once. The check-in that took the cap to the phase's own band brought back the crimp hangs, Thursday's hangs, campus and the max tests on the same day. An open hand hardly loads the pulley (§2), so that was its first real load in weeks. Simulated for 70 kg bodyweight and a max of +20 kg: a tweak in week 4 of a 12-week plan ended 62 days later, on the test Monday of the next one. The first crimp hang since the tweak was a max.
+
+**That check-in now starts a second stage.** One more date in the state, `crimpAt`, is the first day of it.
+
+1. **Half-crimp comes back, under the cap as it was.** The cap makes no step that day, so only the grip changes. The hangs have their usual grips and sets again.
+2. **Everything else stays off:** Thursday's hangs, campus and every max-hang test. The cap stays where it is, also when the next phase has a heavier band.
+3. **The return ends on the first clear check-in after two pain-free hang Mondays in a row.** That is a Monday with its hangs done and a clear check-in. The end is always on a later day, because the morning after tells how the finger took the second one.
+
+"Two" is an app convention, unvalidated (KG-C7 posture), and the card says so, next to the other two numbers. A plan from a physio beats it. With every Monday done, a return takes one to two weeks longer than before.
+
+| Question | Built | Why |
+|---|---|---|
+| Pain in this stage, on any day | The count starts again. Half-crimp stays, and the session says to hang open-handed if crimping hurts | The same as for the cap: pain holds the next step and takes none back |
+| A hang Monday without a check-in | The count starts again, unless there were two in a row already | Missing data never argues for more load (§5) |
+| A Monday without hangs, missed or in a retest week | It doesn't count, and the row goes on after it | It says nothing about the finger |
+| Hangs already done when the check-in comes | The stage starts the day after, and that Monday doesn't count | They were open-handed, and a day with something logged keeps its session |
+| Correcting that day's check-in, or real pain later that day | Clear to painful takes back what it brought, half-crimp or the end. Half-crimp then needs a clear check-in again, a week later at the earliest | As for a step of the cap |
+| Between cycles | It waits for the hang Mondays of the next plan, and the retest after the goal isn't offered | There is nothing to count, and that retest is a max hang |
+| A return from before this change | One that finished stays finished. One that runs gets the second stage | The older fields mean what they did |
+
+Where the text above says that a return ends at a band, half-crimp now comes back there.
+
+**Known limit.** The cap doesn't go down for the new grip, so the first half-crimp hangs get the phase's usual load, up to the cap. For the same climber that is 10.5 and 11.5 kg in Build, where the cap is 11.5 kg. What this stage takes away is the maximum, the second hard day and campus.
+
+Considered and not picked: only keeping the max tests off until two pain-free hang Mondays. That is the smaller rule, but it brings the crimp hangs, Thursday's hangs and campus back on one day, as before.
+
 ## Sources
 
 - [`return-from-tweak.md`](../return-from-tweak.md) — §1 pain gate (Silbernagel, EXTRAPOLATION), §2 grip mechanism (**VALIDATED**) and ladder (CONVENTION), §3 reload ramp (CONVENTION), §4 red flags. Evidence mapping: [`research/return-from-tweak-evidence.md`](../research/return-from-tweak-evidence.md).

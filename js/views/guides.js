@@ -43,7 +43,7 @@ const FINGER_TWEAK = `
     <li>Nobody knows how many days a finger needs. Go by the pain, not by the calendar.</li>
   </ul>
   <h2>What the app does</h2>
-  <p>A finger-tweak return caps your hangs, keeps them open-handed and switches off campus, max-hang tests and Thursday's hangs. The cap is an upper limit, so start lower if the finger asks for it. Your climbing and the number of sets stay as they are in the plan, so keep those easy by feel. The three steps are up to you.</p>
+  <p>A finger-tweak return caps your hangs, keeps them open-handed and switches off campus, max-hang tests and Thursday's hangs. Half-crimp comes back first, under the same cap, and the rest after two hang Mondays in a row without pain. The cap is an upper limit, so start lower if the finger asks for it. Your climbing and the number of sets stay as they are in the plan, so keep those easy by feel. The three steps are up to you.</p>
   <p class="muted">How sure is this? What the grip does to the pulley has been measured. The pain limits come from a study on the Achilles tendon. The steps, weeks and percentages are what coaches and therapists agree on, and nobody has tested them on tweaked fingers.</p>`;
 
 const CYCLE_REVIEW = `
