@@ -805,6 +805,15 @@ test('[IB-014] Today: the post-goal retest offers a start, and starting one take
   });
 });
 
+test('[IB-092] Today: a return that finishes in the week after the goal brings the retest at once', () => {
+  onDay('2026-07-28', { benchmarks: armedBm({ armedAt: '2026-06-01', ceilingPct: 0.99, lastRampIso: '2026-07-20' }) }, root => {
+    assert(!root.querySelector('[data-post-goal-retest]'), 'fixture: not during the return');
+    root.querySelector('[data-pain-pill][data-val="0"]').click();
+    assertEq(tweakState().endedAt, '2026-07-28', 'fixture');
+    assert(root.querySelector('[data-post-goal-retest]'));
+  });
+});
+
 test('[IB-014] Today: rest days and days between cycles show the card with a pain check-in of its own', () => {
   const benchmarks = armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' });
   for (const [iso, settings] of [['2026-06-17', {}], ['2026-06-17', { startDate: '2026-08-03' }], ['2026-07-29', {}]]) {
@@ -921,6 +930,57 @@ test('[IB-013] a return started after the test was logged keeps the page, and ne
   assert(inputVisibility(s.exercises[0]).none && /off/.test(s.exercises[0].name), 'the hang test is off');
   assert(/hang tests are off/.test(s.tweakNote) && !/boulder/.test(s.tweakNote), s.tweakNote);
   assert(/boulder test/.test(Program.build(planOf(), RETEST_MON, armedBm()).tweakNote), 'the end-of-Base retest has one');
+});
+
+test('[IB-092] REGRESSION: a return started on a test day leaves a logged result on the page, and it is saved', () => {
+  const enter = (root, sel, kg) => { const el = root.querySelector(sel); el.value = kg; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const cards = root => [...root.querySelectorAll('.acc-title')].slice(0, 2).map(el => el.textContent);
+  // The test that opens a cycle, the retest that ends Base, and the one after the goal.
+  for (const iso of [START, RETEST_MON, '2026-07-29']) for (const hangFirst of [true, false]) {
+    onDay(iso, {}, root => {
+      const [hang, pull] = cards(root), msg = `${iso}, ${hangFirst ? 'hang' : 'pull-up'} logged first`;
+      enter(root, hangFirst ? '#ex-0-kg' : '#ex-1-kg', hangFirst ? '23' : '37');
+      root.querySelector('[data-tweak-start]').click();
+      screenEl().querySelector('[data-tweak-none]').click();
+      assertEq(cards(root), [hangFirst ? hang : 'Max-hang test — off', pull], msg);
+      if (hangFirst) enter(root, '#ex-1-kg', '37');
+      assertEq([root.querySelector('#ex-0-kg')?.value ?? null, root.querySelector('#ex-1-kg').value], [hangFirst ? '23' : null, '37'], msg);
+      root.querySelector('[data-retest-benchmark]').click();
+      assertEq(Storage.get().benchmarks.history, [{ date: iso, maxHang20mm: hangFirst ? 23 : null, pullup1RM: 37, ...(iso === START && { cycleStart: true }) }], msg);
+      // After the goal the pain row is the return card's own, next to the results.
+      const errors = [], onError = e => errors.push(e.message);
+      window.addEventListener('error', onError);
+      root.querySelector('[data-pain-pill][data-val="4"]').click();
+      window.removeEventListener('error', onError);
+      const { readiness, exercises } = Storage.getDay(iso);
+      assertEq([errors, readiness.pain.value, exercises.slice(0, 2).map(ex => ex.actual.kg ?? null)], [[], 4, [hangFirst ? 23 : null, 37]], msg);
+      assertEq(cards(root), [hangFirst ? hang : 'Max-hang test — off', pull], `${msg}, then pain`);
+    });
+  }
+});
+
+test('[IB-092] a return switches off only what has no result yet, and its note and the title go by that', () => {
+  const armed = iso => armedBm({ armedAt: iso, lastRampIso: iso });
+  const build = (iso, results, focus) => {
+    const exercises = Program.build(planOf({}, focus), iso, BM).exercises.map(({ name, kind }, i) => ({ name, kind, actual: results[i] || {} }));
+    return Program.build({ ...planOf({}, focus), days: { [iso]: { status: 'partial', exercises } } }, iso, armed(iso));
+  };
+  const off = s => s.exercises.filter(ex => ex.kind === 'switched-off').map(ex => ex.name);
+  // Peak Thursday: limit boulders, then campus.
+  assertEq([off(build(PEAK_THU, [])), /campus/i.test(build(PEAK_THU, []).label)], [['Campus board — off'], false], 'fixture');
+  let s = build(PEAK_THU, [{ reps: 4 }, { reps: 5 }]);
+  assertEq([off(s), /campus/i.test(s.label)], [[], true]);
+  // A Base Thursday: its hangs stay, under the cap and open-handed like Monday's.
+  const thu = '2026-05-14';
+  assertEq([off(build(thu, [])).length, /^Max hangs/.test(build(thu, []).label)], [1, false], 'fixture');
+  s = build(thu, [{ kg: 6 }]);
+  assertEq([off(s), /^Max hangs/.test(s.label), s.exercises[0].grip], [[], true, 'open-hand']);
+  // With both hang results in, the note still tells the finger not to try for more.
+  s = build(RETEST_MON, [{ kg: 23 }, {}, {}, { done: true }]);
+  assertEq([off(s), /hang tests are off/.test(s.tweakNote)], [[], true]);
+  assertEq(off(build(RETEST_MON, [{ kg: 23 }])), ['Forearm repeater test — off']);
+  assertEq(off(build(RETEST_MON, [{}, {}, {}, { done: false }])), ['Max-hang test — off', 'Forearm repeater test — off'], 'un-ticked is no result');
+  assert(!/boulder/.test(build('2026-07-29', [{}, { kg: 37 }]).tweakNote), 'there is no boulder test after the goal');
 });
 
 test('[IB-013] Profile suggests no working pull-up load on the day the pull-up is tested', () => {

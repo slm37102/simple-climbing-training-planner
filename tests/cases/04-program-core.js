@@ -699,6 +699,8 @@ test('[IB-013] a first Monday that went by without its session hands the test to
   assertEq(idOn(WEEK2, { first: { ...opened, status: 'missed' } }), 'mon-cycle-test', 'opened, then marked missed');
   assertEq(idOn(WEEK2, { first: { status: 'completed', sessionId: 'readiness-rest-swap', exercises: [lift('skill', 'Drill', { done: true })] } }),
     'mon-cycle-test', 'swapped for a light day');
+  assertEq(idOn(WEEK2, { first: { status: 'partial', sessionId: 'readiness-rest-swap', exercises: [lift('hangboard', 'Max hangs (intro)', { kg: 5 })] } }),
+    'mon-hangboard-base', 'an ordinary Monday that was only stored as a light day (IB-092)');
   assertEq(idOn(WEEK2, { first: { ...opened, status: 'missed', exercises: [{ ...opened.exercises[0], notes: 'ill' }] } }), 'mon-cycle-test', 'a note is not a test');
   assertEq(idOn(WEEK2, { first: { ...opened, exercises: [...opened.exercises, lift('core', 'Core', { done: true })] } }), 'mon-cycle-test', 'only the core work was done');
   const hangsOnly = { status: 'partial', sessionId: 'mon-hangboard-base', exercises: [lift('hangboard', 'Max hangs (intro)', { kg: 5 }), lift('test', '1RM weighted pull-up')] };
@@ -1009,7 +1011,7 @@ const ALL_DAYS = Array.from({ length: 95 }, (_, i) => addIsoDays('2026-04-20', i
 function loggedBefore(old, dates, benchmarks = JUST_TESTED, readiness = null) {
   return Object.fromEntries(dates.map(iso => [iso, Program.build(old, iso, benchmarks, readiness)]).filter(([, s]) => s.exercises?.length)
     .map(([iso, s]) => [iso, { week: Program.resolveForSettings(old.settings, iso).weekIdx ?? null, sessionId: s.sessionId,
-      exercises: s.exercises.map(({ name, kind }) => ({ name, kind, actual: { sets: 3, rpe: 8 } })) }]));
+      exercises: s.exercises.map(ex => ({ name: ex.name, kind: ex.kind, actual: inputVisibility(ex).rpe ? { sets: 3, rpe: 8 } : { done: true } })) }]));
 }
 const pageOf = (plan, iso, ...rest) => [Program.resolveDay(plan, iso).weekIdx ?? null, Program.build(plan, iso, ...rest)];
 

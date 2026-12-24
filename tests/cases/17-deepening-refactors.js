@@ -319,3 +319,20 @@ test('Today: Missed status persists from the Today tab (Log is a read-only feed 
     assertEq(Storage.getDay('2026-05-18').status, 'missed');
   } finally { root.remove(); }
 });
+
+test('[IB-092] Today: the status buttons say what is stored, also after a change of mind', () => {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  sessionStorage.setItem('todaySelectedDate', '2026-05-18');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    const buttons = ['#markCompleted', '#markPartial', '#markMissed'];
+    for (const [i, marked] of [[0, '✓ Completed'], [2, '✗ Missed'], [0, '✓ Completed'], [1, undefined]]) {
+      root.querySelector(buttons[i]).click();
+      const said = buttons.map(id => root.querySelector(id).textContent);
+      assertEq(said.filter(text => /[✓✗]/.test(text)), marked ? [marked] : [], `${buttons[i]}: ${said}`);
+    }
+  } finally { root.remove(); }
+});

@@ -460,6 +460,35 @@ test('[IB-058] the log records the exercise that was on screen, and never rename
   });
 });
 
+test('[IB-092] REGRESSION: Peak Thursday keeps the intervals its reps were logged on, whatever the check-in says next', () => {
+  const thu = '2026-07-09', shown = root => [root.querySelector('[data-ex="0"] .acc-title').textContent, root.querySelector('#ex-0-reps').value];
+  const inCycleTab = root => {
+    renderCalendar(root);
+    root.querySelector(`[data-date="${thu}"]`).click();
+    return root.textContent.match(/30\/30 intervals|60\/60 intervals/g);
+  };
+  withToday(thu, { focus: 'sport' }, root => {
+    enterValue(root, '#ex-0-reps', '3');
+    checkIn(root, 3, 3, 3);
+    assertEq(shown(root), ['30/30 intervals', '3']);
+    assert(/stay ≤8\.5/.test(root.textContent), 'Lighter still eases what is left of it');
+    assertEq(inCycleTab(root), ['30/30 intervals']);
+  });
+  withToday(thu, { focus: 'sport' }, root => {
+    checkIn(root, 3, 3, 3);
+    enterValue(root, '#ex-0-reps', '18');
+    checkIn(root, 4, 4, 4);
+    assertEq(shown(root), ['60/60 intervals', '18']);
+    assert(/swapped 30\/30 lactic for 60\/60/.test(root.textContent), 'the page still says why it is not the 30/30');
+    assertEq(inCycleTab(root), ['60/60 intervals']);
+  });
+  // In Build the 60/60 is the session itself, so having it in the log means nothing there.
+  const build = days => Program.build({ focus: 'sport', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' }, days }, '2026-06-25');
+  const plain = build({});
+  assertEq(plain.sessionId, 'thu-6060-threshold', 'fixture');
+  assertEq(build({ '2026-06-25': { status: 'partial', sessionId: plain.sessionId, exercises: plain.exercises.map(ex => ({ name: ex.name, kind: ex.kind, actual: { reps: 20 } })) } }), plain);
+});
+
 test('[IB-058] Log averages the three wellness pills only, and only when all three were tapped', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
@@ -537,6 +566,101 @@ test('[IB-092] REGRESSION: a finished light day stays one, on Today and in the C
   });
 });
 
+test('[IB-092] REGRESSION: a day the app stored as a light day over logged work opens as the session that work belongs to', () => {
+  const titles = (date, day) => {
+    let seen;
+    withToday(date, { focus: 'hybrid', day }, root => {
+      seen = [dayTitle(root), root.querySelector('#ex-0-kg')?.value, root.querySelector('#ex-1-kg')?.value];
+      renderCalendar(root);
+      root.querySelector(`[data-date="${date}"]`).click();
+      seen.push(root.querySelector('.detail-title').textContent);
+    });
+    return seen;
+  };
+  const lift = (name, kind, actual = {}) => ({ name, kind, prescribed: '', actual, notes: '' });
+  const swapped = { status: 'partial', acceptedReadinessSwap: true, sessionFeel: 3, warmup: {}, cooldown: {} };
+  // An ordinary Monday: a hang, a poor check-in, the swap taken, the check-in corrected.
+  let seen = titles('2026-06-01', { ...swapped, week: 5, sessionId: 'readiness-rest-swap', readiness: { sleep: 4, soreness: 1, fatigue: 1, multiplier: 0 },
+    exercises: [lift('7/3 Repeaters', 'hangboard', { kg: 0 }), lift('Max hangs (intro)', 'hangboard', { kg: 5, rpe: 8 }), lift('Weighted pull-ups', 'pullup')] });
+  assert(!/Light/.test(seen[0]) && !/Light/.test(seen[3]), JSON.stringify(seen));
+  assertEq(seen.slice(1, 3), ['0', '5'], 'and the results are on their exercises');
+  // The retest Monday: there the swap did nothing, but was stored as accepted all the same.
+  seen = titles('2026-06-08', { ...swapped, week: 6, sessionId: 'mon-retest', status: 'completed', readiness: { sleep: 1, soreness: 1, fatigue: 1, multiplier: 0 },
+    exercises: [lift('Max 10s hang on 20mm edge', 'test', { kg: 24 }), lift('1RM weighted pull-up', 'test', { kg: 36 })] });
+  assertEq(seen, ['Re-test benchmarks', '24', '36', 'Re-test benchmarks']);
+});
+
+test('[IB-092] a tap on the chosen drill takes it back, and a day with nothing else logged follows the check-in again', () => {
+  const date = '2026-05-18', cards = root => [...root.querySelectorAll('.acc-title')].map(el => el.textContent);
+  withToday(date, { focus: 'hybrid' }, root => {
+    const drill = () => root.querySelector('[data-drill-pill="flagging"]:not([data-drill-slug="warmup"])');
+    const taken = () => Storage.getDay(date).exercises.filter(ex => ex.kind === 'skill').map(ex => ex.actual);
+    checkIn(root, 1, 1, 1);
+    swapOffer(root).click();
+    drill().click();
+    checkIn(root, 4, 4, 4);
+    assert(/Light/.test(dayTitle(root)), 'a drill is an entry, so the day stays the light day');
+    root.style.paddingBottom = '2000px'; // room to scroll
+    window.scrollTo(0, 500);
+    drill().click();
+    assert(/Hangboard/.test(dayTitle(root)), dayTitle(root));
+    assertEq(window.scrollY, 0, 'another session, so the page starts at its top');
+    // Stored as taken back, not removed: a key that is missing here would come back from another device.
+    assertEq(taken(), [{ drill: null, done: false }]);
+    checkIn(root, 1, 1, 1);
+    assert(/Light/.test(dayTitle(root)), 'the swap was accepted, and nothing is logged');
+    assertEq(taken(), [{ drill: null, done: false }], 'there once, on its own exercise');
+    checkIn(root, 4, 4, 4);
+    // From here on it is Monday's list, with the drill out of the way of the results.
+    enterValue(root, '#ex-1-kg', '6');
+    const day = Storage.getDay(date);
+    assertEq([day.sessionId, day.exercises.map(ex => ex.name)], ['mon-hangboard-base', [...cards(root), 'Skill drill (optional, no fingers)']]);
+    assertEq([day.exercises[1].actual, taken()], [{ kg: 6 }, [{ drill: null, done: false }]]);
+    renderLog(root);
+    root.querySelector('[data-log-toggle]').click();
+    assert(/6kg/.test(root.textContent) && !/Skill drill/.test(root.textContent), 'the log lists what was trained');
+  });
+});
+
+test('[IB-092] un-ticking "Done" takes the entry back too: the belayer answer and the light day are open again', () => {
+  const date = '2026-06-20'; // a Build Saturday, with optional climbing after the boulders
+  const box = root => root.querySelector('[data-optional-done]'), lead = root => root.querySelector('[data-belayer="yes"]');
+  withToday(date, { focus: 'hybrid' }, root => {
+    const extra = root.querySelector('[data-ex="1"] .acc-title').textContent;
+    box(root).click();
+    assert(lead(root).disabled, 'fixture: a ticked box is an entry');
+    box(root).click();
+    assert(!lead(root).disabled);
+    lead(root).click();
+    const cards = [...root.querySelectorAll('.acc-title')].map(el => el.textContent);
+    assert(!cards.includes(extra), 'fixture: another session');
+    enterValue(root, '#ex-0-reps', '3');
+    const { exercises } = Storage.getDay(date);
+    assertEq(exercises.map(ex => ex.name), [...cards, extra]);
+    assertEq([exercises[0].actual, exercises.at(-1).actual], [{ reps: 3 }, { done: false }]);
+  });
+  withToday(date, { focus: 'hybrid', day: SPENT }, root => {
+    box(root).click();
+    swapOffer(root).click();
+    assert(!/Light/.test(dayTitle(root)), 'fixture: something is logged');
+    box(root).click();
+    swapOffer(root).click();
+    assert(/Light/.test(dayTitle(root)), dayTitle(root));
+  });
+});
+
+test('[IB-092] a light day marked completed by mistake follows the check-in again once that is taken back', () => {
+  for (const button of ['#markPartial', '#markMissed']) withToday('2026-05-18', { focus: 'hybrid' }, root => {
+    checkIn(root, 1, 1, 1);
+    swapOffer(root).click();
+    root.querySelector('#markCompleted').click();
+    checkIn(root, 4, 4, 4);
+    assert(/Light/.test(dayTitle(root)), 'completed counts as trained');
+    root.querySelector(button).click();
+    assert(/Hangboard/.test(dayTitle(root)), `${button}: ${dayTitle(root)}`);
+  });
+});
+
 test('[IB-092] a session with something logged is not swapped, not even while its first result is being typed', () => {
   // Results are matched to exercises by position, so a max would end up under "mobility".
   withToday('2026-06-08', { day: SPENT }, root => {
@@ -546,5 +670,15 @@ test('[IB-092] a session with something logged is not swapped, not even while it
     assert(/Re-test/.test(root.querySelector('.display-title').textContent), root.querySelector('.display-title').textContent);
     assertEq([root.querySelector('#ex-0-kg').value, Storage.getDay('2026-06-08').exercises[0].actual.kg], ['24', 24]);
     assert(!swapOffer(root) && !Storage.getDay('2026-06-08').acceptedReadinessSwap);
+  });
+  // A pain check-in ends the typing as well, and the offer goes with it.
+  withToday('2026-06-01', { day: SPENT }, root => {
+    assert(swapOffer(root), 'fixture');
+    const rpe = root.querySelector('#ex-0-rpe');
+    rpe.focus(); rpe.select();
+    document.execCommand('insertText', false, '8');
+    root.querySelector('[data-pain-pill][data-val="1"]').click();
+    assertEq(Storage.getDay('2026-06-01').exercises[0].actual.rpe, 8);
+    assert(!swapOffer(root));
   });
 });

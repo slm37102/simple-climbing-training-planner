@@ -12,7 +12,7 @@ import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.j
 import { Replan, MAJOR_GAP_DAYS } from '../../js/replan.js';
 import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
-import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
+import { inputVisibility, repsLabel, actualHasResult, hasEntry, wasTakenBack, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
 import { renderToday } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
@@ -54,6 +54,17 @@ test('inputVisibility mobility/skill/antagonist-block/core → no inputs', () =>
 test('inputVisibility optional flag overrides → checkbox only', () => {
   const v = inputVisibility({ kind: 'test', optional: true });
   assertEq(v, { kg: false, sets: false, reps: false, rpe: false, optional: true, none: false });
+});
+
+test('[IB-092] what counts as an entry goes by the values: one that was taken back, or never made, is none', () => {
+  const has = (actual, notes) => hasEntry({ name: 'x', actual, notes });
+  for (const actual of [{ kg: 0 }, { rpe: 8 }, { done: true }, { drill: 'flagging', done: true }, { raw: '3x5' }, { kg: 5, done: false }]) assert(has(actual), JSON.stringify(actual));
+  for (const actual of [undefined, null, {}, { drill: null, done: false }, { done: false }, { kg: undefined }, { raw: '' }]) assert(!has(actual), JSON.stringify(actual));
+  assertEq([has({}, 'sore'), has({}, ''), has({}, null), has({ done: false }, 'sore'), hasEntry(undefined)], [true, false, false, true, false], 'a note is one');
+  const takenBack = (actual, notes) => wasTakenBack({ name: 'x', actual, notes });
+  assertEq([takenBack({ drill: null, done: false }), takenBack({ done: false }, ''), takenBack({}, null)], [true, true, true]);
+  assertEq([takenBack({}, ''), takenBack(undefined), wasTakenBack(undefined)], [false, false, false], 'never made');
+  assertEq([takenBack({ kg: 5 }, null), takenBack({ done: false }, 'sore')], [false, false], 'something else is still there');
 });
 
 // ─── Storage ──────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTakenBack, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -420,7 +420,9 @@ function keepUnderThumb(root, selector, redraw) {
   const open = new Map([...folds()].map(d => [d.dataset.fold, d.open]));
   redraw();
   for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
-  if (!control()) return; // gone with its card: that check-in ended the finger-tweak return
+  // Gone with what it was on: a drill that is taken back can end the light day. That is another
+  // page then, so start at its top.
+  if (!control()) return window.scrollTo(0, 0);
   window.scrollBy(0, control().getBoundingClientRect().top - top);
   control().focus({ preventScroll: true });
 }
@@ -471,25 +473,26 @@ function newDayGuard(root, date) {
   };
 }
 
-// A pain check-in can raise or clear a warning. Only the banners are redrawn for that, so
-// open cards are left alone, unless something further down is out of date as well:
-//   - the loads: pain holds their step up (ADR-0014, IB-100), and can move the ceiling of
-//     a finger-tweak return (ADR-0017)
-//   - a strength test, which pain takes off the page or puts back (ADR-0025), and the
-//     short hang test in the warm-up with it
-function afterPainCheckIn(root, page, control) {
-  const { session } = page;
-  const ceilingMoved = applyPainCheckIn(page.date);
-  const loadsMoved = suggestedLoads(page) !== page.loads;
+// Brings the page up to date after a tap that can change more than its own control. If the
+// page would be built differently now, it is drawn again. Otherwise only the banners are, so
+// that open cards are left alone.
+function refresh(root, page, control, isOld = false) {
+  const differs = () => !!page.session && JSON.stringify(buildPage(page.activePlan, page.date).content) !== page.content;
   keepUnderThumb(root, control, () => {
-    if (ceilingMoved || loadsMoved || session?.isRetest || session?.testNote || page.microRetestDay) {
-      renderToday(root);
-    } else {
-      const env = bannerEnv(page);
-      root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
-      wireTopBanners(root, env);
-    }
+    // End an edit first, as renderToday does. What was being typed can change the page too.
+    if (root.contains(document.activeElement)) document.activeElement.blur();
+    if (isOld || differs()) return renderToday(root);
+    const env = bannerEnv(page);
+    root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
+    wireTopBanners(root, env);
   });
+}
+
+// Pain raises or clears a warning. It can also hold a load's step up (ADR-0014, IB-100), take a
+// strength test off the page (ADR-0025), or move the ceiling of a finger-tweak return (ADR-0017).
+function afterPainCheckIn(root, page, control) {
+  const ceilingMoved = applyPainCheckIn(page.date);
+  refresh(root, page, control, ceilingMoved);
   if (ceilingMoved) return;
   // The pain row sits well below the banners, so say where the advice went if the top of it
   // is out of sight, or behind the app's header.
@@ -568,13 +571,6 @@ function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
   });
 }
 
-// All of a page's loads and the reasons for them, as the day's log stands now, to tell when
-// those on screen are old.
-function suggestedLoads(page) {
-  const dayLog = Storage.getDay(page.date) || {};
-  return JSON.stringify((page.session?.exercises || []).map((ex, i) => suggestionFor(ex, i, { ...page, dayLog })));
-}
-
 // What the banners decide from: the page's fixed facts plus the day's log and
 // signals, read fresh because the region also redraws by itself.
 function bannerEnv(page) {
@@ -592,7 +588,7 @@ function bannerEnv(page) {
         compDay: ctx.slot === 'goal'
       })
     : null;
-  return { ...page, dayLog, signals, loads: suggestedLoads(page) };
+  return { ...page, dayLog, signals };
 }
 
 function topBannersHtml(env) {
@@ -619,6 +615,30 @@ function wireTopBanners(root, env) {
 // turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
 function readinessForMultiplier(readiness) {
   return ['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null) ? readiness : null;
+}
+
+// What a day's page is made of, as its log and the benchmarks stand now. `content` is what
+// refresh() compares: the session, its warm-up, its loads with the reasons for them, and
+// how the day is marked (partial is what a first save fills in).
+function buildPage(activePlan, date) {
+  const dayLog = Storage.getDay(date) || {}, { benchmarks } = Storage.get();
+  const ctx = Program.resolveDay(activePlan, date);
+  const readiness = Loads.computeReadinessMultiplier(readinessForMultiplier(dayLog.readiness));
+  // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
+  // adapter is Program's (IB-032) — it owns the label vocabulary its
+  // readiness-gate pass matches on.
+  const readinessGateLabel = Program.readinessGateLabel(readiness.key);
+  const session = Program.build(activePlan, date, benchmarks, {
+    label: readinessGateLabel,
+    acceptRestSwap: dayLog.acceptedReadinessSwap === true
+  }, todayIso());
+  // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
+  // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
+  // gates; the view only supplies the day's context and the stored benchmarks.
+  const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog });
+  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier: readiness.multiplier }));
+  const routine = Warmup.forSession(session, { microRetest });
+  return { readiness, readinessGateLabel, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
 
 export function renderToday(root) {
@@ -713,29 +733,13 @@ export function renderToday(root) {
 
   const dayLog = Storage.getDay(date) || {};
   const readiness = dayLog.readiness || null;
-  const { multiplier, label: rdLabel, key: rdKey, avg: rdAvg } =
-    Loads.computeReadinessMultiplier(readinessForMultiplier(readiness));
-  // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
-  // adapter is Program's (IB-032) — it owns the label vocabulary its
-  // readiness-gate pass matches on.
-  const readinessGateLabel = Program.readinessGateLabel(rdKey);
-  const session = Program.build(activePlan, date, Storage.get().benchmarks, {
-    label: readinessGateLabel,
-    acceptRestSwap: dayLog.acceptedReadinessSwap === true
-  }, realToday);
+  const { readiness: { multiplier, label: rdLabel, avg: rdAvg }, readinessGateLabel, content } = buildPage(activePlan, date);
+  const { session, routine: { warmup, warmupKeys, cooldown, skillDrills } } = content;
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
 
-  // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
-  // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
-  // gates; the view only supplies the day's context and the stored benchmarks.
-  const micro = { ctx, benchmarks: Storage.get().benchmarks, dateISO: date };
-  const microRetest = Warmup.isMicroRetestDue({ ...micro, dayLog });
-  const { warmup, warmupKeys, cooldown, skillDrills } = Warmup.forSession(session, { microRetest });
-
   const env = bannerEnv({
-    activePlan, date, ctx, gap, readinessGateLabel, session, multiplier,
-    microRetestDay: Warmup.isMicroRetestDue(micro), // due but for today's pain, which can still change
+    activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
@@ -852,7 +856,7 @@ export function renderToday(root) {
   wireCycleComplete(root, activePlan);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
-  wire(root, date, session, ctx, multiplier, control => afterPainCheckIn(root, env, control));
+  wire(root, date, session, ctx, multiplier, env);
   wirePlanSwitcher(root, root);
 }
 
@@ -1119,11 +1123,10 @@ function howtoHtml(ex) {
 // Technique-drill picker (KG-A9 + addendum): a category-chip filter narrows a
 // (possibly long) drill list to one category at a time, with a pill per drill
 // in the active category and a "Focus" detail panel for whichever drill is
-// selected (defaults to the first, so there's always something to read even
-// before a tap). `slug` disambiguates DOM ids/data-attrs between the Tuesday
+// selected. `slug` disambiguates DOM ids/data-attrs between the Tuesday
 // exercise picker (slug = exercise index) and the warm-up embed (slug = 'warmup').
 function categoryPillsHtml(drills, selectedKey, slug) {
-  const selected = drills.find(d => d.key === selectedKey) || drills[0];
+  const selected = drills.find(d => d.key === selectedKey);
   const cats = DRILL_CATEGORIES.filter(c => drills.some(d => d.category === c.key));
   const activeCat = selected ? selected.category : cats[0]?.key;
   const chips = cats.map(c =>
@@ -1136,22 +1139,24 @@ function categoryPillsHtml(drills, selectedKey, slug) {
     return `<div class="pill-group drill-pills" role="group" aria-label="${c.name} drills" data-drill-cat-group="${c.key}" data-drill-slug="${slug}"${c.key === activeCat ? '' : ' style="display:none"'}>${pills}</div>`;
   }).join('');
   return `<div class="chip-row" role="tablist" aria-label="Drill category">${chips}</div>${groups}
-    <div class="howto" id="drill-focus-${slug}"><b>Focus</b>${selected ? selected.focus : ''}</div>`;
+    <div class="howto" id="drill-focus-${slug}">${drillFocusHtml(selected)}</div>`;
+}
+
+function drillFocusHtml(drill) {
+  return drill ? `<b>Focus</b>${drill.focus}` : 'Tap a drill to see what to focus on. Tap it again to take it back.';
 }
 
 function drillPickerHtml(i, ex, actual) {
-  const selectedKey = actual.drill || ex.drills[0].key;
-  return categoryPillsHtml(ex.drills, selectedKey, String(i));
+  return categoryPillsHtml(ex.drills, actual.drill, String(i));
 }
 
 // Thu/Sat warm-up embed — same category-chip/pill mechanism, but day-level
 // (dayLog.warmupDrill) rather than tied to an exercise index.
 function warmupDrillPickerHtml(drills, selectedKey) {
   if (!drills || !drills.length) return '';
-  const key = selectedKey || drills[0].key;
   return `<div class="warmup-drill-embed">
     <div class="section-label" style="margin-bottom:8px">Optional: focus on a drill</div>
-    ${categoryPillsHtml(drills, key, 'warmup')}
+    ${categoryPillsHtml(drills, selectedKey, 'warmup')}
   </div>`;
 }
 
@@ -1266,10 +1271,15 @@ function notesField(i, value, openByDefault) {
     <textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
 }
 
-function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
+// page: what the banners and refresh() go by. The retest after a goal has none.
+function wire(root, date, session, ctx, readinessMult, page = null) {
   function getOrInitDay() {
-    const cur = Storage.getDay(date) || {};
-    const logged = (cur.exercises || []).some(hasEntry) ? cur.exercises : [];
+    const cur = Storage.getDay(date) || {}, stored = cur.exercises || [];
+    // An exercise whose entry was taken back stays stored as well (wasTakenBack says why). One
+    // that this page doesn't have goes last, because results are matched by position.
+    const logged = stored.some(hasEntry) ? stored.slice(0, stored.findLastIndex(ex => !wasTakenBack(ex)) + 1) : [];
+    const takenBack = stored.slice(logged.length).filter(wasTakenBack), rest = session.exercises.slice(logged.length);
+    rest.push(...takenBack.filter(ex => !rest.some(({ name }) => name === ex.name)));
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
@@ -1293,7 +1303,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // save. That first save is usually a readiness tap, made before the gate has
       // acted, so a Lighter Peak-sport day would log its 60/60 as "30/30".
       // A changed belayer answer leaves only the hangs (ADR-0027), so add what comes after.
-      exercises: [...logged, ...session.exercises.slice(logged.length).map(ex => ({
+      exercises: [...logged, ...rest.map(ex => takenBack.find(({ name }) => name === ex.name) ?? ({
         name: ex.name, kind: ex.kind, optional: ex.optional,
         prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {}
       }))]
@@ -1323,7 +1333,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
           belayer: day.belayer === answer ? null : answer,
           // An earlier save (a check-in, a hang) stored the name of the session being left.
           // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
-          ...(day.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) })
+          ...(day.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) })
         });
       }
       renderToday(root);
@@ -1373,9 +1383,10 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     const d = getOrInitDay();
     const r = { ...d.readiness, pain: { ...(d.readiness?.pain || {}), ...patch } };
     persist({ readiness: r });
-    onPainCheckIn?.(control);
+    afterPainCheckIn(root, page, control);
   }
-  wirePainRow(root, persistPain);
+  // After a goal the only pain row is the finger-tweak card's, and that one saves for itself.
+  if (page) wirePainRow(root, persistPain);
 
   // ===== Technique-drill category chips (KG-A9 + addendum) =====
   // Chips only control which category's pill-group is visible — no persist.
@@ -1395,40 +1406,31 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   // ===== Technique-drill pills (closes KG-A9; warm-up embed is the addendum) =====
   // Picking a Tuesday-exercise drill both selects it and marks the exercise
   // done (no separate checkbox); picking a warm-up drill just records the
-  // choice on the day (dayLog.warmupDrill) — it doesn't gate anything.
+  // choice on the day (dayLog.warmupDrill) — it doesn't gate anything. A tap on
+  // the chosen one takes the choice back.
   root.querySelectorAll('button[data-drill-pill]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const slug = btn.dataset.drillSlug;
-      const key = btn.dataset.drillPill;
+      const slug = btn.dataset.drillSlug, ex = session.exercises[slug]; // none for the warm-up
+      const drill = btn.classList.contains('active') ? null
+        : (ex?.drills ?? WARMUP_DRILLS).find(d => d.key === btn.dataset.drillPill);
 
       root.querySelectorAll(`button[data-drill-pill][data-drill-slug="${slug}"]`).forEach(b => {
-        b.classList.remove('active'); b.setAttribute('aria-pressed', 'false');
+        const isChosen = !!drill && b === btn;
+        b.classList.toggle('active', isChosen); b.setAttribute('aria-pressed', isChosen);
       });
-      btn.classList.add('active'); btn.setAttribute('aria-pressed', 'true');
-
-      if (slug === 'warmup') {
-        const drill = WARMUP_DRILLS.find(d => d.key === key);
-        if (!drill) return;
-        const focusEl = root.querySelector('#drill-focus-warmup');
-        if (focusEl) focusEl.innerHTML = `<b>Focus</b>${drill.focus}`;
-        persist({ warmupDrill: key });
+      root.querySelector(`#drill-focus-${slug}`).innerHTML = drillFocusHtml(drill);
+      if (!ex) {
+        persist({ warmupDrill: drill?.key ?? null });
         return;
       }
 
-      const i = +slug;
-      const ex = session.exercises[i];
-      const drill = ex.drills.find(d => d.key === key);
-      if (!drill) return;
-
-      const focusEl = root.querySelector(`#drill-focus-${i}`);
-      if (focusEl) focusEl.innerHTML = `<b>Focus</b>${drill.focus}`;
-      const subEl = root.querySelector(`[data-ex="${i}"] .acc-sub`);
-      if (subEl) subEl.textContent = `✓ ${drill.name}`;
-
+      const actual = { drill: drill?.key ?? null, done: !!drill };
+      root.querySelector(`[data-ex="${slug}"] .acc-sub`).textContent = accSub(ex, actual);
       const d = getOrInitDay();
-      const cur = d.exercises[i] || { name: ex.name };
-      d.exercises[i] = { ...cur, actual: { ...asActualObj(cur.actual), drill: key, done: true } };
+      const cur = d.exercises[slug];
+      d.exercises[slug] = { ...cur, actual: { ...asActualObj(cur.actual), ...actual } };
       persist({ exercises: d.exercises });
+      if (!drill) refresh(root, page, `[data-drill-pill="${btn.dataset.drillPill}"][data-drill-slug="${slug}"]`);
     });
   });
 
@@ -1494,10 +1496,14 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     inp.setAttribute('data-default', '1');
     inp.closest('.stepper').classList.add('stepper-default');
   }
+  // Only when it changes: a tap on its button also ends the edit of a field, and would miss a
+  // button that is drawn again at that moment.
+  let boxContent = retestBenchmarkBtn(session, date);
   function refreshRetestBenchmarkBox(saved = false) {
     const box = root.querySelector('#retestBenchmarkBox');
-    if (!box) return;
     const content = retestBenchmarkBtn(session, getSelectedDate(), saved);
+    if (!box || content === boxContent) return;
+    boxContent = content;
     box.style.display = content ? '' : 'none';
     box.innerHTML = content;
   }
@@ -1538,6 +1544,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       const cur = d.exercises[i] || { name: session.exercises[i].name };
       d.exercises[i] = { ...cur, actual: { ...asActualObj(cur.actual), done: cb.checked } };
       persist({ exercises: d.exercises });
+      if (!cb.checked) refresh(root, page, `[data-optional-done="${i}"]`);
     });
   });
 
@@ -1591,21 +1598,14 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   const notes = root.querySelector('#sessionNotes');
   notes?.addEventListener('change', () => persist({ sessionNotes: notes.value || null }));
 
-  root.querySelector('#markCompleted')?.addEventListener('click', () => {
-    persist({ status: 'completed' });
-    const btn = root.querySelector('#markCompleted');
-    if (btn) btn.textContent = '✓ Completed';
-  });
-  root.querySelector('#markPartial')?.addEventListener('click', () => {
-    persist({ status: 'partial' });
-  });
   // Missed lives here now that the Log tab is a read-only feed — the
   // Calendar's missed-dot depends on this status being settable somewhere.
-  root.querySelector('#markMissed')?.addEventListener('click', () => {
-    persist({ status: 'missed' });
-    const btn = root.querySelector('#markMissed');
-    if (btn) btn.textContent = '✗ Missed';
-  });
+  for (const [button, status] of [['#markCompleted', 'completed'], ['#markPartial', 'partial'], ['#markMissed', 'missed']]) {
+    root.querySelector(button)?.addEventListener('click', () => {
+      persist({ status });
+      refresh(root, page, button);
+    });
+  }
   // On the box, not on root: root outlives every re-render, so a listener there
   // stacks, and one tap saved the retest once per render (IB-084). The box is
   // rebuilt each render; refreshRetestBenchmarkBox only swaps its contents.

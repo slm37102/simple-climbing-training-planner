@@ -611,6 +611,20 @@ test('[IB-013] the first Monday is a test page: saving both results sets the max
   } finally { p.root.remove(); }
 });
 
+test('[IB-092] REGRESSION: "Save as Benchmark" stays in place while a result is corrected, so the tap that ends the edit counts', () => {
+  const p = mountDay('2026-05-04');
+  try {
+    p.log(0, 23); p.log(1, 33);
+    const button = p.save();
+    p.log(0, 23.5);
+    assert(p.save() === button, 'a button drawn again between the touch and the click misses the tap');
+    button.click();
+    assertEq(savedMaxes(), [23.5, 33, 1]);
+    p.log(0, 24);
+    assert(p.save(), 'a result that changes after saving can be saved again');
+  } finally { p.root.remove(); }
+});
+
 test('[IB-013] in the next cycle the test replaces last cycle\'s loads: up when stronger, down when weaker', () => {
   const lastCycle = { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [
     { kind: 'hangboard', name: '7/3 Repeaters', actual: { rpe: 8 } },
@@ -733,6 +747,23 @@ test('[IB-092] on the Monday that opens Build, pain takes the short hang test ou
   } finally { p.root.remove(); }
 });
 
+test('[IB-092] REGRESSION: after every pain tap the page is the one a fresh start shows, also when a set is logged', () => {
+  const onScreen = root => root.textContent.replace(/\s+/g, ' ') + [...root.querySelectorAll('input')].map(i => i.value).join('|');
+  // The test that opens a cycle, the retest, the short hang test in a warm-up, and hangs on a Thursday.
+  for (const [iso, tested, hang] of [['2026-05-04', [], 1], ['2026-06-08', [[0, 15, 25]], 1], ['2026-06-15', [[0, 15, 25]], 0], ['2026-06-18', [[0, 15, 25]], 0]]) withToday(iso, () => {
+    const p = mountDay(iso, { tested });
+    const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), worse = () => p.root.querySelector('[data-pain-worse]').click();
+    try {
+      for (const [name, tap] of [['pain 4', () => pain(4)], ['a set', () => p.log(hang, 5)], ['pain 1', () => pain(1)], ['pain 5', () => pain(5)], ['pain 0', () => pain(0)], ['worse', worse], ['not worse', worse]]) {
+        tap();
+        const after = onScreen(p.root);
+        p.open(iso);
+        if (name !== 'a set') assertEq(after, onScreen(p.root), `${iso}, ${name}: the page is out of date`);
+      }
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-013] a first Monday that was missed puts the test on the next Monday\'s page', () => {
   const p = mountDay('2026-05-11');
   try {
@@ -789,9 +820,39 @@ test('[IB-092] REGRESSION: a pain tap leaves the pain row under the thumb, whate
         control().focus(); control().click();
         const moved = Math.round(control().getBoundingClientRect().top - top);
         assert(Math.abs(moved) <= 1, `${iso}: the row moved ${moved}px (page ${height} to ${p.root.offsetHeight}px)`);
-        assertEq(document.activeElement, control(), 'the keyboard stays there too');
+        assert(document.activeElement === control(), 'the keyboard stays there too');
       }
     } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-092] a pain check-in says where its advice is, if the top of it is out of sight or behind the header', () => {
+  withToday('2026-06-04', () => {
+    const p = mountDay('2026-06-04', { tested: [[0, 15, 25]] }), header = document.createElement('div');
+    header.className = 'app-header';
+    header.style.cssText = 'position:fixed;top:0;height:60px';
+    p.root.style.paddingBottom = '2000px'; // room to scroll, as on the app's own long page
+    const pill = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`), topOf = el => el.getBoundingClientRect().top;
+    const advice = () => p.root.querySelector('[data-signal-banner="painCheckIn"]');
+    // Taps pain 4 with the page scrolled so that the advice comes up at y. Is there a message?
+    const saidWithAdviceAt = y => {
+      pill(4).click();
+      const above = topOf(pill(4)) - topOf(advice());
+      pill(0).click();
+      window.scrollBy(0, topOf(pill(4)) - above - y);
+      document.querySelectorAll('.toast').forEach(el => el.remove());
+      pill(4).click();
+      assert(Math.abs(topOf(advice()) - y) <= 2, `fixture: the advice is at ${topOf(advice())}, not ${y}`);
+      return [...document.querySelectorAll('.toast')].some(el => /see the advice at the top/.test(el.textContent));
+    };
+    try {
+      assertEq([saidWithAdviceAt(-40), saidWithAdviceAt(30)], [true, false], 'without a header');
+      document.body.appendChild(header);
+      assertEq([saidWithAdviceAt(-40), saidWithAdviceAt(30), saidWithAdviceAt(90)], [true, true, false], 'the header hides the first 60 pixels');
+      document.querySelectorAll('.toast').forEach(el => el.remove());
+      pill(1).click();
+      assert(!document.querySelector('.toast'), 'clear of pain there is no advice to point at');
+    } finally { p.root.remove(); header.remove(); document.querySelectorAll('.toast').forEach(el => el.remove()); }
   });
 });
 

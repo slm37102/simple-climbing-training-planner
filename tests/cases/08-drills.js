@@ -59,6 +59,37 @@ test('[KG-A9 addendum] Warmup.forSession: skillDrills is the WARMUP_DRILLS subse
   assertEq(Warmup.forSession(tueSess).skillDrills, null, 'Tue light day has its own dedicated picker, not this one');
 });
 
+test('[IB-092] a drill picker shows what is stored: nothing until a tap, and a second tap takes it back', () => {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    // Tuesday's own exercise, and the picker in Thursday's warm-up.
+    for (const [iso, slug, stored] of [['2026-05-05', '1', day => day.exercises[1].actual], ['2026-05-07', 'warmup', day => ({ drill: day.warmupDrill, done: !!day.warmupDrill })]]) {
+      const pills = () => [...root.querySelectorAll(`[data-drill-pill][data-drill-slug="${slug}"]`)];
+      const seen = () => [...['.active', '[aria-pressed="true"]'].map(sel => pills().filter(b => b.matches(sel)).map(b => b.dataset.drillPill)),
+        /^Focus/.test(root.querySelector(`#drill-focus-${slug}`).textContent)];
+      const shows = (keys, msg) => {
+        assertEq(seen(), [keys, keys, keys.length > 0], `${iso}: ${msg}`);
+        renderToday(root);
+        assertEq(seen(), [keys, keys, keys.length > 0], `${iso}, opened again: ${msg}`);
+      };
+      sessionStorage.setItem('todaySelectedDate', iso);
+      renderToday(root);
+      const [first, other] = pills().map(b => b.dataset.drillPill), tap = key => pills().find(b => b.dataset.drillPill === key).click();
+      const line = () => root.querySelector('[data-ex="1"] .acc-sub').textContent, before = line();
+      shows([], 'nothing is chosen');
+      tap(first); shows([first], 'the first one');
+      tap(other); shows([other], 'another one');
+      assertEq(stored(Storage.getDay(iso)), { drill: other, done: true });
+      tap(other); shows([], 'taken back');
+      assertEq(stored(Storage.getDay(iso)), { drill: null, done: false });
+      assertEq(line(), before);
+    }
+  } finally { root.remove(); }
+});
+
 // ─── Warm-up CONTENT routing by real session type (IB-066) ──────────────────
 // The skillDrills test above pins the Thu/Sat drill *picker*, but nothing pins
 // the WARM-UP content: forSession appends HANGBOARD_PROGRESSION (the

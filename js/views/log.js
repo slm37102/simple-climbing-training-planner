@@ -6,7 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone } from '../exercise-inputs.js';
+import { isAnswerOnly, isEffort, isSessionDone, wasTakenBack } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
@@ -231,7 +231,7 @@ export function renderLog(root) {
       // Expanded detail
       const exRows = (e.exercises || []).map(x => {
         const actual = fmtActual(x.actual);
-        if (!x.name && !actual) return '';
+        if ((!x.name && !actual) || wasTakenBack(x)) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
           (actual ? `<span>: ${esc(actual)}</span>` : '') +

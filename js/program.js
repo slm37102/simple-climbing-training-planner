@@ -8,7 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { wasDone, wasTrained } from './exercise-inputs.js';
+import { actualHasResult, hasNumber, wasDone, wasTrained } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -1115,8 +1115,13 @@ function applyReadinessLighter(session) {
 // is), and it reuses an already-designed session rather than inventing
 // content. The shared SIXTY_SIXTY_EXERCISE constant (ADR-0010) means this
 // is byte-identical to whatever Build would prescribe that week.
+function lacticSwapped(session, env) {
+  const logged = env.overrides?.logged;
+  return session.sessionId === 'thu-3030-lactic'
+    && (logged ? logged.some(ex => ex.name === SIXTY_SIXTY_EXERCISE.name) : isLighter(env));
+}
+
 function applyPeakLacticSwap(session) {
-  if (session?.sessionId !== 'thu-3030-lactic') return null;
   const swapped = {
     sessionId: session.sessionId,
     label: session.label,
@@ -1195,6 +1200,9 @@ const CYCLE_TEST_FRESH_DAYS = 14;
 const CYCLE_HANG_TEST = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
 const CYCLE_PULLUP_TEST = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
 
+// Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
+// numbers on it: the app used to store the swap over a session that was already logged.
+const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(day.exercises || []).some(ex => hasNumber(ex?.actual));
 const testsOn = day => (day?.exercises || []).filter(ex => ex?.kind === 'test').map(liftOf);
 const isSore = day => checkIn(day) === 'flare';
 
@@ -1226,7 +1234,7 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
     const lifts = (first?.exercises || []).filter(liftOf), tests = lifts.filter(ex => ex.kind === 'test');
     // On a test page only the tests count, on an ordinary Monday either lift does. A Monday
     // that had no test because of pain or a light day still has it to come.
-    const putOff = !tests.length && (isSore(first) || first?.sessionId === 'readiness-rest-swap');
+    const putOff = !tests.length && (isSore(first) || wasLightDay(first));
     const done = first?.status === 'completed' || (tests.length ? tests : lifts).some(ex => wasDone(first, ex));
     if (done && !putOff) return null;
   }
@@ -1301,17 +1309,19 @@ function applyCycleTest(session, which) {
 // prescription has always carried as text nothing checked. So are the edge tests: a
 // 10s max hang is 100% of max, which would contradict the ceiling outright. And so is the
 // second hard fingerboard day: one is enough for a sore finger (ADR-0026). All of them keep
-// their place in the list, because logged actuals and notes are matched by index.
+// their place in the list, because logged actuals and notes are matched by index. One that
+// has a result already stays on the page, so that the result does, and can be saved.
 //
 // Climbing is not reduced: nothing supports a number, and the athlete controls it
 // anyway. The note says so rather than letting the session look adjusted. It speaks
 // only for this pass, because a deload or a Lighter day may have cut the same session.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-function applyTweakReturn(session) {
+function applyTweakReturn(session, logged) {
   const off = (name, then = '') => ({ kind: 'switched-off', name: `${name} — off`, prescribed: `Off during your finger-tweak return${then}` });
-  const exercises = session.exercises.map(ex => {
-    if (isThursdayHang(ex)) return off(ex.name, ' · one hard hang day a week until it has finished');
+  const exercises = session.exercises.map((ex, i) => {
+    const hasResult = actualHasResult(logged?.[i]?.actual);
+    if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
       // The text must not contradict the note: no crimping, and no adding kg past the cap.
       const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND).replace(ADD_BY_MARGIN, '');
@@ -1319,21 +1329,25 @@ function applyTweakReturn(session) {
       const perGrip = ex.sets.includes(REPEATER_SETS_TWO_GRIPS) ? 2 : 1;
       return { ...ex, grip: TWEAK_RETURN_GRIP, sets, prescribedSets: ex.prescribedSets * perGrip };
     }
+    if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');
     if (ex.edgeTest) return off(ex.optional ? 'Forearm repeater test' : 'Max-hang test', ' · retest once it has finished · your saved max stands until then');
     return ex;
   });
+  const has = kind => exercises.some(ex => ex.kind === kind);
   let tweakNote = null;
-  if (exercises.some(ex => ex.kind === 'hangboard')) {
+  if (has('hangboard')) {
     tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
     tweakNote = 'Finger-tweak return — hang tests are off.'
-      + (session.cycleStart ? '' : " It doesn't scale down the boulder test: stay open-handed and skip hard crimps.");
+      + (session.sessionId === 'mon-retest' ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
   // "Limit Bouldering + Campus" would promise what the session no longer has.
-  const label = session.label.replace(' + Campus', '').replace(THURSDAY_HANG_LABEL, '');
+  let { label } = session;
+  if (!has('campus')) label = label.replace(' + Campus', '');
+  if (!has('hangboard')) label = label.replace(THURSDAY_HANG_LABEL, '');
   return tweakNote ? { ...session, label, exercises, tweakNote } : session;
 }
 
@@ -1372,6 +1386,7 @@ function applyTweakReturn(session) {
 // (a deload cut must never touch Tuesday's antagonist block, and the readiness
 // gate has no climbing kinds to scale there).
 const acceptedRestSwap = env => !!env.overrides?.acceptRestSwap;
+const isLighter = env => ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel);
 
 const PRESCRIPTION_PASSES = [
   {
@@ -1436,13 +1451,12 @@ const PRESCRIPTION_PASSES = [
     // levers 'lighter' gets.
     name: 'readiness-gate',
     // A max test is never scaled, but it can be swapped like any other session (IB-092).
-    when: (s, env) => !s.isRest && (acceptedRestSwap(env)
-      || (!s.isRetest && ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel))),
+    when: (s, env) => !s.isRest && (acceptedRestSwap(env) || lacticSwapped(s, env) || (!s.isRetest && isLighter(env))),
     apply: (s, env) => {
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
-      return applyPeakLacticSwap(s) || applyReadinessLighter(s);
+      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s);
     }
   },
   {
@@ -1461,7 +1475,7 @@ const PRESCRIPTION_PASSES = [
     // would hand Saturday back its full volume for being injured.
     name: 'tweak-return-guard',
     when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
-    apply: s => applyTweakReturn(s)
+    apply: (s, env) => applyTweakReturn(s, env.overrides.logged)
   }
 ];
 
@@ -1708,6 +1722,7 @@ export const Program = {
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
+  // { logged }: the stored exercises of a day with something logged, or null (IB-092).
   // { retestOff }: a retest week whose Monday is not a retest.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -1718,10 +1733,12 @@ export const Program = {
       // out-of-cycle branch (both null-checked; a bare `{outOfCycle:true}`
       // caller shape still falls through to the generic message below).
       if (ctx && ctx.diffDays != null && ctx.totalDays != null) {
-        // Not offered during a finger-tweak return: it is a max-hang test (ADR-0017).
+        // Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One that
+        // was logged before the return started keeps its page.
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
-        if (postGoalOffset >= 0 && postGoalOffset <= 6 && !overrides?.tweakReturn) {
-          return finishSession(buildPostGoalRetestSession(), null);
+        if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
+          const retest = buildPostGoalRetestSession();
+          return finishSession(overrides?.tweakReturn ? applyTweakReturn(retest, overrides.logged) : retest, null);
         }
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
@@ -1858,16 +1875,17 @@ export const Program = {
     const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     const tweakReturn = !!armedOn(benchmarks, dateISO);
     const noRetest = retestOff({ plan, ctx, dateISO });
-    // "Swap for a light day" follows the check-in until something is logged. Results are
-    // matched to exercises by position, so from then on the day stays what it was logged as.
-    const day = plan?.days?.[dateISO];
-    const acceptRestSwap = wasTrained(day) ? day.sessionId === 'readiness-rest-swap'
+    // Results are matched to exercises by position, so once something is logged the day stays
+    // what it was logged as, whatever the check-in says next. `logged` is its exercises.
+    const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
+    const acceptRestSwap = logged ? wasLightDay(day)
       : readinessCtx?.label === 'suggestRest' && !!readinessCtx.acceptRestSwap;
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap,
+      logged,
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },

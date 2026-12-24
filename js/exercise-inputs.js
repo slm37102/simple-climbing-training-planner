@@ -81,9 +81,17 @@ export function isEffort(rpe) {
 
 // Has the athlete entered anything on this stored exercise? Looser than actualHasResult
 // on purpose (a note counts): a false here lets a save replace the exercise, and lets
-// program.js give the day another session (ADR-0025).
+// program.js give the day another session (ADR-0025). It goes by the values, because an
+// entry that was taken back leaves its key behind.
 export function hasEntry(ex) {
-  return !!ex?.notes || Object.keys(ex?.actual || {}).length > 0;
+  return !!ex?.notes || Object.values(ex?.actual || {}).some(v => v != null && v !== false && v !== '');
+}
+
+// Was the entry on this exercise taken back, like a drill that is no longer the chosen one? That
+// is stored as null or false. The key is never removed, because the sync of two devices reads a
+// missing one as "not entered here", and the entry would come back from the other device.
+export function wasTakenBack(ex) {
+  return !hasEntry(ex) && [ex?.notes, ...Object.values(ex?.actual || {})].some(v => v === null || v === false);
 }
 
 // A day where "Belayer today?" was answered (ADR-0027) or a signal was dismissed (ADR-0014)
@@ -119,10 +127,14 @@ export function isSessionDone(day) {
   return day?.status === 'completed' || !!day?.exercises?.some(ex => actualHasResult(ex?.actual));
 }
 
+// Did the athlete log a number? Every session has a field for one, except the light day.
+export function hasNumber(actual) {
+  return [actual?.kg, actual?.sets, actual?.reps, actual?.rpe].some(v => v != null);
+}
+
 // Returns true when an actual object has at least one logged value.
 export function actualHasResult(actual) {
   if (!actual || typeof actual !== 'object') return false;
-  return actual.kg != null || actual.sets != null || actual.reps != null ||
-    actual.rpe != null || actual.done === true ||
+  return hasNumber(actual) || actual.done === true ||
     (typeof actual.raw === 'string' && actual.raw.trim());
 }
