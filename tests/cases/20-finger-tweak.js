@@ -343,7 +343,7 @@ test('[IB-014] no max-hang test while armed: retest Monday, the post-goal retest
   assertEq(armed.exercises.length, free.exercises.length);
   armed.exercises.forEach((ex, i) => {
     const edgeTest = /hang on 20mm|repeater test/i.test(free.exercises[i].name);
-    if (!edgeTest) { assertEq(ex, free.exercises[i], 'pull-up and boulder tests stay'); return; }
+    if (!edgeTest) { assertEq(ex, free.exercises[i], 'the pull-up and boulder tests and the climbs stay'); return; }
     assert(inputVisibility(ex).none && !ex.optional, `${free.exercises[i].name} must be off`);
     assert(/finger-tweak return/i.test(ex.prescribed));
   });
@@ -1057,6 +1057,17 @@ test('[IB-013] a return started after the test was logged keeps the page, and ne
   assert(inputVisibility(s.exercises[0]).none && /off/.test(s.exercises[0].name), 'the hang test is off');
   assert(/hang tests are off/.test(s.tweakNote) && !/boulder/.test(s.tweakNote), s.tweakNote);
   assert(/boulder test/.test(Program.build(planOf(), RETEST_MON, armedBm()).tweakNote), 'the end-of-Base retest has one');
+});
+
+test('[IB-044] the return says how to climb the boulder test of a retest, but not when pain has taken that test off', () => {
+  // With the pull-up logged the page stays the retest, whatever the check-in says next.
+  const says = checkIn => {
+    const day = { sessionId: 'mon-retest', status: 'partial', ...checkIn, exercises: [{}, { actual: { kg: 32 } }] };
+    const s = Program.build({ ...planOf(), days: { [RETEST_MON]: day } }, RETEST_MON, armedBm());
+    return [s.exercises[2].name, /hang tests are off/.test(s.tweakNote), /boulder test/.test(s.tweakNote)];
+  };
+  assertEq(says({}), ['Max boulder grade today', true, true]);
+  assertEq(says(pain(4)), ['Max boulder grade today — off', true, false]);
 });
 
 test('[IB-092] REGRESSION: a return started on a test day leaves a logged result on the page, and it is saved', () => {
