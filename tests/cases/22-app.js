@@ -66,16 +66,18 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
       assert(it.doc.execCommand(value ? 'insertText' : 'delete', false, value), 'fixture: typing');
     },
     // As on an iPhone. A tap on a button leaves the focus in the field there, as click() does here, and
-    // a field that is taken off the page sends no event any more. Drawing the same page over itself
-    // keeps what was typed in its fields.
+    // a field that is taken off the page sends no event any more. In the new-plan wizard the same step
+    // comes up with what was typed in its fields the last time, even in another element.
     asOnIphone() {
       const { prototype } = it.win.Element, { get, set } = Object.getOwnPropertyDescriptor(prototype, 'innerHTML');
-      let removing = false, last;
+      const steps = new Map();
+      let removing = false;
       Object.defineProperty(prototype, 'innerHTML', { get, set(html) {
-        const typed = html === last ? [...this.querySelectorAll('input')].map(field => field.value) : [];
-        last = html;
+        const typed = (steps.get(html) ?? []).map(field => field.value);
         removing = true; set.call(this, html); removing = false;
-        this.querySelectorAll('input').forEach((field, i) => { if (i in typed) field.value = typed[i]; });
+        const fields = [...this.querySelectorAll('input')];
+        if (this.className === 'wizard') steps.set(html, fields);
+        fields.forEach((field, i) => { if (i in typed) field.value = typed[i]; });
       } });
       for (const type of ['change', 'blur', 'focusout']) it.win.addEventListener(type, e => { if (removing) e.stopImmediatePropagation(); }, true);
     },
@@ -311,6 +313,32 @@ test('[IB-135] a max below zero, and then the phone is locked: the question come
     it.typeOver('[data-bench-input="maxHang20mm"]', '-7');
     it.screen(false);
     assertEq([asked.length, maxes()[0]], [1, -7], 'from one below zero to the next there is no question');
+  });
+});
+
+test('[IB-141] a new-plan wizard that was cancelled leaves nothing in the next one, on an iPhone too', async () => {
+  const next = it => it.$('[data-ob="next"]').click();
+  const toTheName = it => { next(it); it.$('[data-cal-date]').click(); next(it); }; // from the maxes, over the schedule
+  const changes = {
+    'typed': it => it.typeOver('[data-max-input="bodyKg"]', '85'),
+    'stepped': it => it.$('[data-field="pullMaxKg"][data-max-step="+"]').click(),
+    'named': it => { toTheName(it); it.typeOver('#ob-name', 'Other'); }
+  };
+  for (const [what, change] of Object.entries(changes)) await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.asOnIphone();
+    const open = () => { it.$('#new-plan-btn').click(); next(it); next(it); };
+    open();
+    change(it);
+    it.$('[data-ob="cancel"]').click();
+    open();
+    assertEq([...it.doc.querySelectorAll('[data-max-input]')].map(field => field.value), ['20', '30', '70'], what);
+    toTheName(it);
+    assertEq(it.$('#ob-name').value, 'Hybrid 12wk', what);
+    next(it);
+    const { plans, activePlanId } = JSON.parse(localStorage.getItem('climb-planner:state'));
+    assertEq([maxes(), plans[activePlanId].name], [[20, 30, 70], 'Hybrid 12wk'], what);
   });
 });
 
