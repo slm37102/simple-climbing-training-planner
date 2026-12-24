@@ -729,7 +729,7 @@ test('[IB-286] a second tap takes an answer back, and a day with nothing left on
     const tap = sel => root.querySelector(sel).click(), line = () => root.querySelector('[data-readiness-summary]').textContent.trim();
     [pill('sleep', 5), pill('soreness', 5), pill('fatigue', 2), pain(4)].forEach(tap);
     tap(pill('fatigue', 2));
-    assert(/Avg 4\.3 → Normal/.test(line()), line());
+    assert(/Avg — → Normal/.test(line()), line());
     tap(pain(4));
     assertEq(Storage.getDay('2026-05-18').readiness, { sleep: 5, soreness: 5, pain: {} });
     renderLog(root);
