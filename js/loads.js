@@ -217,6 +217,8 @@ export const Loads = {
     // and says so if the last load was above the range. The max is then the thing to look at, but with
     // pain or during a finger-tweak return (ADR-0017) nothing may point at a max test.
     const reason = [base.conventionNote];
+    // The hang percentages come from climbing coaches, these don't (IB-039).
+    if (exercise.kind === 'pullup') reason.push('A general strength-training rule of thumb. If it feels wrong, trust your effort score.');
     const range = base.addedKgRange;
     if (!tweakCeiling && previousActualKg != null && previousActualKg > range[1]) {
       reason.push(`your last load was above this phase's range${isPain(holdProgression) ? '' : '. If it felt on target, your saved max may be out of date'}`);
