@@ -99,11 +99,14 @@ export function openRedFlagScreen({ onArmed } = {}) {
     flash('Finger-tweak return started', 2500);
     onArmed?.();
   });
-  // On a small phone the second half of a double tap can land on "None of these", before
-  // anyone has read the list.
-  const foot = dialog.querySelector('.wizard-foot');
-  foot.inert = true;
-  setTimeout(() => { foot.inert = false; }, 600);
+  outOfReach(dialog.querySelector('.wizard-foot'));
+}
+
+// For a moment. On a small phone the second half of a double tap can land on "None of these", before
+// anyone has read the list, and on the "yes" that stops a return.
+function outOfReach(el) {
+  el.inert = true;
+  setTimeout(() => { el.inert = false; }, 600);
 }
 
 // The manual way in, for a tweak that never got a pain value (often noticed on a rest
@@ -200,14 +203,16 @@ export function tweakCardHtml(model, painRow = '') {
 export function wireTweakCard(root, onStopped) {
   const card = root.querySelector('[data-tweak-card]');
   if (!card.querySelector('[data-tweak-stop]')) return; // finished
+  const yes = card.querySelector('[data-tweak-stop-yes]');
   const ask = on => {
     card.querySelector('[data-tweak-actions]').hidden = on;
     card.querySelector('[data-tweak-stop-ask]').hidden = !on;
     card.querySelector(on ? '[data-tweak-stop-no]' : '[data-tweak-stop]').focus();
+    outOfReach(yes);
   };
   card.querySelector('[data-tweak-stop]').addEventListener('click', () => ask(true));
   card.querySelector('[data-tweak-stop-no]').addEventListener('click', () => ask(false));
-  card.querySelector('[data-tweak-stop-yes]').addEventListener('click', () => {
+  yes.addEventListener('click', () => {
     save(TweakReturn.stop(Storage.get().benchmarks.fingerTweak, today()));
     flash('Finger-tweak return stopped', 2500);
     onStopped();

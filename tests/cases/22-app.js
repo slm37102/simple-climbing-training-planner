@@ -773,6 +773,18 @@ test('[IB-143] the page follows an entry made with "+" or typed, and quick taps 
     it.$('[data-tweak-stop-no]').click();
     assertEq(asks(), [false, true], 'and it can still be answered');
   });
+  // So does the red-flag screen, and the focus stays in it. It lies outside of the page.
+  await openApp({ at: '2026-12-07T19:00', prepare: tired('2026-12-07') }, async it => {
+    await it.drawn();
+    it.$('[data-ex="1"]').open = true;
+    it.typeOver('#ex-1-kg', '9');
+    it.$('#ex-1-kg').blur();
+    it.$('[data-tweak-start]').click();
+    const isIn = () => it.$('.wizard')?.contains(it.doc.activeElement);
+    assertEq([isIn(), !!it.$('[data-readiness-swap-banner]')], [true, true], 'fixture');
+    await until(() => !it.$('[data-readiness-swap-banner]'), 'the page without the offer');
+    assertEq(isIn(), true, 'or Page Down scrolls the page behind it');
+  });
   // On an iPhone the cursor stays in a field while a button is tapped.
   await openApp({ at: '2026-12-07T19:00', prepare: tired('2026-12-07') }, async it => {
     await it.drawn();

@@ -1596,9 +1596,9 @@ function wire(root, date, session, ctx, readinessMult, page) {
     later = setTimeout(function catchUp() {
       if (!field.isConnected) return;
       if (isTyping()) { later = setTimeout(catchUp, 400); return; }
-      const card = field.closest('[data-ex]'), hasFocus = root.contains(document.activeElement);
+      const card = field.closest('[data-ex]'), isNowhere = document.activeElement === document.body;
       followEntry(card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes');
-      if (!hasFocus) document.activeElement.blur(); // the tap was beside everything, so no frame around a title
+      if (isNowhere) document.activeElement.blur(); // the tap was beside everything, so no frame around a title
     }, 400);
   }));
 

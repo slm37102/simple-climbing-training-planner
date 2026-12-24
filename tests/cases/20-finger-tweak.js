@@ -888,10 +888,12 @@ test('[IB-014] Today: stopping asks once, then hands the normal plan back. The d
     const armed = () => !!TweakReturn.armedOn(Storage.get().benchmarks, BUILD_MON), campus = () => root.querySelector('[data-ex="2"]').textContent;
     root.querySelector('[data-tweak-stop]').click();
     assert(armed(), 'the first tap only asks');
+    const yes = root.querySelector('[data-tweak-stop-yes]');
+    assert(yes.inert, 'nor can the second half of a double tap, which lands on "yes" on a narrow phone');
     root.querySelector('[data-tweak-stop-no]').click();
     assert(armed());
     root.querySelector('[data-tweak-stop]').click();
-    root.querySelector('[data-tweak-stop-yes]').click();
+    yes.click();
     assertEq([armed(), tweakState().stoppedAt], [false, BUILD_MON]);
     assert(!root.querySelector('[data-tweak-card]'));
     assert(/campus/i.test(campus()) && !/finger-tweak/i.test(campus()));
