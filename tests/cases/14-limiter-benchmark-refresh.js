@@ -526,9 +526,33 @@ test('[IB-139] Profile: a bodyweight that no climber has is mistyped, so the old
     for (const value of ['7', '29.5', '715', '200.5']) assertEq(enter(value), ['70', 70, 'Not saved: check your bodyweight.'], value);
     for (const value of ['200', '30']) assertEq(enter(value), [value, Number(value), undefined]);
     assertEq(enter(''), ['', null, undefined]);
-    p.root.querySelector('[data-bench-step="+"][data-bench-field="bodyweight"]').click();
-    assertEq(field().value, '30', 'from an empty field "+" gave 0.5 kg');
+    // IB-157: "+" and "−" go through the same check. They used to jump to 30.
+    for (const sign of ['+', '-']) {
+      p.root.querySelector(`[data-bench-step="${sign}"][data-bench-field="bodyweight"]`).click();
+      assertEq([field().value, Storage.get().benchmarks.bodyweight, document.querySelector('.toast')?.textContent], ['', null, 'Not saved: check your bodyweight.'], `"${sign}" on an empty field`);
+    }
+    enter('30');
+    p.root.querySelector('[data-bench-step="-"][data-bench-field="bodyweight"]').click();
+    assertEq(field().value, '30');
   } finally { p.root.remove(); }
+});
+
+test('[IB-157] a stored bodyweight that no climber has counts as not set', () => {
+  for (const wrong of [7, 0, -5, 715, '70', 'abc']) {
+    const p = mountProfile({ bodyweight: wrong, maxHang20mm: 24, pullup1RM: 40 });
+    try {
+      assertEq(Storage.get().benchmarks.bodyweight, null, String(wrong));
+      assertEq(Storage.get().benchmarks.maxHang20mm, 24, 'the rest stays');
+      Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+      setSelectedDate('2026-06-15');
+      renderToday(p.root);
+      assertEq(p.root.querySelector('#ex-0-kg').value, '', `${wrong}: no load worked out with it`);
+      assert(/Set your bodyweight in Profile/.test(p.root.querySelector('[data-ex="0"]').textContent), `${wrong}: the page asks for it`);
+      Storage.setGlobalBenchmarks({ bodyweight: 70 });
+      renderToday(p.root);
+      assertEq(p.root.querySelector('#ex-0-kg').value, '14.5');
+    } finally { p.root.remove(); }
+  }
 });
 
 test('[IB-144] Profile: a plan length that is not possible is saved as the nearest one, and the page says which', () => {

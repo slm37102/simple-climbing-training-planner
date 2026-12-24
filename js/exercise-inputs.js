@@ -81,6 +81,12 @@ export function isEffort(rpe) {
   return rpe >= 1 && rpe <= 10;
 }
 
+// The loads are shares of bodyweight plus added kilos. Half a number, like the 7 of 70, would make the
+// hangs about 11 kg heavier. And a browser in English leaves out the comma of 71,5, which makes it 715.
+export function isBodyweight(kg) {
+  return Number.isFinite(kg) && kg >= 30 && kg <= 200;
+}
+
 // Is this exercise off, because of a finger-tweak return (ADR-0017) or pain (ADR-0025)?
 export function isOff(ex) {
   return ex?.kind === 'switched-off';

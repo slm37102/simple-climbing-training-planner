@@ -141,13 +141,32 @@ test('[IB-139] the wizard does not go on with a bodyweight below 30 kg', () => {
     w.next(); w.back();
     w.set('bodyKg', 6);
     w.click('[data-max-step="+"][data-field="bodyKg"]');
-    assertEq(w.input('bodyKg').value, '30');
-    w.set('bodyKg', 6);
+    assertEq(w.input('bodyKg').value, '7', 'IB-157: no jump to a number that gets through');
     w.next();
     assertEq([w.step(), w.input('bodyKg').value], ['3', '68']);
     w.set('hangAddKg', -35);
     w.click('[data-max-step="-"][data-field="hangAddKg"]');
     assertEq(w.input('hangAddKg').value, '-36', 'the maxes have no such limit');
+  } finally { document.querySelector('.wizard')?.remove(); }
+});
+
+test('[IB-157] the wizard does not go on with an old number when its field was emptied', () => {
+  const w = openAtMaxes({ bodyweight: 68, maxHang20mm: 12, pullup1RM: 25 });
+  try {
+    for (const [field, was] of [['bodyKg', '68'], ['hangAddKg', '12'], ['pullMaxKg', '25']]) {
+      document.querySelectorAll('.toast').forEach(el => el.remove());
+      w.set(field, '');
+      w.next();
+      assertEq([w.step(), w.input(field).value], ['3', was], `${field}: it is back in the field first`);
+      assert(/not a number/.test(document.querySelector('.toast')?.textContent), field);
+      const button = sign => `[data-max-step="${sign}"][data-field="${field}"]`, step = +w.wiz.querySelector(button('+')).dataset.stepAmount;
+      w.set(field, '');
+      w.click(button('+'));
+      assertEq(w.input(field).value, String(+was + step), `${field}: "+" goes on from it, not from zero`);
+      w.click(button('-'));
+    }
+    w.next();
+    assertEq(w.step(), '4');
   } finally { document.querySelector('.wizard')?.remove(); }
 });
 

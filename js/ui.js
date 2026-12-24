@@ -1,4 +1,5 @@
 // Shared UI helpers used across multiple views.
+import { isBodyweight } from './exercise-inputs.js';
 
 // Messages stand one above the other. Their place is there from the start, because a screen reader
 // only says what is added to one that it knows.
@@ -53,12 +54,9 @@ export function confirmBelowZero(field, before, after) {
   return confirm(`${name}: ${after} kg\n\nBelow zero means assisted — you need help to ${need}. Is that right?`);
 }
 
-// The loads are shares of bodyweight plus added kilos. Half a number, like the 7 of 70, would take
-// about 17 kg of help away from the hangs. And a browser in English leaves out the comma of 71,5,
-// which makes it 715. False means it is not a climber's bodyweight: don't save it.
-export const MIN_BODYWEIGHT = 30, MAX_BODYWEIGHT = 200;
+// False means it is not a climber's bodyweight: don't save it.
 export function checkBodyweight(kg) {
-  if (kg == null || (kg >= MIN_BODYWEIGHT && kg <= MAX_BODYWEIGHT)) return true;
+  if (kg == null || isBodyweight(kg)) return true;
   flash('Not saved: check your bodyweight.');
   return false;
 }

@@ -4,7 +4,7 @@ import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, addedKg } from '../ui.js';
+import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -568,8 +568,7 @@ export function renderProfile(root) {
         if (justDeclined === field) return;
         const amount = parseFloat(btn.dataset.stepAmount);
         const dir = btn.dataset.benchStep === '+' ? 1 : -1;
-        const next = (Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0) + dir * amount;
-        saveBench(field, field === 'bodyweight' ? Math.max(MIN_BODYWEIGHT, next) : next);
+        saveBench(field, (Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0) + dir * amount);
       });
     });
     root.querySelectorAll('[data-bench-input]').forEach(inp => {

@@ -1,6 +1,6 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
-import { hasEntry, hasNumber } from './exercise-inputs.js';
+import { hasEntry, hasNumber, isBodyweight } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -521,14 +521,15 @@ export const Storage = {
   setLocalOnly(on) { write(LOCAL_ONLY_KEY, on ? '1' : '0'); },
 
   // Returns state with convenience accessors for the active plan so legacy
-  // callers that destructure { settings, benchmarks, days } continue working.
+  // callers that destructure { settings, benchmarks, days } continue working. A bodyweight that can't
+  // be right (from a backup, or an older version on another device) reads as not set: no loads from it.
   get() {
-    const s = this._current();
+    const s = this._current(), bm = s.globalBenchmarks;
     const ap = s.plans[s.activePlanId] || Object.values(s.plans)[0];
     return {
       ...s,
       settings:   ap?.settings,
-      benchmarks: state.globalBenchmarks,
+      benchmarks: isBodyweight(bm.bodyweight) ? bm : { ...bm, bodyweight: null },
       days:       ap?.days,
     };
   },
