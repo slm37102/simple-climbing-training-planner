@@ -112,3 +112,22 @@ Pinned by the `[IB-186]` case in `tests/cases/17-deepening-refactors.js`.
 Built on a recommendation. It goes live only with the athlete's yes.
 
 The question asks for pain in a finger or an elbow, but the red advice named only the exercises that load the fingers. Someone with a sore elbow could follow it to the letter and still do the heavy pull-ups below it. The advice now ends with "If it is your elbow, skip the pull-ups too." It stays advice: nothing is taken off the page, and the app doesn't ask which of the two it is, because the answer would change nothing but this sentence.
+
+## Addendum (2026-12-24) — the hardest climbs at each test (IB-044)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+The goal is a grade, but the app never stored one that was climbed. "No improvement" went by the hang and the pull-up alone. The retest that ends Base asked for the "max boulder grade today" and had no field for it.
+
+- **Every test page ends with a card "Hardest climbs":** the grade of the hardest boulder and of the hardest route since the last test. That is the first Monday, the retest that ends Base and the one after the goal ([ADR-0012](0012-benchmark-refresh-slots.md)), so up to three times a cycle. The card comes last, because results are matched to exercises by position, and one logged with the version from before must keep its place.
+- **Nothing is required.** The test saves without the climbs, and they save without the test, at any time. They set no loads. Entering them is no training, so it doesn't hold the page the way a result does.
+- **The retest that ends Base keeps "Max boulder grade today", its hour of hard boulders.** The hour has to be visible without a tap, and so does the note that pain has switched it off. The climbs can still be entered then. If nothing is logged yet, pain makes that day a light Monday, which has no such card ([ADR-0025](0025-cycle-start-strength-test.md)).
+- **Only the grade is asked, not how many goes it took.** Goes on two different problems differ by more than any progress does, and they would be recalled months later.
+- **Harder is a harder grade,** as a boulder or on a route. It has to beat everything entered up to the older of the two tests, so getting an old grade back is no progress.
+- **Climbs entered in the first two weeks after a test belong to it,** like a lift that is tested then. Otherwise the best climb of a cycle would look like progress since, only because it was entered two days after the test. From the 14th day on they are new, because in a short cycle the next test comes exactly then.
+- **The climbs only take the warning away.** Two flat tests are no plateau for who climbed harder since the older one. If the climbs were entered and are not harder, the warning says so. It follows at once when one is entered, changed or taken back. The same grade twice raises no warning by itself: a new grade can take many months, so most of those would be false alarms.
+- **The Log lists them** under Charts. Its feed shows them with the day they were entered on, by the date, because a day stored by the version from before has no such card. A date with nothing but climbs has no entry in the feed: the list under Charts has them.
+- **They are kept by the date of the test, each in a field of its own:** `globalBenchmarks['climbs/2026-05-04/boulder'] = 'V6'`, or `null` once it was taken back. They are not in the history of the tests. That has one date for the whole list ([ADR-0029](0029-sync-merges-before-it-writes.md)), so a device with an old copy could undo a correction.
+- **They don't share one field either,** because the other device can still run the version from before, and that one merges the benchmarks field by field. It was tried with all climbs in one field. A new bodyweight saved on that device took the climbs of the last test away, and then the two devices uploaded for ever.
+
+Known limit: a climb can only be corrected on the page of its test. If the start of the plan moves, that page is gone.

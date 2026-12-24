@@ -11,6 +11,7 @@ import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
 import { Replan, MAJOR_GAP_DAYS } from '../../js/replan.js';
 import { limiterReadout, Limiter } from '../../js/limiter.js';
+import { climbsIn } from '../../js/climbs.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
@@ -1032,6 +1033,7 @@ test('[IB-092] pain after something was logged: the max tests without a result a
       pain(4);
       assertEq([isOff(p), says(), p.kg(0), p.kg(1)], [[true, true], true, null, null], iso);
       assert(!names(p).some((name, i) => / test|boulder grade/i.test(planned[i]) && !/off$/.test(name)), `${iso}: ${names(p)}`);
+      assert(p.root.querySelector('#climb-boulder'), `${iso}: what was climbed before can still be entered`);
       assertEq(p.root.querySelector('[data-ex-notes="0"]').value, 'warm-up felt odd');
       pain(1);
       assertEq([names(p), says()], [planned, false], `${iso}: corrected`);
@@ -1090,6 +1092,102 @@ test('[IB-140] "Already done?" stands exactly where clearing the pain check-in b
   assertEq(says, ['start, nothing: Already', 'pull-up, nothing: Already', 'retest, nothing: Already', 'retest, a return: Pull-up test already',
     ...['nothing', 'a note', 'a load', 'completed', 'a note, a return'].map(then => `goal, ${then}: Already`)]);
 });
+
+// ─── IB-044: the hardest climbs, entered on a test page ───────────────────
+
+const TEST_DAYS = ['2026-05-04', '2026-06-08', '2026-07-29']; // the first Monday, the retest that ends Base, after the goal
+// The climbs card of a page: all its fields, which are two lists, and the line under its title.
+const climbCard = p => {
+  const list = type => p.root.querySelector(`#climb-${type}`), card = () => list('boulder').closest('[data-ex]');
+  return {
+    set(type, grade) { list(type).value = grade; list(type).dispatchEvent(new Event('change', { bubbles: true })); },
+    values: () => [...card().querySelectorAll('select, input')].map(field => field.value),
+    line: () => card().querySelector('.acc-sub').textContent
+  };
+};
+const storedClimbs = () => climbsIn(Storage.get().benchmarks);
+
+test('[IB-044] Today: each test page takes the grade of the hardest boulder and route, and shows them again', () => {
+  for (const iso of TEST_DAYS) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), climbs = climbCard(p);
+    const stored = () => ['boulder', 'route'].map(type => Storage.get().benchmarks[`climbs/${iso}/${type}`]);
+    try {
+      assertEq([climbs.values(), climbs.line()], [['', ''], 'since your last test'], iso);
+      climbs.set('boulder', 'V6');
+      assertEq([storedClimbs(), climbs.line()], [{ [iso]: { boulder: 'V6' } }, 'V6'], `${iso}: one of them is enough`);
+      climbs.set('route', '7a+');
+      assertEq(stored(), ['V6', '7a+'], `${iso}: each is a field of its own`);
+      p.open(iso);
+      assertEq([climbs.values(), climbs.line()], [['V6', '7a+'], 'V6 · 7a+'], `${iso}: opened again`);
+      climbs.set('boulder', '');
+      assertEq([stored(), storedClimbs(), climbs.line()], [[null, '7a+'], { [iso]: { route: '7a+' } }, '7a+'], `${iso}: taken back`);
+      assertEq(Storage.getDay(iso), null, `${iso}: nothing was logged on the day itself`);
+    } finally { p.root.remove(); }
+  }
+});
+
+test('[IB-044] Today: a test keeps its climbs when the next one gets its own', () => {
+  const [first, next] = TEST_DAYS, p = mountDay(first), climbs = climbCard(p);
+  try {
+    climbs.set('boulder', 'V5');
+    p.open(next);
+    assertEq(climbs.values(), ['', ''], 'each test asks anew');
+    climbs.set('boulder', 'V6');
+    assertEq(storedClimbs(), { [first]: { boulder: 'V5' }, [next]: { boulder: 'V6' } });
+  } finally { p.root.remove(); }
+});
+
+test('[IB-044] the climbs are never asked for to save a test, and a test never touches them', () => {
+  for (const iso of TEST_DAYS) {
+    const p = mountDay(iso, { tested: [[-40, 15, 25]] }), climbs = climbCard(p);
+    try {
+      climbs.set('boulder', 'V6');
+      const box = p.root.querySelector('#retestBenchmarkBox');
+      assertEq([p.save(), box.textContent.trim(), savedMaxes()], [null, '', [15, 25, 1]], `${iso}: climbs alone are no test result`);
+      p.log(0, 23); p.log(1, 33);
+      climbs.set('boulder', '');
+      p.save().click();
+      assertEq([savedMaxes(), storedClimbs()], [[23, 33, 2], {}], `${iso}: saved without them`);
+      climbs.set('route', '7a');
+      assertEq([savedMaxes(), storedClimbs()], [[23, 33, 2], { [iso]: { route: '7a' } }], `${iso}: and entered later`);
+      assertEq(Object.keys(Storage.get().benchmarks.history.at(-1)).filter(key => key !== 'cycleStart'), ['date', 'maxHang20mm', 'pullup1RM']);
+    } finally { p.root.remove(); }
+  }
+});
+
+test('[IB-044] entering climbs is no training: pain still takes the test off the page, and they are there when it is back', () => {
+  for (const iso of ['2026-05-04', '2026-06-08']) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), climbs = climbCard(p), title = p.title();
+    const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    try {
+      climbs.set('route', '7a');
+      pain(4);
+      assert(/Hangboard/.test(p.title()) && !p.root.querySelector('#climb-route'), `${iso}: ${p.title()}`);
+      pain(1);
+      assertEq([p.title(), climbs.values()], [title, ['', '7a']], iso);
+    } finally { p.root.remove(); }
+  }
+});
+
+test('[IB-044] Today: the "no improvement" warning follows the climbs at once, and the list stays under the thumb', () => withToday('2026-06-08', () => {
+  const p = mountDay('2026-06-08', { tested: [[-83, 22, 32], [35, 22, 32]], benchmarks: { 'climbs/2026-02-10/boulder': 'V6' } }), climbs = climbCard(p);
+  const says = () => /show no improvement(.*?)\./.exec(p.root.querySelector('[data-signal-banner="retestPlateau"]')?.textContent)?.[1] ?? null;
+  p.root.style.paddingBottom = '2000px'; // room to scroll, as on the app's own long page
+  p.root.style.overflowAnchor = 'none'; // Chrome keeps the place by itself, Safari doesn't
+  try {
+    const list = p.root.querySelector('#climb-boulder'), topOfList = () => list.getBoundingClientRect().top;
+    list.closest('details').open = true;
+    list.scrollIntoView({ block: 'center' });
+    list.focus();
+    const top = topOfList();
+    assertEq(says(), '', 'fixture: two flat tests, and no climbs since the first one');
+    for (const [grade, warning] of [['V7', null], ['V6', ', and neither do your hardest climbs'], ['V7', null], ['', '']]) {
+      climbs.set('boulder', grade);
+      assertEq(says(), warning, `the list says "${grade}"`);
+      assert(document.activeElement === list && Math.abs(topOfList() - top) <= 1, `"${grade}" moved the list by ${topOfList() - top}px`);
+    }
+  } finally { p.root.remove(); }
+}));
 
 test('[IB-092] a test page marked as completed keeps its fields when the pain comes afterwards, and one completed with the tests off keeps them off', () => {
   const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
@@ -1179,7 +1277,7 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
     return el;
   };
   const type = (sel, text) => { field(sel).focus(); field(sel).value = text; field(sel).dispatchEvent(new Event('change', { bubbles: true })); };
-  const block = () => [...p.root.querySelectorAll('[data-ex]')].at(-1); // the S&C work, on both pages
+  const block = () => [...p.root.querySelectorAll('[data-ex]')].find(card => /S&C/.test(card.querySelector('summary').textContent)); // on both pages
   const isOff = () => /— off/.test(p.root.textContent), pain = v => field(`[data-pain-pill][data-val="${v}"]`).click();
   try {
     for (const [sel, text, next] of [['[data-ex-notes="3"]', 'press 3x8', '[data-ex-notes="2"]'], ['#ex-0-kg', '21', '#sessionNotes']]) {
@@ -1356,7 +1454,7 @@ test('[IB-182] saving the retest after a goal marks its day as completed, which 
 });
 
 test('[IB-182] the completed day of a retest says nothing about the lift that has no result: with pain its test goes off, and the next loads count it as time off', () => withToday('2026-07-29', () => {
-  const titles = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim());
+  const titles = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()); // the card "Hardest climbs" follows them
   const HANG = 'Max 10s hang on 20mm edge', PULLUP = '1RM weighted pull-up (optional)';
   const monday = { sessionId: 'mon-hangboard-peak', phase: 'peak', week: 11, status: 'completed', exercises: [
     { kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 8, sets: 3, reps: 1, rpe: 8.5 } }, { kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 15, sets: 3, reps: 3, rpe: 8.5 } }
@@ -1623,7 +1721,7 @@ test('[IB-179] between two cycles the page of the retest works as it does withou
 test('[IB-199] in the week after the goal, a lift that was tested is not asked for again', () => {
   const HANG = 'Max 10s hang on 20mm edge', PULLUP = '1RM weighted pull-up (optional)';
   const p = mountDay('2026-07-27', { tested: [[0, 15, 25]] });
-  const cards = () => [...p.root.querySelectorAll('[data-post-goal-retest] [data-ex]')].map(ex => ex.querySelector('.acc-title').textContent.trim() + (/Already tested on (\w+)/.exec(ex.textContent)?.[1] ?? ''));
+  const cards = () => [...p.root.querySelectorAll('[data-post-goal-retest] [data-ex]')].slice(0, 2).map(ex => ex.querySelector('.acc-title').textContent.trim() + (/Already tested on (\w+)/.exec(ex.textContent)?.[1] ?? ''));
   const has = sel => !!p.root.querySelector(`[data-post-goal-retest] ${sel}`), warmup = () => [has('[data-fold="warm-up"]'), /@ 80%/.test(p.root.textContent)];
   const save = (i, kg) => { p.log(i, kg); p.save().click(); };
   try {
@@ -1661,7 +1759,7 @@ test('[IB-199] in the week after the goal, a lift that was tested is not asked f
   // The pull-up first, and tests from before the goal: the hang is still to do.
   const q = mountDay('2026-07-28', { tested: [[0, 15, 25], [83, 26, 26], [84, null, 30]] });
   try {
-    assertEq([...q.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()), [HANG, `${PULLUP} — off`]);
+    assertEq([...q.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()), [HANG, `${PULLUP} — off`]);
     assert(/@ 80%/.test(q.root.textContent), 'with its warm-up');
   } finally { q.root.remove(); }
 });

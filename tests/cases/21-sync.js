@@ -950,6 +950,24 @@ test('[IB-106] a strength test saved without signal reaches the other device, al
   assertEq(tests(both(phone, all, tests)), tests(all));
 });
 
+test('[IB-044] the climbs of one test, entered on two devices: the boulder and the route each keep their last entry', () => {
+  const MON = '2026-11-30', climbs = state => ['boulder', 'route'].map(type => state.globalBenchmarks[`climbs/${MON}/${type}`]); // a test page: the first Monday
+  const boulder = grade => page.set('#climb-boulder', grade), route = grade => page.set('#climb-route', grade);
+  const phone = useOn(MON, base(), '18:00', boulder('V6')), laptop = useOn(MON, base(), '19:00', route('7a'));
+  laptop.plans = clone(phone.plans); laptop.activePlanId = phone.activePlanId;
+  const start = both(phone, laptop, climbs);
+  assertEq(climbs(start), ['V6', '7a'], 'one on each');
+  assert(mergeState(clone(laptop), clone(phone)) && mergeState(clone(phone), clone(laptop)), 'and either one is news to the other');
+  // One device changes the boulder without signal. The other still has the first one when it changes the route.
+  const other = useOn(MON, start, '21:00', route('7a+'));
+  for (const [what, grade, stored] of [['corrected', 'V7', 'V7'], ['taken back', '', null]]) assertEq(climbs(both(useOn(MON, start, '20:00', boulder(grade)), other, climbs)), [stored, '7a+'], what);
+  assertEq(climbs(both(useOn(MON, start, '20:00', boulder('V7')), useOn(MON, start, '21:00', boulder('V5')), climbs)), ['V5', '7a'], 'the later one');
+  // Next to a test that is saved at the same time.
+  const tested = useOn(MON, start, '20:00', enter(0, { kg: 22 }), enter(1, { kg: 34 }), page.tap('[data-retest-benchmark]'));
+  const all = state => [climbs(state), state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.history.length];
+  assertEq(all(both(tested, other, all)), [['V6', '7a+'], 22, 1]);
+});
+
 test('[IB-106] of "Swap for a light day" and "Keep planned session" the later one counts', () => {
   const start = use(base(), '08:00', checkIn(1, 1, 1)), keep = page.tap('[data-readiness-swap-decline]');
   assert(shown(use(start, '09:00', swap))[0] !== shown(start)[0], 'fixture');
@@ -1230,6 +1248,7 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
     ],
     state: [
       () => { const key = oneOf(['bodyweight', 'maxHang20mm']); Storage.setGlobalBenchmarks({ ...Storage.get().globalBenchmarks, [key]: now }); entries.set(key, now); },
+      () => { const key = `climbs/${THU}/${oneOf(['boulder', 'route'])}`, climb = oneOf([now, Storage.get().globalBenchmarks[key] ? null : now]); Storage.setGlobalBenchmarks({ [key]: climb }); entries.set(key, climb); },
       () => { const key = oneOf(['cycleWeeks', 'gapAcknowledgedThrough']); Storage.setPlanSettings(Storage.activeId(), { [key]: now }); entries.set(key, now); },
       () => { const key = oneOf(['name', 'color']); Storage.updatePlan(Storage.activeId(), { name: Storage.getActivePlan().name, color: Storage.getActivePlan().color, [key]: now }); entries.set(key, now); }
     ]
