@@ -88,6 +88,13 @@ export function isBodyweight(kg) {
   return Number.isFinite(kg) && kg >= 30 && kg <= 200;
 }
 
+// What was done, for everything that counts it. An effort score speaks about the grey numbers beside
+// it too: the kilos, sets and reps that the page showed (ADR-0023). They stay marked as not typed.
+export function doneAs(ex) {
+  const { actual, suggestedKg: kg, prescribedSets: sets, prescribedReps: reps } = ex || {};
+  return kg == null || !isEffort(actual?.rpe) ? actual : { ...actual, kg: actual.kg ?? kg, sets: actual.sets ?? sets, reps: actual.reps ?? reps };
+}
+
 // Is this exercise off, because of a finger-tweak return (ADR-0017) or pain (ADR-0025)?
 export function isOff(ex) {
   return ex?.kind === 'switched-off';

@@ -6,7 +6,7 @@ import { Storage, isAnswerOnly, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring, readinessScore } from '../monitoring.js';
 import { today, snapToMonday, addDays, daysBetween } from '../dates.js';
-import { isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
+import { doneAs, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { climbsIn, climbsText } from '../climbs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
@@ -35,7 +35,7 @@ export function renderLog(root) {
   const gripsOf = (ex, date) => Program.gripsOf(ex, date, Storage.get().benchmarks);
 
   function fmtActual(ex, date) {
-    const a = ex.actual;
+    const a = doneAs(ex);
     if (!a) return '';
     if (typeof a === 'string') return a;
     const parts = [], each = gripsOf(ex, date) > 1 ? ' per grip' : '';
@@ -90,7 +90,7 @@ export function renderLog(root) {
   function lineOf(row) {
     const { entry } = row, parts = [isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row))];
     for (const ex of (entry.exercises || [])) {
-      const a = ex.actual;
+      const a = doneAs(ex);
       if (!a || typeof a !== 'object') continue;
       if (a.kg != null) {
         const label = esc(ex.name || ex.kind);
@@ -390,7 +390,7 @@ export function renderLog(root) {
         for (const row of onAxis.filter(row => row.plan === plan)) {
           const w = weekOf(row);
           for (const ex of row.exercises) {
-            const a = ex.actual;
+            const a = doneAs(ex);
             if (!a || typeof a !== 'object') continue;
             // Max tests (kind 'test') stay out, because one among the training loads hides the trend.
             if (ex.kind === 'hangboard' && a.kg != null) bestHang[w] = Math.max(bestHang[w] ?? -Infinity, a.kg);
@@ -503,7 +503,7 @@ export function renderLog(root) {
         }
         if (!ph) continue;
         for (const ex of (entry.exercises || [])) {
-          const a = ex.actual;
+          const a = doneAs(ex);
           if (a && typeof a === 'object') {
             if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
             if (a.sets > 0) setsByPhase[ph] += a.sets * gripsOf(ex, date); // an older version could save -1
