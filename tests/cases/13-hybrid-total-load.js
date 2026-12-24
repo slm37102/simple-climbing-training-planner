@@ -96,7 +96,8 @@ test('[ADR-0010] Peak/Taper hybrid: unchanged sessionIds, both peakTypes (mixing
     for (const [iso, slotLabel] of [[peakThuIso, 'Peak Thu'], [peakSatIso, 'Peak Sat'], [taperThuIso, 'Taper Thu']]) {
       const ctx = Program.resolveDate(iso, '2026-05-04', 12, peakType);
       const hybridResult = Program.prescribeForContext(ctx, 'hybrid').sessionId;
-      const naturalResult = Program.prescribeForContext(ctx, ctx.flavor).sessionId;
+      // Only the campus board is a bouldering plan's own (ADR-0001 addendum).
+      const naturalResult = Program.prescribeForContext(ctx, ctx.flavor).sessionId.replace('thu-limit-campus', 'thu-limit-peak');
       assertEq(hybridResult, naturalResult,
         `${peakType} ${slotLabel}: hybrid must exactly match the week's natural (unmixed) flavor result — mixing is Base/Build-only`);
     }
@@ -319,13 +320,13 @@ test('[IB-008] with a belayer the day is its lead session, without one its bould
     comp: {
       base:  { thu: ['thu-route-pyramid', 'thu-technique-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
       build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
-      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-comp-sim-sport', 'sat-comp-sim-boulder'] },
+      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-peak'], sat: ['sat-comp-sim-sport', 'sat-comp-sim-boulder'] },
       taper: { thu: ['thu-comp-touch-sport', 'thu-comp-touch-boulder'], sat: ['rest-pre-goal', 'rest-pre-goal'] }
     },
     trip: {
       base:  { thu: ['thu-route-pyramid', 'thu-technique-base'], sat: ['sat-arc', 'sat-flash-pyramid'] },
       build: { thu: ['thu-lead-redpoint', 'thu-limit'], sat: ['sat-lead-laps', 'sat-boulder-triples'] },
-      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-campus'], sat: ['sat-redpoint-peak', 'sat-proj-boulder'] },
+      peak:  { thu: ['thu-lead-redpoint', 'thu-limit-peak'], sat: ['sat-redpoint-peak', 'sat-proj-boulder'] },
       taper: { thu: ['thu-projects', 'thu-flash'], sat: ['sat-route-mileage', 'sat-volume-down'] }
     }
   };
@@ -521,7 +522,7 @@ test('[IB-008] a Lighter day, a rest swap and a finger-tweak return work the sam
   const tweaked = { bodyweight: 70, maxHang20mm: 20, fingerTweak: { armedAt: '2026-05-04', ceilingPct: 0.85, lastRampIso: '2026-05-04', redFlagsAckAt: '2026-05-04' } };
   const lead = answered({}, 10, 3, YES, YES, tweaked), boulder = answered({}, 10, 3, NO, NO, tweaked);
   assert(/doesn't scale down your climbing/.test(lead.tweakNote) && /doesn't scale down your climbing/.test(boulder.tweakNote), 'both say the climbing is not scaled');
-  assert(boulder.exercises.some(e => e.kind === 'switched-off') && !/campus/i.test(boulder.label), 'campus is off on the bouldering version');
+  assert(!boulder.exercises.some(e => e.kind === 'switched-off') && !/campus|dynamic/i.test(JSON.stringify(boulder.exercises)), 'the bouldering version has no campus to switch off, and asks for nothing dynamic');
 });
 
 test('[IB-008] the question is asked only where there is something to choose', () => {
