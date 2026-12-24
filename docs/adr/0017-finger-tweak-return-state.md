@@ -211,7 +211,7 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 
 ## Addendum (2026-12-25) — the warm-up stays below the day's load (IB-192)
 
-The last two hangs of the warm-up are at 80% of the max. The cap of a return starts at 85%, but the day's load can be lower than the cap, and also lower than 80%. The same can happen with pain, on a Lighter day and on the first day back from a break. The line now ends with "but never above today's load". A day with a max test has no such load, and its line stays as it was. Pinned by the `[IB-192]` case in `tests/cases/08-drills.js`.
+The last two hangs of the warm-up are at 80% of the max. The cap of a return starts at 85%, but the day's load can be lower than the cap, and also lower than 80%. The same can happen with pain, on a Lighter day and on the first day back from a break. The line now ends with "but never above today's load". A day with a max test has no such load, and its line stays as it was. With IB-012 ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)) the line shows that load itself, instead of these words.
 
 ## Addendum (2026-12-24) — A ticked red flag takes finger training out of the plan (IB-045)
 
