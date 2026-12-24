@@ -374,6 +374,59 @@ test('[IB-152] Log: a day without a load shows the effort and what was trained',
   });
 });
 
+test('[IB-176] a day on which only the check-in was tapped is shown as a check-in, in the Log and on the Cycle tab', () => {
+  const pain = v => `[data-pain-pill][data-val="${v}"]`, pill = (key, v) => `[data-pill="${key}"][data-val="${v}"]`;
+  // The Log's row of that day, closed and opened, and what the Cycle tab calls the day.
+  const shown = root => {
+    renderLog(root);
+    root.querySelector('[data-log-toggle]').click();
+    const row = root.querySelector('[data-log-toggle]'), text = el => el?.textContent.replace(/\s+/g, ' ').trim();
+    const got = [(/🟡|🟢|🔴/.exec(row.textContent) ?? [''])[0] + text(row.querySelector('.muted')), text(row.nextElementSibling)];
+    sessionStorage.setItem('cycleSelectedDay', row.dataset.logToggle.slice(-10));
+    renderCalendar(root);
+    sessionStorage.removeItem('cycleSelectedDay');
+    return [...got, text(root.querySelectorAll('.detail-card .badge')[1])];
+  };
+  const after = (iso, ...taps) => {
+    let got;
+    onLogTab(null, iso, {}, root => {
+      renderToday(root);
+      for (const sel of taps) {
+        const el = root.querySelector(sel);
+        el.click();
+        if (sel === '#sessionNotes') { el.value = 'Ill'; el.dispatchEvent(new Event('change', { bubbles: true })); }
+      }
+      got = shown(root);
+    });
+    return got;
+  };
+  const monday = '2026-06-22', session = 'Hangboard (build) + S&C';
+  assertEq(after(monday, pain(4)), ['Check-in only · pain 4', `Plan: ${session} · pain 4`, 'check-in only']);
+  assertEq(after(monday, pain(2), '[data-pain-worse]')[0], 'Check-in only · pain 2, worse this morning');
+  assertEq(after(monday, pill('sleep', 5)), ['Check-in only', `Plan: ${session}`, 'check-in only']);
+  assertEq(after(monday, ...['sleep', 'soreness', 'fatigue'].map(key => pill(key, 4)))[1], `Plan: ${session} · Readiness 4.0`);
+  assertEq(after('2026-06-24', pain(4)), ['Rest day · pain 4', 'pain 4', 'rest'], 'a rest day has nothing more to do');
+  // Trained without a number, the line has the session, and the pain is in the details.
+  assertEq(after(monday, pain(4), '#markCompleted')[0], `🟢${session}`);
+  // Entered and taken back: nothing of a check-in is left.
+  assert(!/check-in/i.test(after(monday, '#markMissed', '#markPartial').join()), 'no check-in was made');
+
+  // Whatever else is entered says that it was more than that.
+  for (const [tap, dot, mark] of [['#markPartial', '🟡', 'partial'], ['#markMissed', '🔴', 'missed'], [pill('sessionFeel', 3), '🟡', 'partial'], ['[data-warmup]', '🟡', 'partial'], ['[data-cooldown]', '🟡', 'partial'], ['#sessionNotes', '🟡', 'partial']]) {
+    const [line, , cycle] = after(monday, pain(4), tap);
+    assertEq([line, cycle], [`${dot}${session} · pain 4`, mark], tap);
+  }
+  assertEq(after(monday, pain(4), '#markCompleted').map(text => /★★★☆☆.*pain 4/.test(text)), [false, true, false], 'a trained day has its pain in the details');
+
+  // Stored by an older version, which kept no date for each entry.
+  onLogTab(null, monday, {}, root => {
+    const state = JSON.parse(Storage.exportJson());
+    state.plans[Storage.activeId()].days[monday] = { sessionId: 'mon-hangboard-build', label: session, status: 'partial', sessionFeel: 3, readiness: { pain: { value: 4 } }, exercises: [{ name: 'Core', kind: 'core', actual: {} }], updatedAt: '2026-06-22T08:00:00.000Z' };
+    Storage.importJson(JSON.stringify(state));
+    assertEq(shown(root)[0], 'Check-in only · pain 4');
+  });
+});
+
 test('[IB-144] Log: until a day is trained, its name is that of the session Today shows', () => {
   const [low, fine] = [1, 4].map(val => ['sleep', 'soreness', 'fatigue'].map(key => `[data-pill="${key}"][data-val="${val}"]`));
   const [sore, better] = [6, 1].map(val => `[data-pain-pill][data-val="${val}"]`), test = 'Re-test benchmarks', usual = 'Hangboard + S&C';
@@ -383,6 +436,12 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
     '2026-06-08': [[fine, test], [[sore], usual], [[better], test], [['#markMissed'], test], [[sore], usual]],
     '2026-06-06': [[fine, 'Flash pyramid'], [['[data-belayer="yes"]'], 'ARC — aerobic base']]
   };
+  // The name is on the row itself, or after a check-in alone in its details (IB-176).
+  const nameIn = root => {
+    root.querySelector('[data-log-toggle]').click();
+    const row = root.querySelector('[data-log-toggle]'), planned = /Plan: (.*)/.exec(row.nextElementSibling.textContent);
+    return (planned?.[1] ?? row.querySelector('.muted').textContent).split(' · ')[0].replace(/ \([^)]*\)/g, '').trim();
+  };
   const got = [], expected = [];
   for (const [iso, steps] of Object.entries(days)) onLogTab(null, iso, {}, root => {
     for (const [taps, title] of steps) {
@@ -391,7 +450,7 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
       for (const sel of taps) root.querySelector(sel).click();
       const today = root.querySelector('.display-title').textContent;
       renderLog(root);
-      got.push([today, root.querySelector(`[data-log-toggle$=":${iso}"] .muted`).textContent.replace(/ \([^)]*\)/g, '')]);
+      got.push([today, nameIn(root)]);
       expected.push([title, title]);
     }
   });
@@ -403,7 +462,7 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
     for (const sel of [...fine, '[data-belayer="yes"]']) root.querySelector(sel).click();
     Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-09-07' });
     renderLog(root);
-    assertEq(root.querySelector('[data-log-toggle] .muted').textContent, 'Outside 12-week cycle', 'a row always has a name');
+    assertEq(nameIn(root), 'Outside 12-week cycle', 'a row always has a name');
   });
 });
 

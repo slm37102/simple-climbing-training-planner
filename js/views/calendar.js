@@ -1,6 +1,6 @@
 // Cycle view — ASCENT "Macrocycle": the whole cycle as a month-grouped week grid,
 // phase-tinted day cells, logged dots, comp marker, tap → day detail card.
-import { Storage } from '../storage.js';
+import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
@@ -176,7 +176,7 @@ export function renderCalendar(root) {
     }
     let session = null;
     try { session = Program.build(activePlan, iso, Storage.get().benchmarks, null, today()); } catch (_) { /* ignore */ }
-    const log = Storage.getDay(activePlan.id, iso);
+    const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : log?.status;
     const isComp = activePlan.settings?.compDate === iso;
 
     const items = (session?.exercises || []).map(ex => {
@@ -192,7 +192,7 @@ export function renderCalendar(root) {
       <div class="detail-title">${session?.label || '—'}</div>
       ${session?.energySystem && session.energySystem !== '—' ? `<div class="muted" style="margin:-4px 0 8px">${session.energySystem}</div>` : ''}
       <div>${items}</div>
-      ${log?.status ? `<div style="margin-top:10px"><span class="badge">${esc(log.status)}</span>${log.sessionNotes ? ` <span class="muted">${esc(log.sessionNotes)}</span>` : ''}</div>` : ''}
+      ${mark ? `<div style="margin-top:10px"><span class="badge">${esc(mark)}</span>${log.sessionNotes ? ` <span class="muted">${esc(log.sessionNotes)}</span>` : ''}</div>` : ''}
       <button class="mini-btn" data-open-today style="margin-top:13px">Open in Today</button>
     </div>`;
   }

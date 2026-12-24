@@ -1,6 +1,6 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
-import { hasEntry, hasNumber, isBodyweight } from './exercise-inputs.js';
+import { hasEntry, hasNumber, isBodyweight, wasTrained } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -277,6 +277,10 @@ const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : 
 // When the value at this path was entered, or '' if it was not.
 export const dateOf = (record, path, value) => datesOf(record)[path]
   ?? (value == null || value === '' || value === PREFILLED[path] ? '' : datesOf(record)['*'] ?? '');
+// Was nothing entered on this day but the check-in? The page stores the prefilled values along with it.
+export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day.sessionNotes
+  && Object.entries(PREFILLED).every(([key, value]) => (day[key] ?? value) === value && !dateOf(day, key, day[key]))
+  && ['warmup', 'cooldown'].every(key => !Object.values(day[key] ?? {}).some(Boolean));
 
 // The results of a day go by the names of its exercises, because the other device can have another
 // session that day. A session never has the same name twice, but an old day might.
