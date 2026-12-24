@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday as onRealDate } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -360,6 +360,24 @@ test('[IB-058] REGRESSION: a day with no check-in reads Normal, unscaled, with t
   withToday('2026-06-15', {}, root => { // Build Mon max hangs
     assertEq(root.querySelector('#ex-0-kg').value, '15', 'the suggested hang load must not be scaled either (13 on a Lighter day)');
   });
+});
+
+test('[ADR-0014] the check-in that completes a falling trend shows its advice, also when it reads Normal like before', () => {
+  onRealDate('2026-06-15', () => withToday('2026-06-15', {}, (root, plan) => {
+    const all = v => ({ readiness: { sleep: v, soreness: v, fatigue: v } });
+    for (let back = 20; back > 8; back--) Storage.setDay(addIsoDays('2026-06-15', -back), all(5));
+    for (const back of [5, 4, 2]) Storage.setDay(addIsoDays('2026-06-15', -back), all(4));
+    renderToday(root);
+    const advice = () => root.querySelector('[data-signal-banner="readinessTrend"]');
+    tapPill(root, 'sleep', 4); tapPill(root, 'soreness', 4);
+    assert(!advice() && /3\.7 → Normal/.test(readinessLine(root)), readinessLine(root));
+    const card = root.querySelector('[data-ex="0"]');
+    tapPill(root, 'fatigue', 4);
+    assert(/4\.0 → Normal/.test(readinessLine(root)), readinessLine(root));
+    assert(advice(), 'four check-ins this week are enough for the trend');
+    assert(root.contains(card), 'the session below did not change, so it is not drawn again');
+    assertEq(document.activeElement.dataset.pill, 'fatigue');
+  }));
 });
 
 test('[IB-058] a tapped straight-3 still reads Lighter (thresholds untouched)', () => {

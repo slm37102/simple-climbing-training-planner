@@ -874,6 +874,22 @@ test('[IB-014] Today: stopping asks once, then hands the normal plan back', () =
   });
 });
 
+test('[IB-014] Today: a test that comes back when the return is stopped is stored as that test, with the note it had', () => {
+  onDay(RETEST_MON, { benchmarks: armedBm({ armedAt: '2026-06-05', lastRampIso: '2026-06-05' }) }, root => {
+    const enter = (sel, value) => {
+      const field = root.querySelector(sel);
+      field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    enter('[data-ex-notes="0"]', 'feels fine');
+    const stored = () => { const { name, kind, actual, notes } = Storage.getDay(RETEST_MON).exercises[0]; return { name, kind, kg: actual.kg, notes }; };
+    assertEq(stored(), { name: 'Max-hang test — off', kind: 'switched-off', notes: 'feels fine' });
+    root.querySelector('[data-tweak-stop]').click();
+    root.querySelector('[data-tweak-stop-yes]').click();
+    enter('#ex-0-kg', '22');
+    assertEq(stored(), { name: 'Max 10s hang on 20mm edge', kind: 'test', kg: 22, notes: 'feels fine' }, 'not a result for a test that is off');
+  });
+});
+
 test('[IB-014] Today: the grip field finally reaches the athlete, armed or not', () => {
   const gripRow = root => [...root.querySelectorAll('[data-ex="0"] .rx-row')].find(r => /^grip/i.test(r.textContent.trim()));
   onDay(BUILD_MON, {}, root => assert(/half-crimp \+ open-crimp/.test(gripRow(root)?.textContent || ''), 'no Grip row'));

@@ -621,6 +621,9 @@ function readinessForMultiplier(readiness) {
   return ['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null) ? readiness : null;
 }
 
+const readinessLineHtml = ({ avg, label, multiplier }) =>
+  `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
+
 // What a day's page is made of, as its log and the benchmarks stand now. `content` is what
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
 // how the day is marked (partial is what a first save fills in).
@@ -742,7 +745,7 @@ export function renderToday(root) {
 
   const dayLog = Storage.getDay(date) || {};
   const readiness = dayLog.readiness || null;
-  const { readiness: { multiplier, label: rdLabel, avg: rdAvg }, readinessGateLabel, content } = buildPage(activePlan, date);
+  const { readiness: checkIn, readinessGateLabel, content } = buildPage(activePlan, date);
   const { session, routine: { warmup, warmupKeys, cooldown, skillDrills } } = content;
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
@@ -797,7 +800,7 @@ export function renderToday(root) {
       ${readinessRow('sleep')}
       ${readinessRow('soreness')}
       ${readinessRow('fatigue')}
-      <p class="muted" data-readiness-summary style="margin:4px 0 0">Avg ${rdAvg ? rdAvg.toFixed(1) : '—'} → <b>${rdLabel}</b> ${multiplier ? `(×${multiplier})` : ''}</p>
+      <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(checkIn)}</p>
       <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
         The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
@@ -866,7 +869,7 @@ export function renderToday(root) {
   wireCycleComplete(root, activePlan);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
-  wire(root, date, session, ctx, multiplier, env);
+  wire(root, date, session, ctx, checkIn.multiplier, env);
   wirePlanSwitcher(root, root);
 }
 
@@ -1309,10 +1312,12 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // otherwise reconstructible once the phase has moved on.
       // Frozen once something is entered on it, not at the first save. Until then a check-in
       // (IB-058) or an answer about the belayer (ADR-0027) can still change the session.
+      // A test that was switched off when its note was written goes by its own name once it is back.
       // What was logged in another session comes after the exercises of this page.
-      exercises: [...session.exercises.map((ex, i) => hasEntry(stored[i]) ? stored[i] : {
+      exercises: [...session.exercises.map((ex, i) => hasEntry(stored[i]) && stored[i].kind !== 'switched-off' ? stored[i] : {
         name: ex.name, kind: ex.kind, optional: ex.optional,
-        prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {}
+        prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {},
+        ...(hasEntry(stored[i]) && { actual: stored[i].actual, notes: stored[i].notes })
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }
@@ -1364,20 +1369,13 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // readiness keys
       const d = getOrInitDay();
       const r = { ...d.readiness, [key]: val };
-      const { multiplier, label, avg } = Loads.computeReadinessMultiplier(r);
+      const readiness = Loads.computeReadinessMultiplier(r);
       persist({ readiness: r });
-      // IB-058: the check-in must reach the session below, not just this line.
-      // Targets, the RPE cap, the pre-filled kg and the rest-swap banner are all
-      // built at render. While silence opened as Lighter, a stale session erred
-      // light; now that it opens as Normal, a poor check-in would leave the full
-      // session on screen. Multiplier and tier are 1:1, so unchanged = no-op.
-      if (multiplier !== readinessMult) {
-        keepUnderThumb(root, `[data-pill="${key}"][data-val="${val}"]`, () => renderToday(root));
-        return;
-      }
-      const summaryEl = root.querySelector('[data-readiness-summary]');
-      if (summaryEl) summaryEl.innerHTML =
-        `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
+      root.querySelector('[data-readiness-summary]').innerHTML = readinessLineHtml(readiness);
+      // IB-058: the check-in must reach the session below, not just this line. Targets, the RPE
+      // cap, the pre-filled kg and the rest-swap banner are all built at render. A check-in that
+      // reads the same as before can still complete a trend, and that is a banner.
+      refresh(root, page, `[data-pill="${key}"][data-val="${val}"]`, readiness.multiplier !== readinessMult);
     });
   });
 
