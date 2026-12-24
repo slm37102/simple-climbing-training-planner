@@ -3,8 +3,9 @@ import { WARMUP_DRILLS } from './drills.js';
 import { buildPhasePattern, isBuildRunStart } from './cycle.js';
 import { daysBetween, dayOf, today } from './dates.js';
 import { armedOn } from './tweak-return.js';
-import { liftOf, lastTested } from './max-tests.js';
 import { sorenessOn } from './session-rules.js';
+import { liftOf, lastTested } from './max-tests.js';
+import { Loads } from './loads.js';
 import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
@@ -94,7 +95,7 @@ export const Warmup = {
   },
   MICRO_RETEST_STALE_DAYS,
 
-  // ADR-0012: is a Build-Monday micro-retest due for this day? Three conditions,
+  // ADR-0012: is a Build-Monday micro-retest due for this day? Four conditions,
   // all domain rules, so they belong beside the threshold and the warm-up step
   // they gate rather than in the view (IB-032 — inline in the Today view this
   // could only be exercised by mounting the view):
@@ -103,7 +104,10 @@ export const Warmup = {
   //      double-block cycle qualify (`isBuildRunStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
   //   3. No finger-tweak return is running, and the finger doesn't count as sore: this is a
-  //      max hang (ADR-0017, ADR-0025). plan: the active one, with its days.
+  //      max hang (ADR-0017, ADR-0025). dayLog is the day's stored entry, days the whole log.
+  //      Ahead of today only the plan counts.
+  //   4. It is not the first day back after a break (ADR-0031), when the hangs are light for a
+  //      reason.
   //
   // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
   // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
@@ -124,6 +128,8 @@ export const Warmup = {
   isMicroRetestDue({ ctx, benchmarks, dateISO, plan = null }) {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
     if (armedOn(benchmarks, dateISO) || sorenessOn(dateISO, { plan, todayISO: today() })) return false;
+    const days = Object.entries(plan?.days || {}).sort(([a], [b]) => a.localeCompare(b));
+    if (Loads.breakSteps(Loads.daysWithout('maxHang20mm', { days, dateISO, benchmarks }))) return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
     const anchor = lastTested(benchmarks, 'maxHang20mm', dateISO) ?? (entered ? dayOf(new Date(entered)) : null);
