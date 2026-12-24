@@ -12,6 +12,7 @@
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
 import { daysBetween, addDays, mondayDow } from './dates.js';
+import { isEffort } from './exercise-inputs.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
@@ -56,7 +57,7 @@ export function readinessTrendSignal(days, asOfIso) {
 }
 
 // The last logged occurrence of a given exercise kind, and the one before it on the same
-// weekday, in chronological order — each needs both kg and rpe logged to count. Monday's
+// weekday, in chronological order — each needs a kg and an effort to count. Monday's
 // and Thursday's hangs have their own loads (ADR-0026), so only the weekday is like for like.
 function lastTwoOccurrences(days, kind, asOfIso) {
   const occ = [];
@@ -65,7 +66,7 @@ function lastTwoOccurrences(days, kind, asOfIso) {
     for (const ex of (day?.exercises || [])) {
       if (ex.kind !== kind) continue;
       const a = ex.actual;
-      if (a && a.kg != null && a.rpe != null) occ.push({ iso, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
+      if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
     }
   }
   occ.sort((a, b) => a.iso.localeCompare(b.iso));
@@ -186,12 +187,12 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // day's stored entry (dismissals + the pain check-in both live there). A
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
-// compDay (ADR-0028): only the pain advice still counts on the comp. The others cut the
-// coming week, which is no longer this plan's, or ask for a max hang.
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, compDay = false }) {
+// painOnly (ADR-0028): only the pain advice still counts on the comp and after it. The others cut
+// the coming week, which is no longer this plan's, or ask for a max hang.
+export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
   const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
-  const hidden = (k, v) => (compDay && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
+  const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }
 

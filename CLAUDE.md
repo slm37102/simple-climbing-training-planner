@@ -43,7 +43,7 @@ js/views/*   → read Storage.get(), Program.*, Loads.*   (pure read of plan + m
 js/storage.js→ LocalStorage is the source of truth; emits change events
 js/sync.js   → subscribes Storage.onChange; 800ms later one transaction reads
                Firestore users/{uid}/state/main, merges it (Storage.mergeRemote:
-               every part of a day has its own date, the newer wins; ADR-0029)
+               every entry has its own date, and the newer one wins; ADR-0029)
                and writes the result; onSnapshot merges what other devices saved
 ```
 

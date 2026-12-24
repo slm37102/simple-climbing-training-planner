@@ -25,16 +25,12 @@ const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00
 
 export function openOnboarding({ onDone } = {}) {
   const bm = Storage.get().benchmarks || {};
+  const maxes = { hangAddKg: bm.maxHang20mm ?? 10, pullMaxKg: bm.pullup1RM ?? 20, bodyKg: bm.bodyweight ?? 70 };
   const state = {
     step: 0,
     discipline: 'both', // boulder | sport | both
     gradeIdx: 2,
-    draft: {
-      hangAddKg: bm.maxHang20mm ?? 10,
-      pullMaxKg: bm.pullup1RM ?? 20,
-      bodyKg: bm.bodyweight ?? 70,
-      weeks: Program.DEFAULT_CYCLE_WEEKS,
-    },
+    draft: { ...maxes, weeks: Program.DEFAULT_CYCLE_WEEKS },
     schedMode: 'start-weeks', // start-weeks | start-end | end-weeks
     peakType: 'comp',         // comp | trip | project — taper length lever (ADR-0007)
     activeField: 'start',     // which date the calendar edits in start-end mode
@@ -88,7 +84,9 @@ export function openOnboarding({ onDone } = {}) {
     return { settings, weeks, start, end, derivedLabel, derivedValue };
   }
 
-  const benchmarks = () => ({ maxHang20mm: state.draft.hangAddKg, pullup1RM: state.draft.pullMaxKg, bodyweight: state.draft.bodyKg });
+  // One that was not changed here stays as it is stored: another device may have sent a newer one.
+  const benchmarks = () => Object.fromEntries([['maxHang20mm', 'hangAddKg'], ['pullup1RM', 'pullMaxKg'], ['bodyweight', 'bodyKg']]
+    .map(([key, field]) => [key, (state.draft[field] === maxes[field] ? Storage.get().benchmarks[key] : null) ?? state.draft[field]]));
 
   // What Today will suggest the first time the plan trains a lift. Worked out there, because
   // the program takes shares of the total load: 70% of a +20 kg pull-up is not +14 (ADR-0013).

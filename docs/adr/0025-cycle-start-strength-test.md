@@ -72,11 +72,14 @@ Pinned by the `[IB-013]` cases, mainly in `tests/cases/04-program-core.js`, `14-
 
 ## Addendum (2026-12-23) — the retest later in the cycle waits for pain and rest days too (IB-092)
 
-Section 4 kept a sore athlete away from the start test only. Three more places that ask for a max now follow the same rule. The fourth, the retest in the week after the goal ([ADR-0012](0012-benchmark-refresh-slots.md)), doesn't: its page has no pain check-in.
+Section 4 kept a sore athlete away from the start test only. The four other places that ask for a max now follow the same rule.
 
 - **The retest week's Monday.** With an amber or red pain check-in, or "worse this morning", it is the usual Monday of a recovery week: about 40% less volume, loads held. The page says why.
 - **The short hang test in the warm-up of the Monday that opens Build** ([ADR-0012](0012-benchmark-refresh-slots.md)) is left out on such a day.
 - **The advice after two sessions in a row that were too hard** ([ADR-0014](0014-monitoring-model.md)) asks for a micro-retest. On such a day it says to go lighter instead.
+- **The retest in the week after the goal** ([ADR-0012](0012-benchmark-refresh-slots.md)) has a pain check-in on its page now. With pain, both tests are off for that day.
+
+**Pain that comes after something was logged.** The page has to stay then, because results belong to the exercises they were logged on. So the max tests without a result go off, each in its place, until the check-in is corrected. One with a result stays, and so do the tests of a day that was already marked as completed. On the Monday that opens a cycle, whatever wasn't tested is asked for a week later, lift by lift.
 
 "Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing. On every day, the swap follows the check-in until something is logged. After that the day stays what it was logged as, the light day or the planned session. The other two swaps that can come after an entry do the same. A Peak Thursday keeps the 30/30s or 60/60s its reps were logged on. A finger-tweak return switches off only what has no result yet.
 

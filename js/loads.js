@@ -5,10 +5,10 @@
 import { Storage } from './storage.js';
 import { daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
-// loads → monitoring and must stay that way (monitoring depends on dates alone).
+// loads → monitoring and must stay that way.
 import { painCheckInSignal } from './monitoring.js';
 import { armedOn, ceilingKg } from './tweak-return.js';
-import { wasDone } from './exercise-inputs.js';
+import { isEffort, wasDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const Loads = {
@@ -389,7 +389,7 @@ export const Loads = {
     return this.resolveEffective({
       exercise,
       previousActualKg: prevActual.kg ?? null,
-      previousAvgRpe: prevActual.rpe ?? null,
+      previousAvgRpe: isEffort(prevActual.rpe) ? prevActual.rpe : null, // an 85 from before the fields checked it says nothing
       previousActualSets: prevActual.sets ?? null,
       previousActualReps: prevActual.reps ?? null,
       daysSincePrevious: lastDone ? daysBetween(lastDone, dateISO) : null,

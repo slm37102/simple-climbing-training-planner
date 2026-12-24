@@ -1,4 +1,4 @@
-# Sync reads and merges before it writes, and every part of a day has its own date
+# Sync reads and merges before it writes, and every entry has its own date
 
 **Status:** Implemented 2026-12-24. An engineering decision, made while fixing IB-106, IB-107 and IB-108. No training content changes.
 
@@ -16,28 +16,33 @@ The phone and the laptop share one Firestore document that holds the whole state
 
 1. **An upload is one transaction: read the synced copy, merge it into this device's state, write the result.** Nothing is written over a copy that was not read.
 2. **Only the server's own answer counts** (`metadata.fromCache` is false). After each one the app compares, and what this device has and the synced copy lacks goes up, however long ago it was logged.
-3. **Every part of a day, of the plan's settings and of the benchmarks has its own date**, in `at`. The newer one wins, part by part. A session is one part, with the "Belayer today?" answer it was made for, and so are the dates of the plan, because their keys only make sense together. The results of a day are a part of their own. Inside a part, what is missing in the newer version is filled in from the older one, so a pain number and the sleep of one morning can come from two devices. Results are matched by the name of the exercise.
-4. **A session that is under way beats one that isn't**, whatever their dates. Once more than the hangs is logged, or the day is marked as completed, a day keeps its session (ADR-0027). So a belayer answer from a laptop that had not heard of it changes nothing. That ends when the entries, or the mark, are taken back. Results are kept whichever session wins, and of two for the same thing the newer one counts.
-5. **What the page fills in by itself has no date** and never beats an entry. `Storage.setDay(date, entry, filledIn)` keeps the two apart.
-6. **Taking an entry back is an entry:** `null` or `false`, never a missing key or an empty text. Those mean "never entered here" and are filled in.
+3. **Every entry has its own date**, in `at`: each number, note, tick and answer of a day (`exercises/Core/notes`), each benchmark, and a plan's name, focus, colour and archiving. The newer one wins, entry by entry, so the numbers of one set can come from two devices. Two groups have one date each, because their keys only make sense together: the session of a day, with the "Belayer today?" answer it was made for, and the dates of the plan. Results are matched by the name of the exercise.
+4. **Which session a day keeps depends on what was logged on it**, and only then on the date. A session with numbers beats one with only a note, a tick or "completed", and that beats one with nothing. So a belayer answer or a light day from a laptop that had not heard of the training changes nothing. That ends when the entries, or the mark, are taken back. Hangs count only if the other session has none like them (ADR-0027). Results are kept whichever session wins. Those with no place in it follow at the end of the list.
+5. **What the page fills in by itself has no date** and never beats an entry. `Storage.setDay(date, entry, filledIn)` keeps the two apart. Where only that differs, both devices take it from the copy that was saved last.
+6. **Taking an entry back is an entry:** its value goes and its date stays, so the older copy can't bring it back.
 7. **A new date is always later than the one it replaces**, so a clock that was wrong once does not make later entries look old.
 8. **A deleted plan is remembered** in `deletedPlans`. It only comes back if it was used on another device after that.
 9. **"Local only" belongs to the device**, beside the state, and stops at once. **Reset** clears this device; signed in, the synced copy comes back. **Importing a backup** is the newest change there is, and what only the synced copy has stays.
-10. **Two open tabs are two devices that share LocalStorage** (IB-109). Before each save, a tab merges what another one has written since (`Storage.refresh`). A reset, an import and another account replace everything, so they leave a new id in `climb-planner:replaced`, and the other tabs drop their copy instead of merging it back.
+10. **A form saves only what was changed in it.** Otherwise one that was open while the other device's change came in would undo it.
+11. **After 60 days without a change a day has one date again** (`DATED_DAYS`). The dates take more room than the entries, and a Firestore document can hold 1 MiB. A year in which every field is filled in takes 576 KB with all of them, 270 KB with this rule and 212 KB without any.
+12. **Two open tabs are two devices that share LocalStorage** (IB-109). Before each save, a tab merges what another one has written since (`Storage.refresh`). A reset, an import and another account replace everything, so they leave a new id in `climb-planner:replaced`, and the other tabs drop their copy instead of merging it back.
 
 ## Considered and rejected
 
 - **One date per day, with gaps filled from the older copy.** The laptop has the first set of the day, the phone logs the rest without signal, then someone writes a note on the laptop. The laptop's day is the newer one, and the phone's sets are gone.
+- **One date for all results of a day.** This was built first, and a review broke it: a laptop that knew only the first numbers brought them back with its next entry, over the ones the phone had corrected since.
 - **Firestore's own offline storage.** It queues whole documents, and the last one written wins.
 - **One document per day.** Cleaner, but an older version of the app could not read it, and the phone and the laptop update at different times. The size limits of one document may force it one day (IB-111).
 - **Asking which copy to keep.** It needs an answer in the gym, about data nobody can see.
 
 ## Consequences
 
-- **The same part changed on two devices is still a choice**, and the later one wins. If two devices show different sessions for one day, the newer session stays and the other's results follow at the end of the list. If the same number of the same exercise was typed on both, one of the two is dropped.
-- **An older version on the other device keeps writing whole copies** until it updates. Nothing is lost for good: a device with this version puts back what it has the next time it sees the synced copy. A day changed by an older version counts as changed in all its parts, except for the "partial" and the feel of 3 that version stored with every tap.
-- **A plan deleted before this version** is not remembered, so it can come back once from another device.
-- **No code may take a key out of a day.** Nothing deletes whole days today. If that is ever added, it needs a memory like the one for plans.
+- **The same thing entered on two devices is still a choice**, and the later one wins. If the same number of the same exercise was typed on both, one of the two is dropped. If both logged numbers in different sessions of one day, Today shows the newer session, and the other's results are in the Log.
+- **"Keep original schedule" is no answer to an extension it had not heard of.** If one device extended the plan, the plan stays extended.
+- **An older version on the other device keeps writing whole copies** until it updates. Nothing is lost for good: a device with this version puts back what it has the next time it sees the synced copy. A day changed by an older version counts as changed in everything, except for the "partial" and the feel of 3 that version stored with every tap.
+- **A plan's name, focus, colour or archiving that already differs** when both devices get this version has no date on either. It stays different until it is set again.
+- **A plan deleted before this version** is not remembered, so it can come back once from another device. If each of two devices deleted the plan the other one had left, both plans come back.
+- **Nothing deletes whole days today.** If that is ever added, it needs a memory like the one for plans.
 - `globalSettings` is still not merged; nothing uses it.
 - `js/sync.js` can be tested without a seam in the app: the test page's import map points Google's three URLs at `tests/fakes/firebase.js`, which does what the real library was seen doing.
 

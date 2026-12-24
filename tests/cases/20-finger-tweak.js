@@ -980,6 +980,8 @@ test('[IB-092] a return switches off only what has no result yet, and its note a
   assertEq([off(s), /hang tests are off/.test(s.tweakNote)], [[], true]);
   assertEq(off(build(RETEST_MON, [{ kg: 23 }])), ['Forearm repeater test — off']);
   assertEq(off(build(RETEST_MON, [{}, {}, {}, { done: false }])), ['Max-hang test — off', 'Forearm repeater test — off'], 'un-ticked is no result');
+  const noted = Program.build({ ...planOf({}), days: { [RETEST_MON]: { status: 'partial', sessionId: 'mon-retest', exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: {}, notes: 'finger feels odd' }] } } }, RETEST_MON, armed(RETEST_MON));
+  assertEq([noted.sessionId, off(noted)[0]], ['mon-retest', 'Max-hang test — off'], 'and neither is a note');
   assert(!/boulder/.test(build('2026-07-29', [{}, { kg: 37 }]).tweakNote), 'there is no boulder test after the goal');
 });
 

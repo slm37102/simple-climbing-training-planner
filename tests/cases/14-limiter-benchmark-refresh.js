@@ -790,13 +790,119 @@ test('[IB-013] a sore finger takes the strength test off the page at once, and a
   } finally { p.root.remove(); }
 });
 
-test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s best hang and best pull', () => {
-  const testMonday = { exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 21 } }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: 34 } }] };
-  const p = mountDay('2026-08-10', { days: { '2026-05-04': testMonday } });
+test('[IB-092] pain after something was logged: the max tests without a result are off, in their places, until the check-in is corrected', () => {
+  const names = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim());
+  const isOff = p => names(p).slice(0, 2).map(name => / — off$/.test(name));
+  // The test that opens a cycle, the retest that ends Base, and the one after a goal.
+  for (const [iso, tested] of [['2026-05-04', []], ['2026-06-08', [[0, 15, 25]]], ['2026-07-29', [[0, 15, 25]]]]) withToday(iso, () => {
+    const p = mountDay(iso, { tested });
+    const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), says = () => /tests without a result are off today, because of your pain check-in/.test(p.root.textContent);
+    const note = p.root.querySelector('[data-ex-notes="0"]');
+    try {
+      const planned = names(p);
+      note.value = 'warm-up felt odd'; note.dispatchEvent(new Event('change', { bubbles: true }));
+      assertEq([isOff(p), says()], [[false, false], false], `${iso}: fixture`);
+      pain(4);
+      assertEq([isOff(p), says(), p.kg(0), p.kg(1)], [[true, true], true, null, null], iso);
+      assert(!names(p).some((name, i) => / test|boulder grade/i.test(planned[i]) && !/off$/.test(name)), `${iso}: ${names(p)}`);
+      assertEq(p.root.querySelector('[data-ex-notes="0"]').value, 'warm-up felt odd');
+      pain(1);
+      assertEq([names(p), says()], [planned, false], `${iso}: corrected`);
+      p.log(0, 21);
+      pain(4);
+      assertEq([isOff(p), says(), p.kg(0).value, p.kg(1)], [[false, true], true, '21', null], `${iso}: one result`);
+      assert(p.save(), `${iso}: the other test is off, so nothing is missing`);
+    } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-092] a test page marked as completed keeps its fields when the pain comes afterwards, and one completed with the tests off keeps them off', () => {
+  const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
   try {
-    const text = p.root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
-    assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+    complete(); pain(4);
+    assert(p.kg(0) && p.kg(1), 'the results can still be typed in');
+    p.open('2026-05-11');
+    assert(/Hangboard/.test(p.title()), `done, so not asked for again: ${p.title()}`);
+    Storage.setDay('2026-05-04', { status: 'partial', readiness: {}, exercises: [] });
+    p.open('2026-05-04');
+    p.root.querySelector('[data-ex-notes="3"]').value = 'light'; p.root.querySelector('[data-ex-notes="3"]').dispatchEvent(new Event('change', { bubbles: true }));
+    pain(4); complete();
+    assertEq([p.kg(0), p.kg(1)], [null, null]);
   } finally { p.root.remove(); }
+});
+
+test('[IB-092] what pain put off on the first Monday comes a week later, and only that', () => withToday('2026-05-11', () => {
+  const tests = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()).filter(name => /Max 10s hang|1RM/.test(name));
+  const [HANG, PULL] = ['Max 10s hang on 20mm edge', '1RM weighted pull-up'], page = first => {
+    const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
+    try { first({ ...p, pain, complete }); p.open('2026-05-11'); return tests(p); } finally { p.root.remove(); }
+  };
+  const press = p => { const el = p.root.querySelector('[data-ex-notes="3"]'); el.value = 'press 3x8'; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  assertEq(page(p => { press(p); p.pain(4); }), [HANG, PULL], 'neither was tested');
+  assertEq(page(p => { press(p); p.pain(4); p.complete(); }), [HANG, PULL], 'the rest of the page was done');
+  assertEq(page(p => { p.log(0, 21); p.pain(4); p.save().click(); }), [PULL], 'the hang was tested');
+  assertEq(page(p => { p.log(0, 21); p.pain(4); }), [PULL], 'also if it was not saved');
+  assertEq(page(p => { p.log(0, 21); p.log(1, 34); p.pain(4); }), [], 'both were');
+  assertEq(page(p => p.log(0, 21)), [], 'without pain, one of the two is enough, as before');
+}));
+
+test('[IB-092] emptying the only entry of the day brings the page up to date, but not under the tap that ended the typing', async () => {
+  const p = mountDay('2026-05-04'), wait = ms => new Promise(r => setTimeout(r, ms));
+  const field = sel => { // on an open card, because a hidden field can't take the focus
+    const el = p.root.querySelector(sel), card = el.closest('details');
+    if (card) card.open = true;
+    if (el.matches('textarea')) el.style.display = '';
+    return el;
+  };
+  const type = (sel, text) => { field(sel).focus(); field(sel).value = text; field(sel).dispatchEvent(new Event('change', { bubbles: true })); };
+  const isOff = () => /— off/.test(p.root.textContent), pain = v => field(`[data-pain-pill][data-val="${v}"]`).click();
+  try {
+    for (const [sel, text] of [['[data-ex-notes="3"]', 'press 3x8'], ['#ex-0-kg', '21']]) {
+      p.open('2026-05-04');
+      type(sel, text);
+      const typed = field(sel);
+      typed.blur();
+      await wait(500);
+      assert(typed.isConnected, 'an ordinary entry does not draw the page again');
+      pain(4);
+      assert(isOff() && /Strength test/.test(p.title()), `fixture: ${p.title()}`);
+      type(sel, '');
+      field('[data-ex-notes="2"]').focus();
+      await wait(500);
+      assert(/Strength test/.test(p.title()), 'not while the next field has the focus');
+      field('[data-ex-notes="2"]').blur();
+      assert(/Strength test/.test(p.title()), 'and not at once');
+      await wait(500);
+      assert(!isOff() && /Hangboard/.test(p.title()), `nothing is logged any more, so it is the usual Monday: ${p.title()}`);
+      pain(1);
+    }
+  } finally { p.root.remove(); }
+});
+
+test('[IB-092] the retest after a goal has a pain check-in: a sore finger gets the advice and no max test', () => withToday('2026-07-29', () => {
+  const p = mountDay('2026-07-29', { tested: [[0, 15, 25]] }), card = () => p.root.querySelector('[data-post-goal-retest]');
+  const pill = v => card().querySelector(`[data-pain-pill][data-val="${v}"]`), advice = () => p.root.querySelector('[data-signal-banner="painCheckIn"]');
+  try {
+    assert(!advice() && p.kg(0), 'fixture');
+    pill(4).click();
+    assert(advice() && !p.kg(0) && !p.kg(1) && /because of your pain check-in/.test(card().textContent), card().textContent);
+    assert(document.activeElement === pill(4) && pill(4).classList.contains('active'), 'the row stays under the thumb');
+    pill(1).click();
+    assert(!advice() && p.kg(0) && p.kg(1), 'corrected');
+    p.log(0, 21);
+    assertEq([Storage.getDay('2026-07-29').readiness.pain.value, Storage.getDay('2026-07-29').exercises[0].actual.kg], [1, 21]);
+    assertEq([...p.root.querySelectorAll('[data-signal-banner]')].map(el => el.dataset.signalBanner), [], 'the plan is over, so no other advice about it');
+  } finally { p.root.remove(); }
+}));
+
+test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s best hang and best pull', () => {
+  const testMonday = (hang, pull) => ({ exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: hang } }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: pull } }] });
+  const card = days => { const p = mountDay('2026-08-10', { days }); p.root.remove(); return p.root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' '); };
+  const text = card({ '2026-05-04': testMonday(21, 34) });
+  assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+  // For an athlete with an assisted max, a field without a number must not read as 0 kg.
+  const assisted = card({ '2026-05-04': testMonday(-8, -5), '2026-06-08': testMonday(null, undefined) });
+  assert(/Best hang ?-8 kg/.test(assisted) && /Best pull ?-5 kg/.test(assisted), assisted);
 });
 
 test('[IB-013] a new cycle a week after both lifts were tested opens with a normal Monday', () => {

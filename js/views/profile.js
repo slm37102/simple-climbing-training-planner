@@ -23,6 +23,10 @@ const ANGLE_CHOICES = [['slab', 'Slab'], ['vert', 'Vertical'], ['slight-overhang
 const STYLE_READ = { crimp: 'crimps', pocket: 'pockets', sloper: 'slopers', pinch: 'pinches' };
 const ANGLE_READ = { slab: 'slab', vert: 'vertical', 'slight-overhang': 'slight overhang', steep: 'steep overhang', roof: 'roof' };
 
+// What was changed in a form since it was opened. The rest is left as it is stored: another device
+// may have changed it in the meantime.
+const changesSince = (opened, now) => Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== opened[key]));
+
 // Is a form open, or a backup pasted? Then a redraw would throw away what was typed.
 export const profileInUse = () =>
   !!document.querySelector('#view [data-bench-input], #view #pf-card') || !!document.getElementById('ioArea')?.value;
@@ -62,8 +66,9 @@ export function renderProfile(root) {
   let benchEditing = false;
   let formState = { mode: null, editId: null }; // legacy inline edit form for existing plans
   let pickerState = { startDate: null, compDate: null, startMonth: null, compMonth: null };
-  // Draft benchmark values while editing (committed on Done)
-  let benchDraft = null;
+  let formOpened = null; // what the plan form showed when it was opened
+  // Draft benchmark values while editing (committed on Done), and what they were on Edit
+  let benchDraft = null, benchOpened = null;
 
   function isoFirstOfMonth(isoOrNull) {
     const base = isoOrNull || toLocalISO(new Date());
@@ -194,24 +199,18 @@ export function renderProfile(root) {
   }
 
   // Legacy inline edit form (existing plans only — new plans go through the wizard)
-  function editFormHtml(existingPlan) {
-    const p = existingPlan || {};
-    const settings = p.settings || {};
-    const focusVal = p.focus || 'hybrid';
-    const colorVal = p.color || COLORS[0];
-    const anchorMode = settings.anchorMode || 'startDate';
-    const cycleWeeksVal = Program.cycleWeeksOf(settings);
-
+  function editFormHtml() {
+    const { name, focus, color, anchorMode, cycleWeeks, peakType } = formOpened;
     const swatches = COLORS.map(c =>
-      `<button type="button" class="color-swatch${c === colorVal ? ' swatch-sel' : ''}" data-color="${c}"
-        style="background:${c};border:${c === colorVal ? '3px solid #fff' : '2px solid transparent'}"></button>`
+      `<button type="button" class="color-swatch${c === color ? ' swatch-sel' : ''}" data-color="${c}"
+        style="background:${c};border:${c === color ? '3px solid #fff' : '2px solid transparent'}"></button>`
     ).join('');
 
     return `<div class="plan-form" id="pf-card">
       <h2>Edit plan</h2>
       <div class="field">
         <label for="pf-name">Plan name</label>
-        <input type="text" id="pf-name" value="${escHtml(p.name || '')}" placeholder="e.g. Spring season" autocomplete="off">
+        <input type="text" id="pf-name" value="${escHtml(name)}" placeholder="e.g. Spring season" autocomplete="off">
       </div>
       <div class="field">
         <label>Focus</label>
@@ -222,7 +221,7 @@ export function renderProfile(root) {
             ['hybrid',  'Hybrid',  'Balanced — alternates weekly'],
           ].map(([val, lbl, desc]) => `
           <label class="focus-option">
-            <input type="radio" name="pf-focus" value="${val}" ${focusVal === val ? 'checked' : ''}>
+            <input type="radio" name="pf-focus" value="${val}" ${focus === val ? 'checked' : ''}>
             <span class="focus-option-text">
               <span class="focus-option-label">${lbl}</span>
               <span class="focus-option-desc">${desc}</span>
@@ -236,15 +235,15 @@ export function renderProfile(root) {
       </div>
       <div class="field">
         <label for="pf-cycleWeeks">Cycle length (weeks)</label>
-        <input type="number" id="pf-cycleWeeks" min="${Program.MIN_CYCLE_WEEKS}" max="${Program.MAX_CYCLE_WEEKS}" step="1" value="${cycleWeeksVal}">
+        <input type="number" id="pf-cycleWeeks" min="${Program.MIN_CYCLE_WEEKS}" max="${Program.MAX_CYCLE_WEEKS}" step="1" value="${cycleWeeks}">
         <div class="muted" id="pf-cycle-hint" style="font-size:.8rem;margin-top:4px"></div>
       </div>
       <div class="field">
         <label for="pf-peakType">Peaking for</label>
         <select id="pf-peakType">
-          <option value="comp" ${(settings.peakType || 'comp') === 'comp' ? 'selected' : ''}>Comp — 1-wk taper + rest day before</option>
-          <option value="trip" ${settings.peakType === 'trip' ? 'selected' : ''}>Trip — 2-wk taper</option>
-          <option value="project" ${settings.peakType === 'project' ? 'selected' : ''}>Project — 2-wk taper (open window)</option>
+          <option value="comp" ${peakType === 'comp' ? 'selected' : ''}>Comp — 1-wk taper + rest day before</option>
+          <option value="trip" ${peakType === 'trip' ? 'selected' : ''}>Trip — 2-wk taper</option>
+          <option value="project" ${peakType === 'project' ? 'selected' : ''}>Project — 2-wk taper (open window)</option>
         </select>
       </div>
       <div class="field">
@@ -449,28 +448,32 @@ export function renderProfile(root) {
     }
   }
 
+  // What the plan form shows now.
+  const formDetails = () => ({
+    name: document.getElementById('pf-name')?.value.trim() || '',
+    focus: document.querySelector('input[name="pf-focus"]:checked')?.value || 'hybrid',
+    color: document.querySelector('.color-swatch.swatch-sel')?.dataset.color ?? formOpened.color // the first plan's is none of these
+  });
+  const formSchedule = (anchorMode = document.querySelector('input[name="pf-anchor"]:checked')?.value || 'startDate') => ({
+    anchorMode,
+    startDate: anchorMode === 'startDate' ? pickerState.startDate || null : null,
+    compDate: anchorMode === 'compDate' ? pickerState.compDate || null : null,
+    cycleWeeks: currentCycleWeeks(),
+    peakType: document.getElementById('pf-peakType')?.value || 'comp'
+  });
+
   // The plan's settings as saving the form would leave them, with this way to set its dates.
   function formSettings(anchorMode) {
-    const stored = Storage.getPlan(formState.editId)?.settings ?? {};
-    const startDate = anchorMode === 'startDate' ? pickerState.startDate || null : null;
-    return {
-      ...stored,
-      anchorMode, startDate,
-      compDate: anchorMode === 'compDate' ? pickerState.compDate || null : null,
-      cycleWeeks: currentCycleWeeks(),
-      peakType: document.getElementById('pf-peakType')?.value || 'comp',
-      ...(startDate !== (stored.startDate ?? null) && Program.NEW_START)
-    };
+    const changes = changesSince(formOpened, formSchedule(anchorMode));
+    return { ...Storage.getPlan(formState.editId)?.settings, ...changes, ...('startDate' in changes && Program.NEW_START) };
   }
 
   function saveForm() {
-    const name  = document.getElementById('pf-name')?.value.trim() || '';
-    const focus = document.querySelector('input[name="pf-focus"]:checked')?.value || 'hybrid';
-    const color = document.querySelector('.color-swatch.swatch-sel')?.dataset.color || COLORS[0];
-    if (!name) { flash('Please enter a plan name.'); return; }
+    const details = formDetails();
+    if (!details.name) { flash('Please enter a plan name.'); return; }
     if (formState.mode === 'edit' && formState.editId) {
-      Storage.updatePlan(formState.editId, { name, focus, color });
-      Storage.setPlanSettings(formState.editId, formSettings(document.querySelector('input[name="pf-anchor"]:checked')?.value || 'startDate'));
+      Storage.updatePlan(formState.editId, changesSince(formOpened, details));
+      Storage.setPlanSettings(formState.editId, formSettings());
       flash('Plan updated.');
     }
     formState = { mode: null, editId: null };
@@ -486,9 +489,15 @@ export function renderProfile(root) {
         break;
       case 'edit': {
         formState = { mode: 'edit', editId: pid };
-        const ep = Storage.getPlan(pid);
-        const sDate = ep?.settings?.startDate || null;
-        const cDate = ep?.settings?.compDate  || null;
+        const { name, focus, color, settings } = Storage.getPlan(pid);
+        const sDate = settings.startDate || null;
+        const cDate = settings.compDate  || null;
+        const anchorMode = settings.anchorMode || 'startDate';
+        formOpened = {
+          name: name || '', focus: focus || 'hybrid', color: color || COLORS[0],
+          anchorMode, startDate: anchorMode === 'startDate' ? sDate : null, compDate: anchorMode === 'compDate' ? cDate : null,
+          cycleWeeks: Program.cycleWeeksOf(settings), peakType: settings.peakType || 'comp'
+        };
         pickerState = {
           startDate:  sDate,
           compDate:   cDate,
@@ -538,16 +547,11 @@ export function renderProfile(root) {
         // Commit. A below-zero value the athlete says is a mistake goes back to the
         // stored one and the editor stays open to retype it. The rest still saves,
         // so a below-zero value they did accept isn't asked about again.
-        const stored = Storage.get().benchmarks;
-        const declined = ['maxHang20mm', 'pullup1RM'].filter(f => !confirmBelowZero(f, stored[f], benchDraft[f]));
-        declined.forEach(f => { benchDraft[f] = stored[f]; });
-        Storage.setGlobalBenchmarks({
-          bodyweight:   benchDraft.bodyweight ?? null,
-          maxHang20mm:  benchDraft.maxHang20mm ?? null,
-          pullup1RM:    benchDraft.pullup1RM ?? null,
-          dominantStyle: benchDraft.dominantStyle,
-          dominantAngle: benchDraft.dominantAngle,
-        });
+        const stored = Storage.get().benchmarks, changes = changesSince(benchOpened, benchDraft);
+        const declined = ['maxHang20mm', 'pullup1RM'].filter(f => f in changes && !confirmBelowZero(f, stored[f], changes[f]));
+        declined.forEach(f => { benchDraft[f] = stored[f]; delete changes[f]; });
+        Storage.setGlobalBenchmarks(changes);
+        benchOpened = { ...benchDraft };
         flash(declined.length ? 'Below-zero value not saved' : 'Benchmarks saved');
         benchEditing = declined.length > 0;
       } else {
@@ -703,13 +707,13 @@ export function renderProfile(root) {
     if (!benchEditing || !benchDraft) {
       const bm = Storage.get().benchmarks;
       benchDraft = { bodyweight: bm.bodyweight, maxHang20mm: bm.maxHang20mm, pullup1RM: bm.pullup1RM, dominantStyle: bm.dominantStyle, dominantAngle: bm.dominantAngle };
+      benchOpened = { ...benchDraft };
     }
     let html = headHtml() + benchmarksCardHtml() + limiterCardHtml() + plansCardHtml() + settingsCardHtml();
     root.innerHTML = html;
     if (formState.mode === 'edit' && formState.editId) {
-      const ep = Storage.getPlan(formState.editId);
       const slot = document.getElementById('plan-edit-slot');
-      if (ep && slot) slot.innerHTML = editFormHtml(ep);
+      if (slot) slot.innerHTML = editFormHtml();
     }
     wire();
   }

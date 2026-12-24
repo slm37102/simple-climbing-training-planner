@@ -9,6 +9,7 @@ import { Storage } from '../../js/storage.js';
 import { escHtml, safeColor } from '../../js/ui.js';
 import { renderProfile } from '../../js/views/profile.js';
 import { renderToday } from '../../js/views/today.js';
+import { renderLog } from '../../js/views/log.js';
 
 // ─── IB-068: escHtml contract ─────────────────────────────────────────────
 
@@ -110,6 +111,21 @@ test('[IB-068] a legitimate palette colour still renders unchanged', () => {
   try {
     renderProfile(root);
     assert(root.innerHTML.includes('#F0607A'), 'a valid palette colour must survive the whitelist');
+  } finally { root.remove(); }
+});
+
+test('[IB-102] a stored number is text on Today and in the Log, whatever is in it', () => {
+  const date = '2026-05-18', bad = '8"><img src=x>';
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    for (const actual of [{ kg: bad, sets: bad, reps: bad, rpe: bad }, { rpe: bad }]) {
+      Storage.setDay(date, { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ name: '7/3 Repeaters', kind: 'hangboard', actual: {} }, { name: 'Max hangs (intro)', kind: 'hangboard', actual }] });
+      sessionStorage.setItem('todaySelectedDate', date);
+      for (const draw of [renderToday, renderLog]) { root.innerHTML = ''; draw(root); assert(!root.querySelector('img'), `${draw.name}: no element came out of ${JSON.stringify(actual)}`); }
+    }
   } finally { root.remove(); }
 });
 

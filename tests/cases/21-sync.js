@@ -1,10 +1,11 @@
 // Syncing between devices (js/sync.js and the merge in js/storage.js; ADR-0029). Firebase is
 // the stand-in from tests/fakes/firebase.js. "The phone" is this page, and other devices are
 // what they leave on the server.
-import { test, assert, assertEq, resetStorage, stubConfirm, withToday } from '../harness.js';
+import { test, assert, assertEq, resetStorage, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, mergeState } from '../../js/storage.js';
 import { renderToday } from '../../js/views/today.js';
-import { hasEntry, wasTakenBack } from '../../js/exercise-inputs.js';
+import { hasEntry } from '../../js/exercise-inputs.js';
+import { renderProfile } from '../../js/views/profile.js';
 import { server } from '../fakes/firebase.js';
 
 const KEY = 'climb-planner:state';
@@ -373,6 +374,9 @@ const page = {
   set: (sel, value) => root => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); },
   tap: sel => root => root.querySelector(sel).click()
 };
+const checkIn = (...values) => root => ['sleep', 'soreness', 'fatigue'].forEach((key, i) => page.tap(`[data-pill="${key}"][data-val="${values[i]}"]`)(root));
+const swap = page.tap('[data-readiness-swap-accept]');
+const enter = (i, numbers) => root => Object.entries(numbers).forEach(([k, v]) => page.set(`#ex-${i}-${k}`, v)(root));
 const useOn = (iso, state, time, ...acts) => withToday(iso, () => elsewhere(state, () => {
   const root = document.body.appendChild(document.createElement('div'));
   try { renderToday(root); for (const act of acts) act(root); } finally { root.remove(); }
@@ -391,12 +395,16 @@ const seen = day => ({
   warmup: Object.keys(day.warmup || {}).filter(i => day.warmup[i]).join(), results: day.exercises.map(ex => [ex.actual.rpe, ex.actual.reps, ex.notes].filter(v => v != null).join(' ')).join('|').replace(/\|+$/, '')
 });
 
-// What the page shows for each exercise: its name and the effort logged for it.
-const shown = state => {
-  let list;
-  use(state, '22:00', root => { list = [...root.querySelectorAll('[data-ex]')].map((el, i) => `${el.querySelector('.acc-title').textContent.trim()} ${root.querySelector(`#ex-${i}-rpe`)?.value || '–'}`); });
-  return list;
+// What the page shows that day: the session's title, then each exercise with the numbers logged on it.
+const shownOn = iso => state => {
+  let lines;
+  useOn(iso, state, '23:00', root => {
+    const numbers = i => ['kg', 'sets', 'reps', 'rpe'].map(k => [k, root.querySelector(`#ex-${i}-${k}`)]).filter(([, el]) => el?.value && !el.hasAttribute('data-default')).map(([k, el]) => ` ${k} ${el.value}`);
+    lines = [root.querySelector('.display-title').textContent, ...[...root.querySelectorAll('[data-ex]')].map((el, i) => el.querySelector('.acc-title').textContent.trim() + numbers(i).join(''))];
+  });
+  return lines;
 };
+const shown = shownOn(THU);
 
 test('[IB-106] logged at the gym without signal, then a check-in and a note at home on the laptop: the day has all of it', () => {
   const start = base();
@@ -421,28 +429,81 @@ test('[IB-106] a pain number on one device and the sleep on the other: the check
   assertEq([day.readiness.pain.value, day.readiness.soreness, day.readiness.sleep], [6, 2, 4]);
 });
 
+test('[IB-106] the laptop knows only the first numbers: an entry beside them does not bring them back', () => {
+  const pain = v => page.tap(`[data-pain-pill][data-val="${v}"]`), note = (i, text) => page.set(`textarea[data-ex-notes="${i}"]`, text);
+  const start = use(base(), '17:00', page.set('#ex-0-rpe', '8'), page.set('#ex-0-reps', '2'), pain(1), page.tap('input[data-warmup="0"]'));
+  const phone = use(start, '18:00', page.set('#ex-0-rpe', '9'), page.set('#ex-0-reps', '5'), pain(6), page.tap('input[data-warmup="0"]'));
+  const laptop = use(start, '21:00', note(0, 'warm hall'), note(1, 'routes later'), page.tap('[data-pill="sleep"][data-val="4"]'), page.tap('input[data-warmup="1"]'));
+  assertEq(seen(synced(phone, laptop)), { status: 'partial', feel: 3, note: '', sleep: 4, pain: 6, warmup: '1', results: '9 5 warm hall|routes later' });
+});
+
+test('[IB-106] a number that is emptied on the page is taken back, here and after a sync', () => {
+  const kg = v => page.set('#ex-0-kg', v), rpe = v => page.set('#ex-0-rpe', v), numbers = state => onlyPlan(state).days[THU].exercises[0].actual;
+  const written = use(base(), '17:00', kg('12'), rpe('8'));
+  const emptied = use(written, '18:00', kg(''));
+  assertEq([numbers(emptied), synced(written, emptied).exercises[0].actual], [{ rpe: 8 }, { rpe: 8 }]);
+  let field;
+  use(emptied, '19:00', root => { const el = root.querySelector('#ex-0-kg'); field = [el.hasAttribute('data-default') || el.value === '', root.querySelector('#ex-0-rpe').value]; });
+  assertEq(field, [true, '8'], 'the page offers the suggestion again, or nothing');
+  // What can't be read as a number is no reason to throw the stored one away.
+  const garbled = use(written, '18:00', root => {
+    const el = root.querySelector('#ex-0-kg');
+    Object.defineProperty(el, 'value', { get: () => '' });
+    Object.defineProperty(el, 'validity', { get: () => ({ badInput: true }) });
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  assertEq(numbers(garbled), { kg: 12, rpe: 8 });
+});
+
+test('[IB-106] a number saved on a page that has not heard of the other device\'s numbers leaves those alone', () => {
+  const start = use(base(), '17:00', page.set('#ex-0-kg', '12'), page.set('#ex-0-reps', '2'));
+  const phone = use(start, '18:00', page.set('#ex-0-reps', '5'));
+  // The field has the focus, so the page is not drawn again before it is left.
+  const laptop = use(start, '19:00', root => { Storage.mergeRemote(clone(phone)); page.set('#ex-0-rpe', '9')(root); });
+  assertEq(onlyPlan(laptop).days[THU].exercises[0].actual, { kg: 12, reps: 5, rpe: 9 });
+});
+
+test('[IB-106] two months after its last change a day drops the dates of its entries, and nothing else', () => {
+  const day = state => onlyPlan(state).days[THU], state = use(base(), '17:00', page.set('#ex-0-rpe', '8'), page.set('#ex-0-kg', ''));
+  const { at, ...rest } = day(state), later = days => withToday(addIsoDays(THU, days), () => elsewhere(state, () => {}));
+  assert(Object.keys(at).length > 2, 'fixture');
+  assertEq([day(later(59)).at, day(later(61))], [at, rest]);
+  assert(!mergeState(clone(state), later(61)) && !mergeState(later(61), clone(state)), 'the two copies are the same day');
+});
+
+test('[IB-106] one device: the copy it wrote before does not undo a note that was cleared, or a number corrected with it', () => {
+  const note = text => page.set('textarea[data-ex-notes="1"]', text), rpe = v => page.set('#ex-0-rpe', v);
+  const written = use(base(), '17:00', rpe('8'), note('partner is sick'));
+  for (const acts of [[note(''), rpe('9')], [rpe('9'), note('')]]) assertEq(seen(synced(written, use(written, '18:00', ...acts))).results, '9');
+  const moved = use(written, '18:00', note(''), page.set('textarea[data-ex-notes="0"]', 'partner is sick'));
+  assertEq(seen(synced(written, moved)).results, '8 partner is sick');
+});
+
 test('[IB-106] what was taken back stays away, and is not filled in again from the older copy', () => {
   const start = use(base(), '17:00', page.set('#sessionNotes', 'wrong day'), page.set('textarea[data-ex-notes="0"]', 'wrong too'), page.set('#ex-0-rpe', '8'));
   const laptop = use(start, '18:00', page.set('#sessionNotes', ''), page.set('textarea[data-ex-notes="0"]', ''));
   const day = synced(start, laptop);
-  assertEq([day.sessionNotes, day.exercises[0].notes, day.exercises[0].actual.rpe], [null, null, 8]);
+  assertEq([day.sessionNotes, day.exercises[0].notes, day.exercises[0].actual.rpe], ['', '', 8]);
   const again = use(laptop, '19:00', page.tap('[data-pill="sleep"][data-val="4"]'));
-  assertEq(synced(start, again).sessionNotes, null, 'nor after another entry');
+  assertEq(synced(start, again).sessionNotes, '', 'nor after another entry');
 });
 
 test('[IB-106] a day whose only entry was taken back is not turned back into the day it was, by the copy that still has it', () => {
-  const start = base(), title = state => { let t; use(state, '22:00', root => { t = root.querySelector('.display-title').textContent; }); return t; };
-  // Tuesday's drill, a note on the climbing, and a "Done" before the belayer turned up.
+  // Tuesday's drill, a note on the climbing, and what was chosen after that.
+  const start = base();
   const note = text => page.set('textarea[data-ex-notes="1"]', text);
   const written = use(start, '17:00', note('sore'));
-  assertEq(synced(written, use(written, '18:00', note(''))).exercises[1].notes, null, 'a note');
+  assert(!synced(written, use(written, '18:00', note(''))).exercises[1].notes, 'a note');
   const TUE = '2026-12-08', drill = root => root.querySelector('[data-drill-pill="flagging"]:not([data-drill-slug="warmup"])').click();
   const chosen = useOn(TUE, start, '17:00', drill), unchosen = useOn(TUE, chosen, '18:00', drill);
   const skill = state => onlyPlan(state).days[TUE].exercises.find(ex => ex.kind === 'skill').actual;
   assertEq([skill(chosen).drill, skill(both(chosen, unchosen, skill))], ['flagging', { drill: null, done: false }], 'a drill');
   const no = page.tap('[data-belayer="no"]'), answered = use(use(written, '18:00', note('')), '19:00', no);
-  assert(title(answered) !== title(written), 'fixture: the answer can be given again');
-  assertEq(title(both(written, answered, title)), title(answered), 'and the answer given after that stays');
+  assert(shown(answered)[0] !== shown(written)[0], 'fixture: the answer can be given again');
+  assertEq(shown(both(written, answered, shown)), shown(answered), 'and the answer given after that stays');
+  const light = use(written, '18:00', note(''), checkIn(1, 1, 1), swap);
+  assert(shown(light)[0] !== shown(written)[0], 'fixture: a light day');
+  assertEq(shown(both(written, light, shown)), shown(light), 'and so does the light day');
   // What another device logged in the meantime is no reason to lose it.
   const elsewhereLogged = use(start, '17:30', page.set('#ex-1-rpe', '7'));
   assertEq(synced(elsewhereLogged, use(written, '18:00', note(''))).exercises[1].actual.rpe, 7);
@@ -468,7 +529,7 @@ test('[IB-106] of two results for the same exercise the newer one counts, whiche
   // The answer about the belayer is later than the correction, but it is no result.
   const corrected = use(start, '18:00', page.set('#ex-0-rpe', '9')), answered = use(start, '19:00', page.tap('[data-belayer="no"]'));
   assertEq(rpe(corrected, answered), [9]);
-  assertEq(shown(both(corrected, answered, shown))[1], shown(answered)[1], 'and the answer counts');
+  assertEq(shown(both(corrected, answered, shown))[0], shown(answered)[0], 'and the answer counts');
 });
 
 test('[IB-106] the two devices show another session that day: the newer one stays, and the results of both', () => {
@@ -478,7 +539,7 @@ test('[IB-106] the two devices show another session that day: the newer one stay
   const bouldering = day('18:00', 'limit', [ex('Hangs', { rpe: 8 }), ex('Limit', { rpe: 9 }), ex('Core', {})]);
   const lead = day('19:00', 'lead', [ex('Hangs', { reps: 5 }), ex('Routes', { rpe: 7 }, 'pumped')]);
   const both = synced(bouldering, lead);
-  assertEq([both.sessionId, both.exercises], ['lead', [ex('Hangs', { reps: 5, rpe: 8 }), ex('Routes', { rpe: 7 }, 'pumped'), ex('Limit', { rpe: 9 })]]);
+  assertEq([both.sessionId, both.exercises], ['lead', [ex('Hangs', { rpe: 8, reps: 5 }), ex('Routes', { rpe: 7 }, 'pumped'), ex('Limit', { rpe: 9 })]]);
 });
 
 test('[IB-106] "Belayer today?" goes with the session that was trained, not with a later or earlier answer elsewhere', () => {
@@ -486,21 +547,21 @@ test('[IB-106] "Belayer today?" goes with the session that was trained, not with
   const start = base(), no = page.tap('[data-belayer="no"]');
   const phone = use(start, '18:00', page.set('#ex-0-rpe', '8'), page.set('#ex-1-rpe', '7'));
   const trained = shown(phone);
-  assert(/ 8$/.test(trained[0]) && / 7$/.test(trained[1]), `fixture: ${trained}`);
+  assert(/ 8$/.test(trained[1]) && / 7$/.test(trained[2]), `fixture: ${trained}`);
   for (const time of ['08:00', '21:00']) {
     const laptop = use(start, time, no);
-    assert(shown(laptop)[1] !== shown(start)[1], 'fixture: the answer changes the session');
+    assert(shown(laptop)[0] !== shown(start)[0], 'fixture: the answer changes the session');
     assertEq(shown(both(phone, laptop, shown)), trained, `answered at ${time} on a laptop that had not heard of the session`);
   }
   const completed = use(start, '18:00', page.tap('#markCompleted'));
   assertEq(shown(both(completed, use(start, '08:00', no), shown)), shown(completed), 'marked as completed, without numbers');
   const takenBack = use(completed, '19:00', page.tap('#markMissed'), no);
-  assert(shown(takenBack)[1] !== shown(completed)[1], 'fixture: the answer can be given again');
+  assert(shown(takenBack)[0] !== shown(completed)[0], 'fixture: the answer can be given again');
   assertEq(shown(both(completed, takenBack, shown)), shown(takenBack), 'no longer completed, and answered after that');
   // Until then it is the last answer that counts, on every device. The hangs come first in both sessions.
   const hangs = use(start, '10:00', page.set('#ex-0-rpe', '8')), laptop = use(hangs, '12:00', no);
   assertEq(shown(both(hangs, laptop, shown)), shown(laptop), 'only the hangs were done');
-  assert(/ 8$/.test(shown(laptop)[0]), `the hangs keep their effort: ${shown(laptop)}`);
+  assert(/ 8$/.test(shown(laptop)[1]), `the hangs keep their effort: ${shown(laptop)}`);
   assertEq(shown(both(hangs, use(start, '12:00', no), shown)), shown(laptop), 'only the hangs were done, and the laptop had not heard of them');
   assertEq(shown(both(use(start, '09:00', page.tap('[data-pill="sleep"][data-val="4"]')), laptop, shown)), shown(laptop), 'only a check-in');
 });
@@ -543,6 +604,160 @@ test('[IB-106] the dates of the plan stay together, and saving the form without 
   assertEq(dates(both(extended, set('19:00', { ...form, startDate: '2026-12-14' }), dates)), ['2026-12-14', 12, 0, 0], 'a new start date goes with its own extensions, not with those of the old one');
 });
 
+// The laptop has a form of Profile open when the phone's copy comes in.
+const inProfile = (state, time, incoming, open, ...acts) => at(state, time, () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    renderProfile(root);
+    root.querySelector(open).click();
+    Storage.mergeRemote(clone(incoming));
+    for (const act of acts) act(document.querySelector('.wizard') || root);
+  } finally { root.remove(); document.querySelector('.wizard')?.remove(); }
+});
+
+test('[IB-106] a form that was open while the other device\'s change came in saves only what was changed in it', () => {
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  const maxes = state => { const { bodyweight, maxHang20mm, pullup1RM } = state.globalBenchmarks; return [bodyweight, maxHang20mm, pullup1RM]; };
+  const tested = at(start, '18:00', () => Storage.saveRetestBenchmarks({ maxHang20mm: 27, pullup1RM: 36 }, THU));
+  const toggle = page.tap('[data-bench-toggle]');
+  assertEq(maxes(both(tested, inProfile(start, '19:00', tested, '[data-bench-toggle]', page.set('[data-bench-input="bodyweight"]', '71'), toggle), maxes)), [71, 27, 36]);
+  assertEq(maxes(both(tested, inProfile(start, '19:00', tested, '[data-bench-toggle]', page.tap('[data-bench-field="bodyweight"][data-bench-step="+"]'), page.set('[data-bench-input="pullup1RM"]', ''), toggle), maxes)),
+    [70.5, 27, null], 'the steppers, and a field that was emptied');
+
+  // The editor stays open when a value below zero is declined. What it saved then is not saved again.
+  const weighed = at(start, '20:00', () => Storage.setGlobalBenchmarks({ bodyweight: 72 })), confirmed = stubConfirm(false);
+  try {
+    const saved = inProfile(start, '19:00', null, '[data-bench-toggle]', page.set('[data-bench-input="bodyweight"]', '71'), page.set('[data-bench-input="maxHang20mm"]', '-5'), toggle,
+      () => Storage.mergeRemote(clone(weighed)), toggle);
+    assertEq([confirmed.asked.length, maxes(saved)], [1, [72, 20, 30]]);
+  } finally { confirmed.restore(); }
+
+  const plan = state => { const { name, focus, settings: { startDate, cycleWeeks, extensions } } = onlyPlan(state); return [name, focus, startDate, cycleWeeks, extensions.length]; };
+  const moved = at(start, '18:00', () => { Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-12-14', extensions: [{ from: '2027-01-11', days: 7 }] }); Storage.updatePlan(Storage.activeId(), { focus: 'sport' }); });
+  const save = page.tap('#pf-save'), open = '[data-action="edit"]';
+  assertEq(plan(both(moved, inProfile(start, '19:00', moved, open, page.set('#pf-name', 'Winter'), save), plan)), ['Winter', 'sport', '2026-12-14', 12, 1]);
+  assertEq(plan(both(moved, inProfile(start, '19:00', moved, open, page.set('#pf-cycleWeeks', '14'), save), plan)), ['Plan 1', 'sport', '2026-12-14', 14, 1]);
+  // The first plan's own colour is none of those in the form.
+  const color = state => onlyPlan(state).color, painted = inProfile(start, '18:00', null, open, root => root.querySelectorAll('.color-swatch')[3].click(), save);
+  assert(color(painted) !== color(start), 'fixture');
+  assertEq(color(both(painted, inProfile(start, '19:00', null, open, page.set('#pf-name', 'Winter'), save), color)), color(painted), 'the colour');
+
+  const step = page.tap('[data-ob="next"]'), pull = page.set('[data-max-input="pullMaxKg"]', '33');
+  const added = inProfile(start, '19:00', tested, '#new-plan-btn', step, step, pull, step, page.tap('[data-cal-date]'), step, step);
+  assertEq(Object.keys(added.plans).length, 2, 'fixture: a second plan was made');
+  assertEq(maxes(added), [70, 27, 33], 'the dialog for a new plan');
+});
+
+test('[IB-107] a new length on one device leaves the name and the focus set on the other one alone', () => {
+  const start = base(), plan = state => { const { name, focus, archived, settings } = onlyPlan(state); return [name, focus, archived, settings.cycleWeeks]; };
+  const change = (state, time, patch) => at(state, time, () => Storage.updatePlan(Storage.activeId(), patch));
+  const phone = change(start, '18:00', { name: 'Sport now', focus: 'sport' });
+  const laptop = inProfile(start, '19:00', start, '[data-action="edit"]', page.set('#pf-cycleWeeks', '14'), page.tap('#pf-save'));
+  assertEq(plan(both(phone, laptop, plan)), ['Sport now', 'sport', false, 14]);
+  assertEq(plan(both(phone, change(start, '19:00', { focus: 'boulder' }), plan)), ['Sport now', 'boulder', false, 12], 'each of them goes by itself');
+});
+
+test('[IB-106] a max that was tested counts from the test, also if it is the one that was stored', () => {
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  const typed = at(start, '17:00', () => Storage.setGlobalBenchmarks({ maxHang20mm: 25, bodyweight: 71 }));
+  const tested = at(start, '18:00', () => Storage.saveRetestBenchmarks({ maxHang20mm: 20, pullup1RM: 30 }, THU));
+  const { globalBenchmarks } = both(typed, tested, state => [state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]);
+  assertEq([globalBenchmarks.maxHang20mm, globalBenchmarks.bodyweight], [20, 71]);
+});
+
+test('[IB-106] of "Swap for a light day" and "Keep planned session" the later one counts', () => {
+  const start = use(base(), '08:00', checkIn(1, 1, 1)), keep = page.tap('[data-readiness-swap-decline]');
+  assert(shown(use(start, '09:00', swap))[0] !== shown(start)[0], 'fixture');
+  for (const [first, later] of [[swap, keep], [keep, swap]]) assertEq(shown(both(use(start, '09:00', first), use(start, '10:00', later), shown)), shown(use(start, '10:00', later)));
+});
+
+test('[IB-106] the answer about the belayer comes in while the hangs are typed: what is climbed then is logged under its own name', () => {
+  const start = base(), laptop = use(start, '17:00', page.tap('[data-belayer="no"]'));
+  const phone = use(start, '18:00', root => {
+    Storage.mergeRemote(clone(laptop)); // the page is drawn again once the field is left
+    page.set('#ex-0-rpe', '8')(root);
+    renderToday(root);
+    page.set('#ex-1-rpe', '7')(root);
+  });
+  const [title, hangs, climbing] = shown(laptop);
+  assertEq(shown(phone), [title, `${hangs} rpe 8`, `${climbing} rpe 7`], 'fixture');
+  assertEq(onlyPlan(phone).days[THU].exercises.map(ex => ex.name), onlyPlan(use(laptop, '19:00', page.set('#ex-0-rpe', '8'))).days[THU].exercises.map(ex => ex.name));
+});
+
+test('[IB-106] a max test on one device and an ordinary Monday on the other: the page shows the session that was kept, with its own results', () => {
+  // The test that opens the cycle, and the retest that ends Base. It hurts, and the phone in the gym has not heard of the test.
+  for (const MON of ['2026-11-30', '2027-01-04']) {
+    const start = base(), shows = shownOn(MON), week2 = shownOn('2026-12-07');
+    const tested = useOn(MON, start, '09:00', enter(0, { kg: 22, rpe: 9 }), enter(1, { kg: 34, rpe: 9 }));
+    const phone = useOn(MON, start, '18:00', page.tap('[data-pain-pill][data-val="5"]'), enter(0, { rpe: 7 }), enter(1, { kg: 9 }), enter(2, { kg: 13 }));
+    assert(/test/i.test(shows(tested)[0]) && !/test/i.test(shows(phone)[0]), 'fixture');
+    const merged = both(phone, tested, shows);
+    assertEq(shows(merged), shows(phone), MON);
+    useOn(MON, merged, '22:00', root => assert(!root.querySelector('[data-retest-benchmark]'), 'nothing to save as a max'));
+    assertEq(onlyPlan(merged).days[MON].exercises.filter(ex => ex.kind === 'test').map(ex => ex.actual.kg), [22, 34], 'the test results are kept');
+    if (MON === '2026-11-30') assertEq(week2(merged), week2(tested), 'and a week later the test is not asked for again');
+    // Core is on both pages. It was logged on the phone's, and the laptop's had a note for a moment.
+    const core = useOn(MON, start, '18:00', page.tap('[data-pain-pill][data-val="5"]'), page.set('[data-ex-notes="3"]', 'planks'));
+    const laptop = useOn(MON, start, '19:00', page.set('[data-ex-notes="0"]', 'x'), page.set('[data-ex-notes="0"]', ''));
+    assertEq(shows(both(core, laptop, shows)), shows(core), 'the page that was used');
+  }
+});
+
+test('[IB-106] Peak Thursday: 30/30 logged on the phone, and a poor check-in with a note on the 60/60 on the laptop: the page stays the 30/30', () => {
+  const iso = '2027-02-04', start = at(base(), '07:00', () => Storage.updatePlan(Storage.activeId(), { focus: 'sport' })), shows = shownOn(iso);
+  const phone = useOn(iso, start, '18:00', enter(0, { reps: 1, rpe: 9.5 })), laptop = useOn(iso, start, '08:00', checkIn(2, 3, 3), page.set('[data-ex-notes="0"]', 'flat'));
+  assert(/30\/30/.test(shows(phone)[1]) && /60\/60/.test(shows(laptop)[1]), `fixture: ${shows(phone)}, ${shows(laptop)}`);
+  assertEq(shows(both(phone, laptop, shows)), shows(phone));
+});
+
+test('[IB-106] hangs logged at the gym without signal, and at home a light day was chosen that morning: the page shows the hangs, and next week counts them', () => {
+  const MON = '2026-12-14', start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  const laptop = useOn(MON, start, '08:00', checkIn(1, 2, 2), swap, page.tap('[data-drill-pill="silent-feet"]:not([data-drill-slug="warmup"])'));
+  const phone = useOn(MON, start, '18:00', enter(1, { kg: 6, sets: 2, reps: 3, rpe: 8 }));
+  const suggested = state => { let kg; useOn('2026-12-21', state, '08:00', root => { kg = root.querySelector('#ex-1-kg').value; }); return kg; };
+  assert(shownOn(MON)(laptop)[0] !== shownOn(MON)(phone)[0], 'fixture');
+  // Also if the light day was entered, or marked as completed, after the hangs. It has no numbers to lose.
+  for (const later of [laptop, useOn(MON, laptop, '20:00', page.tap('#markCompleted')), useOn(MON, laptop, '20:00', page.set('[data-ex-notes="0"]', 'hips'))]) {
+    const merged = both(phone, later, shownOn(MON));
+    assertEq(shownOn(MON)(merged), shownOn(MON)(phone));
+    assert(onlyPlan(merged).days[MON].exercises.some(ex => ex.actual.drill === 'silent-feet'), 'the drill is kept');
+    assertEq(suggested(merged), suggested(phone));
+  }
+});
+
+test('[IB-106] what is being typed goes to its own exercise when another session comes in from the laptop', () => {
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  const S_AND_C = 'S&C / press & shoulder block', results = (state, iso) => onlyPlan(state).days[iso].exercises.filter(hasEntry).map(ex => [ex.name, ex.actual.kg ?? ex.actual.drill ?? ex.notes]);
+  // The phone's page still has Monday's hangs, and the laptop's drill sits where the second of them is.
+  const light = useOn('2026-12-14', start, '08:00', checkIn(1, 2, 2), swap, page.tap('[data-drill-pill="silent-feet"]:not([data-drill-slug="warmup"])'));
+  const hung = useOn('2026-12-14', start, '18:00', () => Storage.mergeRemote(clone(light)), enter(1, { kg: 6 }));
+  assertEq(results(hung, '2026-12-14'), [['Max hangs (intro)', 6], ['Skill drill (optional, no fingers)', 'silent-feet']]);
+  // The strength test is on the phone's page, and the usual Monday comes in with a note on an exercise that both have.
+  const sore = useOn('2026-11-30', start, '17:00', page.tap('[data-pain-pill][data-val="4"]'), page.set('[data-ex-notes="4"]', 'press 3x8'));
+  const tested = useOn('2026-11-30', start, '18:00', () => Storage.mergeRemote(clone(sore)), enter(0, { kg: 22 }));
+  assertEq(results(tested, '2026-11-30'), [['Max 10s hang on 20mm edge', 22], [S_AND_C, 'press 3x8']]);
+  assertEq(onlyPlan(tested).days['2026-11-30'].exercises.filter(ex => ex.name === S_AND_C).length, 1);
+});
+
+test('[IB-106] a cleared note or number leaves nothing behind that changes the session, the next load or a max', () => {
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  const note = text => page.set('[data-ex-notes="0"]', text), pain = page.tap('[data-pain-pill][data-val="4"]');
+  // The first Monday: the sore finger puts the test off, and the usual Monday is logged.
+  const work = [enter(1, { kg: 5, sets: 2, reps: 3, rpe: 8.5 }), enter(2, { kg: 9, sets: 5, reps: 5, rpe: 8 })];
+  const [plain, noted] = [[], [note('x'), note('')]].map(first => useOn('2026-11-30', start, '18:00', ...first, renderToday, pain, ...work));
+  assert(!/test/i.test(shownOn('2026-11-30')(plain)[0]), 'fixture');
+  for (const iso of ['2026-11-30', '2026-12-07']) assertEq(shownOn(iso)(noted), shownOn(iso)(plain), iso);
+  // A Thursday in Peak: 60/60 was on the page while the note was typed, 30/30 is what was done.
+  const peak = useOn('2027-02-04', start, '18:00', checkIn(2, 3, 3), note('x'), note(''), checkIn(4, 4, 4), enter(0, { reps: 1, rpe: 9.5 }));
+  assertEq(shownOn('2027-02-04')(peak)[1], '30/30 intervals reps 1 rpe 9.5');
+
+  const numbers = { kg: 25, sets: 2, reps: 3, rpe: 8 }, suggested = state => { let kg; useOn('2026-12-21', state, '08:00', root => { kg = +root.querySelector('#ex-1-kg').value; }); return kg; };
+  assert(suggested(useOn('2026-12-14', start, '18:00', enter(1, numbers))) > 20, 'fixture');
+  const load = suggested(useOn('2026-12-14', start, '18:00', enter(1, numbers), enter(1, { kg: '' })));
+  assert(load < 10, `a week later: ${load} kg`);
+  useOn('2026-11-30', start, '18:00', enter(0, { kg: 60 }), enter(1, { kg: 34 }), enter(0, { kg: '' }), root => assert(!root.querySelector('[data-retest-benchmark]'), 'nothing to save as a max hang'));
+});
+
 test('[IB-106] the same answer on two devices counts from the later one', () => {
   const start = base(), says = (time, status) => at(start, time, () => Storage.setDay(THU, { status }));
   const phone = says('10:00', 'completed'), laptop = says('12:00', 'completed'), tablet = says('11:00', 'missed');
@@ -552,6 +767,18 @@ test('[IB-106] the same answer on two devices counts from the later one', () => 
     mergeState(own, clone(tablet));
     assertEq(onlyPlan(own).days[THU].status, 'completed');
   }
+});
+
+test('[IB-106] only a check-in so far, and the plan was changed on one device: both show that day under the same name', () => {
+  const named = state => { const { sessionId, status, exercises } = onlyPlan(state).days[THU]; return [sessionId, status, exercises.map(ex => ex.name)]; };
+  const start = base(), boulder = at(start, '07:00', () => Storage.updatePlan(Storage.activeId(), { focus: 'boulder' }));
+  const phone = use(boulder, '08:00', checkIn(4, 4, 4)), laptop = use(start, '09:00', page.tap('[data-pain-pill][data-val="2"]'));
+  assert(named(phone)[0] !== named(laptop)[0], 'fixture: the two plans have another session that day');
+  assertEq(named(both(phone, laptop, named)), named(laptop), 'the one saved last');
+  // A day off in one plan and not in the other.
+  const rest = at(start, '08:00', () => Storage.setDay(THU, { recovery: { 0: true } }, { status: 'rest', sessionId: 'rest', exercises: [] }));
+  assertEq(named(both(rest, laptop, named)), named(laptop));
+  assertEq(named(both(laptop, at(rest, '10:00', () => Storage.setDay(THU, { recovery: { 0: false } })), named)), ['rest', 'rest', []]);
 });
 
 test('[IB-107] the plan in use was deleted on the other device: the one in use there takes over', () => {
@@ -583,6 +810,20 @@ test('[IB-106] days saved by an older version, which has one date for the whole 
   assertEq(synced(now, later).sessionNotes, 'changed in the old version');
 });
 
+test('[IB-106] an old day that has the same exercise twice keeps the results of both', () => {
+  const start = at(base(), '10:00', () => Storage.setDay(THU, { exercises: [7, 9].map(rpe => ({ name: 'Boulders', kind: 'boulder', actual: { rpe } })) }));
+  const phone = at(start, '11:00', () => Storage.setDay(THU, { sessionNotes: 'good' })), laptop = at(start, '12:00', () => Storage.setDay(THU, { status: 'completed' }));
+  assertEq(synced(phone, laptop).exercises.map(ex => ex.actual.rpe), [7, 9]);
+});
+
+test('[IB-106] a value from before the app kept dates stays when the newer copy has none', () => {
+  const old = base(), maxes = ({ globalBenchmarks: b }) => [b.bodyweight, b.pullup1RM];
+  const laptop = at(old, '10:00', () => Storage.setGlobalBenchmarks({ pullup1RM: 30 }));
+  old.globalBenchmarks = { ...old.globalBenchmarks, bodyweight: 70 };
+  assert(!old.globalBenchmarks.updatedAt && !laptop.globalBenchmarks.bodyweight, 'fixture');
+  assertEq(maxes(both(old, laptop, maxes)), [70, 30]);
+});
+
 test('[IB-106] a clock that was wrong for a while does not make later entries look old', () => {
   const act = (state, iso, fn) => withToday(iso, () => elsewhere(state, fn));
   const ahead = act(base(), '2027-03-01', () => {
@@ -603,42 +844,56 @@ test('[IB-106] a clock that was wrong for a while does not make later entries lo
   assertEq(plansOf(deleted), ['new *'], 'a deleted plan as well');
 });
 
-// Three devices that sync now and then, and an athlete who logs on any of them. In the end the
-// last entry of every part must be on all of them. `node`-style random numbers from a seed, so
-// a failure comes back: its number is in the message.
-test('[IB-106] 400 random histories: all devices end up the same, and nothing entered is lost', () => {
-  const NAMES = ['Hangs', 'Pull-ups', 'Boulders'], DAYS = ['2026-12-07', THU];
+// Three devices that sync now and then, and an athlete who logs on any of them. In the end each
+// number, note and answer must be what was entered last, on all of them. `node`-style random
+// numbers from a seed, so a failure comes back: its number is in the message.
+test('[IB-106] 400 random histories: all devices end up the same, with the last entry of everything', () => {
+  const DAYS = ['2026-12-07', THU];
   const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
   const RealDate = Date;
   let seed, now, entries;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
-  // The session on the page goes by the belayer answer, until more than the hangs is logged (ADR-0027).
-  const logged = day => (day?.exercises || []).filter(ex => Object.values(ex.actual).some(v => v != null));
-  const underWay = day => logged(day).some(ex => ex.kind !== 'hangboard');
-  const session = day => `session ${day?.belayer ?? null}`;
+  const oneOf = list => list[random(list.length)];
+  // Like the page of a Thursday: what is climbed goes by the belayer answer, until more than the hangs
+  // is logged (ADR-0027), and what is stored is matched to it by position.
+  const underWay = day => (day?.exercises || []).some(ex => ex.kind !== 'hangboard' && hasEntry(ex));
+  const session = day => `session ${day?.belayer ?? null}`, NAMES = day => ['Hangs', { true: 'Routes', false: 'Boulders' }[day?.belayer] ?? 'Laps', 'Core'];
   const filledIn = iso => {
-    const day = Storage.getDay(iso), exercises = NAMES.map(name => day?.exercises?.find(ex => ex.name === name) || { name, kind: name === 'Hangs' ? 'hangboard' : 'boulder', actual: {} });
-    return { status: 'partial', sessionNotes: '', ...day, ...(!underWay(day) && { sessionId: session(day), exercises }) };
+    const day = Storage.getDay(iso), stored = day?.exercises || [];
+    const exercises = NAMES(day).map((name, i) => hasEntry(stored[i]) ? stored[i] : { name, kind: i ? 'x' : 'hangboard', actual: {} });
+    return { status: 'partial', sessionNotes: '', ...day, sessionId: session(day), exercises: [...exercises, ...stored.slice(3).filter(hasEntry)] };
   };
-  const enter = (iso, part, entry, value = now) => { Storage.setDay(iso, entry, filledIn(iso)); entries.set(`${iso} ${part}`, value); };
-  const setResult = (iso, name, actual, value) => enter(iso, 'results', { exercises: filledIn(iso).exercises.map(ex => ex.name === name ? { ...ex, actual: { ...ex.actual, ...actual } } : ex) }, value);
-  const read = {
-    // What was emptied stays empty.
-    results: (day, value) => value.emptied ? (value.emptied.every(k => day.exercises.find(ex => ex.name === value.name)?.actual[k] == null) ? [value] : []) : logged(day).flatMap(ex => Object.values(ex.actual)),
-    readiness: day => Object.values(day.readiness), note: day => [day.sessionNotes]
+  const enter = (iso, path, entry, value) => { Storage.setDay(iso, entry, filledIn(iso)); entries.set(`${iso} ${path}`, value); };
+  const setResult = (iso, i, field, value) => enter(iso, `${NAMES(Storage.getDay(iso))[i]} ${field}`, {
+    exercises: filledIn(iso).exercises.map((ex, j) => j !== i ? ex : field === 'notes' ? { ...ex, notes: value } : { ...ex, actual: { ...ex.actual, [field]: value } })
+  }, value);
+  const EMPTY = [undefined, null, '', false]; // whichever way an entry is taken back
+  const acts = {
+    day: [
+      iso => setResult(iso, random(3), oneOf(['kg', 'rpe', 'notes']), now),
+      iso => setResult(iso, random(3), oneOf(['kg', 'rpe', 'notes']), now),
+      iso => {
+        const i = random(3), ex = Storage.getDay(iso)?.exercises?.[i];
+        if (hasEntry(ex)) setResult(iso, i, oneOf(Object.entries({ ...ex.actual, notes: ex.notes }).filter(([, v]) => !EMPTY.includes(v)))[0], oneOf(EMPTY));
+      },
+      iso => { const [key, value] = [oneOf(['sleep', 'pain']), now]; enter(iso, key, { readiness: { ...Storage.getDay(iso)?.readiness, [key]: key === 'pain' ? { value } : value } }, value); },
+      iso => { const key = random(2); enter(iso, `tick${key}`, { warmup: { ...Storage.getDay(iso)?.warmup, [key]: !Storage.getDay(iso)?.warmup?.[key] } }, !Storage.getDay(iso)?.warmup?.[key]); },
+      iso => { const value = oneOf([now, now, '']); enter(iso, 'note', { sessionNotes: value }, value); },
+      iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: oneOf([true, false, null]) }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) }); }
+    ],
+    state: [
+      () => { const key = oneOf(['bodyweight', 'maxHang20mm']); Storage.setGlobalBenchmarks({ ...Storage.get().benchmarks, [key]: now }); entries.set(key, now); },
+      () => { const key = oneOf(['cycleWeeks', 'gapAcknowledgedThrough']); Storage.setPlanSettings(Storage.activeId(), { [key]: now }); entries.set(key, now); },
+      () => { const key = oneOf(['name', 'color']); Storage.updatePlan(Storage.activeId(), { name: Storage.getActivePlan().name, color: Storage.getActivePlan().color, [key]: now }); entries.set(key, now); }
+    ]
   };
-  const acts = [
-    iso => setResult(iso, NAMES[random(3)], { [['kg', 'rpe'][random(2)]]: now }),
-    iso => {
-      const had = logged(Storage.getDay(iso)), ex = had[random(had.length)];
-      if (ex) setResult(iso, ex.name, Object.fromEntries(Object.keys(ex.actual).map(k => [k, null])), { name: ex.name, emptied: Object.keys(ex.actual) });
-    },
-    iso => enter(iso, 'readiness', { readiness: { ...Storage.getDay(iso)?.readiness, [['sleep', 'soreness'][random(2)]]: now } }),
-    iso => enter(iso, 'note', { sessionNotes: now }),
-    iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: [true, false, null][random(3)] }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) }); },
-    () => { const key = ['bodyweight', 'maxHang20mm'][random(2)]; Storage.setGlobalBenchmarks({ ...Storage.get().benchmarks, [key]: now }); entries.set(key, now); },
-    () => { const [key, part] = [['cycleWeeks', 'schedule'], ['gapAcknowledgedThrough', 'gap']][random(2)]; Storage.setPlanSettings(Storage.activeId(), { [key]: now }); entries.set(part, `${key} ${now}`); }
-  ];
+  const found = (state, path) => {
+    const [iso, what, field] = path.split(' '), plan = onlyPlan(state), day = plan.days[iso];
+    if (!day) return { ...state.globalBenchmarks, ...plan.settings, name: plan.name, color: plan.color }[path];
+    if (!field) return { sleep: day.readiness?.sleep, pain: day.readiness?.pain?.value, note: day.sessionNotes, tick0: day.warmup?.[0], tick1: day.warmup?.[1] }[what];
+    const ex = day.exercises.find(ex => ex.name === what);
+    return field === 'notes' ? ex?.notes : ex?.actual[field];
+  };
   const start = base();
   try {
     globalThis.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(now); } static now() { return now; } };
@@ -650,22 +905,18 @@ test('[IB-106] 400 random histories: all devices end up the same, and nothing en
       for (let step = 5 + random(25); step > 0; step--) {
         const i = random(3);
         now += 60000;
-        if (random(3)) devices[i] = elsewhere(devices[i], () => acts[random(acts.length)](DAYS[random(2)])); else sync(i);
+        if (random(3)) devices[i] = elsewhere(devices[i], () => oneOf(oneOf([acts.day, acts.day, acts.day, acts.state]))(oneOf(DAYS))); else sync(i);
       }
       for (const i of [0, 1, 2, 0, 1, 2]) sync(i);
-      // Without the dates, which can be written down in two ways, the sessions that a page has only
-      // named so far, and the difference between no answer and one that was taken back.
-      const [one, ...others] = devices.map(d => JSON.stringify(sorted(d), (key, value) => (key === 'at' ? undefined
-        : value?.exercises && !underWay(value) ? { ...value, exercises: logged(value), sessionId: null } : value ?? undefined)));
+      // Without the dates, and the difference between no entry and one that was taken back.
+      const [one, ...others] = devices.map(d => JSON.stringify(sorted(d), (key, value) => (['at', 'detailsAt', 'updatedAt'].includes(key) || EMPTY.includes(value) ? undefined : value)));
       assert(others.every(other => other === one), `history ${history}: the devices differ`);
       assert(!mergeState(clone(copy), clone(devices[0])), `history ${history}: there is still something to upload`);
-      const plan = onlyPlan(devices[0]);
-      for (const day of Object.values(plan.days)) assert(day.sessionId === session(day) || (!day.sessionId && !underWay(day)), `history ${history}: ${day.sessionId} does not go with the answer ${day.belayer}`);
-      for (const [part, value] of entries) {
-        const [iso, what] = part.split(' ');
-        const found = what ? read[what](plan.days[iso], value) : part in devices[0].globalBenchmarks ? [devices[0].globalBenchmarks[part]] : Object.entries(plan.settings).map(([k, v]) => `${k} ${v}`);
-        assert(found.includes(value), `history ${history}: the last entry of ${part} is gone`);
+      for (const day of Object.values(onlyPlan(devices[0]).days)) {
+        assert(day.sessionId === session(day) || (!day.sessionId && !underWay(day)), `history ${history}: ${day.sessionId} does not go with the answer ${day.belayer}`);
+        assert(NAMES(day).every((name, i) => !hasEntry(day.exercises?.[i]) || day.exercises[i].name === name), `history ${history}: the page shows a result under another name`);
       }
+      for (const [path, value] of entries) assertEq(found(devices[0], path) || '', value || '', `history ${history}: the last entry of ${path} is gone`);
     }
   } finally { globalThis.Date = RealDate; }
 });

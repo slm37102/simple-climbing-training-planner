@@ -1,6 +1,6 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
-import { hasEntry, wasTakenBack, wasTrainedPastHangs } from './exercise-inputs.js';
+import { hasEntry, hasNumber } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -220,6 +220,9 @@ function migrate(s) {
     plan.benchmarks = { ...defaultBenchmarks(), ...(plan.benchmarks || {}) };
     if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
     plan.days = plan.days || {};
+    for (const day of Object.values(plan.days)) {
+      if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) delete day.at;
+    }
   }
 
   return s;
@@ -247,91 +250,121 @@ function joinTestDay(earlier, later) {
 
 // ── Two devices, one record (ADR-0029) ──
 //
-// A day, the settings and the benchmarks have parts that two devices can change while they are
-// out of touch. So every part has its own date, in `at`, and the newer one counts. A part without
-// a date is what the page filled in by itself, and never beats an entry. An older version of the
-// app changes `updatedAt` but not `at`, so when the two don't match, everything has that one date.
+// Two devices can change the same day, settings or benchmarks while they are out of touch. So
+// each entry has its own date, in `at`, and the newer one counts. What has no date was filled in
+// by the page and never beats an entry. What has a date and is gone was taken back. An older
+// version of the app changes `updatedAt` but not `at`, so when the two don't match, everything
+// has that one date.
 
-// Keys that only make sense together are one part.
+// Keys that only make sense together are one entry.
 const PART = {
   ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer'].map(key => [key, 'session'])),
   ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions'].map(key => [key, 'schedule']))
 };
-const partOf = key => PART[key] ?? key;
-const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
+// These hold many entries, each with its own path: 'readiness/pain/value', 'exercises/Core/notes'.
+const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals'];
 // What older versions stored with any tap. There it does not tell whether somebody chose it.
 const PREFILLED = { status: 'partial', sessionFeel: 3 };
-function dateOf(record, key) {
-  const at = datesOf(record);
-  return at[partOf(key)] ?? (key in PREFILLED && record[key] === PREFILLED[key] ? '' : at['*'] ?? '');
-}
+
+// After this many days without a change a day drops the dates of its entries (migrate). They take
+// more room than the entries, and a synced document has a limit. Then the day has one date again.
+const DATED_DAYS = 60;
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
+// When the value at this path was entered, or '' if it was not.
+const dateOf = (record, path, value) => datesOf(record)[path]
+  ?? (value == null || value === '' || value === PREFILLED[path] ? '' : datesOf(record)['*'] ?? '');
+
+// The results of a day go by the names of its exercises, because the other device can have another
+// session that day. A session never has the same name twice, but an old day might.
+const nameAt = (list, i) => list[i].name + "'".repeat(list.slice(0, i).filter(ex => ex.name === list[i].name).length);
+const resultsOf = (list = []) => Object.fromEntries(list.map(({ actual, notes }, i) => [nameAt(list, i), { ...actual, notes }]));
 
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
 // without anybody having entered it. A result also says which session the day has.
 function enter(record, entry, filledIn = {}) {
-  const now = stamp(record.updatedAt), parts = Object.keys(entry).flatMap(key => key === 'exercises' ? ['session', key] : partOf(key));
+  const now = stamp(record.updatedAt);
+  const all = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => all(`${path}/${key}`, v)) : [[path, value ?? '']]);
+  const entered = Object.entries(entry).flatMap(([key, value]) => {
+    if (!HOLDS_ENTRIES.includes(key)) return PART[key] ?? key;
+    // The page saves all it has there. Only what differs is new, or was taken back.
+    const [before, after] = [record[key], value].map(v => Object.fromEntries(all(key, key === 'exercises' ? resultsOf(v) : v)));
+    const paths = Object.keys({ ...before, ...after }).filter(path => !same(before[path] ?? '', after[path] ?? ''));
+    return key === 'exercises' && paths.length ? ['session', ...paths] : paths;
+  });
   const next = { ...record, ...filledIn, ...entry };
-  return parts.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(parts.map(part => [part, now])), updatedAt: now }, updatedAt: now } : next;
+  return entered.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(entered.map(path => [path, now])), updatedAt: now }, updatedAt: now } : next;
 }
 
 // A form saves all of its fields, but only the changed ones are new.
 const changesIn = (record, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) => !same(record[key], value)));
 
-// Merges `theirs` into `own` and returns whether that changed anything. join(newer, older, key)
-// makes one value out of two. For the results of a day it also gets the list to put them in.
-function mergeRecord(own, theirs, join = newer => newer) {
-  const newest = key => newer(dateOf(theirs, key), dateOf(own, key)) ? theirs : own;
-  const results = into => join(newest('exercises').exercises, (newest('exercises') === own ? theirs : own).exercises, 'exercises', into?.exercises);
-  // A day keeps its session once more than the hangs is logged or it is marked as completed
-  // (ADR-0027). So a belayer answer from a device that had not heard of that does not count,
-  // unless it was taken back since.
-  const left = results(), completed = newest('status').status === 'completed';
-  const [mineStays, theirsStays] = [own, theirs].map(day => wasTrainedPastHangs({
-    status: completed && day.status,
-    exercises: left?.filter(ex => day.exercises?.some(e => e.name === ex.name && hasEntry(e)))
-  }));
-  const session = mineStays === theirsStays ? newest('sessionId') : mineStays ? own : theirs;
-  const updatedAt = newest('updatedAt').updatedAt, at = { updatedAt };
-  let changed = false, dated = updatedAt !== own.updatedAt;
-  for (const key of new Set([...Object.keys(own), ...Object.keys(theirs)])) {
-    if (key === 'at' || key === 'updatedAt') continue;
-    const part = partOf(key), winner = part === 'session' ? session : newest(key), loser = winner === own ? theirs : own;
-    const date = dateOf(winner, key);
-    if (date) at[part] = date;
-    dated ||= date !== dateOf(own, key);
-    // What only the other one has fills a gap, but not inside a part whose keys belong together:
-    // the name of a session goes with its session.
-    const value = key === 'exercises' ? results(session) : key in winner ? join(winner[key], loser[key], key)
-      : part === key ? loser[key] : key in own ? null : undefined;
-    if (value !== undefined && !same(own[key], value)) { own[key] = value; changed = true; }
+// Merges `theirs` into `own` and returns whether that changed anything.
+function mergeRecord(own, theirs) {
+  const [ownDates, theirDates] = [own, theirs].map(datesOf);
+  if (own.updatedAt && Object.keys({ ...ownDates, ...theirDates }).every(path => ownDates[path] === theirDates[path])) return false; // the same version, like most days of a year
+  const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
+  // The one with the newer version of an entry. If neither is newer, only what the pages filled in can
+  // differ: then the one that was saved last, so that both devices call a day by the same name.
+  const newest = (path, mine, other) => {
+    const [date, theirDate] = [dateOf(own, path, mine), dateOf(theirs, path, other)];
+    return newer(theirDate, date) || (theirDate === date && newer(theirs.updatedAt, own.updatedAt)) ? theirs : own;
+  };
+
+  const pick = (path, mine, other) => {
+    if ((isObject(mine) || isObject(other)) && HOLDS_ENTRIES.includes(path.split('/')[0])) {
+      return Object.fromEntries(Object.keys({ ...mine, ...other }).map(key => [key, pick(`${path}/${key}`, mine?.[key], other?.[key])]).filter(([, value]) => value !== undefined));
+    }
+    const [value, date] = newest(path, mine, other) === theirs ? [other, dateOf(theirs, path, other)] : [mine, dateOf(own, path, mine)];
+    at[path] = date;
+    return date ? value : value ?? other ?? mine;
+  };
+
+  // Which of the two sessions the day keeps. What was logged on one page can have no place on the
+  // other, so numbers go first, then a note, a tick or "completed", and only then the newer session.
+  // That way a belayer answer (ADR-0027) or a light day from a device that had not heard of what was
+  // logged does not count, unless that was taken back since. Hangs that both sessions have say nothing.
+  const results = pick('exercises', resultsOf(own.exercises), resultsOf(theirs.exercises));
+  const withResults = (list = []) => list.map((ex, i) => { const { notes, ...actual } = results[nameAt(list, i)]; return { ...ex, actual, notes }; });
+  const completed = pick('status', own.status, theirs.status) === 'completed';
+  const weigh = (day, others) => {
+    const logged = withResults(day.exercises).filter((ex, i) => hasEntry(ex) && hasEntry(day.exercises[i])
+      && (ex.kind !== 'hangboard' || (others?.length && !others.some(({ name }) => name === ex.name))));
+    if (logged.some(ex => hasNumber(ex.actual))) return 2;
+    return logged.length || (completed && day.status === 'completed') ? 1 : 0;
+  };
+  const lead = weigh(own, theirs.exercises) - weigh(theirs, own.exercises);
+  const holder = part => (part === 'session' && lead ? (lead > 0 ? own : theirs) : newest(part, true, true));
+
+  const next = {};
+  for (const key of Object.keys({ ...own, ...theirs })) {
+    if (PART[key]) {
+      const from = holder(PART[key]);
+      at[PART[key]] = dateOf(from, PART[key], true);
+      next[key] = from[key];
+    } else if (key === 'exercises') {
+      const [day, other] = holder('session') === own ? [own, theirs] : [theirs, own];
+      // What was logged for an exercise that is not in that session goes to the end.
+      next[key] = [...withResults(day.exercises), ...withResults(other.exercises).filter((ex, i) => hasEntry(ex) && !(nameAt(other.exercises, i) in resultsOf(day.exercises)))];
+    } else if (key === 'history') {
+      // It only grows (ADR-0014). Which one is newer decides about a lift that both tested on one day.
+      const last = newest(key, own[key], theirs[key]);
+      at[key] = dateOf(last, key, last[key]);
+      next[key] = mergeBenchmarkHistory((last === own ? theirs : own)[key], last[key]);
+    } else if (key !== 'at' && key !== 'updatedAt') next[key] = pick(key, own[key], theirs[key]);
   }
-  if (changed || dated) Object.assign(own, { at, updatedAt });
+  // What was taken back and is in neither of them any more.
+  const gone = [ownDates, theirDates].flatMap(Object.entries).filter(([path]) => !(path in at));
+  for (const [path, date] of gone) if (newer(date, at[path])) at[path] = date;
+
+  const changed = Object.keys(next).some(key => !same(own[key], next[key]));
+  const dated = Object.entries(at).filter(([, date]) => date);
+  if (changed || dated.some(([path, date]) => newer(date, ownDates[path] ?? ownDates['*']))) {
+    Object.assign(own, next, { at: Object.fromEntries(dated), updatedAt: at.updatedAt });
+  }
   return changed;
-}
-
-const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
-
-// What was never entered in the newer version of something comes from the older one. So the app
-// withdraws an entry of a day with null or false, and never by removing a key or with ''.
-function fillIn(newer, older) {
-  if (newer === undefined || newer === '') return older === undefined ? newer : older;
-  if (!isObject(newer) || !isObject(older)) return newer;
-  return Object.fromEntries([...new Set([...Object.keys(newer), ...Object.keys(older)])].map(key => [key, fillIn(newer[key], older[key])]));
-}
-
-function joinDayPart(newer, older, key, session = newer) {
-  if (key !== 'exercises') return fillIn(newer, older);
-  // A result stays with the exercise it was logged for. If that is not in the day's session (it
-  // had another one on the other device), it goes to the end.
-  const list = [...(session || [])], met = new Set();
-  for (const ex of (session === newer ? older : newer) || []) {
-    let i = list.findIndex((own, i) => own.name === ex.name && !met.has(i));
-    if (i >= 0) list[i] = session === newer ? fillIn(list[i], ex) : fillIn(ex, list[i]);
-    else if (hasEntry(ex) || wasTakenBack(ex)) i = list.push(ex) - 1;
-    met.add(i);
-  }
-  return list;
 }
 
 // The plan to go on with when the one in use is gone: the last one used that is not archived.
@@ -385,23 +418,24 @@ export function mergeState(mine, theirs) {
   }
   if (!mine.plans[mine.activePlanId]) take(mine, 'activePlanId', planToUse(Object.values(mine.plans)).id);
 
-  // `history` is append-only (ADR-0014), so it is united by date (IB-059). Which one is newer then
-  // only decides about a lift both tested on one day.
-  return mergeRecord(mine.globalBenchmarks, theirs.globalBenchmarks,
-    (newer, older, key) => (key === 'history' ? mergeBenchmarkHistory(older, newer) : newer)) || changed;
+  return mergeRecord(mine.globalBenchmarks, theirs.globalBenchmarks) || changed;
 }
 
 function mergePlan(own, theirs) {
   let changed = false;
   const take = (into, key, value) => { into[key] = value; changed = true; };
-  // Name, focus, colour, archived. They have their own date, because updatedAt moves with every logged day.
-  const { settings, benchmarks, days, auto, updatedAt, ...details } = theirs;
-  if (newer(theirs.detailsAt, own.detailsAt)) { Object.assign(own, details); changed = true; }
+  const { settings, benchmarks, days, auto, updatedAt } = theirs;
+  // Name, focus, colour, archived.
+  for (const [key, date] of Object.entries(theirs.detailsAt || {})) {
+    if (!newer(date, own.detailsAt?.[key])) continue;
+    own.detailsAt = { ...own.detailsAt, [key]: date };
+    if (!same(own[key], theirs[key])) take(own, key, theirs[key]);
+  }
   changed = mergeRecord(own.settings, settings) || changed;
   if (newer(benchmarks.updatedAt, own.benchmarks.updatedAt)) take(own, 'benchmarks', benchmarks);
   for (const [date, day] of Object.entries(days)) {
     if (!own.days[date]) take(own.days, date, day);
-    else changed = mergeRecord(own.days[date], day, joinDayPart) || changed;
+    else changed = mergeRecord(own.days[date], day) || changed;
   }
   if (own.auto && !auto) take(own, 'auto', false);
   if (newer(updatedAt, own.updatedAt)) take(own, 'updatedAt', updatedAt);
@@ -550,7 +584,9 @@ export const Storage = {
     const plan = s.plans[id];
     if (!plan) throw new Error(`Plan not found: ${id}`);
     const { settings, benchmarks, days, ...rest } = patch;
-    Object.assign(plan, rest, { updatedAt: stamp(plan.updatedAt), detailsAt: stamp(plan.detailsAt), auto: false });
+    const changed = changesIn(plan, rest);
+    for (const key of Object.keys(changed)) plan.detailsAt = { ...plan.detailsAt, [key]: stamp(plan.detailsAt?.[key]) };
+    Object.assign(plan, changed, { updatedAt: stamp(plan.updatedAt), auto: false });
     this._save(); emit();
   },
 
@@ -710,7 +746,7 @@ export const Storage = {
       pullup1RM: patch.pullup1RM ?? null,
       ...(cycleStart && { cycleStart: true })
     }]);
-    s.globalBenchmarks = enter(s.globalBenchmarks, { ...changesIn(s.globalBenchmarks, patch), history });
+    s.globalBenchmarks = enter(s.globalBenchmarks, { ...patch, history });
     this._save(); emit();
   },
 
@@ -726,7 +762,8 @@ export const Storage = {
     // synced copy and the other devices have in the same places.
     const now = stamp();
     for (const plan of Object.values(next.plans)) {
-      plan.updatedAt = plan.detailsAt = plan.settings.updatedAt = plan.benchmarks.updatedAt = now;
+      plan.updatedAt = plan.settings.updatedAt = plan.benchmarks.updatedAt = now;
+      plan.detailsAt = Object.fromEntries(['name', 'focus', 'color', 'archived'].map(key => [key, now]));
       for (const day of Object.values(plan.days)) day.updatedAt = now;
     }
     next.globalBenchmarks.updatedAt = next.activePlanAt = now;

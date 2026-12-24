@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTakenBack, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -88,11 +88,13 @@ function postGoalRetestCardHtml(session, date) {
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
     <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
-    <div style="display:flex;flex-direction:column;gap:10px">
+    ${painRowHtml(dayLog.readiness?.pain)}
+    ${tweakStartHtml(date)}
+    ${session.notes.map(note => noteHtml(note)).join('')}
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
       ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
     </div>
     ${retestBenchmarkSection(session, date)}
-    ${tweakStartHtml(date)}
   </div>`;
 }
 
@@ -125,7 +127,7 @@ function cycleStats(plan) {
 
     for (const ex of day?.exercises || []) {
       const actual = asActualObj(ex?.actual);
-      const kg = Number(actual.kg);
+      const kg = Number(actual.kg ?? NaN);
       if (!Number.isFinite(kg)) continue;
 
       const lift = liftOf(ex);
@@ -200,6 +202,8 @@ function flavorLabel(flavor) {
   return `This session's focus: ${name}. On a hybrid plan the emphasis alternates week to week and each session is labelled by what it actually trains.`;
 }
 
+const noteHtml = (note, icon = '⚙') => `<div class="deload-note" style="margin-top:10px">${icon} ${note}</div>`;
+
 function headerHtml(date, ctx, session) {
   const phaseName = ctx.phase.charAt(0).toUpperCase() + ctx.phase.slice(1);
   const deloadBadge = ctx.deload ? `<span class="badge deload">Deload</span>` : '';
@@ -227,9 +231,9 @@ function headerHtml(date, ctx, session) {
       // every entry renders. Legacy fallback covers stored/older sessions.
       const notes = session?.notes
         || [session?.deloadNote, session?.taperNote, session?.rampNote, session?.readinessNote, session?.sunHint].filter(Boolean);
-      return notes.map(n => `<div class="deload-note" style="margin-top:10px">⚙ ${n}</div>`).join('');
+      return notes.map(note => noteHtml(note)).join('');
     })()}
-    ${session?.styleNote ? `<div class="deload-note" style="margin-top:10px">↔ ${session.styleNote}</div>` : ''}
+    ${session?.styleNote ? noteHtml(session.styleNote, '↔') : ''}
   </div>`;
 }
 
@@ -322,7 +326,7 @@ function wireReadinessSwapBanner(root, date) {
     renderToday(root);
   });
   root.querySelector('[data-readiness-swap-decline]')?.addEventListener('click', () => {
-    Storage.setDay(date, { declinedReadinessSwap: true });
+    Storage.setDay(date, { declinedReadinessSwap: true, acceptedReadinessSwap: false });
     renderToday(root);
   });
 }
@@ -473,15 +477,18 @@ function newDayGuard(root, date) {
   };
 }
 
+// Would the page be built differently now?
+const isOutdated = page => !!page.session && JSON.stringify(buildPage(Storage.getActivePlan(), page.date).content) !== page.content;
+const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea');
+
 // Brings the page up to date after a tap that can change more than its own control. If the
 // page would be built differently now, it is drawn again. Otherwise only the banners are, so
 // that open cards are left alone.
 function refresh(root, page, control, isOld = false) {
-  const differs = () => !!page.session && JSON.stringify(buildPage(page.activePlan, page.date).content) !== page.content;
   keepUnderThumb(root, control, () => {
     // End an edit first, as renderToday does. What was being typed can change the page too.
     if (root.contains(document.activeElement)) document.activeElement.blur();
-    if (isOld || differs()) return renderToday(root);
+    if (isOld || isOutdated(page)) return renderToday(root);
     const env = bannerEnv(page);
     root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
     wireTopBanners(root, env);
@@ -585,7 +592,7 @@ function bannerEnv(page) {
         dayLog,
         asOfIso: date,
         tweakArmed: tweakArmed(date),
-        compDay: ctx.slot === 'goal'
+        painOnly: ctx.slot === 'goal' || !!ctx.outOfCycle
       })
     : null;
   return { ...page, dayLog, signals };
@@ -699,21 +706,24 @@ export function renderToday(root) {
     // be true in; it's false only when browsing before the cycle's start).
     // One exception: a retest that was logged before the comp, when the app still
     // offered it there (ADR-0028). It keeps its page, without the celebration.
-    const postGoalSession = Program.build(activePlan, date, Storage.get().benchmarks);
-    const postGoalHtml = postGoalSession?.isRetest ? postGoalRetestCardHtml(postGoalSession, date) : '';
-    const wirePostGoal = () => {
-      if (!postGoalSession?.isRetest) return;
-      wire(root, date, postGoalSession, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0);
+    const { content } = buildPage(activePlan, date), { session } = content;
+    if (session.isRetest) {
+      const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, date);
+      wireDateNav(root);
+      wireTopBanners(root, env);
+      wireCycleComplete(root, activePlan);
+      wirePlanSwitcher(root, root);
+      wire(root, date, session, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0, env);
       wireTweakStart(root, () => renderToday(root));
-    };
-
-    if (showCycleComplete || postGoalHtml) {
-      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml + postGoalHtml;
+      return;
+    }
+    if (showCycleComplete) {
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml;
       wireDateNav(root);
       wireTopBanners(root, noSessionEnv);
       wireCycleComplete(root, activePlan);
       wirePlanSwitcher(root, root);
-      wirePostGoal();
       return;
     }
     const which = activePlan.settings.anchorMode === 'compDate'
@@ -722,12 +732,11 @@ export function renderToday(root) {
     const weeks = Program.cycleWeeksOf(activePlan.settings);
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>
       <p class="muted">${date} is outside the ${weeks}-week window. ${which}.</p>
-      <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>` + postGoalHtml;
+      <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
     wireDateNav(root);
     wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root, activePlan);
     wirePlanSwitcher(root, root);
-    wirePostGoal();
     return;
   }
 
@@ -960,8 +969,8 @@ function exerciseInputs(i, ex, actual, suggestion) {
 
   // Defaults so the user is one tap away from logging, not many.
   // sets/reps default to prescribed; kg to the suggestion; rpe to mid of target range.
-  // All four are marked as "default" until the user touches them — `readExerciseInputs`
-  // ignores default-flagged values so we don't persist values the user didn't confirm.
+  // All four are marked as "default" until the user touches them, and only a field that was
+  // touched is saved, so we don't persist values the user didn't confirm.
   const setsDefault  = ex.prescribedSets ?? '';
   const repsDefault  = ex.prescribedReps ?? ex.prescribedTarget?.value ?? '';
   const kgDefault    = suggestion?.suggestedKg ?? '';
@@ -1030,7 +1039,7 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
     <label class="stepper-label" for="${id}">${label}</label>
     <div class="${wrapCls}">
       <button type="button" data-step="-" data-target="${id}" data-step-amount="${step}">−</button>
-      <input type="number" id="${id}" inputmode="decimal" step="${step}" value="${value}" placeholder="${placeholder}"${inputAttrs}>
+      <input type="number" id="${id}" inputmode="decimal" step="${step}" value="${esc(value)}" placeholder="${esc(placeholder)}"${inputAttrs}>
       <button type="button" data-step="+" data-target="${id}" data-step-amount="${step}">+</button>
     </div>
   </div>`;
@@ -1250,7 +1259,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
-        <div class="acc-sub">${accSub(ex, actual, suggestion)}</div>
+        <div class="acc-sub">${esc(accSub(ex, actual, suggestion))}</div>
       </div>
       <span class="acc-cv">＋</span>
     </summary>
@@ -1272,14 +1281,13 @@ function notesField(i, value, openByDefault) {
 }
 
 // page: what the banners and refresh() go by. The retest after a goal has none.
-function wire(root, date, session, ctx, readinessMult, page = null) {
+function wire(root, date, session, ctx, readinessMult, page) {
   function getOrInitDay() {
-    const cur = Storage.getDay(date) || {}, stored = cur.exercises || [];
-    // An exercise whose entry was taken back stays stored as well (wasTakenBack says why). One
-    // that this page doesn't have goes last, because results are matched by position.
-    const logged = stored.some(hasEntry) ? stored.slice(0, stored.findLastIndex(ex => !wasTakenBack(ex)) + 1) : [];
-    const takenBack = stored.slice(logged.length).filter(wasTakenBack), rest = session.exercises.slice(logged.length);
-    rest.push(...takenBack.filter(ex => !rest.some(({ name }) => name === ex.name)));
+    const cur = Storage.getDay(date) || {}, logged = cur.exercises || [];
+    // Another device can have stored another session since this page was drawn. Then the names say
+    // what belongs together, not the places.
+    const isOther = cur.sessionId && cur.sessionId !== session.sessionId;
+    const stored = session.exercises.map((ex, i) => (isOther ? logged.find(({ name }) => name === ex.name) : logged[i]));
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
@@ -1299,14 +1307,13 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
       // is carried too — the RPE-drift monitoring signal compares a logged
       // RPE against the target range that applied *that day*, which isn't
       // otherwise reconstructible once the phase has moved on.
-      // IB-058: frozen once something is entered on an exercise, not at the first
-      // save. That first save is usually a readiness tap, made before the gate has
-      // acted, so a Lighter Peak-sport day would log its 60/60 as "30/30".
-      // A changed belayer answer leaves only the hangs (ADR-0027), so add what comes after.
-      exercises: [...logged, ...rest.map(ex => takenBack.find(({ name }) => name === ex.name) ?? ({
+      // Frozen once something is entered on it, not at the first save. Until then a check-in
+      // (IB-058) or an answer about the belayer (ADR-0027) can still change the session.
+      // What was logged in another session comes after the exercises of this page.
+      exercises: [...session.exercises.map((ex, i) => hasEntry(stored[i]) ? stored[i] : {
         name: ex.name, kind: ex.kind, optional: ex.optional,
         prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {}
-      }))]
+      }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }
 
@@ -1332,7 +1339,7 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
         // An earlier save (a check-in, a hang) stored the name of the session being left.
         // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
         Storage.setDay(date, { belayer: day.belayer === answer ? null : answer },
-          day.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) });
+          day.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) });
       }
       renderToday(root);
       root.querySelector(`[data-belayer="${btn.dataset.belayer}"]`).focus({ preventScroll: true });
@@ -1358,7 +1365,6 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
       const d = getOrInitDay();
       const r = { ...d.readiness, [key]: val };
       const { multiplier, label, avg } = Loads.computeReadinessMultiplier(r);
-      r.multiplier = multiplier;
       persist({ readiness: r });
       // IB-058: the check-in must reach the session below, not just this line.
       // Targets, the RPE cap, the pre-filled kg and the rest-swap banner are all
@@ -1383,8 +1389,7 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
     persist({ readiness: r });
     afterPainCheckIn(root, page, control);
   }
-  // After a goal the only pain row is the finger-tweak card's, and that one saves for itself.
-  if (page) wirePainRow(root, persistPain);
+  wirePainRow(root, persistPain);
 
   // ===== Technique-drill category chips (KG-A9 + addendum) =====
   // Chips only control which category's pill-group is visible — no persist.
@@ -1472,19 +1477,6 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
   });
 
   // ===== Exercise field updates =====
-  function readExerciseInputs(i) {
-    const setsEl = root.querySelector(`#ex-${i}-sets`);
-    const kgEl   = root.querySelector(`#ex-${i}-kg`);
-    const repsEl = root.querySelector(`#ex-${i}-reps`);
-    const rpeEl  = root.querySelector(`#ex-${i}-rpe`);
-    const out = {};
-    const live = el => el && el.value !== '' && !el.hasAttribute('data-default');
-    if (live(setsEl)) out.sets = parseInt(setsEl.value, 10);
-    if (live(kgEl))   out.kg   = parseFloat(kgEl.value);
-    if (live(repsEl)) out.reps  = parseFloat(repsEl.value);
-    if (live(rpeEl) && isEffort(rpeEl.value)) out.rpe = parseFloat(rpeEl.value);
-    return out;
-  }
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuseEffort(i, inp) {
     flash(`RPE goes from 1 to 10, so ${inp.value} was not saved.`, 3000);
@@ -1506,11 +1498,14 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
     box.innerHTML = content;
   }
 
-  function updateExerciseActual(i) {
+  // Only this field: another device may have changed the others since the page was drawn. An empty
+  // one takes the number back.
+  function saveNumber(i, field, inp) {
+    if (inp.validity.badInput) return;
     const d = getOrInitDay();
-    const cur = d.exercises[i] || { name: session.exercises[i].name };
-    const merged = { ...asActualObj(cur.actual), ...readExerciseInputs(i) };
-    d.exercises[i] = { ...cur, actual: merged };
+    const cur = d.exercises[i];
+    const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
+    d.exercises[i] = { ...cur, actual: { ...asActualObj(cur.actual), [field]: inp.value === '' ? undefined : value } };
     persist({ exercises: d.exercises });
     refreshRetestBenchmarkBox();
   }
@@ -1526,13 +1521,24 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
         typed = false;
         if (k === 'rpe' && inp.value !== '' && !isEffort(inp.value)) return refuseEffort(i, inp);
         clearDefaultFlag(inp);
-        updateExerciseActual(i);
+        saveNumber(i, k, inp);
       };
       inp.addEventListener('input', () => { typed = true; clearDefaultFlag(inp); });
       inp.addEventListener('change', save);
       inp.addEventListener('blur', () => { if (typed) save(); });
     });
   }
+
+  // What was typed can change the page too: without its only entry, the day follows the check-in
+  // again. Not at once, so that the tap that ended the typing still finds its button.
+  let later;
+  root.querySelectorAll('[data-ex] input:not([type="checkbox"]), [data-ex] textarea').forEach(field => field.addEventListener('blur', () => {
+    clearTimeout(later);
+    later = setTimeout(() => {
+      if (!field.isConnected || isTyping() || !isOutdated(page)) return;
+      keepUnderThumb(root, `[data-ex="${field.closest('[data-ex]').dataset.ex}"] summary`, () => renderToday(root));
+    }, 400);
+  }));
 
   // Optional exercise "Done ✓" checkboxes
   root.querySelectorAll('input[data-optional-done]').forEach(cb => {
@@ -1564,7 +1570,7 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
     const d = getOrInitDay();
     const idx = +inp.dataset.exNotes;
     const cur = d.exercises[idx] || { name: session.exercises[idx].name };
-    d.exercises[idx] = { ...cur, notes: inp.value || null };
+    d.exercises[idx] = { ...cur, notes: inp.value };
     persist({ exercises: d.exercises });
   }));
 
@@ -1594,7 +1600,7 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
 
   // ===== Session-level =====
   const notes = root.querySelector('#sessionNotes');
-  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value || null }));
+  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value }));
 
   // Missed lives here now that the Log tab is a read-only feed — the
   // Calendar's missed-dot depends on this status being settable somewhere.
@@ -1620,7 +1626,6 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
     // (feeding the retest-trajectory monitoring signal) rather than the
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.
     Storage.saveRetestBenchmarks({
-      bodyweight: benchmarks.bodyweight ?? null,
       // A lift not tested today is left out: its saved max stands, and the history
       // entry reads null (not tested), not a repeat of the old max. That is the hang
       // during a finger-tweak return (ADR-0017) or when it is still fresh (ADR-0025),

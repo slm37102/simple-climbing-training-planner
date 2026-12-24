@@ -6,7 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone, wasTakenBack } from '../exercise-inputs.js';
+import { isAnswerOnly, isEffort, isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
@@ -64,7 +64,7 @@ export function renderLog(root) {
     return d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${d.getFullYear()}`;
   }
 
-  // One-line summary of all kg-bearing exercises in the session
+  // One-line summary of all kg-bearing exercises in the session, as HTML
   function keyMetric(entry) {
     const parts = [];
     for (const ex of (entry.exercises || [])) {
@@ -72,15 +72,15 @@ export function renderLog(root) {
       if (!a || typeof a !== 'object') continue;
       if (a.kg != null) {
         const label = esc(ex.name || ex.kind);
-        const rpe = a.rpe != null ? ` @${a.rpe}` : '';
-        parts.push(`${label} ${a.kg}kg${rpe}`);
+        const rpe = a.rpe != null ? ` @${esc(a.rpe)}` : '';
+        parts.push(`${label} ${esc(a.kg)}kg${rpe}`);
       }
     }
     if (parts.length) return parts.join(' · ');
     // fallback: first RPE
     for (const ex of (entry.exercises || [])) {
       const a = ex.actual;
-      if (a && a.rpe != null) return `RPE ${a.rpe}`;
+      if (a && a.rpe != null) return `RPE ${esc(a.rpe)}`;
     }
     return '';
   }
@@ -128,7 +128,7 @@ export function renderLog(root) {
       dayLog,
       asOfIso,
       tweakArmed: tweakArmed(asOfIso),
-      compDay: Program.resolveForSettings(activePlan.settings, asOfIso)?.slot === 'goal'
+      painOnly: Program.resolveForSettings(activePlan.settings, asOfIso)?.slot === 'goal'
     });
     const active = Object.entries(signals).filter(([, sig]) => sig);
     if (!active.length) { el.innerHTML = ''; return; }
@@ -231,7 +231,7 @@ export function renderLog(root) {
       // Expanded detail
       const exRows = (e.exercises || []).map(x => {
         const actual = fmtActual(x.actual);
-        if ((!x.name && !actual) || wasTakenBack(x)) return '';
+        if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
           (actual ? `<span>: ${esc(actual)}</span>` : '') +

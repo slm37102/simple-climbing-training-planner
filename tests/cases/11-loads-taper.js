@@ -366,6 +366,14 @@ test('[IB-086] REGRESSION: a Monday that was opened but not logged does not wipe
   assertEq(next([['2026-06-15', log({})]]), 11, 'with no load anywhere, start mid-range as before');
 });
 
+test('[IB-102] an effort that is none, like the 85 an older version stored for 8.5, moves no load and warns of nothing', () => {
+  const log = rpe => [['2026-06-08', { sessionId: 's', exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 9, sets: 2, reps: 4, ...rpe } }] }], ['2026-06-15', { sessionId: 's', exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 9, sets: 2, reps: 4, ...rpe } }] }]];
+  const next = days => Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.87, 0.92] }, exerciseIndex: 0, sessionId: 's', dateISO: '2026-06-22', days, benchmarks: { maxHang20mm: 20, bodyweight: 70 } });
+  const drift = days => Monitoring.rpeDriftSignal(days, '2026-06-22');
+  assert(next(log({ rpe: 9.5 })).suggestedKg < next(log({})).suggestedKg && drift(log({ rpe: 9.5 })), 'fixture: too hard');
+  for (const rpe of [85, 0, 95]) assertEq([next(log({ rpe })), drift(log({ rpe }))], [next(log({})), null], `RPE ${rpe}`);
+});
+
 test('[IB-086] a Lighter check-in holds the step, so the day really is lighter', () => {
   const LIGHTER = { readinessMultiplier: 0.85 };
   assertEq(stepFrom(12, LIGHTER).suggestedKg, 10, '12 × 0.85 = 10.2; a step on top would suggest 12 again');

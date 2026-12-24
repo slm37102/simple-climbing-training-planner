@@ -9,8 +9,9 @@
 // optional: true on an exercise → hide all numeric inputs; show "Done ✓" checkbox only,
 //                               unless it is a max test, whose number is the result.
 // kind === 'antagonist-block' → no inputs at all (composite item; uses notes).
-// kind === 'switched-off'     → holds the place of an exercise the finger-tweak
-//                               return turned off (ADR-0017); nothing to log.
+// kind === 'switched-off'     → holds the place of an exercise that is off, because of the
+//                               finger-tweak return (ADR-0017) or, for a max test, a pain
+//                               check-in (ADR-0025); nothing to log.
 
 import { liftOf } from './max-tests.js';
 
@@ -81,17 +82,10 @@ export function isEffort(rpe) {
 
 // Has the athlete entered anything on this stored exercise? Looser than actualHasResult
 // on purpose (a note counts): a false here lets a save replace the exercise, and lets
-// program.js give the day another session (ADR-0025). It goes by the values, because an
-// entry that was taken back leaves its key behind.
+// program.js give the day another session (ADR-0025). It goes by the values: a drill or a
+// "Done" that was taken back leaves its key behind.
 export function hasEntry(ex) {
   return !!ex?.notes || Object.values(ex?.actual || {}).some(v => v != null && v !== false && v !== '');
-}
-
-// Was the entry on this exercise taken back, like a drill that is no longer the chosen one? That
-// is stored as null or false. The key is never removed, because the sync of two devices reads a
-// missing one as "not entered here", and the entry would come back from the other device.
-export function wasTakenBack(ex) {
-  return !hasEntry(ex) && [ex?.notes, ...Object.values(ex?.actual || {})].some(v => v === null || v === false);
 }
 
 // A day where "Belayer today?" was answered (ADR-0027) or a signal was dismissed (ADR-0014)

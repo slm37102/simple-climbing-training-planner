@@ -566,6 +566,20 @@ test('[IB-092] REGRESSION: a finished light day stays one, on Today and in the C
   });
 });
 
+test('[IB-092] hangs that come in from the other device show, also when a light day was accepted on this one', () => {
+  const date = '2026-06-01'; // the check-in and the answer are this device's, the session with the hangs is the other one's
+  withToday(date, {}, root => {
+    checkIn(root, 1, 1, 1);
+    swapOffer(root).click();
+    assert(/Light/.test(dayTitle(root)), 'fixture');
+    Storage.setDay(date, { sessionId: 'mon-hangboard-base', status: 'partial', exercises: [{ name: '7/3 Repeaters', kind: 'hangboard', actual: {} }, { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 5, rpe: 8 } }] });
+    assertEq(Storage.getDay(date).acceptedReadinessSwap, true, 'fixture');
+    renderToday(root);
+    assert(!/Light/.test(dayTitle(root)), dayTitle(root));
+    assertEq(root.querySelector('#ex-1-kg').value, '5');
+  });
+});
+
 test('[IB-092] REGRESSION: a day the app stored as a light day over logged work opens as the session that work belongs to', () => {
   const titles = (date, day) => {
     let seen;
@@ -594,28 +608,25 @@ test('[IB-092] a tap on the chosen drill takes it back, and a day with nothing e
   const date = '2026-05-18', cards = root => [...root.querySelectorAll('.acc-title')].map(el => el.textContent);
   withToday(date, { focus: 'hybrid' }, root => {
     const drill = () => root.querySelector('[data-drill-pill="flagging"]:not([data-drill-slug="warmup"])');
-    const taken = () => Storage.getDay(date).exercises.filter(ex => ex.kind === 'skill').map(ex => ex.actual);
     checkIn(root, 1, 1, 1);
     swapOffer(root).click();
     drill().click();
     checkIn(root, 4, 4, 4);
     assert(/Light/.test(dayTitle(root)), 'a drill is an entry, so the day stays the light day');
+    const synced = JSON.parse(Storage.exportJson());
     root.style.paddingBottom = '2000px'; // room to scroll
     window.scrollTo(0, 500);
     drill().click();
     assert(/Hangboard/.test(dayTitle(root)), dayTitle(root));
     assertEq(window.scrollY, 0, 'another session, so the page starts at its top');
-    // Stored as taken back, not removed: a key that is missing here would come back from another device.
-    assertEq(taken(), [{ drill: null, done: false }]);
     checkIn(root, 1, 1, 1);
     assert(/Light/.test(dayTitle(root)), 'the swap was accepted, and nothing is logged');
-    assertEq(taken(), [{ drill: null, done: false }], 'there once, on its own exercise');
     checkIn(root, 4, 4, 4);
-    // From here on it is Monday's list, with the drill out of the way of the results.
+    // From here on it is Monday's list, also when the copy with the drill in it comes back from a sync.
     enterValue(root, '#ex-1-kg', '6');
+    Storage.mergeRemote(synced);
     const day = Storage.getDay(date);
-    assertEq([day.sessionId, day.exercises.map(ex => ex.name)], ['mon-hangboard-base', [...cards(root), 'Skill drill (optional, no fingers)']]);
-    assertEq([day.exercises[1].actual, taken()], [{ kg: 6 }, [{ drill: null, done: false }]]);
+    assertEq([day.sessionId, day.exercises.map(ex => ex.name), day.exercises[1].actual], ['mon-hangboard-base', cards(root), { kg: 6 }]);
     renderLog(root);
     root.querySelector('[data-log-toggle]').click();
     assert(/6kg/.test(root.textContent) && !/Skill drill/.test(root.textContent), 'the log lists what was trained');
@@ -629,15 +640,16 @@ test('[IB-092] un-ticking "Done" takes the entry back too: the belayer answer an
     const extra = root.querySelector('[data-ex="1"] .acc-title').textContent;
     box(root).click();
     assert(lead(root).disabled, 'fixture: a ticked box is an entry');
+    const synced = JSON.parse(Storage.exportJson());
     box(root).click();
     assert(!lead(root).disabled);
     lead(root).click();
     const cards = [...root.querySelectorAll('.acc-title')].map(el => el.textContent);
     assert(!cards.includes(extra), 'fixture: another session');
     enterValue(root, '#ex-0-reps', '3');
+    Storage.mergeRemote(synced); // the copy with the ticked box in it
     const { exercises } = Storage.getDay(date);
-    assertEq(exercises.map(ex => ex.name), [...cards, extra]);
-    assertEq([exercises[0].actual, exercises.at(-1).actual], [{ reps: 3 }, { done: false }]);
+    assertEq([exercises.map(ex => ex.name), exercises[0].actual], [cards, { reps: 3 }]);
   });
   withToday(date, { focus: 'hybrid', day: SPENT }, root => {
     box(root).click();

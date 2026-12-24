@@ -636,14 +636,13 @@ test('[IB-008] Today: logged hangs don\'t lock the answer, and stay when it chan
     tapBelayer(root, 'yes');
     assertEq(Storage.getDay(BUILD_THU).exercises.map(e => [e.name, e.notes]), [['Thursday max hangs', 'left ring finger stiff']], 'a note on the hangs is kept too');
   });
-  // A note that was taken back goes to the end, so that the new session's results get their own places (IB-092).
+  // An entry that was taken back leaves nothing in the way of the new session's results (IB-092).
   onDay(BUILD_THU, {}, root => {
     set(root, '#ex-0-kg', '10');
-    const { exercises: [hangs, boulders] } = Storage.getDay(BUILD_THU);
-    Storage.setDay(BUILD_THU, { exercises: [hangs, { ...boulders, notes: null }] });
+    for (const text of ['later', '']) set(root, '[data-ex-notes="1"]', text);
     tapBelayer(root, 'yes');
     set(root, '#ex-1-reps', '3');
-    assertEq(stored(), ['thu-lead-redpoint', [['Thursday max hangs', 'hangboard', 10], ['Redpoint attempts', 'route', 3], ['Limit boulders', 'limit-boulder', null]]]);
+    assertEq(stored(), ['thu-lead-redpoint', [['Thursday max hangs', 'hangboard', 10], ['Redpoint attempts', 'route', 3]]]);
   });
 });
 
@@ -757,6 +756,11 @@ test('[IB-091] Today: on comp day only the pain advice can warn, and the last li
   onCompPlan('2026-08-01', comp, { days: sore }, root => assertEq(banners(root), ['painCheckIn', 'readinessTrend'], 'fixture: a week before the comp'));
   onCompPlan(comp, comp, { days: sore }, root => assertEq(banners(root), ['painCheckIn']));
   onCompPlan(comp, comp, { days: tiredUpTo(comp) }, root => assertEq(banners(root), []));
+  const after = addIsoDays(comp, 3);
+  onCompPlan(comp, after, { days: tiredUpTo(after) }, root => {
+    assert(root.querySelector('[data-post-goal-retest]'), 'fixture');
+    assertEq(banners(root), [], 'nor on the retest after it');
+  });
 
   // Comp on Monday: Thursday is the last session, Saturday is only a light day.
   for (const [iso, offered] of [['2026-07-16', true], ['2026-07-18', false]]) {

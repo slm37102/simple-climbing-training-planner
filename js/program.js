@@ -1118,7 +1118,7 @@ function applyReadinessLighter(session) {
 function lacticSwapped(session, env) {
   const logged = env.overrides?.logged;
   return session.sessionId === 'thu-3030-lactic'
-    && (logged ? logged.some(ex => ex.name === SIXTY_SIXTY_EXERCISE.name) : isLighter(env));
+    && (logged ? logged[0]?.name === SIXTY_SIXTY_EXERCISE.name : isLighter(env));
 }
 
 function applyPeakLacticSwap(session) {
@@ -1203,7 +1203,12 @@ const CYCLE_PULLUP_TEST = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribe
 // Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
 // numbers on it: the app used to store the swap over a session that was already logged.
 const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(day.exercises || []).some(ex => hasNumber(ex?.actual));
-const testsOn = day => (day?.exercises || []).filter(ex => ex?.kind === 'test').map(liftOf);
+// The tests of the page this day was logged on. Every other Monday ends with the S&C block, and what
+// comes after that was logged on another device, in another session (ADR-0029).
+const testsOn = day => {
+  const list = day?.exercises || [], end = list.findIndex(ex => ex?.kind === 'antagonist-block');
+  return list.slice(0, end < 0 ? list.length : end).filter(ex => ex?.kind === 'test').map(liftOf);
+};
 const isSore = day => checkIn(day) === 'flare';
 
 // What this Monday tests: 'full' (both lifts), 'pullup', or null for an ordinary Monday.
@@ -1228,21 +1233,22 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   // Monday, one where only the other work was done, or a start that was already in the
   // past, which is routine for a plan worked back from a comp date. It stops there, so not
   // logging can never mean a max test every week.
+  let tested = [];
   if (ctx.weekIdx === 2) {
     const first = plan.days?.[start];
     if (!todayISO || todayISO <= start) return null;
     const lifts = (first?.exercises || []).filter(liftOf), tests = lifts.filter(ex => ex.kind === 'test');
-    // On a test page only the tests count, on an ordinary Monday either lift does. A Monday
-    // that had no test because of pain or a light day still has it to come.
-    const putOff = !tests.length && (isSore(first) || wasLightDay(first));
-    const done = first?.status === 'completed' || (tests.length ? tests : lifts).some(ex => wasDone(first, ex));
-    if (done && !putOff) return null;
+    // Pain and a light day only put off what was not tested by then. Otherwise a test page is
+    // done with one of its two tests, and an ordinary Monday with either lift.
+    if (isSore(first) || wasLightDay(first)) tested = tests.filter(ex => wasDone(first, ex)).map(liftOf);
+    else if (first?.status === 'completed' || (tests.length ? tests : lifts).some(ex => wasDone(first, ex))) return null;
   }
 
   // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
   // that week 1 didn't need. Counted up to the day before, so saving a result does not
   // swap the page under it.
-  const fresh = lift => (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
+  const fresh = lift => tested.includes(lift)
+    || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
   const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
   return due && isSore(day) ? 'sore' : trained ? null : due;
@@ -1271,6 +1277,23 @@ function testedLastMonday(plan, dateISO, sessionId) {
   const day = plan?.days?.[addDays(dateISO, -7)];
   return !!Program.goalDateOf(plan?.settings) && day?.sessionId === sessionId
     && (day.exercises || []).some(ex => liftOf(ex) && wasDone(day, ex));
+}
+
+// Holds the place of an exercise that is off, because results are matched by position.
+const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name} — off`, prescribed });
+
+// Pain on a test page that has to stay: something is logged on it, or it is the one after a goal.
+// The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
+// except a test that was already off by that time.
+function applySoreDay(session, { logged, completed }) {
+  const isDone = ex => (completed ? ex?.kind !== 'switched-off' : actualHasResult(ex?.actual));
+  const isOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
+  if (!session.exercises.some(isOff)) return session;
+  return {
+    ...session,
+    exercises: session.exercises.map((ex, i) => (isOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
+    testNote: 'The max tests without a result are off today, because of your pain check-in.'
+  };
 }
 
 function applyCycleTest(session, which) {
@@ -1318,7 +1341,7 @@ function applyCycleTest(session, which) {
 const TWEAK_RETURN_GRIP = 'open-hand';
 
 function applyTweakReturn(session, logged) {
-  const off = (name, then = '') => ({ kind: 'switched-off', name: `${name} — off`, prescribed: `Off during your finger-tweak return${then}` });
+  const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
@@ -1365,8 +1388,9 @@ function applyTweakReturn(session, logged) {
 //     So a cut always scales the authored template. The readiness gate runs
 //     after every volume pass, mirroring where the kg chain applies its own
 //     readiness multiplier; the start-of-cycle test is laid over the result
-//     (ADR-0025); the finger-tweak guard runs last of all, mirroring where the
-//     kg chain applies its ceiling (ADR-0017).
+//     (ADR-0025); the finger-tweak guard runs after that, mirroring where the
+//     kg chain applies its ceiling (ADR-0017), and pain switches off what is
+//     left of a test last of all.
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once. The
@@ -1476,6 +1500,13 @@ const PRESCRIPTION_PASSES = [
     name: 'tweak-return-guard',
     when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
     apply: (s, env) => applyTweakReturn(s, env.overrides.logged)
+  },
+  {
+    // ADR-0025: pain on a test page that has to stay. After the return, whose reason for
+    // switching off the hang test says more.
+    name: 'sore-test-guard',
+    when: (s, env) => !!env.overrides?.sore && !!s.isRetest,
+    apply: (s, env) => applySoreDay(s, env.overrides)
   }
 ];
 
@@ -1723,6 +1754,7 @@ export const Program = {
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
+  // { sore, completed }: a day with an amber or red pain check-in, or marked as completed.
   // { retestOff }: a retest week whose Monday is not a retest.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -1737,8 +1769,10 @@ export const Program = {
         // was logged before the return started keeps its page.
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
         if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
-          const retest = buildPostGoalRetestSession();
-          return finishSession(overrides?.tweakReturn ? applyTweakReturn(retest, overrides.logged) : retest, null);
+          let retest = buildPostGoalRetestSession();
+          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides.logged);
+          if (overrides?.sore) retest = applySoreDay(retest, overrides);
+          return finishSession(retest, null);
         }
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
@@ -1886,6 +1920,8 @@ export const Program = {
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap,
       logged,
+      sore: isSore(day),
+      completed: day?.status === 'completed',
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
