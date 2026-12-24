@@ -336,7 +336,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Mon** — Hangboard (base) + S&C *(Strength / alactic)* — _deload: volume −40%, intensity held_
   - **7/3 Repeaters** — 7s × 6 reps, 20mm edge, 2 sets per grip (half-crimp + open-crimp) · Deload: 1 instead of 2 · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
   - **Max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, crisp form · Deload: 1 instead of 2 · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Weighted pull-ups** — 5 × 5 · (sets today: 3 × 5) · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
+  - **Weighted pull-ups** — 3 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets · Deload: drop ~40% volume
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Deload: drop ~40% volume; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled · Deload: drop ~40% volume; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets · Deload: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Deload: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Deload: drop ~40% volume
 - **Tue** — Light: mobility or skill drills

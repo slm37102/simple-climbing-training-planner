@@ -355,18 +355,17 @@ function pullupPrescription(phase) {
   // ADR-0013: pctRange is now of TOTAL system load (bodyweight + added
   // benchmark) — rep-max relationships (general strength-training convention,
   // not climbing-specific): 5-rep work ≈75–85%, 3-rep ≈84–89%, 2-rep ≈88–93%.
-  if (phase === 'base')  return { pctRange: [0.75, 0.82], reps: '5 × 5', rest: '2 min between sets', prescribedSets: 5, prescribedReps: 5, rpeRange: [7, 8.5] };
-  if (phase === 'build') return { pctRange: [0.84, 0.89], reps: '5 × 3', rest: '3 min between sets', prescribedSets: 5, prescribedReps: 3, rpeRange: [8.5, 9.5] };
+  if (phase === 'base')  return { pctRange: [0.75, 0.82], rest: '2 min between sets', prescribedSets: 5, prescribedReps: 5, rpeRange: [7, 8.5] };
+  if (phase === 'build') return { pctRange: [0.84, 0.89], rest: '3 min between sets', prescribedSets: 5, prescribedReps: 3, rpeRange: [8.5, 9.5] };
   // Peak capped at 90% 1RM (not 95) for this athlete's shoulder/tendon recovery — ADR-0001.
   // Under total-load math this cap is now literally true (it capped ~97% real
   // intensity under the old added-only math).
-  if (phase === 'peak')  return { pctRange: [0.88, 0.90], reps: '5 × 2', rest: '3 min between sets', prescribedSets: 5, prescribedReps: 2, rpeRange: [9, 9.5] };
+  if (phase === 'peak')  return { pctRange: [0.88, 0.90], rest: '3 min between sets', prescribedSets: 5, prescribedReps: 2, rpeRange: [9, 9.5] };
   // Taper: intensity held near peak, volume cut to a single low-set touch (ADR-0007).
   // KG-B13: authored at full (pre-cut) volume — prescribedSets: 4 here, so
   // applyTaperVolume's ×0.6 cut (the single layer of reduction) lands on the
-  // intended final 2 × 2 the `reps` text already states, instead of cutting an
-  // already-reduced 2 down to 1.
-  return { pctRange: [0.87, 0.90], reps: '2 × 2', rest: '3 min between sets', prescribedSets: 4, prescribedReps: 2, rpeRange: [9, 9.5] }; // taper
+  // intended final 2 × 2, instead of cutting an already-reduced 2 down to 1.
+  return { pctRange: [0.87, 0.90], rest: '3 min between sets', prescribedSets: 4, prescribedReps: 2, rpeRange: [9, 9.5] }; // taper
 }
 
 function hangboardExercise(proto) {

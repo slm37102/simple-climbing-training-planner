@@ -420,7 +420,7 @@ test('[KG-B13] Monday taper pull-ups land at 2×2 after one cut (was shipping as
   assertEq(ctx.phase, 'taper', 'fixture: wk12 Mon must be the taper week');
   const mon = Program.build(plan, '2026-07-20');
   const pullup = mon.exercises.find(e => e.kind === 'pullup');
-  assertEq(pullup.prescribedSets, 2, 'floor(4 × 0.6) = 2, matching the "2 × 2" text — not double-cut to 1');
+  assertEq(pullup.prescribedSets, 2, 'floor(4 × 0.6) = 2, not double-cut to 1');
   assertEq(pullup.prescribedReps, 2);
 });
 
