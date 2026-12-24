@@ -963,3 +963,19 @@ test('[IB-117] the only plan in use has no "Archive", and archiving the one in u
     assertEq(it.doc.querySelectorAll('.active-plan.archived-plan').length, 0);
   });
 });
+
+test('[IB-147] the test page asks before it deletes the plans that this browser has here', async () => {
+  resetStorage();
+  Storage.setDay('2026-11-30', { status: 'completed', notes: 'mine' });
+  const stored = () => JSON.stringify({ ...localStorage }), before = stored();
+  const frame = document.body.appendChild(document.createElement('iframe'));
+  const summary = () => frame.contentDocument?.querySelector('#summary')?.textContent ?? '';
+  window.asked = '';
+  try {
+    frame.srcdoc = (await (await fetch(HOME + 'tests/index.html')).text())
+      .replace('<head>', `<head><base href="${HOME}tests/"><script>window.confirm = text => { parent.asked = text; return false; };</script>`);
+    await until(() => window.asked || /Running|passed/.test(summary()), 'the test page');
+    assert(/^The tests delete the plans and sessions/.test(window.asked), 'it did not ask');
+    assertEq([summary(), stored()], ['Not run', before], 'the answer was no');
+  } finally { frame.remove(); resetStorage(); }
+});

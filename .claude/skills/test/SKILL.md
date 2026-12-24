@@ -29,7 +29,7 @@ The same suite in WebKitGTK, driven without Playwright. It needs Linux and `apt-
 
 1. Serve the repo root as static files (see the project's Commands): `npx http-server . -p 8765 -c-1` or `python -m http.server 8765`.
 2. Open `http://127.0.0.1:8765/tests/` — tests auto-run on load.
-3. **The page mutates `localStorage`.** Click **Clear** before returning to the live app, or leftover test state will pollute the real app's data.
+3. **The tests delete what the app has stored for that address**, and leave the storage empty. If there is something in it, the page asks first (IB-147): it is online with the app too.
 
 ## What's covered
 

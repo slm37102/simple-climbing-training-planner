@@ -16,7 +16,6 @@
   .case .name { font-weight: 600; }
   .case .err  { font-size: .8rem; color: #fca5a5; margin-top: 4px; white-space: pre-wrap; font-family: ui-monospace, monospace; }
   button { background: #2563eb; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 1rem; margin-right: 8px; }
-  button.danger { background: #dc2626; }
   a { color: #60a5fa; }
 </style>
 <!-- js/sync.js loads Firebase from these addresses. Here they lead to a stand-in. -->
@@ -30,12 +29,9 @@
 </head>
 <body>
 <h1>Smoke Tests</h1>
-<p><a href="../index.html">← Back to app</a> — these tests mutate localStorage. Click "Clear" before returning to the app to avoid surprises.</p>
-<p>
-  <button id="run">Run tests</button>
-  <button class="danger" id="clear">Clear storage &amp; reload</button>
-</p>
-<div id="summary" class="summary">Loading…</div>
+<p><a href="../index.html">← Back to app</a> The tests use the storage of the app, and leave it empty.</p>
+<p><button id="run">Run tests</button></p>
+<div id="summary" class="summary">Not run</div>
 <div id="results"></div>
 
 <script type="module">
@@ -67,14 +63,13 @@ import './cases/21-sync.js';
 import './cases/22-app.js';
 import './cases/23-service-worker.js';
 
-document.getElementById('run').addEventListener('click', runAll);
-document.getElementById('clear').addEventListener('click', () => {
-  localStorage.clear();
-  sessionStorage.clear();
-  location.reload();
-});
-
-runAll();
+// This page is online with the app too, and there the storage holds the training log.
+function start() {
+  if (localStorage.length && !confirm('The tests delete the plans and sessions that this browser has stored here. Delete them?')) return;
+  runAll();
+}
+document.getElementById('run').addEventListener('click', start);
+start();
 </script>
 </body>
 </html>

@@ -22,7 +22,7 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
 
 ## Smoke tests
 
-Open `http://<your-host>/tests/` (e.g. `http://127.0.0.1:8765/tests/` locally, or the deployed site's `/tests/` path) to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no test framework), or run it from a terminal with `node tools/run-tests.mjs` (needs Playwright). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. The page mutates `localStorage` — click **Clear** before returning to the live app to avoid surprises.
+Open `http://127.0.0.1:8765/tests/` to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no test framework), or run it from a terminal with `node tools/run-tests.mjs` (needs Playwright). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. **The tests delete the plans and sessions that the browser has stored for that address.** The page asks first if there are any (IB-147). It is online with the app too: to run it there, on a phone for example, use a private window.
 
 ## Enable Firebase sync
 
