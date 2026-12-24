@@ -978,6 +978,50 @@ test('[IB-092] a retest Monday with something logged keeps the session it was lo
   assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
 });
 
+// The test Monday of an 8-week trip or project plan, week 5, is in Peak (ADR-0024).
+const PEAK_RETEST = addIsoDays(CYCLE_START, 28);
+const SHORT_PLANS = ['trip', 'project'].map(peakType => ({ cycleWeeks: 8, peakType }));
+
+test('[IB-131] a sore finger on the test Monday gives the same light Monday in every plan, also where that week is in Peak', () => {
+  const on = (settings, iso, pain) => Program.build(cyclePlan(settings, { [iso]: retestLog(pain, 'mon-retest') }), iso, JUST_TESTED, null, iso);
+  for (const settings of SHORT_PLANS) for (const pain of [{ value: 3 }, { value: 7 }, { settledByMorning: false }]) {
+    const s = on(settings, PEAK_RETEST, pain), usual = on({}, RETEST, pain), msg = `${settings.peakType}, ${JSON.stringify(pain)}`;
+    assertEq([s.phase, s.deload, s.sessionId], ['peak', true, 'mon-hangboard-base'], msg);
+    assertEq([exNames(s)[1], s.exercises, s.notes], ['Max hangs (intro)', usual.exercises, usual.notes], msg);
+  }
+  for (const settings of SHORT_PLANS) assertEq(on(settings, PEAK_RETEST, { value: 2 }).sessionId, 'mon-retest', 'green pain does not stop the test');
+});
+
+test('[IB-131] that Monday keeps the hangs that were done, whatever the check-in says next', () => {
+  const PEAK = ['7-53 protocol', 'Weighted pull-ups'], LIGHT = ['7/3 Repeaters', 'Max hangs (intro)', 'Weighted pull-ups'];
+  // The page for a stored list of exercises. A * is an entry.
+  const page = (pain, list, status = 'partial') => {
+    const exercises = list.map(name => ({ kind: /pull/i.test(name) ? 'pullup' : 'hangboard', name: name.replace('*', ''), actual: name.endsWith('*') ? { kg: 13 } : {}, notes: '' }));
+    const s = Program.build(cyclePlan(SHORT_PLANS[0], { [PEAK_RETEST]: { ...retestLog({ value: pain }, 'mon-hangboard-peak', ...exercises), status } }), PEAK_RETEST, JUST_TESTED, null, PEAK_RETEST);
+    return exNames(s).filter(name => [...PEAK, ...LIGHT].includes(name));
+  };
+  const [hang, pullup] = PEAK, [repeaters, intro] = LIGHT;
+  for (const pain of [4, 1]) {
+    assertEq(page(pain, [`${hang}*`, pullup]), PEAK, 'logged before the light Monday was there');
+    assertEq(page(pain, PEAK, 'completed'), PEAK, 'and completed without numbers');
+    assertEq(page(pain, [`${repeaters}*`, intro, pullup]), LIGHT, 'logged on the light Monday');
+    assertEq(page(pain, [repeaters, intro, `${pullup}*`]), LIGHT, 'the pull-ups first');
+    assertEq(page(pain, [hang, pullup, `${intro}*`]), LIGHT, 'saved again by an older version, which has no light Monday');
+  }
+  assertEq(page(4, [hang, `${pullup}*`]), LIGHT, 'only the pull-ups were done there, so the sore finger still gets the light hangs');
+  assertEq(page(1, [hang, `${pullup}*`]), PEAK, 'without pain it stays');
+});
+
+test('[IB-131] without pain nothing changes: a retest done the Monday before is followed by a Peak Monday at recovery volume', () => {
+  // An 8-week trip that ends on a fixed date, and whose retest week came round twice (ADR-0028).
+  const plan = compPlan('2026-06-28', { cycleWeeks: 8, peakType: 'trip' }), done = { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 }, notes: '' };
+  const days = { '2026-05-25': { week: 5, status: 'completed', sessionId: 'mon-retest', exercises: [done] } };
+  const on = day => Program.build({ ...plan, days: { ...days, ...(day && { [PEAK_RETEST]: day }) } }, PEAK_RETEST, JUST_TESTED, null, PEAK_RETEST);
+  assertEq(Program.build(plan, PEAK_RETEST).sessionId, 'mon-retest', 'fixture');
+  assertEq([on().sessionId, on().deload], ['mon-hangboard-peak', true]);
+  assertEq(on(retestLog({ value: 4 }, 'mon-hangboard-peak')).sessionId, 'mon-hangboard-base', 'and with pain it is the light one');
+});
+
 test('[IB-092] in every plan shape pain takes away the tests, and changes no other session, except that extra volume waits', () => {
   const sore = { readiness: { pain: { value: 4 } } };
   const withoutRamp = s => ({ ...s, exercises: s.exercises.map(({ rampedFrom, ...ex }) => (rampedFrom ? { ...ex, prescribedTarget: rampedFrom } : ex)) });
@@ -994,7 +1038,7 @@ test('[IB-092] in every plan shape pain takes away the tests, and changes no oth
         continue;
       }
       if (s.sessionId === 'mon-retest') retests++;
-      assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
+      assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], ['mon-hangboard-base', true, false], msg);
     }
     assertEq(retests, buildPhasePattern(cycleWeeks, peakType).filter(w => w.retest).length, `${cycleWeeks}wk ${peakType}: every retest was met`);
   }
