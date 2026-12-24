@@ -129,7 +129,7 @@ export function renderLog(root) {
       dayLog,
       asOfIso,
       tweakArmed: tweakArmed(asOfIso),
-      painOnly: Program.resolveForSettings(activePlan.settings, asOfIso)?.slot === 'goal'
+      painOnly: Monitoring.isPainOnly(Program.resolveForSettings(activePlan.settings, asOfIso))
     });
     const active = Object.entries(signals).filter(([, sig]) => sig);
     if (!active.length) { el.innerHTML = ''; return; }

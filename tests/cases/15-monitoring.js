@@ -36,6 +36,15 @@ test('[ADR-0014] readinessTrendSignal fires on a genuine 7-day-vs-28-day drop, n
 
   const flatDays = days.map(([iso]) => [iso, { readiness: { sleep: 4, soreness: 4, fatigue: 4 } }]);
   assertEq(Monitoring.readinessTrendSignal(flatDays, asOf), null, 'a flat trend must not fire');
+
+  // Half a point below the last four weeks is where it starts, with at least ten check-ins to compare with.
+  const signal = (answers, count = 28) => Monitoring.readinessTrendSignal(days.slice(0, count).map(([iso], i) => {
+    const [sleep, soreness, fatigue] = i < 7 ? answers(i) : [5, 5, 5];
+    return [iso, { readiness: { sleep, soreness, fatigue } }];
+  }), asOf);
+  assertEq(signal(i => [4, i < 4 ? 4 : 5, 5]), null, '0.4 below');
+  assert(signal(() => [4, 4, 4]), '0.75 below');
+  assertEq([signal(() => [1, 1, 1], 9), !!signal(() => [1, 1, 1], 10)], [null, true]);
 });
 
 test('[ADR-0014] readinessTrendSignal returns null with too little history', () => {
@@ -65,6 +74,32 @@ test('[ADR-0014] rpeDriftSignal fires on 2 consecutive load-matched over-RPE han
     ['2026-06-27', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 20, rpe: 8.5 } }] }],
   ];
   assertEq(Monitoring.rpeDriftSignal(inRange, asOf), null, 'in-range RPE must not fire');
+
+  const twice = (first, second) => Monitoring.rpeDriftSignal(days.map(([iso, { exercises: [ex] }], i) => [iso, { exercises: [{ ...ex, actual: { kg: 20, rpe: [first, second][i] } }] }]), asOf);
+  assert(twice(9.5, 9.5), 'fixture');
+  assertEq(twice(8.5, 9.5), null, 'one hard session is not a drift');
+  assertEq([twice(9, 9.5), twice(9.5, 9), twice(9, 9)], [null, null, null], 'the top of the target is still on target');
+});
+
+test('[ADR-0014] Today stores the effort target with a set, so that two hard Mondays in a row bring the advice', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: '2026-06-08', maxHang20mm: 20, pullup1RM: 30 }] });
+    const advice = () => root.querySelector('[data-signal-banner="rpeDrift"]');
+    for (const monday of ['2026-06-15', '2026-06-22']) withToday(monday, () => {
+      renderToday(root);
+      assert(!advice());
+      for (const [field, value] of [['kg', 10], ['rpe', 10]]) {
+        const input = root.querySelector(`#ex-0-${field}`);
+        input.value = value;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      renderToday(root);
+    });
+    assert(advice(), 'on the second one');
+  } finally { root.remove(); resetStorage(); }
 });
 
 test('[IB-092] RPE drift asks for no max test on a day with pain', () => {
@@ -134,6 +169,33 @@ test('[IB-013] retestTrajectorySignal compares like with like: start tests with 
 
   assertEq(signal(first, endOfBase, start('2026-08-03', 21, 30)), null, 'a better start than last time');
   assertEq(signal(first, endOfBase, start('2026-08-03', null, 31)), null, 'only the lift tested both times is compared');
+
+  // A sore finger can spread one test over two Mondays. Those are not two tests to compare.
+  const twoMondays = (hang, pull, again = null) => signal(first, endOfBase, start('2026-07-27', null, pull), start('2026-08-03', hang, again));
+  assertEq(twoMondays(23, 34, 34), null, 'both lifts are better than last cycle');
+  assertEq([twoMondays(23, 30), twoMondays(20, 34)], [null, null], 'one is');
+  assert(twoMondays(20, 30) && twoMondays(20, 30, 30) && twoMondays(19, 29), 'neither is');
+  assertEq(signal(start('2026-07-27', null, 34), start('2026-08-03', 23, 34)), null, 'nothing to compare with yet');
+});
+
+test('[IB-132] the Log and Today offer to cut the week only while a cycle runs: after the goal the cut would hit the next one', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }); // until 26 July
+  const shown = (render, iso, row) => withToday(iso, () => {
+    Storage.getActivePlan().days = {};
+    for (let i = 0; i < 28; i++) { const v = i < 7 ? 2 : 5; Storage.setDay(addIsoDays(iso, -i), { readiness: { sleep: v, soreness: v, fatigue: v } }); }
+    render(root);
+    return !!root.querySelector(row);
+  });
+  try {
+    for (const [iso, offered] of [['2026-06-24', true], ['2026-07-29', false], ['2026-08-12', false], ['2026-04-29', false]]) {
+      assertEq(shown(renderLog, iso, '[data-log-signal="readinessTrend"]'), offered, `the Log on ${iso}`);
+      assertEq(shown(renderToday, iso, '[data-signal-banner="readinessTrend"]'), offered, `Today on ${iso}`);
+    }
+    Storage.setPlanSettings(plan.id, { startDate: null });
+    assert(!shown(renderLog, '2026-06-24', '[data-log-signal="readinessTrend"]'), 'nor without a plan that has a start');
+  } finally { root.remove(); resetStorage(); }
 });
 
 test('[ADR-0014] painCheckInSignal: green/amber/red per the Silbernagel gate, including the worse-next-morning red trigger', () => {

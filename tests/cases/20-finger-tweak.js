@@ -864,6 +864,15 @@ test('[IB-014] Today: rest days and days between cycles show the card with a pai
   onDay('2026-06-17', {}, root => assert(!root.querySelector('[data-pain-pill]'), 'an ordinary rest day stays as it was'));
 });
 
+test('[IB-014] Today: while a return runs, a page asks for the pain once, on a training day and on a rest day', () => {
+  for (const iso of [BUILD_MON, '2026-06-16', '2026-06-17', '2026-07-29']) {
+    onDay(iso, { benchmarks: armedBm() }, root => {
+      assert(root.querySelector('[data-tweak-card]'), `fixture: ${iso}`);
+      assertEq(root.querySelectorAll('[data-pain-pill][data-val="0"]').length, 1, iso);
+    });
+  }
+});
+
 test('[IB-014] Today: stopping asks once, then hands the normal plan back. The days of the return keep their session', () => {
   onDay(BUILD_MON, { benchmarks: armedBm() }, root => {
     const armed = () => !!TweakReturn.armedOn(Storage.get().benchmarks, BUILD_MON), campus = () => root.querySelector('[data-ex="2"]').textContent;

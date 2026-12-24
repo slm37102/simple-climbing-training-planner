@@ -704,6 +704,50 @@ test('[IB-008] Today: an accepted light day hides the question, and Saturday rea
   }
 });
 
+// ─── IB-132: a day that holds another session than its page ───────────────
+
+test('[IB-132] a day logged before the plan changed shows its results where they belong, and says where the others are', () => {
+  const change = ({ focus, ...settings }) => { if (focus) Storage.updatePlan(Storage.activeId(), { focus }); Storage.setPlanSettings(Storage.activeId(), settings); };
+  const type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const changes = [
+    ['2026-05-07', { focus: 'boulder' }, { focus: 'sport' }],                 // another session
+    ['2026-06-15', { focus: 'boulder' }, { focus: 'hybrid' }],                // the same one without its campus ladders
+    ['2026-06-15', { focus: 'hybrid' }, { focus: 'boulder' }],                // or with them
+    ['2026-06-08', { focus: 'hybrid' }, { focus: 'hybrid', cycleWeeks: 14 }, 'mon-hangboard-base'] // the retest becomes an ordinary Monday
+  ];
+  for (const [iso, from, to, stays] of changes) onDay(iso, { days: { [iso]: { belayer: true } } }, root => {
+    const cards = () => [...root.querySelectorAll('[data-ex]')].map(card => card.dataset.fold);
+    const shown = i => { const el = root.querySelector(`#ex-${i}-rpe`); return !el || el.hasAttribute('data-default') ? '' : el.value; };
+    change(from);
+    renderToday(root);
+    const was = cards();
+    was.forEach((name, i) => { type(root, `[data-ex-notes="${i}"]`, name); if (root.querySelector(`#ex-${i}-rpe`)) type(root, `#ex-${i}-rpe`, 5 + i / 2); });
+    const logged = Object.fromEntries(Storage.getDay(iso).exercises.map(ex => [ex.name, ex.actual.rpe]));
+    assertEq(Object.keys(logged), was, 'fixture');
+
+    change(to);
+    for (const when of ['before a save', 'after it']) {
+      renderToday(root);
+      const now = cards(), note = root.querySelector('[data-other-session]')?.textContent ?? '';
+      assert(String(now) !== String(was), `fixture: ${now}`);
+      now.forEach((name, i) => assertEq([shown(i), root.querySelector(`[data-ex-notes="${i}"]`).value], [String(logged[name] ?? ''), was.includes(name) ? name : ''], `${name}, ${when}, ${iso}`));
+      for (const name of was) assertEq(note.includes(name), !now.includes(name), `${name}, ${when}: "${note}"`);
+      type(root, '#sessionNotes', 'ok');
+    }
+    change(from);
+    renderToday(root);
+    // The note was saved on the ordinary Monday, so the day stays that (ADR-0025).
+    if (stays) return assertEq([Storage.getDay(iso).sessionId, !!root.querySelector('[data-other-session]')], [stays, true]);
+    was.forEach((name, i) => assertEq(shown(i), String(logged[name] ?? ''), `${name} is back with the old plan`));
+    assert(!root.querySelector('[data-other-session]'));
+  });
+
+  onDay('2026-05-08', { days: { '2026-05-08': { sessionId: 'thu-projecting-base', status: 'partial', exercises: [{ name: 'Projecting (mid-grade)', kind: 'boulder', actual: { sets: 5 } }] } } }, root => {
+    assert(!root.querySelector('[data-ex]'), 'fixture: a rest day now');
+    assert(/Projecting \(mid-grade\)/.test(root.querySelector('[data-other-session]').textContent), 'it says so as well');
+  });
+});
+
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────
 
 // Opens Today on `iso` with a 12-week plan worked back from `compDate`.

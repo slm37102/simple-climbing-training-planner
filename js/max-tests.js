@@ -3,6 +3,9 @@
 //
 // No imports on purpose: program.js, loads.js and the views all read it.
 
+// A test result counts as fresh for two weeks. An app convention, unvalidated (KG-C7 posture).
+export const TEST_FRESH_DAYS = 14;
+
 // Every test has kind 'test', and a stored day keeps only name and kind, so the two are
 // told apart by name. Null for any other exercise.
 export function liftOf(ex) {

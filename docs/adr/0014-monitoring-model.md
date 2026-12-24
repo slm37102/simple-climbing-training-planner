@@ -56,3 +56,8 @@ Base and Build weeks now hold two hang sessions, each with its own load ([ADR-00
 - **Such days say nothing about the load of the phase**, so the first clear check-in (0–2, not worse this morning) starts it in the middle of the range, as if the phase had begun that day. Otherwise one sore Monday would have cost weeks of small steps. Without a check-in the load goes on step by step from the sore day, because missing data must not argue for more load. The page says what is missing.
 - **A sore day that felt too hard does say something.** The next load is one step below it, with or without pain.
 - A finger-tweak return is gone through and left step by step ([ADR-0017](0017-finger-tweak-return-state.md)), also when it was stopped by hand, and a recovery week keeps the load of its phase, because it cuts sets and not kilos.
+
+## Addendum (2026-12-24) — what the last two warnings compare, and when (IB-132)
+
+- **"No improvement" goes lift by lift.** Pain can spread a start-of-cycle test over two Mondays ([ADR-0025](0025-cycle-start-strength-test.md)). The second one was compared with the first, so a cycle that had begun far stronger got the warning. Results within the two weeks in which a test counts as fresh are one test now, and each lift is compared with its last result before that.
+- **After the goal and before the start, the Log shows only the pain advice, like Today** ([ADR-0028](0028-plan-ends-on-the-comp.md)). It still offered to cut "this week's volume", and the cut landed in the first week of the next cycle.

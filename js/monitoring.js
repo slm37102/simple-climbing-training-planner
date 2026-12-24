@@ -13,6 +13,7 @@
 // accept, the ADR-0008 banner idiom).
 import { daysBetween, addDays, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
+import { TEST_FRESH_DAYS } from './max-tests.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
@@ -112,12 +113,14 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, sore = false
 export function retestTrajectorySignal(history) {
   const h = (history || []).filter(e => e && e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
   if (h.length < 2) return null;
-  const latest = h.pop();
-  const prev = h.filter(e => !!e.cycleStart === !!latest.cycleStart).pop();
-  if (!prev) return null;
-  const measured = [];
-  if (latest.maxHang20mm != null && prev.maxHang20mm != null) measured.push(latest.maxHang20mm <= prev.maxHang20mm);
-  if (latest.pullup1RM != null && prev.pullup1RM != null) measured.push(latest.pullup1RM <= prev.pullup1RM);
+  const latest = h.at(-1), sameSort = h.filter(e => !!e.cycleStart === !!latest.cycleStart);
+  // Pain can spread one test over two Mondays (ADR-0025). So each lift goes by its own last result.
+  const isNow = e => daysBetween(e.date, latest.date) <= TEST_FRESH_DAYS;
+  const last = (lift, entries) => entries.filter(e => e[lift] != null).at(-1)?.[lift];
+  const measured = ['maxHang20mm', 'pullup1RM']
+    .map(lift => [last(lift, sameSort.filter(isNow)), last(lift, sameSort.filter(e => !isNow(e)))])
+    .filter(([now, before]) => now != null && before != null)
+    .map(([now, before]) => now <= before);
   // Only fire when every benchmark measured in both retests is flat-or-down
   // — a mixed result (fingers up, pulling down) should not read as a plateau.
   if (!measured.length || measured.some(flat => !flat)) return null;
@@ -183,14 +186,17 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // day's stored entry (dismissals + the pain check-in both live there). A
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
-// painOnly (ADR-0028): only the pain advice still counts on the comp and after it. The others cut
-// the coming week, which is no longer this plan's, or ask for a max hang.
+// painOnly: see isPainOnly.
 export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
   const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }
+
+// Only the pain advice still counts on the goal day and outside the cycle (ADR-0028). The others cut the
+// coming week, which would be the next cycle's, or ask for a max hang. ctx: Program.resolveForSettings.
+export const isPainOnly = ctx => !ctx || !!ctx.outOfCycle || ctx.slot === 'goal';
 
 // Day-log patch recording a dismissal (persist with Storage.setDay). sig: the
 // signal on screen, whose key says which level was dismissed.
@@ -229,6 +235,7 @@ export const Monitoring = {
   painCheckInSignal,
   computeSignals,
   activeSignals,
+  isPainOnly,
   dismissPatch,
   signalHasAccept,
   acceptNeedsRedFlagScreen,

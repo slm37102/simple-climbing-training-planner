@@ -12,11 +12,14 @@ export function flash(msg, ms = 1600) {
 export const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea, select');
 
 // Runs a redraw, and what was folded out stays that way: `data-fold` says what a fold belongs to,
-// because a redraw can change its title ("Why 12 kg?").
+// because a redraw can change its title ("Why 12 kg?"). So does the form for a new cycle while it
+// is open, with what was typed in it.
 export function keepFolds(root, redraw) {
   const folds = () => root.querySelectorAll('details[data-fold]');
   const open = new Map([...folds()].map(d => [d.dataset.fold, d.open]));
+  const newCycle = root.querySelector('[data-cycle-form]:not([hidden])')?.closest('[data-cycle-complete]');
   redraw();
+  if (newCycle) root.querySelector('[data-cycle-complete]')?.replaceWith(newCycle);
   for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
 }
 

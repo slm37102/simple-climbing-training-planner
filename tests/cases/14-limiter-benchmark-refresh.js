@@ -917,6 +917,7 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
     return el;
   };
   const type = (sel, text) => { field(sel).focus(); field(sel).value = text; field(sel).dispatchEvent(new Event('change', { bubbles: true })); };
+  const block = () => [...p.root.querySelectorAll('[data-ex]')].at(-1); // the S&C work, on both pages
   const isOff = () => /— off/.test(p.root.textContent), pain = v => field(`[data-pain-pill][data-val="${v}"]`).click();
   try {
     for (const [sel, text, next] of [['[data-ex-notes="3"]', 'press 3x8', '[data-ex-notes="2"]'], ['#ex-0-kg', '21', '#sessionNotes']]) {
@@ -932,12 +933,27 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
       field(next).focus();
       await wait(500);
       assert(/Strength test/.test(p.title()), 'not while the next field has the focus');
+      block().open = true;
       field(next).blur();
       assert(/Strength test/.test(p.title()), 'and not at once');
       await wait(500);
       assert(!isOff() && /Hangboard/.test(p.title()), `nothing is logged any more, so it is the usual Monday: ${p.title()}`);
+      assert(block().open, 'with the same cards open');
       pain(1);
     }
+    // The next field need not be one of the session, like the date of a new cycle.
+    p.open('2026-05-04');
+    type('#ex-0-kg', '21');
+    pain(4);
+    type('#ex-0-kg', '');
+    const other = document.body.appendChild(document.createElement('input'));
+    try {
+      other.focus();
+      await wait(500);
+      assert(/Strength test/.test(p.title()), 'not while somebody types there');
+    } finally { other.remove(); }
+    await wait(500);
+    assert(/Hangboard/.test(p.title()), `but afterwards: ${p.title()}`);
   } finally { p.root.remove(); }
 });
 
@@ -954,6 +970,41 @@ test('[IB-092] the retest after a goal has a pain check-in: a sore finger gets t
     p.log(0, 21);
     assertEq([Storage.getDay('2026-07-29').readiness.pain.value, Storage.getDay('2026-07-29').exercises[0].actual.kg], [1, 21]);
     assertEq([...p.root.querySelectorAll('[data-signal-banner]')].map(el => el.dataset.signalBanner), [], 'the plan is over, so no other advice about it');
+  } finally { p.root.remove(); }
+}));
+
+test('[IB-132] a new cycle started on the day of the retest keeps both results on its test page, and they can be saved', () => withToday('2026-07-27', () => {
+  const p = mountDay('2026-07-27', { tested: [[0, 15, 25]] });
+  try {
+    p.log(0, 23);
+    p.log(1, 34);
+    p.root.querySelector('[data-cycle-open]').click();
+    p.root.querySelector('[data-cycle-start]').click();
+    assert(/Strength test/.test(p.title()), `fixture: ${p.title()}`);
+    assertEq([p.kg(0).value, p.kg(1).value], ['23', '34']);
+    const tick = p.root.querySelector('[data-warmup]');
+    tick.checked = true;
+    tick.dispatchEvent(new Event('change', { bubbles: true }));
+    p.open('2026-07-27');
+    assertEq([p.kg(0).value, p.kg(1).value], ['23', '34'], 'after the next save');
+    p.save().click();
+    assertEq(savedMaxes().slice(0, 2), [23, 34]);
+  } finally { p.root.remove(); }
+}));
+
+test('[IB-132] a tap on the page after the goal leaves an open new-cycle form as it is, with what was typed', () => withToday('2026-07-29', () => {
+  const p = mountDay('2026-07-29', { tested: [[0, 15, 25]] }), form = () => p.root.querySelector('[data-cycle-form]');
+  try {
+    p.root.querySelector('[data-pain-pill][data-val="1"]').click();
+    assert(form().hidden, 'fixture: it is closed at first');
+    p.root.querySelector('[data-cycle-open]').click();
+    p.root.querySelector('input[name="cycleAnchorMode"][value="compDate"]').click();
+    p.root.querySelector('#newCycleCompDate').value = '2026-11-14';
+    p.root.querySelector('[data-pain-pill][data-val="4"]').click();
+    assert(!p.kg(0) && /because of your pain check-in/.test(p.root.textContent), 'fixture: the page is another one now');
+    assertEq([form().hidden, p.root.querySelectorAll('[data-cycle-form]').length, p.root.querySelector('#newCycleCompDate').value], [false, 1, '2026-11-14']);
+    p.root.querySelector('[data-cycle-start]').click();
+    assertEq([Storage.get().settings.anchorMode, Storage.get().settings.compDate], ['compDate', '2026-11-14'], 'and it still works');
   } finally { p.root.remove(); }
 }));
 

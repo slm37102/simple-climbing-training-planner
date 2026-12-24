@@ -53,7 +53,7 @@ function n(v) { return v == null || v === '' ? '' : v; }
 // pull-up after the goal (ADR-0012). What it tests varies: a finger-tweak return switches
 // the hang off (ADR-0017), and a cycle can open with the pull-up alone (ADR-0025).
 function testResults(session, date) {
-  const logged = Storage.get().days?.[date]?.exercises || [];
+  const logged = storedOn(session, Storage.getDay(date));
   const kg = { maxHang20mm: null, pullup1RM: null }, missing = [];
   session.exercises.forEach((ex, i) => {
     const lift = ex.kind === 'test' ? liftOf(ex) : null;
@@ -96,7 +96,7 @@ function postGoalRetestCardHtml(session, date) {
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
-      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, date)).join('')}
+      ${exercisesHtml(session, dayLog, [], date)}
     </div>
     ${retestBenchmarkSection(session, date)}
   </div>`;
@@ -594,7 +594,7 @@ function bannerEnv(page) {
         dayLog,
         asOfIso: date,
         tweakArmed: tweakArmed(date),
-        painOnly: ctx.slot === 'goal' || !!ctx.outOfCycle
+        painOnly: Monitoring.isPainOnly(ctx)
       })
     : null;
   return { ...page, dayLog, signals };
@@ -763,7 +763,7 @@ export function renderToday(root) {
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
   // Nothing above the buttons depends on the answer, which keeps them under the thumb.
   const belayerHtml = Program.asksForBelayer(session) ? belayerBoxHtml(date, dayLog.belayer) : '';
-  let body = dateNavHtml + planSwitcherHtml + completionHtml + belayerHtml + headerHtml(date, ctx, session) + topBannersRegionHtml(env);
+  let body = dateNavHtml + planSwitcherHtml + completionHtml + belayerHtml + headerHtml(date, ctx, session) + otherSessionHtml(session, dayLog) + topBannersRegionHtml(env);
 
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
@@ -836,7 +836,7 @@ export function renderToday(root) {
   if (session.exercises.length) {
     body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
-    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, content.loads[i], date)).join('')}
+    ${exercisesHtml(session, dayLog, content.loads, date)}
   </div>`;
   }
 
@@ -1177,9 +1177,13 @@ function warmupDrillPickerHtml(drills, selectedKey) {
   </div>`;
 }
 
-// suggestion: from suggestionFor, or null for an exercise without a load.
-function renderExercise(ex, i, dayLog, suggestion, date) {
-  const stored = (dayLog.exercises || [])[i] || {};
+// suggestions: from suggestionFor, or null for an exercise without a load.
+function exercisesHtml(session, dayLog, suggestions, date) {
+  const stored = storedOn(session, dayLog);
+  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date)).join('');
+}
+
+function renderExercise(ex, i, stored, suggestion, date) {
   const actual = asActualObj(stored.actual);
   const notes = stored.notes || '';
   let prescribedStr = '';
@@ -1287,17 +1291,28 @@ function notesField(i, value, openByDefault) {
     <textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
 }
 
-// page: what the banners and refresh() go by. The retest after a goal has none.
 // What a day keeps of the plan for an exercise. The Log and the load chain read it.
 const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange });
 
+// What is stored on a day for each exercise of a session. After a change of the plan, or from another
+// device, that can be another session, or this one with other exercises. So it goes by name. A test
+// keeps its result when it becomes optional. In the same session the place counts for a name that is
+// not on the page: an exercise that is off now, or one that an older version called something else.
+function storedOn(session, day) {
+  const logged = day?.exercises || [], isSame = !day?.sessionId || day.sessionId === session.sessionId;
+  const nameOf = ex => String(ex?.name).replace(/ \(optional\)$/, ''), names = (session.exercises || []).map(nameOf);
+  return names.map((name, i) => logged.find(was => nameOf(was) === name) ?? (isSame && !names.includes(nameOf(logged[i])) ? logged[i] : undefined));
+}
+
+function otherSessionHtml(session, day) {
+  const here = storedOn(session, day), others = (day.exercises || []).filter(ex => hasEntry(ex) && !here.includes(ex));
+  return others.length ? `<div class="deload-note" data-other-session>⚙ Also logged on this day, in another session: ${esc(others.map(ex => ex.name).join(', '))}. You find it in the Log.</div>` : '';
+}
+
+// page: what the banners and refresh() go by. The retest after a goal has none.
 function wire(root, date, session, ctx, readinessMult, page) {
   function getOrInitDay() {
-    const cur = Storage.getDay(date) || {}, logged = cur.exercises || [];
-    // Another device can have stored another session since this page was drawn. Then the names say
-    // what belongs together, not the places.
-    const isOther = cur.sessionId && cur.sessionId !== session.sessionId;
-    const stored = session.exercises.map((ex, i) => (isOther ? logged.find(({ name }) => name === ex.name) : logged[i]));
+    const cur = Storage.getDay(date) || {}, logged = cur.exercises || [], stored = storedOn(session, cur);
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
@@ -1493,7 +1508,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuseEffort(i, inp) {
     flash(`RPE goes from 1 to 10, so ${inp.value} was not saved.`, 3000);
-    const stored = asActualObj(Storage.getDay(date)?.exercises?.[i]?.actual).rpe;
+    const stored = asActualObj(storedOn(session, Storage.getDay(date))[i]?.actual).rpe;
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
@@ -1544,10 +1559,11 @@ function wire(root, date, session, ctx, readinessMult, page) {
   let later;
   root.querySelectorAll('[data-ex] input:not([type="checkbox"]), [data-ex] textarea, #sessionNotes').forEach(field => field.addEventListener('blur', () => {
     clearTimeout(later);
-    later = setTimeout(() => {
-      if (!field.isConnected || isTyping() || !isOutdated(page)) return;
+    later = setTimeout(function catchUp() {
+      if (!field.isConnected) return;
+      if (isTyping()) { later = setTimeout(catchUp, 400); return; }
       const card = field.closest('[data-ex]');
-      refresh(root, page, card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes');
+      if (isOutdated(page)) refresh(root, page, card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes');
     }, 400);
   }));
 

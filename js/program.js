@@ -9,7 +9,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
-import { liftOf, lastTested } from './max-tests.js';
+import { liftOf, lastTested, TEST_FRESH_DAYS } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
 export const MAX_CYCLE_WEEKS = 40;
@@ -1199,9 +1199,7 @@ function applyDensityGuard(session) {
 // the hangs and pull-ups of an ordinary Base Monday and leaves the core and S&C work.
 //
 // One test between cycles, not two: a lift tested in the two weeks before that Monday
-// (the post-goal retest, usually) is still fresh and is not tested again. The 14 days are
-// an app convention, unvalidated (KG-C7 posture).
-const CYCLE_TEST_FRESH_DAYS = 14;
+// (the post-goal retest, usually) is still fresh and is not tested again.
 
 // Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
 // numbers on it: the app used to store the swap over a session that was already logged.
@@ -1230,7 +1228,7 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   const lifts = (first?.exercises || []).filter(ex => liftOf(ex) || testLift(ex)), tests = lifts.filter(testLift);
   const wasTested = lift => tests.some(ex => testLift(ex) === lift && !isOff(ex) && wasDone(first, ex));
   const fresh = lift => wasTested(lift)
-    || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
+    || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -TEST_FRESH_DAYS);
   const withHang = fresh('pullup1RM') ? 'hang' : 'full'; // the same exercises in the same places
 
   // Logged work is matched to the session by position, so a day with something on it
