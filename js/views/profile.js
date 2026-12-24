@@ -4,7 +4,7 @@ import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, addedKg } from '../ui.js';
+import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, addedKgRange } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -44,17 +44,15 @@ function planProgressPct(plan) {
   return Math.max(0, Math.min(100, Math.round((idx / total) * 100)));
 }
 
-// Suggested pull-up work load for the active plan's current phase (midpoint of the
-// prescribed % range against the 1RM benchmark) — the Benchmarks card callout.
-function suggestedPullupKg() {
+// The pull-up range of the active plan's current phase, against the 1RM benchmark — the Benchmarks
+// card callout. The load for today depends on more than the max, and is on Today.
+function pullupRange() {
   try {
     const plan = Storage.getActivePlan();
     const session = Program.build(plan, today(), Storage.get().benchmarks, null, today());
     const pull = (session?.exercises || []).find(e => e.kind === 'pullup');
     if (!pull) return null;
-    const base = Loads.prescribeLoadKg(pull, Storage.get().benchmarks);
-    if (!base?.addedKgRange) return null;
-    return Math.round((base.addedKgRange[0] + base.addedKgRange[1]) / 2);
+    return Loads.prescribeLoadKg(pull, Storage.get().benchmarks)?.addedKgRange ?? null;
   } catch (_) {
     return null;
   }
@@ -136,7 +134,7 @@ export function renderProfile(root) {
   }
 
   function benchmarksCardHtml() {
-    const sugg = suggestedPullupKg();
+    const range = pullupRange();
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
         <h2 style="margin:0">Benchmarks</h2>
@@ -149,7 +147,7 @@ export function renderProfile(root) {
         ${benchRow('bodyweight', 'Bodyweight', 'kg', 0.5)}
         ${styleBlockHtml()}
       </div>
-      ${sugg != null ? `<div class="callout"><span class="k">→ Suggested pull-up work load</span><span class="v">${addedKg(sugg)}</span></div>` : ''}
+      ${range ? `<div class="callout"><span class="k">→ This phase's pull-up range</span><span class="v">${addedKgRange(range)}</span></div>` : ''}
     </div>`;
   }
 

@@ -326,7 +326,7 @@ test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
   });
 });
 
-test('[IB-099] Profile writes a suggested load below zero as help, too', () => {
+test('[IB-099] Profile writes loads below zero as help, too', () => {
   withToday('2026-05-11', () => {
     resetStorage();
     const root = document.createElement('div');
@@ -335,7 +335,7 @@ test('[IB-099] Profile writes a suggested load below zero as help, too', () => {
       Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
       Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 0, pullup1RM: 5, history: [{ date: '2026-05-04', maxHang20mm: 0, pullup1RM: 5 }] });
       renderProfile(root);
-      assertEq(root.querySelector('.callout .v').textContent, '11 kg of assistance');
+      assertEq(root.querySelector('.callout .v').textContent, '8.5–13.5 kg of assistance');
     } finally { root.remove(); }
   });
 });
