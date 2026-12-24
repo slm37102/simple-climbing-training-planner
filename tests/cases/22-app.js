@@ -745,14 +745,18 @@ test('[IB-143] the page follows an entry made with "+" or typed, and quick taps 
         assert(Math.abs(plus().getBoundingClientRect().top - top) <= 1, `${iso}: the button moved by ${plus().getBoundingClientRect().top - top}`);
       }
     });
-    await openApp({ at: `${iso}T19:00`, prepare: tired(iso) }, async it => {
-      await it.drawn();
-      it.$('#' + field).closest('details').open = true;
-      it.typeOver('#' + field, '3');
-      it.$('#' + field).blur();
-      await until(() => !asksForRest(it)[0], 'the page without the offer');
-      assertEq(asksForRest(it), [false, loads[1]], `${iso}, typed`);
-    });
+    // A tap beside the field leaves nothing with the focus, and the page draws no frame around a title. After
+    // the Tab key the next one is within the same card.
+    for (const [leave, focused] of [[el => el.blur(), 'BODY'], [el => el.closest('.stepper').querySelector('[data-step="+"]').focus(), 'SUMMARY']]) {
+      await openApp({ at: `${iso}T19:00`, prepare: tired(iso) }, async it => {
+        await it.drawn();
+        it.$('#' + field).closest('details').open = true;
+        it.typeOver('#' + field, '3');
+        leave(it.$('#' + field));
+        await until(() => !asksForRest(it)[0], 'the page without the offer');
+        assertEq([asksForRest(it), it.doc.activeElement.tagName], [[false, loads[1]], focused], `${iso}, typed`);
+      });
+    }
   }
   // On an iPhone the cursor stays in a field while a button is tapped.
   await openApp({ at: '2026-12-07T19:00', prepare: tired('2026-12-07') }, async it => {
