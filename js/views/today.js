@@ -566,8 +566,8 @@ function wireTopBanners(root, env) {
 
 // The answered check-in in a few words, for its folded card.
 function checkInLineHtml({ dayLog: { readiness }, isPushed }) {
-  const { avg, label, key } = Loads.computeReadinessMultiplier(readiness), pain = readiness?.pain?.value;
-  return [avg && (key === 'push' && !isPushed ? 'Normal' : label), pain != null && `pain ${esc(pain)}`].filter(Boolean).join(' · ');
+  const { label, key } = Loads.computeReadinessMultiplier(readiness), pain = readiness?.pain?.value;
+  return [['sleep', 'soreness', 'fatigue'].some(answer => readiness?.[answer]) && (key === 'push' && !isPushed ? 'Normal' : label), pain != null && `pain ${esc(pain)}`].filter(Boolean).join(' · ');
 }
 
 // What the check-in does to this page. The factor is for loads in kg. All that a Push does is raise them

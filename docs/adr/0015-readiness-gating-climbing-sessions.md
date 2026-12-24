@@ -159,3 +159,11 @@ Today and the Log told `Program.build` about the day's check-in, the Cycle tab d
 ## Addendum (2026-12-25) — Sunday's optional climb is not scaled (IB-242)
 
 "Scale climbing `prescribedTarget` ×0.85" never reached Sunday, and neither do the cuts of recovery weeks, the taper and an early cut. That is on purpose: the climb is optional, at RPE 4–6, and leaving it out is always fine.
+
+## Addendum (2026-12-24) — an answer that is missing counts as 4, like a missing check-in (IB-087)
+
+The build note above left a half-filled check-in open. A pill that wasn't tapped counted as 3, so "sleep 4" on its own made the day Lighter, and "sleep 1" on its own suggested rest.
+
+**Decision:** a missing answer counts as 4, the neutral point of the scale. Silence then means the same for one question as for the whole check-in. A single 1 or 2 makes the day Lighter, a single 3, 4 or 5 leaves it Normal. **Push takes all three answers**, so that nobody trains harder than planned on two of them.
+
+This lives in `computeReadinessMultiplier`, which is also where "no check-in at all" and "pain only" end up as Normal. The page shows an average only when all three are there.
