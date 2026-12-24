@@ -504,7 +504,7 @@ test('[ADR-0014] the check-in that completes a falling trend shows its advice, a
     renderToday(root);
     const advice = () => root.querySelector('[data-signal-banner="readinessTrend"]');
     tapPill(root, 'sleep', 4); tapPill(root, 'soreness', 4);
-    assert(!advice() && /3\.7 → Normal/.test(readinessLine(root)), readinessLine(root));
+    assert(!advice() && /— → Normal/.test(readinessLine(root)), readinessLine(root));
     const card = root.querySelector('[data-ex="0"]');
     tapPill(root, 'fatigue', 4);
     assert(/4\.0 → Normal/.test(readinessLine(root)), readinessLine(root));
@@ -556,6 +556,26 @@ test('[IB-058] a check-in does not lose a note still being typed', () => {
     assertEq(root.querySelector('#sessionNotes').value, 'left ring finger felt odd', 'the note must still be on screen');
     assertEq(Storage.getDay('2026-05-09').sessionNotes, 'left ring finger felt odd', 'and saved');
     assertEq(Storage.getDay('2026-05-09').readiness.sleep, 1);
+  });
+});
+
+test('[IB-087] an answer that is missing counts as fine, like a missing check-in: it neither lightens nor pushes a day', () => {
+  const key = readiness => Loads.computeReadinessMultiplier(readiness).key;
+  const alone = [1, 2, 3, 4, 5].map(sleep => key({ sleep }));
+  assertEq(alone, ['lighter', 'lighter', 'normal', 'normal', 'normal']);
+  assertEq([1, 2, 3, 4, 5].map(fatigue => key({ fatigue, soreness: null })), alone, 'whichever one it is');
+  assertEq(['rest', 'lighter', 'lighter'], [key({ sleep: 1, soreness: 1 }), key({ sleep: 1, fatigue: 3 }), key({ sleep: 2, soreness: 2 })]);
+  assertEq([key({ sleep: 5, soreness: 5 }), key({ sleep: 5, soreness: 5, fatigue: 4 })], ['normal', 'push'], 'harder than normal takes all three');
+  assertEq([null, undefined, {}, { pain: { value: 6 } }].map(key), Array(4).fill('normal'), 'pain has its own rules');
+
+  withToday('2026-05-09', {}, root => {
+    tapPill(root, 'sleep', 5);
+    assert(/18 problems/.test(root.textContent), 'a good night alone used to shorten the session to 15');
+    assert(/Avg\s*—\s*→\s*Normal/.test(readinessLine(root)), readinessLine(root));
+    tapPill(root, 'fatigue', 1);
+    assert(/15 problems/.test(root.textContent) && /Avg\s*—\s*→\s*Lighter/.test(readinessLine(root)), readinessLine(root));
+    tapPill(root, 'soreness', 5);
+    assert(/18 problems/.test(root.textContent) && /Avg 3\.7 → Normal/.test(readinessLine(root)), readinessLine(root));
   });
 });
 
