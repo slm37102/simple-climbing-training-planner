@@ -723,7 +723,7 @@ function buildPage(activePlan, date) {
     // A completed day keeps the load that it showed, because that one counts as done (ADR-0031).
     return kg == null || kg === now?.suggestedKg ? now : { ...now, suggestedKg: kg, reason: ['what this page showed when you completed the day'] };
   });
-  const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
+  const routine = Warmup.forSession(session, { microRetest, benchmarks, loads });
   const status = session.sessionId === 'post-goal-retest' ? null : dayLog.status || 'partial';
   return { readiness, gap, content: { session, routine, loads, status } };
 }
