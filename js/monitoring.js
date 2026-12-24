@@ -11,9 +11,10 @@
 // globalBenchmarks.history) -> flags. Nothing here mutates anything — the
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
-import { daysBetween, addDays, mondayDow } from './dates.js';
+import { daysBetween, addDays, localIso, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
 import { TEST_FRESH_DAYS, lastTested, liftOf } from './max-tests.js';
+import { dateOf } from './storage.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
@@ -84,22 +85,27 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // carry its own rpeRange (persisted alongside the actual — see
 // `planned` in today.js) since a historical day's target range isn't
 // otherwise reconstructible (phases change which range applied).
-// Both have to be from now (IB-158): a pause, another phase or a max test starts the loads anew.
+// Both have to be from now (IB-158): a pause, another phase or a new max starts the loads anew.
 // A micro-retest is a max, so the advice becomes "go lighter" while the finger or elbow is sore,
-// in the taper, and on the hangboard while a finger-tweak return is running (tweakArmed, ADR-0017).
-// It shows on every day of the week, so it names the day for it.
-export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, sore = false, isTaper = false, history = [] } = {}) {
+// when the next Monday is in the taper, and on the hangboard while a finger-tweak return is running
+// (tweakArmed, ADR-0017). It shows on every day of the week, so it names the day for it.
+export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = null, ctx = null, benchmarks = null } = {}) {
   for (const kind of ['hangboard', 'pullup']) {
     const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
     if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
     if (daysBetween(prev.iso, latest.iso) > DRIFT_DAYS || daysBetween(latest.iso, asOfIso) > DRIFT_DAYS) continue;
-    if (prev.phase !== latest.phase || lastTested({ history }, liftOf({ kind }), asOfIso) > prev.iso) continue;
+    // The history has the saved tests. The result of a micro-retest is typed into Profile.
+    const lift = liftOf({ kind }), tested = lastTested(benchmarks, lift, asOfIso), entered = dateOf(benchmarks ?? {}, lift, benchmarks?.[lift]);
+    const typed = entered && localIso(new Date(entered));
+    if (prev.phase !== latest.phase || tested > prev.iso || (typed > prev.iso && typed <= asOfIso)) continue;
     const prevAbove = prev.rpe > prev.rpeRange[1];
     const latestAbove = latest.rpe > latest.rpeRange[1];
     const kgNotIncreased = latest.kg <= prev.kg;
     if (prevAbove && latestAbove && kgNotIncreased) {
+      const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
+      const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
-        : sore ? 'until a check-in without pain' : isTaper ? 'in the taper' : null;
+        : isSore(days, asOfIso, todayPain, tested) ? 'until a check-in without pain' : isTooLate ? 'this close to the goal' : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
@@ -172,18 +178,19 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   return null; // green — no flag
 }
 
-// Sore from a check-in with pain until one without. A day without an answer says nothing (ADR-0014).
-function isSore(days, asOfIso, todayPain) {
-  const pains = (days || []).filter(([iso]) => iso <= asOfIso).map(([, day]) => day?.readiness?.pain);
+// Sore from a check-in with pain until one without, or until a test that was saved since. That is how
+// the loads read it, too. A day without an answer says nothing (ADR-0014).
+function isSore(days, asOfIso, todayPain, tested) {
+  const pains = (days || []).filter(([iso]) => iso <= asOfIso && !(tested > iso)).map(([, day]) => day?.readiness?.pain);
   return !!painCheckInSignal([...pains, todayPain].findLast(pain => painCheckInSignal(pain) || pain?.value != null));
 }
 
 // Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, tweakArmed = false, isTaper = false }) {
+export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArmed = false, ctx = null }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: isSore(days, asOfIso, todayPain), isTaper, history: benchmarkHistory }),
-    retestPlateau: retestTrajectorySignal(benchmarkHistory),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
+    retestPlateau: retestTrajectorySignal(benchmarks?.history),
     painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
   };
 }
@@ -199,9 +206,9 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
 // ctx: the day in the plan (Program.resolveForSettings), settings: the plan's.
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, ctx = {}, settings = null }) {
+export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = false, ctx = {}, settings = null }) {
   const dismissed = dayLog?.dismissedSignals || {}, painOnly = isPainOnly(ctx), isCut = isCutAnyway(ctx, settings, asOfIso);
-  const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, isTaper: ctx?.phase === 'taper' });
+  const raw = computeSignals({ days, benchmarks, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, ctx });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || (isCut && k === 'readinessTrend') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }

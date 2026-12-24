@@ -134,7 +134,7 @@ export function renderLog(root) {
     const dayLog = activePlan.days[asOfIso] || {};
     const signals = Monitoring.activeSignals({
       days: daysOf(activePlan),
-      benchmarkHistory: Storage.get().benchmarks?.history,
+      benchmarks: Storage.get().benchmarks,
       dayLog,
       asOfIso,
       tweakArmed: tweakArmed(asOfIso),

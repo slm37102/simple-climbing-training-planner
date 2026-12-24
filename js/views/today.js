@@ -625,7 +625,7 @@ function bannerEnv(page) {
   const signals = session && date === todayIso()
     ? Monitoring.activeSignals({
         days: daysOf(activePlan),
-        benchmarkHistory: Storage.get().benchmarks?.history,
+        benchmarks: Storage.get().benchmarks,
         dayLog,
         asOfIso: date,
         tweakArmed: tweakArmed(date),
