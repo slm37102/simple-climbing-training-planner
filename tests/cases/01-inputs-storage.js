@@ -250,6 +250,72 @@ test('[IB-065] deletePlan reassigns activePlanId on active-plan delete and refus
   assert(Storage.getPlan(b) != null, 'the last plan is not deleted after the guard fires');
 });
 
+// ─── The plan in use is never an archived one (IB-117) ───────────────────────
+test('[IB-117] archiving or deleting the plan in use moves on to one that is not archived', () => {
+  resetStorage();
+  const [a, b, c] = [Storage.activeId(), Storage.addPlan({ name: 'B' }), Storage.addPlan({ name: 'C' })];
+  Storage.archivePlan(b);
+  Storage.archivePlan(a);
+  assertEq(Storage.activeId(), c, 'archived: the next one that is not');
+  let message = '';
+  try { Storage.archivePlan(c); } catch (e) { message = e.message; }
+  assert(/only plan/.test(message) && !Storage.getPlan(c).archived, 'the only one left stays');
+  Storage.setActivePlan(a);
+  assertEq([Storage.activeId(), Storage.getPlan(a).archived], [a, false], 'choosing an archived plan takes it out of the archive');
+  Storage.deletePlan(a);
+  assertEq(Storage.activeId(), c, 'deleted: the next one that is not archived');
+  Storage.deletePlan(c);
+  assertEq([Storage.activeId(), Storage.getPlan(b).archived], [b, false], 'only an archived one is left');
+});
+
+// ─── Data that cannot be read (IB-110) ───────────────────────────────────────
+// init() used to put an empty plan over it.
+test('[IB-110] data that cannot be read at start is kept, and comes back once it can be read', () => {
+  const KEY = 'climb-planner:state', error = console.error;
+  resetStorage();
+  Storage.setDay('2026-12-07', { sessionNotes: 'Monday' });
+  const good = localStorage.getItem(KEY), broken = good.slice(0, -9);
+  console.error = () => {};
+  try {
+    localStorage.setItem(KEY, broken);
+    Storage.init();
+    assertEq(Storage.listDays().length, 0, 'fixture: not readable');
+    Storage.setDay('2026-12-08', { sessionNotes: 'Tuesday' });
+    Storage.init();
+    assertEq(Storage.unreadable().map(kept => kept.text), [broken], 'kept once, as it was');
+    localStorage.setItem(Storage.unreadable()[0].key, good); // stands for a version that can read it
+    Storage.init();
+    const notes = Storage.listPlans().flatMap(p => Object.values(p.days)).map(d => d.sessionNotes).sort();
+    assertEq([notes, Storage.unreadable()], [['Monday', 'Tuesday'], []], 'nothing is lost');
+    localStorage.setItem(KEY, broken);
+    Storage.init();
+    Storage.reset();
+    assertEq(Storage.unreadable(), [], 'after a reset, or for another account, it must not come back');
+  } finally { console.error = error; resetStorage(); }
+});
+
+// ─── Import takes backups only (IB-115) ──────────────────────────────────────
+test('[IB-115] a file that is not a backup of this app is refused, and nothing changes', () => {
+  resetStorage();
+  Storage.setDay('2026-12-07', { sessionNotes: 'Monday' });
+  const backup = Storage.exportJson(), before = localStorage.getItem('climb-planner:state');
+  const plan = { settings: {}, days: {} };
+  for (const file of ['', 'null', '[]', '{}', '{"plans":{}}', '{"version":6,"plans":{}}', '{"plans":{"free":{"price":0}}}',
+    JSON.stringify({ version: 6, plans: { a: { name: 'x' } } }), JSON.stringify({ version: 6, plans: [plan] }),
+    JSON.stringify({ version: 6, plans: { a: plan, b: null } }), JSON.stringify({ plans: { a: plan } }), backup.slice(0, -5)]) {
+    let refused = false;
+    try { Storage.importJson(file); } catch (_) { refused = true; }
+    assert(refused, `refused: ${file.slice(0, 60)}`);
+    assertEq(localStorage.getItem('climb-planner:state'), before, `unchanged: ${file.slice(0, 60)}`);
+  }
+  Storage.setDay('2026-12-07', { sessionNotes: 'changed' });
+  Storage.importJson(backup);
+  assertEq(Storage.getDay('2026-12-07').sessionNotes, 'Monday', 'a real one goes in');
+  let message = '';
+  try { Storage.importJson(backup.replace('"version": 6', '"version": 7')); } catch (e) { message = e.message; }
+  assert(/newer version/.test(message), `a later version may keep things this one would lose: ${message}`);
+});
+
 // ─── setPlanBenchmarks archive snapshot: no circular history (IB-088) ────────
 // The archive path pushed `{ ...plan.benchmarks, archivedAt }` INTO
 // plan.benchmarks.history — and the spread copied `history` by reference, so

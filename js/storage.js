@@ -4,6 +4,8 @@ import { hasEntry, wasTrainedPastHangs } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
+const REPLACED_KEY = 'climb-planner:replaced';     // a new id whenever everything is replaced, not edited
+const UNREADABLE_KEY = 'climb-planner:unreadable:'; // + when: stored data that could not be read
 const SCHEMA_VERSION = 6;
 
 const listeners = new Set();
@@ -327,6 +329,10 @@ function joinDayPart(newer, older, key) {
   return list;
 }
 
+// The plan to go on with when the one in use is gone: the last one used that is not archived.
+const planToUse = plans => [...plans].sort((a, b) => !!a.archived - !!b.archived
+  || newer(b.updatedAt, a.updatedAt) - newer(a.updatedAt, b.updatedAt) || (a.id < b.id ? -1 : 1))[0];
+
 // A plan nobody has used: the empty one a new device starts with.
 const isPlaceholder = plan => plan.auto === true && Object.keys(plan.days).length === 0;
 
@@ -372,7 +378,7 @@ export function mergeState(mine, theirs) {
     take(mine, 'activePlanId', theirs.activePlanId);
     mine.activePlanAt = theirs.activePlanAt;
   }
-  if (!mine.plans[mine.activePlanId]) take(mine, 'activePlanId', Object.keys(mine.plans).sort()[0]);
+  if (!mine.plans[mine.activePlanId]) take(mine, 'activePlanId', planToUse(Object.values(mine.plans)).id);
 
   // `history` is append-only (ADR-0014), so it is united by date (IB-059). Which one is newer then
   // only decides about a lift both tested on one day.
@@ -397,16 +403,43 @@ function mergePlan(own, theirs) {
   return changed;
 }
 
+// What Storage.exportJson writes. Anything else would replace the plans with nothing.
+export function readBackup(json) {
+  let data = null;
+  try { data = JSON.parse(json); } catch (_) { /* refused below */ }
+  const plans = isObject(data?.plans) ? Object.values(data.plans) : [];
+  if (!(data?.version >= 4) || !plans.length || !plans.every(plan => isObject(plan?.settings) && isObject(plan.days))) {
+    throw new Error('This is not a backup of this app.');
+  }
+  if (data.version > SCHEMA_VERSION) throw new Error('This backup is from a newer version of the app.');
+  return migrate(data);
+}
+
+// Reads a stored state. If that fails, the text is kept, because writing an empty plan over it
+// would be the end of it: init() tries again with every later version of the app (IB-110).
+function read(text) {
+  try { return migrate(JSON.parse(text)); }
+  catch (e) {
+    console.error('Stored data could not be read', e);
+    localStorage.setItem(UNREADABLE_KEY + new Date().toISOString(), text);
+    onProblem('Some of your saved data could not be read. It is kept: see Profile, Data.');
+    return null;
+  }
+}
+
 let state = null;
+let stored = null;    // the text this tab last read from LocalStorage, or wrote there
+let replaced = null;  // the last REPLACED_KEY it knows of
+let onProblem = () => {};
 
 export const Storage = {
   init() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      state = migrate(raw ? JSON.parse(raw) : null);
-    } catch (e) {
-      console.error('Storage parse failed', e);
-      state = defaultState();
+    stored = localStorage.getItem(KEY);
+    replaced = localStorage.getItem(REPLACED_KEY);
+    state = (stored && read(stored)) || defaultState();
+    for (const { key, text } of this.unreadable()) {
+      try { mergeState(state, migrate(JSON.parse(text))); } catch (_) { continue; }
+      localStorage.removeItem(key);
     }
     this._save();
     if (localStorage.getItem(LOCAL_ONLY_KEY) == null) this.setLocalOnly(!!this.get().settings.localOnly);
@@ -436,7 +469,41 @@ export const Storage = {
   },
 
   _save() {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    this.refresh();
+    const text = JSON.stringify(state);
+    try { localStorage.setItem(KEY, text); stored = text; }
+    catch (e) { console.error('Save failed', e); onProblem("Not saved. This browser's storage is full or blocked."); }
+  },
+  // Called with a line for the athlete when data could not be saved, or not be read.
+  onProblem(fn) { onProblem = fn; },
+
+  // Takes over what the app has saved in another tab since, by the rules for two devices (IB-109).
+  // Returns whether anything changed here.
+  refresh() {
+    const text = localStorage.getItem(KEY);
+    if (!state || !text || text === stored) return false;
+    stored = text;
+    const theirs = read(text), known = replaced;
+    replaced = localStorage.getItem(REPLACED_KEY);
+    if (!theirs) return false;
+    if (replaced === known) return mergeState(state, theirs);
+    state = theirs;
+    return true;
+  },
+
+  // A reset, an import or another account. Nothing from before may get into the new state, so
+  // the other tabs drop theirs.
+  _replace(next) {
+    state = next;
+    stored = localStorage.getItem(KEY);
+    localStorage.setItem(REPLACED_KEY, replaced = makeUUID());
+    this._save(); emit();
+  },
+
+  // [{ key, text }]: stored data that this version can't read either.
+  unreadable() {
+    const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    return keys.filter(key => key.startsWith(UNREADABLE_KEY)).sort().map(key => ({ key, text: localStorage.getItem(key) }));
   },
 
   // --- Plan management ---
@@ -482,15 +549,22 @@ export const Storage = {
     this._save(); emit();
   },
 
+  // Taking a plan into use takes it out of the archive, and archivePlan() moves on to another one.
   setActivePlan(id) {
     const s = this._current();
     if (!s.plans[id]) throw new Error(`Plan not found: ${id}`);
+    if (s.plans[id].archived) this.updatePlan(id, { archived: false });
     s.activePlanId = id;
     s.activePlanAt = stamp(s.activePlanAt);
     this._save(); emit();
   },
 
   archivePlan(id) {
+    if (id === this.activeId()) {
+      const next = planToUse(this.listPlans().filter(plan => plan.id !== id));
+      if (!next || next.archived) throw new Error('This is the only plan in use. Start a new one first.');
+      this.setActivePlan(next.id);
+    }
     this.updatePlan(id, { archived: true });
   },
 
@@ -499,10 +573,7 @@ export const Storage = {
     if (Object.keys(s.plans).length <= 1) throw new Error('Cannot delete the only plan.');
     s.deletedPlans[id] = stamp(s.plans[id]?.updatedAt);
     delete s.plans[id];
-    if (s.activePlanId === id) {
-      s.activePlanId = Object.keys(s.plans)[0];
-      s.activePlanAt = stamp(s.activePlanAt);
-    }
+    if (s.activePlanId === id) { this.setActivePlan(planToUse(Object.values(s.plans)).id); return; }
     this._save(); emit();
   },
 
@@ -645,12 +716,7 @@ export const Storage = {
   },
 
   importJson(json) {
-    const incoming = JSON.parse(json);
-    if (!incoming.plans || Array.isArray(incoming.plans) || typeof incoming.plans !== 'object') {
-      throw new Error('Invalid import: plans must be a non-array object');
-    }
-    if (!Object.keys(incoming.plans).length) throw new Error('Invalid import: there is no plan in it');
-    const next = migrate(incoming);
+    const next = readBackup(json);
     // Restoring a backup is the newest change there is. Dated like that, it wins over what the
     // synced copy and the other devices have in the same places.
     const now = stamp();
@@ -659,22 +725,18 @@ export const Storage = {
       for (const day of Object.values(plan.days)) day.updatedAt = now;
     }
     next.globalBenchmarks.updatedAt = next.activePlanAt = now;
-    state = next;
-    this._save(); emit();
+    this._replace(next);
   },
 
-  reset() {
-    state = defaultState();
-    this._save(); emit();
-  },
+  reset() { this.clearLocal(); },
 
   // Takes in the synced copy. Returns whether anything here changed, so the caller knows to
   // re-render. Does NOT emit(): that would start an upload, whose answer would merge again.
   mergeRemote(remote) {
     if (!remote) return false;
-    const changed = mergeState(this._current(), migrate(remote));
+    const news = this.refresh(), changed = mergeState(this._current(), migrate(remote));
     this._save();
-    return changed;
+    return news || changed;
   },
 
   // Does this device have anything the synced copy lacks? The same merge, the other way round.
@@ -684,9 +746,8 @@ export const Storage = {
 
   // Wipe everything (used when switching auth accounts).
   clearLocal() {
-    state = defaultState();
-    this._save();
-    emit();
+    for (const { key } of this.unreadable()) localStorage.removeItem(key);
+    this._replace(defaultState());
   },
 
   raw() { return state; },

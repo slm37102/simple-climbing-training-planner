@@ -23,6 +23,7 @@ The phone and the laptop share one Firestore document that holds the whole state
 7. **A new date is always later than the one it replaces**, so a clock that was wrong once does not make later entries look old.
 8. **A deleted plan is remembered** in `deletedPlans`. It only comes back if it was used on another device after that.
 9. **"Local only" belongs to the device**, beside the state, and stops at once. **Reset** clears this device; signed in, the synced copy comes back. **Importing a backup** is the newest change there is, and what only the synced copy has stays.
+10. **Two open tabs are two devices that share LocalStorage** (IB-109). Before each save, a tab merges what another one has written since (`Storage.refresh`). A reset, an import and another account replace everything, so they leave a new id in `climb-planner:replaced`, and the other tabs drop their copy instead of merging it back.
 
 ## Considered and rejected
 

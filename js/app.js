@@ -2,6 +2,7 @@
 import { Storage } from './storage.js';
 import { Sync } from './sync.js';
 import { today } from './dates.js';
+import { flash } from './ui.js';
 import { renderToday } from './views/today.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderLog } from './views/log.js';
@@ -62,6 +63,7 @@ function onOpened() {
 }
 
 function init() {
+  Storage.onProblem(line => flash(line, 6000));
   Storage.init();
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.addEventListener('click', () => navigate(b.dataset.view))
@@ -72,6 +74,10 @@ function init() {
   // Before Sync.init, so that what leaving the field saves is uploaded before the phone sleeps.
   document.addEventListener('visibilitychange', onOpened);
   window.addEventListener('focus', onOpened); // a laptop that woke up with the page in view
+  // The app open in another tab saved something. A tab that was asleep may have missed that.
+  const hearOtherTabs = () => { if (Storage.refresh()) redraw(); };
+  window.addEventListener('storage', hearOtherTabs);
+  document.addEventListener('visibilitychange', hearOtherTabs);
 
   // The page comes first: with a weak signal, Google's library can take half a minute.
   navigate(currentView());

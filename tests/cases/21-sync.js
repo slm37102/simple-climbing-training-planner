@@ -234,9 +234,6 @@ test('[IB-106] an imported backup wins over the synced copy where both have some
       assertEq([plansOf(state), state.globalBenchmarks.maxHang20mm], [['As it was *', 'New since'], 10]);
     }
   });
-  let message = null;
-  try { Storage.importJson('{"plans":{}}'); } catch (e) { message = e.message; }
-  assert(/no plan/.test(message), 'a backup without a plan would leave the app with nothing to show');
 });
 
 test('[IB-107] a new name, focus or archived plan reaches the other device, and so does the plan in use', async () => {
@@ -260,7 +257,7 @@ test('[IB-107] a new name, focus or archived plan reaches the other device, and 
     // Switching here holds as well. The server's older choice used to win.
     Storage.setActivePlan(first);
     await it.synced();
-    assertEq([plansOf(Storage.raw()), plansOf(server.read('me'))], [['New (archived) *', 'Second'], ['New (archived) *', 'Second']]);
+    assertEq([plansOf(Storage.raw()), plansOf(server.read('me'))], [['New *', 'Second'], ['New *', 'Second']]);
   });
 });
 
@@ -529,7 +526,7 @@ test('[IB-106] days saved by an older version, which has one date for the whole 
   // That version stored every part with any tap, also what nobody had chosen.
   const old = (time, day) => {
     const state = base();
-    Object.values(state.plans)[0].days[THU] = { sessionId: 's', status: 'partial', sessionFeel: 3, sessionNotes: '', ...day, updatedAt: `2026-12-10T${time}:00.000Z` };
+    Object.values(state.plans)[0].days[THU] = { sessionId: 's', status: 'partial', sessionFeel: 3, sessionNotes: '', ...day, updatedAt: new Date(`2026-12-10T${time}`).toISOString() };
     return state;
   };
   const hangs = (actual, notes = '') => [{ name: 'Hangs', actual, notes }];
@@ -540,7 +537,7 @@ test('[IB-106] days saved by an older version, which has one date for the whole 
   // And it leaves the dates of the parts as they are when it changes a day that has some.
   const now = use(base(), '18:00', page.set('#ex-0-rpe', '8'), page.set('#sessionNotes', 'new'));
   const later = clone(now), day = Object.values(later.plans)[0].days[THU];
-  Object.assign(day, { sessionNotes: 'changed in the old version', updatedAt: '2026-12-10T23:00:00.000Z' });
+  Object.assign(day, { sessionNotes: 'changed in the old version', updatedAt: new Date('2026-12-10T23:00').toISOString() });
   assertEq(synced(now, later).sessionNotes, 'changed in the old version');
 });
 

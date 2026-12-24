@@ -828,7 +828,7 @@ export function renderToday(root) {
       </div>
     </div>
     <div class="field"><label>Notes</label>
-      <textarea id="sessionNotes" placeholder="anything to remember">${esc(dayLog.sessionNotes || '')}</textarea></div>
+      <textarea id="sessionNotes" aria-label="Session notes" placeholder="anything to remember">${esc(dayLog.sessionNotes || '')}</textarea></div>
     <div class="row">
       <button class="primary" id="markCompleted" style="flex:1">${dayLog.status === 'completed' ? '✓ Completed' : 'Mark completed'}</button>
       <button class="ghost" id="markPartial">Partial</button>
@@ -1022,7 +1022,7 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
   const wrapCls = isDefault ? 'stepper stepper-default' : 'stepper';
   const inputAttrs = isDefault ? ' data-default="1"' : '';
   return `<div>
-    <div class="stepper-label">${label}</div>
+    <label class="stepper-label" for="${id}">${label}</label>
     <div class="${wrapCls}">
       <button type="button" data-step="-" data-target="${id}" data-step-amount="${step}">−</button>
       <input type="number" id="${id}" inputmode="decimal" step="${step}" value="${value}" placeholder="${placeholder}"${inputAttrs}>
@@ -1259,10 +1259,10 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
 
 function notesField(i, value, openByDefault) {
   if (openByDefault) {
-    return `<textarea data-ex-notes="${i}" placeholder="notes" style="margin-top:8px">${esc(value)}</textarea>`;
+    return `<textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px">${esc(value)}</textarea>`;
   }
   return `<button type="button" class="notes-toggle" data-notes-toggle="${i}">+ note</button>
-    <textarea data-ex-notes="${i}" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
+    <textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
 }
 
 function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {

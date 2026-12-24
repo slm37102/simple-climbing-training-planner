@@ -1,6 +1,6 @@
 // Profile view — ASCENT: identity + benchmarks (edit-in-place) + plans + settings rows.
 // Merges the previous Settings and Plans views into one tab.
-import { Storage } from '../storage.js';
+import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
@@ -83,7 +83,7 @@ export function renderProfile(root) {
       <div><div class="b-name">${name}</div><div class="b-unit">${unitLabel}</div></div>
       <div class="stepper" style="width:auto">
         <button type="button" data-bench-step="-" data-bench-field="${field}" data-step-amount="${step}" data-min="${min}">−</button>
-        <input type="number" data-bench-input="${field}" value="${v ?? ''}" step="${step}" style="width:56px">
+        <input type="number" data-bench-input="${field}" aria-label="${name}" value="${v ?? ''}" step="${step}" style="width:56px">
         <button type="button" data-bench-step="+" data-bench-field="${field}" data-step-amount="${step}">＋</button>
       </div>
     </div>`;
@@ -93,7 +93,7 @@ export function renderProfile(root) {
   // grip+angle; editing shows pill selectors that write benchDraft.
   function stylePillGroup(kind, choices, current) {
     const pills = choices.map(([val, label]) =>
-      `<div class="pill ${current === val ? 'active' : ''}" data-${kind}-pill="${val}" role="button" tabindex="0">${label}</div>`
+      `<button type="button" class="pill ${current === val ? 'active' : ''}" data-${kind}-pill="${val}">${label}</button>`
     ).join('');
     return `<div class="pill-group" data-${kind}-group>${pills}</div>`;
   }
@@ -155,6 +155,7 @@ export function renderProfile(root) {
     const plans = Storage.listPlans();
     const activePlanId = Storage.getActivePlan()?.id;
     const canDelete = plans.length > 1;
+    const canArchive = plans.filter(p => !p.archived).length > 1; // the plan in use is never an archived one
     const sorted = [...plans.filter(p => !p.archived), ...plans.filter(p => p.archived)];
 
     const items = sorted.map(plan => {
@@ -176,7 +177,7 @@ export function renderProfile(root) {
           <button class="mini-btn ghost-mini" data-action="duplicate" data-pid="${plan.id}">Duplicate</button>
           ${plan.archived
             ? `<button class="mini-btn ghost-mini" data-action="unarchive" data-pid="${plan.id}">Unarchive</button>`
-            : `<button class="mini-btn ghost-mini" data-action="archive" data-pid="${plan.id}">Archive</button>`}
+            : canArchive ? `<button class="mini-btn ghost-mini" data-action="archive" data-pid="${plan.id}">Archive</button>` : ''}
           ${canDelete ? `<button class="mini-btn ghost-mini" style="color:var(--bad)" data-action="delete" data-pid="${plan.id}">Delete</button>` : ''}
         </div>
       </div>`;
@@ -209,7 +210,7 @@ export function renderProfile(root) {
     return `<div class="plan-form" id="pf-card">
       <h2>Edit plan</h2>
       <div class="field">
-        <label>Plan name</label>
+        <label for="pf-name">Plan name</label>
         <input type="text" id="pf-name" value="${escHtml(p.name || '')}" placeholder="e.g. Spring season" autocomplete="off">
       </div>
       <div class="field">
@@ -277,7 +278,7 @@ export function renderProfile(root) {
     return `<div class="card" style="padding-top:2px;padding-bottom:2px">
       <div class="setting-row">
         <div><div class="s-name">Units</div><div class="s-sub">Weights shown in</div></div>
-        <select id="setUnits" style="width:auto">
+        <select id="setUnits" aria-label="Units" style="width:auto">
           <option value="kg" ${settings.units==='kg'?'selected':''}>kg</option>
           <option value="lb" ${settings.units==='lb'?'selected':''}>lb</option>
         </select>
@@ -292,15 +293,30 @@ export function renderProfile(root) {
         </div>
       </div>
       <div class="setting-row">
-        <div><div class="s-name">Data</div><div class="s-sub">Backup &amp; restore as JSON</div></div>
+        <div><div class="s-name">Data</div><div class="s-sub">Backup of your plans and training, as text</div></div>
         <div class="setting-actions">
           <button class="mini-btn ghost-mini" id="exportBtn">Export</button>
           <button class="mini-btn ghost-mini" id="importBtn">Import</button>
         </div>
       </div>
-      <div class="setting-row" id="ioRow" style="display:none;flex-direction:column;align-items:stretch">
-        <textarea id="ioArea" placeholder="Paste JSON here to import"></textarea>
-        <button class="mini-btn" id="importConfirmBtn" style="margin-top:8px;align-self:flex-end">Import this backup</button>
+      ${Storage.unreadable().map(({ key }) => `<div class="setting-row">
+        <div><div class="s-name" style="color:var(--bad)">Data that could not be read</div>
+          <div class="s-sub">Kept on this device since ${new Date(key.slice(-24)).toLocaleDateString()}. Each new version of the app tries again.</div></div>
+        <div class="setting-actions">
+          <button class="mini-btn ghost-mini" data-unreadable="${key}">Show</button>
+        </div>
+      </div>`).join('')}
+      <div class="setting-row" id="ioRow" hidden>
+        <textarea id="ioArea" aria-label="Backup" placeholder="Paste a backup here"></textarea>
+        <div class="setting-actions" id="exportActions">
+          <button class="mini-btn" id="copyBackupBtn">Copy</button>
+          <button class="mini-btn" id="saveBackupBtn">Save as file</button>
+        </div>
+        <div class="setting-actions" id="importActions">
+          <button class="mini-btn ghost-mini" id="openBackupBtn">Open a file</button>
+          <button class="mini-btn" id="importConfirmBtn">Import this backup</button>
+          <input type="file" id="backupFile" hidden>
+        </div>
       </div>
       <div class="setting-row">
         <div><div class="s-name" style="color:var(--bad)">Reset this device</div><div class="s-sub">Clears its data. Cannot be undone</div></div>
@@ -492,7 +508,7 @@ export function renderProfile(root) {
       }
       case 'archive':
         Storage.archivePlan(pid);
-        flash('Plan archived.');
+        flash(`Plan archived. In use: ${Storage.getActivePlan().name}`, 3000);
         render();
         break;
       case 'unarchive':
@@ -637,24 +653,35 @@ export function renderProfile(root) {
       Sync.setLocalOnly(!Storage.localOnly());
       render();
     });
-    document.getElementById('exportBtn')?.addEventListener('click', () => {
-      const row = document.getElementById('ioRow');
-      row.style.display = '';
-      document.getElementById('ioArea').value = Storage.exportJson();
+    const ioArea = document.getElementById('ioArea');
+    const openIo = (text, importing) => {
+      ioArea.value = text;
+      document.getElementById('ioRow').hidden = false;
+      document.getElementById('importActions').hidden = !importing;
+      document.getElementById('exportActions').hidden = importing;
+    };
+    document.getElementById('exportBtn')?.addEventListener('click', () => openIo(Storage.exportJson(), false));
+    document.getElementById('importBtn')?.addEventListener('click', () => { openIo('', true); ioArea.focus(); });
+    root.querySelectorAll('[data-unreadable]').forEach(btn => btn.addEventListener('click', () =>
+      openIo(Storage.unreadable().find(kept => kept.key === btn.dataset.unreadable)?.text || '', false)));
+    document.getElementById('copyBackupBtn')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(ioArea.value); flash('Copied.'); }
+      catch (_) { ioArea.select(); flash('Copying was refused. The text is selected, copy it by hand.', 4000); }
     });
-    document.getElementById('importBtn')?.addEventListener('click', () => {
-      const row = document.getElementById('ioRow');
-      row.style.display = '';
-      document.getElementById('ioArea').focus();
+    document.getElementById('saveBackupBtn')?.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([ioArea.value], { type: 'application/json' }));
+      link.download = `climb-planner-${toLocalISO(new Date())}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     });
+    const backupFile = document.getElementById('backupFile');
+    document.getElementById('openBackupBtn')?.addEventListener('click', () => backupFile.click());
+    backupFile?.addEventListener('change', async () => { ioArea.value = await backupFile.files[0]?.text() ?? ''; });
     document.getElementById('importConfirmBtn')?.addEventListener('click', () => {
-      const json = document.getElementById('ioArea').value.trim();
-      if (!json) { flash('Paste JSON into the text area first.'); return; }
-      let parsed;
-      try { parsed = JSON.parse(json); } catch (e) { flash('Cannot parse: not valid JSON.'); return; }
-      if (typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.plans) {
-        flash('Not a valid backup — expected an object with a "plans" key.'); return;
-      }
+      const json = ioArea.value.trim();
+      if (!json) { flash('Paste a backup or open its file first.', 3000); return; }
+      try { readBackup(json); } catch (e) { flash(e.message, 4000); return; }
       // S3: an import replaces everything on this device, so say so first. The synced copy is
       // merged, never replaced (ADR-0029), so nothing that only it has is lost.
       if (!confirm('Import will REPLACE all plans and data on this device with this backup.\n\n'

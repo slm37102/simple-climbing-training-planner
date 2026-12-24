@@ -97,7 +97,7 @@ export function renderLog(root) {
     return `
 <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
   <div class="screen-title">Progress</div>
-  <select id="logPlanFilter" style="width:auto;min-width:0">
+  <select id="logPlanFilter" aria-label="Plan" style="width:auto;min-width:0">
     <option value="all"${planFilter === 'all' ? ' selected' : ''}>All plans</option>
     ${opts}
   </select>
@@ -172,8 +172,7 @@ export function renderLog(root) {
 
   function wireFeedHandlers(el) {
     el.querySelectorAll('[data-log-toggle]').forEach(hdr => {
-      hdr.addEventListener('click', e => {
-        if (e.target.closest('button')) return;
+      hdr.addEventListener('click', () => {
         const key = hdr.dataset.logToggle;
         expandedSet.has(key) ? expandedSet.delete(key) : expandedSet.add(key);
         renderFeedList();
@@ -216,14 +215,14 @@ export function renderLog(root) {
                       : '';
 
       // Collapsed one-liner header (always shown)
-      const header = `<div class="log-row-header" data-log-toggle="${key}" style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none">
+      const header = `<button type="button" class="log-row-header" data-log-toggle="${key}" aria-expanded="${isExpanded}">
         <b style="flex-shrink:0">${esc(fmtDateHuman(date))}</b>
         ${phase ? `<span class="badge ${phase}" style="flex-shrink:0">${esc(phase)}</span>` : ''}
         ${e.isDeload ? `<span class="badge deload" style="flex-shrink:0">Deload</span>` : ''}
         ${statusDot ? `<span style="flex-shrink:0">${statusDot}</span>` : ''}
         <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${metric || esc(e.label || e.sessionId || '')}</span>
-        <span style="flex-shrink:0;color:var(--muted);font-size:.8rem">${isExpanded ? '▾' : '▸'}</span>
-      </div>`;
+        <span style="flex-shrink:0;color:var(--muted);font-size:.8rem" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
+      </button>`;
 
       if (!isExpanded) {
         return `<div class="card" style="padding:10px 12px">${header}</div>`;

@@ -202,6 +202,7 @@ export const Sync = {
   async _upload() {
     saveTimer = null;
     if (!docRef || !connected) return; // the next answer from the server starts it
+    if (Storage.localOnly()) { this.setLocalOnly(true); return; } // chosen in another tab
     if (uploading) { this._save(); return; } // one at a time
     const ref = docRef;
     let merged = false, failed = null;

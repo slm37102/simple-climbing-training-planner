@@ -152,7 +152,7 @@ export function openOnboarding({ onDone } = {}) {
     const g = grades();
     const idx = Math.min(state.gradeIdx, g.length - 1);
     const choice = (val, label) =>
-      `<div class="choice ${state.discipline === val ? 'active' : ''}" data-disc="${val}" role="button" tabindex="0">${label}</div>`;
+      `<button type="button" class="choice ${state.discipline === val ? 'active' : ''}" data-disc="${val}">${label}</button>`;
     return `<div style="display:flex;flex-direction:column;gap:22px;padding-top:6px">
       <div><div class="wiz-h">What's the goal?</div><div class="wiz-sub">Sets the emphasis of your sessions.</div></div>
       <div>
@@ -175,7 +175,7 @@ export function openOnboarding({ onDone } = {}) {
       <div><div style="font:600 13px 'Archivo'">${label}</div><div style="font:400 10px 'Archivo';color:var(--muted)">${sub}</div></div>
       <div class="stepper" style="width:auto">
         <button type="button" data-max-step="-" data-field="${field}" data-step-amount="${step}" data-min="${min}">−</button>
-        <input type="number" data-max-input="${field}" value="${state.draft[field]}" step="${step}" style="width:56px">
+        <input type="number" data-max-input="${field}" aria-label="${label}" value="${state.draft[field]}" step="${step}" style="width:56px">
         <button type="button" data-max-step="+" data-field="${field}" data-step-amount="${step}">＋</button>
       </div>
     </div>`;
@@ -231,7 +231,7 @@ export function openOnboarding({ onDone } = {}) {
   function s3Html() {
     const d = derived();
     const mode = (val, label) =>
-      `<div class="choice ${state.schedMode === val ? 'active' : ''}" data-schmode="${val}" role="button" tabindex="0">${label}</div>`;
+      `<button type="button" class="choice ${state.schedMode === val ? 'active' : ''}" data-schmode="${val}">${label}</button>`;
     const showWeeks = state.schedMode !== 'start-end';
     const dateLabel = state.schedMode === 'start-weeks' ? 'Start date'
       : state.schedMode === 'end-weeks' ? 'Comp / end date' : '';
@@ -250,9 +250,9 @@ export function openOnboarding({ onDone } = {}) {
       <div>
         <div class="section-label" style="margin-bottom:9px">Peaking for</div>
         <div class="choice-row">
-          <div class="choice ${state.peakType === 'comp' ? 'active' : ''}" data-peaktype="comp" role="button" tabindex="0">Comp</div>
-          <div class="choice ${state.peakType === 'trip' ? 'active' : ''}" data-peaktype="trip" role="button" tabindex="0">Trip</div>
-          <div class="choice ${state.peakType === 'project' ? 'active' : ''}" data-peaktype="project" role="button" tabindex="0">Project</div>
+          <button type="button" class="choice ${state.peakType === 'comp' ? 'active' : ''}" data-peaktype="comp">Comp</button>
+          <button type="button" class="choice ${state.peakType === 'trip' ? 'active' : ''}" data-peaktype="trip">Trip</button>
+          <button type="button" class="choice ${state.peakType === 'project' ? 'active' : ''}" data-peaktype="project">Project</button>
         </div>
         <div style="font:400 11px 'Archivo';color:var(--muted);margin-top:8px">Comp: 1-week taper + full rest before the day. Trip / project: 2-week taper riding the peak window.</div>
       </div>
@@ -293,7 +293,7 @@ export function openOnboarding({ onDone } = {}) {
     return `<div style="display:flex;flex-direction:column;gap:16px;padding-top:6px">
       <div><div class="wiz-h">Review</div><div class="wiz-sub">You can change anything later.</div></div>
       <div class="field" style="margin:0">
-        <label>Plan name</label>
+        <label for="ob-name">Plan name</label>
         <input type="text" id="ob-name" value="${escHtml(state.planName || defaultName)}" autocomplete="off">
       </div>
       <div class="review-rows">
