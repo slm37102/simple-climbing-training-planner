@@ -2,7 +2,7 @@
 import { Storage } from './storage.js';
 import { Sync } from './sync.js';
 import { today } from './dates.js';
-import { flash } from './ui.js';
+import { flash, isTyping, keepFolds } from './ui.js';
 import { renderToday } from './views/today.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderLog } from './views/log.js';
@@ -20,6 +20,7 @@ const views = {
 
 const TAB_FOR = { calendar: 'cycle', settings: 'profile', plans: 'profile' };
 const currentView = () => (location.hash || '#today').slice(1);
+let drawAgain = null; // draws the open view again as the athlete has set it, if it has such settings
 
 // Views take just (root) and import their own domain modules — the old `ctx`
 // bundle was a seam with zero receivers (no view ever read it, no test ever
@@ -29,7 +30,7 @@ function navigate(name) {
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
   const root = document.getElementById('view');
   root.innerHTML = '';
-  (views[name] || renderToday)(root);
+  drawAgain = (views[name] || renderToday)(root);
   location.hash = '#' + (views[name] ? name : 'today');
   window.scrollTo(0, 0);
 }
@@ -37,11 +38,24 @@ function navigate(name) {
 // Redraws the page after another device changed something. Not while a field has the focus or a
 // form is open, because typed text is only saved when the field is left: then it waits for that.
 let redrawDue = false;
-function redraw() {
+function redraw(draw = inPlace) {
   const name = currentView();
-  const typing = document.activeElement?.matches('#view input:not([type="checkbox"]), #view textarea, #view select');
-  redrawDue = typing || ((TAB_FOR[name] || name) === 'profile' && profileInUse());
-  if (!redrawDue) navigate(name);
+  redrawDue = isTyping() || ((TAB_FOR[name] || name) === 'profile' && profileInUse());
+  if (!redrawDue) draw(name);
+}
+
+// News can come between two taps. So what was folded out stays that way, and the card in the middle
+// of the screen stays where it is: a warning that appears above it would put another row under the
+// thumb. At the top of the page it is meant to be seen.
+function inPlace(name) {
+  const root = document.getElementById('view'), y = window.scrollY;
+  const cards = () => [...root.querySelectorAll('details[data-fold]:not(details details)')];
+  const topOf = card => card.getBoundingClientRect().top;
+  const card = y > 0 && (cards().filter(c => topOf(c) < window.innerHeight / 2).at(-1) ?? cards()[0]);
+  const top = card && topOf(card);
+  keepFolds(root, drawAgain ?? (() => navigate(name)));
+  const same = card && cards().find(c => c.dataset.fold === card.dataset.fold);
+  window.scrollTo(0, same ? window.scrollY + topOf(same) - top : y);
 }
 
 // What is being typed is only saved when the field is left.
@@ -55,7 +69,7 @@ function onOpened() {
   if (today() === openedOn) return;
   openedOn = today();
   leaveField();
-  redraw();
+  redraw(navigate);
   // The browser looks for a new version only when the app starts.
   navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(console.warn);
 }
@@ -67,13 +81,13 @@ function init() {
     b.addEventListener('click', () => navigate(b.dataset.view))
   );
   // Later, so the tap that ended the typing still finds its button.
-  document.getElementById('view').addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
+  document.addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
   window.addEventListener('hashchange', () => navigate(currentView()));
   // Before Sync.init, so that what leaving the field saves is uploaded before the phone sleeps.
   document.addEventListener('visibilitychange', onOpened);
   window.addEventListener('focus', onOpened); // a laptop that woke up with the page in view
   // The app open in another tab saved something. A tab that was asleep may have missed that.
-  const hearOtherTabs = () => { if (Storage.refresh()) redraw(); };
+  const hearOtherTabs = () => { if (Storage.hear()) redraw(); };
   window.addEventListener('storage', hearOtherTabs);
   document.addEventListener('visibilitychange', hearOtherTabs);
 
@@ -87,22 +101,19 @@ function init() {
       el.textContent = s;
       el.classList.toggle('on', /^(synced|signed-in)/.test(s));
     },
-    onRemoteUpdate: redraw
+    onRemoteUpdate: () => redraw()
   }).then(({ needsAuthGate }) => {
     if (needsAuthGate) showAuthGate();
   });
 
   if ('serviceWorker' in navigator) {
-    // On a first-ever visit there is no controller yet; the initial clients.claim() fires
-    // controllerchange once — that is NOT an update and must not trigger a reload.
-    const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('./sw.js').catch(console.warn);
-    // P3: reload the page when a NEW SW takes over an already-controlled page (a genuine update),
-    // so users get the fresh shell immediately. Guard against the first-visit claim and double-fire.
-    let refreshing = false;
+    // On a first-ever visit the worker takes over the page it was installed from. That is not an
+    // update. Any later one is, also for a page that was loaded past the worker (Ctrl+Shift+R).
+    let firstEver = false;
+    navigator.serviceWorker.register('./sw.js').then(r => { firstEver = !r.active; }).catch(console.warn);
+    // P3: reload, so users get the new version's files immediately.
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || refreshing) return;
-      refreshing = true;
+      if (firstEver) { firstEver = false; return; }
       leaveField();
       location.reload();
     });

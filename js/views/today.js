@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import {
   tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
@@ -418,15 +418,11 @@ function wirePainRow(root, save) {
 
 // Runs a redraw and keeps the control that was tapped where it was on the screen, with the
 // focus on it. A banner or a note can appear above it, and the next tap of a quick pair
-// would otherwise land on another row. What was folded out stays that way: `data-fold` says
-// what a fold belongs to, because the check-in can change its title ("Why 12 kg?").
+// would otherwise land on another row. What was folded out stays that way.
 function keepUnderThumb(root, selector, redraw) {
   const control = () => root.querySelector(selector);
   const top = control().getBoundingClientRect().top;
-  const folds = () => root.querySelectorAll('details[data-fold]');
-  const open = new Map([...folds()].map(d => [d.dataset.fold, d.open]));
-  redraw();
-  for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
+  keepFolds(root, redraw);
   // Gone with what it was on: a drill that is taken back can end the light day. That is another
   // page then, so start at its top.
   if (!control()) return window.scrollTo(0, 0);
@@ -481,7 +477,6 @@ function newDayGuard(root, date) {
 
 // Would the page be built differently now?
 const isOutdated = page => !!page.session && JSON.stringify(buildPage(Storage.getActivePlan(), page.date).content) !== page.content;
-const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea');
 
 // Brings the page up to date after a tap that can change more than its own control. If the
 // page would be built differently now, it is drawn again. Otherwise only the banners are, so

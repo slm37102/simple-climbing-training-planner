@@ -503,25 +503,31 @@ export function renderLog(root) {
 
   // ── Bootstrap ────────────────────────────────────────────────────────
 
-  root.innerHTML = buildHeaderHtml();
-  renderSignalsPanel();
+  function draw() {
+    if (!Storage.getPlan(planFilter)) planFilter = 'all'; // deleted on another device
+    root.innerHTML = buildHeaderHtml();
+    renderSignalsPanel();
 
-  document.getElementById('logPlanFilter')?.addEventListener('change', e => {
-    planFilter = e.target.value;
-    renderContent();
-  });
-
-  document.querySelectorAll('[data-log-tab]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      activeTab = btn.dataset.logTab;
-      document.querySelectorAll('[data-log-tab]').forEach(b =>
-        b.classList.toggle('active', b === btn)
-      );
+    document.getElementById('logPlanFilter')?.addEventListener('change', e => {
+      planFilter = e.target.value;
       renderContent();
     });
-  });
 
-  renderContent();
+    document.querySelectorAll('[data-log-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.logTab;
+        document.querySelectorAll('[data-log-tab]').forEach(b =>
+          b.classList.toggle('active', b === btn)
+        );
+        renderContent();
+      });
+    });
+
+    renderContent();
+  }
+
+  draw();
+  return draw; // for news from another device: the tab, the filters and the open rows stay
 }
 
 // ── Canvas chart helper ───────────────────────────────────────────────────

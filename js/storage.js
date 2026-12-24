@@ -530,6 +530,17 @@ export const Storage = {
     return true;
   },
 
+  // For a tab that hears of a save in another one. If that runs an older version of the app, it wrote
+  // what it has without looking, so what only this tab has goes back in.
+  hear() {
+    const known = stored, news = this.refresh();
+    if (stored === known) return news;
+    let lacksSome = true;
+    try { lacksSome = this.hasNewsFor(JSON.parse(stored)); } catch (_) { /* not readable, so it lacks all */ }
+    if (lacksSome) this._save();
+    return news;
+  },
+
   // A reset, an import or another account. Nothing from before may get into the new state, so
   // the other tabs drop theirs.
   _replace(next) {

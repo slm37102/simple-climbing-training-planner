@@ -12,8 +12,9 @@ async function until(what, why) {
   throw new Error(`waited for: ${why || what}`);
 }
 
-// The plan starts on Monday 30 November 2026.
-async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, prepare }, fn) {
+// The plan starts on Monday 30 November 2026. `worker` is the service worker that the page finds: the
+// one it was loaded through, and the one that is installed.
+async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare }, fn) {
   resetStorage();
   withToday('2026-11-30', () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' }));
   Storage.setLocalOnly(localOnly);
@@ -24,8 +25,14 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
       Date = (Real => class extends Real { constructor(...a) { if (a.length) super(...a); else super(window.now); } static now() { return window.now; } })(Date);
       // A real service worker would take over the test page as well.
       Object.defineProperty(navigator, 'serviceWorker', { value: Object.assign(new EventTarget(), {
-        controller: {}, register: async () => ({}), getRegistration: async () => ({ update: async () => { parent.updateChecks++; } })
+        controller: ${JSON.stringify(worker.controller)}, register: async () => (${JSON.stringify({ active: worker.active })}),
+        getRegistration: async () => ({ update: async () => { parent.updateChecks++; } })
       }) });
+      // The first page is drawn again as soon as it has its address.
+      window.settled = !!location.hash;
+      addEventListener('hashchange', () => { window.settled = true; });
+      // A tab that sleeps may not hear what another tab saves.
+      addEventListener('storage', e => { if (window.asleep) e.stopImmediatePropagation(); });
     </script>
     <script type="importmap">${JSON.stringify({ imports: Object.fromEntries(FIREBASE.map(url => [url, firebase])) })}</script>`;
   const frame = document.createElement('iframe');
@@ -38,7 +45,7 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
     get doc() { return frame.contentDocument; },
     $: sel => it.doc.querySelector(sel),
     text: () => it.$('#view')?.textContent.replace(/\s+/g, ' ').trim() || '',
-    drawn: () => until(() => it.text(), 'a page'),
+    drawn: () => until(() => it.text() && it.win.settled, 'a page'),
     // The page is drawn twice: for the tap, and for the new address.
     async tab(name) {
       let again = false;
@@ -51,7 +58,16 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
     type(sel, value) { it.win.focus(); it.$(sel).focus(); assert(it.doc.execCommand('insertText', false, value), 'fixture: typing'); },
     screen(on) { Object.defineProperty(it.doc, 'hidden', { value: !on, configurable: true }); it.doc.dispatchEvent(new it.win.Event('visibilitychange')); },
     storage: async () => (await it.win.eval(`import('${HOME}js/storage.js')`)).Storage, // the frame's own
-    leaveUntil(at) { it.screen(false); it.win.now = Date.parse(at); it.screen(true); }
+    leaveUntil(at) { it.screen(false); it.win.now = Date.parse(at); it.screen(true); },
+    // Another version of the app has taken over. Resolves to whether the page was loaded again.
+    async newVersion() {
+      const { doc } = it;
+      it.win.navigator.serviceWorker.dispatchEvent(new it.win.Event('controllerchange'));
+      await sleep(100);
+      if (it.doc === doc) return false;
+      await it.drawn();
+      return true;
+    }
   };
   try { await fn(it); } finally { frame.remove(); resetStorage(); }
 }
@@ -62,7 +78,10 @@ test('[IB-113] an app left open since Thursday shows Saturday, and Saturday is n
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
     it.set('#sessionNotes', 'Thursday');
+    it.$('[data-fold="cooldown"]').open = true;
+    it.win.scrollTo(0, 500);
     it.leaveUntil('2026-12-12T10:00');
+    assertEq([it.win.scrollY, it.$('[data-fold="cooldown"]').open], [0, false], 'a new day starts at the top of its page');
     it.set('#sessionNotes', 'Saturday');
     assertEq(stored(), { '2026-12-10': 'Thursday', '2026-12-12': 'Saturday' });
     await until(() => window.updateChecks === 1, 'the look for a new version, which the browser only does when the app starts');
@@ -141,10 +160,21 @@ test('[IB-114] a note that is being typed survives the phone being locked, and a
     assertEq(stored(), { '2026-12-10': 'half a note' }, 'the phone may stop the app now');
     it.screen(true);
     it.type('#sessionNotes', ', and the rest');
-    const { doc } = it;
-    it.win.navigator.serviceWorker.dispatchEvent(new it.win.Event('controllerchange'));
-    await until(() => it.doc !== doc && it.text(), 'the reload');
+    assert(await it.newVersion(), 'the reload');
     assertEq(it.$('#sessionNotes').value, 'half a note, and the rest');
+  });
+});
+
+test('[IB-114] every page follows an update; only the worker of a first visit is no update', async () => {
+  const controller = {}, active = {};
+  await openApp({ at: '2026-12-10T19:00', worker: { controller: null, active: null } }, async it => {
+    await it.drawn();
+    assertEq(await it.newVersion(), false, 'the first worker takes over the page it was installed from');
+    assertEq(await it.newVersion(), true, 'the next one is an update');
+  });
+  await openApp({ at: '2026-12-10T19:00', worker: { controller: null, active } }, async it => {
+    await it.drawn();
+    assertEq(await it.newVersion(), true, 'loaded with Ctrl+Shift+R, past the worker that is there');
   });
 });
 
@@ -186,10 +216,110 @@ test('[IB-109] the same day in two tabs: the results of both stay, and what is b
     exercises[0].notes = 'from the other tab';
     Storage.setDay('2026-12-10', { exercises });
     await sleep(100);
-    assertEq(it.$('#sessionNotes').value, 'typing', 'the page waits until the field is left');
+    assertEq([it.doc.activeElement.id, it.doc.activeElement.value], ['sessionNotes', 'typing'], 'the page waits until the field is left');
     it.$('#sessionNotes').blur();
+    await until(() => it.$('[data-ex-notes="0"]').value === 'from the other tab', 'the news, a moment later');
     const day = Object.values(JSON.parse(localStorage.getItem('climb-planner:state')).plans)[0].days['2026-12-10'];
     assertEq([day.exercises[0].actual.rpe, day.exercises[0].notes, day.exercises[1].actual.rpe, day.sessionNotes], [8, 'from the other tab', 7, 'typing']);
+  });
+});
+
+test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    const open = () => [...it.doc.querySelectorAll('details[open]')].map(d => d.dataset.fold);
+    it.$('[data-ex="1"]').open = it.$('[data-fold="cooldown"]').open = true;
+    it.$('[data-fold="readiness"]').open = false;
+    it.set('#ex-0-rpe', '8');
+    Storage.init();
+    const [first, ...others] = Storage.getDay('2026-12-10').exercises;
+    // From the other tab: a warning at the top of the page comes or goes, and so does a note in the first card.
+    const news = async pain => {
+      Storage.setDay('2026-12-10', { readiness: { pain: { value: pain } }, exercises: [{ ...first, notes: pain > 5 ? 'sore' : null }, ...others] });
+      await until(() => !!it.$('[data-signal-banner]') === pain > 5 && !!it.$('[data-ex-notes="0"]').value === pain > 5, 'the news');
+    };
+    const isOpen = open();
+    for (const [control, pain] of [['[data-pill="soreness"][data-val="3"]', 8], ['[data-target="ex-1-rpe"][data-step="+"]', 0], ['#markCompleted', 8]]) {
+      it.$(control).scrollIntoView({ block: 'center' });
+      const top = () => it.$(control).getBoundingClientRect().top, before = top();
+      await news(pain);
+      assertEq(open(), isOpen, control);
+      assert(it.win.scrollY > 0 && Math.abs(top() - before) <= 1, `${control} moved by ${top() - before} under the thumb`);
+    }
+    await news(0);
+    it.win.scrollTo(0, 0);
+    await news(8);
+    assertEq(it.win.scrollY, 0, 'at the top, the warning comes into view');
+  });
+});
+
+test('[IB-109] news leaves the Log as it is: its tab, filters and open rows', async () => {
+  const log = iso => Storage.setDay(iso, { status: 'completed', sessionNotes: `note of ${iso}` });
+  await openApp({ at: '2026-12-10T19:00', prepare: () => ['2026-12-01', '2026-12-07', '2026-12-08'].forEach(log) }, async it => {
+    await it.drawn();
+    await it.tab('log');
+    const rows = () => [...it.doc.querySelectorAll('[data-log-toggle]')].map(row => [row.dataset.logToggle.slice(-10), row.ariaExpanded === 'true']);
+    it.set('#logFrom', '2026-12-05');
+    it.$('[data-log-toggle$="2026-12-07"]').click();
+    log('2026-12-09');
+    await until(() => rows().length === 3, 'the news');
+    assertEq([rows(), it.$('#logFrom').value], [[['2026-12-09', false], ['2026-12-08', false], ['2026-12-07', true]], '2026-12-05']);
+    assert(/note of 2026-12-07/.test(it.text()));
+
+    const other = Storage.addPlan({ name: 'Other plan' });
+    await until(() => it.$(`#logPlanFilter [value="${other}"]`), 'the other plan');
+    it.set('#logPlanFilter', other);
+    it.$('[data-log-tab="charts"]').click();
+    it.$('[data-chart-range="4w"]').click();
+    log('2026-12-02');
+    const shown = () => ['[data-log-tab].active', '[data-chart-range].active', '#logPlanFilter :checked'].map(sel => it.$(sel)?.textContent);
+    await sleep(100);
+    assertEq(shown(), ['Charts', '4w', 'Other plan']);
+    Storage.deletePlan(other);
+    await until(() => !it.$(`#logPlanFilter [value="${other}"]`), 'the plan is gone');
+    assertEq(shown(), ['Charts', '4w', 'All plans']);
+    it.$('[data-log-tab="feed"]').click();
+    assertEq(rows().length, 3, 'and its filter with it');
+  });
+});
+
+test('[IB-109] a tab that slept through a save of another one looks when it is opened', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    it.screen(false);
+    it.win.asleep = true;
+    Storage.setDay('2026-12-10', { sessionNotes: 'from the other tab' });
+    await sleep(100);
+    assertEq(it.$('#sessionNotes').value, '', 'fixture: not heard');
+    it.screen(true);
+    assertEq(it.$('#sessionNotes').value, 'from the other tab');
+  });
+});
+
+test('[IB-109] a tab with an older version writes over what this one saved, and it is put back', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    const theirs = JSON.parse(localStorage.getItem('climb-planner:state'));
+    it.set('#sessionNotes', 'Thursday');
+    // It writes the state it has, with an entry of its own, and does not look at what is stored.
+    Object.values(theirs.plans)[0].days['2026-12-07'] = { sessionNotes: 'Monday', exercises: [], updatedAt: '2026-12-10T18:59:00.000Z' };
+    localStorage.setItem('climb-planner:state', JSON.stringify(theirs));
+    await until(() => Object.keys(stored()).length === 2, 'the entries of both');
+    assertEq(stored(), { '2026-12-10': 'Thursday', '2026-12-07': 'Monday' });
+  });
+});
+
+test('[IB-109] a tab that hears of a save writes nothing when it has nothing to add, or two tabs would answer each other for ever', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    it.set('#sessionNotes', 'Thursday');
+    const store = Object.getPrototypeOf(it.win.localStorage), { setItem } = store;
+    let writes = 0;
+    store.setItem = function (...entry) { writes++; setItem.apply(this, entry); };
+    Storage.init();
+    Storage.setDay('2026-12-10', { sessionNotes: 'changed in the other tab' });
+    await until(() => it.$('#sessionNotes').value === 'changed in the other tab', 'the news');
+    assertEq(writes, 0);
   });
 });
 

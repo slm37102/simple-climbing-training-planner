@@ -8,6 +8,18 @@ export function flash(msg, ms = 1600) {
   setTimeout(() => el.remove(), ms);
 }
 
+// Is somebody typing, or choosing from a list? A redraw would take the field away.
+export const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea, select');
+
+// Runs a redraw, and what was folded out stays that way: `data-fold` says what a fold belongs to,
+// because a redraw can change its title ("Why 12 kg?").
+export function keepFolds(root, redraw) {
+  const folds = () => root.querySelectorAll('details[data-fold]');
+  const open = new Map([...folds()].map(d => [d.dataset.fold, d.open]));
+  redraw();
+  for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
+}
+
 // ADR-0021 §4: a max-hang or pull-up benchmark below zero means assistance, and
 // -10 is one keystroke from 10. A mistyped one builds a coherent assisted plan
 // that looks like any other, so every place that writes a benchmark checks it
