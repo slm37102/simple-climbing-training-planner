@@ -332,9 +332,37 @@ test('[IB-144] Log: a day without a load or an effort is listed by the name of i
   // Days from before they were stored with a name.
   const old = (sessionId, day) => ({ sessionId, status: 'partial', sessionNotes: 'Short on time', exercises: [], ...day });
   const days = { '2026-05-18': old('mon-hangboard-base'), '2026-05-16': old('sat-arc'), '2026-05-20': { sessionId: 'rest', status: 'rest', recovery: { 0: true } },
-    '2026-05-21': old('readiness-rest-swap', { readiness: { sleep: 1, soreness: 1, fatigue: 1 }, acceptedReadinessSwap: true }), '2026-05-09': old('sat-4x4-build', { exercises: [{ name: '4×4s' }, { name: 'Core' }] }) };
+    '2026-05-21': old('readiness-rest-swap', { readiness: { sleep: 1, soreness: 1, fatigue: 1 }, acceptedReadinessSwap: true }), '2026-05-09': old('sat-4x4-build', { status: 'completed', exercises: [{ name: '4×4s' }, { name: 'Core' }] }) };
   onLogTab(null, '2026-05-23', days, root => assertEq(Object.keys(days).map(iso => nameOn(root, iso)),
     [names['2026-05-18'], names['2026-05-16'], 'Rest day', 'Light: mobility or skill drills', '4×4s, Core']));
+  onLogTab(null, '2026-05-23', { '2026-05-20': days['2026-05-20'] }, root => {
+    Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-09-07' });
+    assertEq(nameOn(root, '2026-05-20'), 'rest', 'in the plan no more, and nothing in it has a name');
+  });
+});
+
+test('[IB-144] Log: until a day is trained, its name is that of the session Today shows', () => {
+  const [low, fine] = [1, 4].map(val => ['sleep', 'soreness', 'fatigue'].map(key => `[data-pill="${key}"][data-val="${val}"]`));
+  const [sore, better] = [6, 1].map(val => `[data-pain-pill][data-val="${val}"]`), test = 'Re-test benchmarks', usual = 'Hangboard + S&C';
+  // What is tapped, one after the other, and the title of the page after each. The first tap stores a name.
+  const days = {
+    '2026-06-18': [[low, 'Max hangs + Limit Bouldering'], [['[data-readiness-swap-accept]'], 'Light: mobility or skill drills']],
+    '2026-06-08': [[fine, test], [[sore], usual], [[better], test], [['#markMissed'], test], [[sore], usual]],
+    '2026-06-06': [[fine, 'Flash pyramid'], [['[data-belayer="yes"]'], 'ARC — aerobic base']]
+  };
+  const got = [], expected = [];
+  for (const [iso, steps] of Object.entries(days)) onLogTab(null, iso, {}, root => {
+    for (const [taps, title] of steps) {
+      setSelectedDate(iso);
+      renderToday(root);
+      for (const sel of taps) root.querySelector(sel).click();
+      const today = root.querySelector('.display-title').textContent;
+      renderLog(root);
+      got.push([today, root.querySelector(`[data-log-toggle$=":${iso}"] .muted`).textContent.replace(/ \([^)]*\)/g, '')]);
+      expected.push([title, title]);
+    }
+  });
+  assertEq(got, expected);
 });
 
 test('[IB-093] Log: a stored day whose key is no date breaks no page, with a comp or without', () => {

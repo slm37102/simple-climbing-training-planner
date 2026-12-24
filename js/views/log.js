@@ -6,7 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone } from '../exercise-inputs.js';
+import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 import { guideButton } from './guides.js';
@@ -65,13 +65,17 @@ export function renderLog(root) {
     return d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${d.getFullYear()}`;
   }
 
-  // The session of a day. One from before its name was stored gets it from the plan, if that still
-  // has the same session there, or else goes by its exercises.
+  // The session of a day. Until it is trained, that is the one Today shows: a sore finger or an
+  // accepted light day can have changed it since its name was stored. A trained one from before names
+  // were stored gets it from the plan, if that still has the same session there, or else goes by its
+  // exercises.
   function nameOf({ date, entry, plan }) {
-    if (entry.label) return entry.label;
+    const trained = wasTrained(entry);
+    if (trained && entry.label) return entry.label;
     const swap = entry.acceptedReadinessSwap ? { label: 'suggestRest', acceptRestSwap: true } : null;
-    const session = Program.build(plan, date, Storage.get().benchmarks, swap, today());
-    return !entry.sessionId || entry.sessionId === session.sessionId ? session.label : (entry.exercises || []).map(ex => ex.name).join(', ');
+    const { sessionId, label } = Program.build(plan, date, Storage.get().benchmarks, swap, today());
+    if (entry.sessionId === sessionId || (trained ? !entry.sessionId : sessionId !== 'out-of-cycle')) return label;
+    return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId;
   }
 
   // One-line summary of all kg-bearing exercises in the session, as HTML
