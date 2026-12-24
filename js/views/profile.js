@@ -5,7 +5,7 @@ import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
 import { flash, escHtml, safeColor, confirmBelowZero, addedKg } from '../ui.js';
-import { localIso as toLocalISO, daysBetween, mondayDow } from '../dates.js';
+import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
@@ -41,7 +41,7 @@ function planProgressPct(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 0;
   const total = Program.planDays(plan.settings).length;
-  const idx = daysBetween(start, toLocalISO(new Date())) + 1;
+  const idx = daysBetween(start, today()) + 1;
   return Math.max(0, Math.min(100, Math.round((idx / total) * 100)));
 }
 
@@ -50,8 +50,7 @@ function planProgressPct(plan) {
 function suggestedPullupKg() {
   try {
     const plan = Storage.getActivePlan();
-    const todayISO = toLocalISO(new Date());
-    const session = Program.build(plan, todayISO, Storage.get().benchmarks, null, todayISO);
+    const session = Program.build(plan, today(), Storage.get().benchmarks, null, today());
     const pull = (session?.exercises || []).find(e => e.kind === 'pullup');
     if (!pull) return null;
     const base = Loads.prescribeLoadKg(pull, Storage.get().benchmarks);
@@ -589,7 +588,8 @@ export function renderProfile(root) {
 
     // Plans
     document.getElementById('new-plan-btn')?.addEventListener('click', () => {
-      openOnboarding({ onDone: () => render() });
+      // Signing in while it was open leads to Today.
+      openOnboarding({ onDone: () => { if (document.getElementById('new-plan-btn')) render(); else location.hash = '#profile'; } });
     });
     root.querySelectorAll('[data-action]').forEach(btn => {
       btn.addEventListener('click', (e) => {

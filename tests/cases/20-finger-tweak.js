@@ -722,12 +722,14 @@ test('[IB-014] Today: a check-in on a page left open overnight cannot overwrite 
   }
   // From a rest day, whose check-in sits in the return's own card. "Tap for today" had
   // stored the date, which must not pin the page to yesterday either.
-  onDay('2026-06-17', { benchmarks, days: { '2026-06-17': pain(6) } }, root => withToday(thu, () => {
-    sessionStorage.setItem('todaySelectedDate', '2026-06-17');
-    root.querySelector('[data-pain-pill][data-val="1"]').click();
-    assertEq(Storage.getDay('2026-06-17').readiness.pain.value, 6);
-    assert(/18 Jun.*Today/.test(root.querySelector('.date-nav-card').textContent));
-  }));
+  onDay('2026-06-17', { benchmarks, days: { '2026-06-17': pain(6) } }, root => {
+    for (const to of ['1', 'today']) root.querySelector(`[data-date-nav="${to}"]`).click();
+    withToday(thu, () => {
+      root.querySelector('[data-pain-pill][data-val="1"]').click();
+      assertEq(Storage.getDay('2026-06-17').readiness.pain.value, 6);
+      assert(/18 Jun.*Today/.test(root.querySelector('.date-nav-card').textContent));
+    });
+  });
   // Opening yesterday on purpose is not a stale page: that check-in is a backfill.
   onDay(fri, { benchmarks }, root => {
     root.querySelector('[data-date-nav="-1"]').click();

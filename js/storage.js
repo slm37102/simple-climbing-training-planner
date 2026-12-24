@@ -475,13 +475,24 @@ function read(text) {
   try { return migrate(JSON.parse(text)); }
   catch (e) {
     console.error('Stored data could not be read', e);
-    localStorage.setItem(UNREADABLE_KEY + new Date().toISOString(), text);
+    unread = { key: UNREADABLE_KEY + new Date().toISOString(), text };
     onProblem('Some of your saved data could not be read. It is kept: see Profile, Data.');
     return null;
   }
 }
 
+// Returns whether it worked.
+function write(key, text) {
+  try { localStorage.setItem(key, text); return true; }
+  catch (e) {
+    console.error('Save failed', e);
+    onProblem("Not saved. This browser's storage is full or blocked.");
+    return false;
+  }
+}
+
 let state = null;
+let unread = null;    // { key, text } that could not be read, until the next save puts it aside
 let stored = null;    // the text this tab last read from LocalStorage, or wrote there
 let replaced = null;  // the last REPLACED_KEY it knows of
 let onProblem = () => {};
@@ -493,7 +504,7 @@ export const Storage = {
     state = (stored && read(stored)) || defaultState();
     for (const { key, text } of this.unreadable()) {
       try { mergeState(state, migrate(JSON.parse(text))); } catch (_) { continue; }
-      localStorage.removeItem(key);
+      if (this._save()) localStorage.removeItem(key);
     }
     this._save();
     if (localStorage.getItem(LOCAL_ONLY_KEY) == null) this.setLocalOnly(!!this.get().settings.localOnly);
@@ -507,7 +518,7 @@ export const Storage = {
   // "Local only" is a choice for this device, so it is kept beside the state, which syncs. (It
   // used to be a plan setting, and switched off the other devices as well.)
   localOnly() { return localStorage.getItem(LOCAL_ONLY_KEY) === '1'; },
-  setLocalOnly(on) { localStorage.setItem(LOCAL_ONLY_KEY, on ? '1' : '0'); },
+  setLocalOnly(on) { write(LOCAL_ONLY_KEY, on ? '1' : '0'); },
 
   // Returns state with convenience accessors for the active plan so legacy
   // callers that destructure { settings, benchmarks, days } continue working.
@@ -524,9 +535,14 @@ export const Storage = {
 
   _save() {
     this.refresh();
+    // What could not be read is put aside first. Without room for that it stays where it is, and
+    // nothing is written over it.
+    if (unread && !write(unread.key, unread.text)) return false;
+    unread = null;
     const text = JSON.stringify(state);
-    try { localStorage.setItem(KEY, text); stored = text; }
-    catch (e) { console.error('Save failed', e); onProblem("Not saved. This browser's storage is full or blocked."); }
+    if (!write(KEY, text)) return false;
+    stored = text;
+    return true;
   },
   // Called with a line for the athlete when data could not be saved, or not be read.
   onProblem(fn) { onProblem = fn; },
@@ -545,19 +561,31 @@ export const Storage = {
     return true;
   },
 
+  // For a tab that hears of a save in another one. If that runs an older version of the app, it wrote
+  // what it has without looking, so what only this tab has goes back in.
+  hear() {
+    const known = stored, news = this.refresh();
+    if (stored === known) return news;
+    let lacksSome = true;
+    try { lacksSome = this.hasNewsFor(JSON.parse(stored)); } catch (_) { /* not readable, so it lacks all */ }
+    if (lacksSome) this._save();
+    return news;
+  },
+
   // A reset, an import or another account. Nothing from before may get into the new state, so
   // the other tabs drop theirs.
   _replace(next) {
     state = next;
     stored = localStorage.getItem(KEY);
-    localStorage.setItem(REPLACED_KEY, replaced = makeUUID());
+    write(REPLACED_KEY, replaced = makeUUID());
     this._save(); emit();
   },
 
   // [{ key, text }]: stored data that this version can't read either.
   unreadable() {
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-    return keys.filter(key => key.startsWith(UNREADABLE_KEY)).sort().map(key => ({ key, text: localStorage.getItem(key) }));
+    const kept = keys.filter(key => key.startsWith(UNREADABLE_KEY)).sort().map(key => ({ key, text: localStorage.getItem(key) }));
+    return unread ? [...kept, unread] : kept;
   },
 
   // --- Plan management ---
@@ -807,6 +835,7 @@ export const Storage = {
   // Wipe everything (used when switching auth accounts).
   clearLocal() {
     for (const { key } of this.unreadable()) localStorage.removeItem(key);
+    unread = null;
     this._replace(defaultState());
   },
 

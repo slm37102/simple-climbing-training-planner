@@ -354,6 +354,27 @@ test('[IB-108] "Local only" stops at once, and only on this device', async () =>
   });
 });
 
+test('[IB-108] "Local only" chosen in another tab stops this one too', async () => {
+  await phone({ prepare() { log('2026-12-14', 'shared'); } }, async it => {
+    await it.synced();
+    localStorage.setItem('climb-planner:localOnly', '1');
+    log('2026-12-17', 'private');
+    await it.until(() => it.status === 'local-only', 'the choice, seen before the next upload');
+    assertEq(serverDays(), ['2026-12-14 shared']);
+  });
+});
+
+test('[IB-109] what another tab has saved is news as well when a sync comes across it first', async () => {
+  await phone({ prepare() { log('2026-12-14', 'shared'); } }, async it => {
+    await it.synced();
+    localStorage.setItem(KEY, JSON.stringify(elsewhere(Storage.raw(), () => log('2026-12-17', 'other tab'))));
+    const before = it.redraws;
+    server.write('me', server.read('me'));
+    await it.until(() => daysOf(Storage.raw()).length === 2, 'the other tab\'s entry');
+    assertEq(it.redraws, before + 1);
+  });
+});
+
 test('[IB-108] the choice made in an older version is kept once, and not taken from a synced plan later', () => {
   const stored = settings => { const s = JSON.parse(localStorage.getItem(KEY)); Object.assign(s.plans[s.activePlanId].settings, settings); localStorage.setItem(KEY, JSON.stringify(s)); };
   for (const localOnly of [true, false]) {

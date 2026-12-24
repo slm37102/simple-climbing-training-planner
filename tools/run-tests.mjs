@@ -113,7 +113,7 @@ try {
   await page.waitForFunction(() => {
     const s = document.getElementById('summary');
     return s && /passed,.*failed/.test(s.textContent || '');
-  }, { timeout: 60000 });
+  }, undefined, { timeout: 60000 });
 
   const summary = await page.$eval('#summary', el => el.textContent);
   const passed = await page.$eval('#summary', el => el.className.includes('allpass'));

@@ -24,8 +24,7 @@ import { renderProfile } from '../../js/views/profile.js';
 test('Cycle: summary card shows week progress + cycle bests', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
-  const now = new Date();
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const monday = new Date(datesToday() + 'T00:00:00');
   const dow = monday.getDay();
   monday.setDate(monday.getDate() - (dow === 0 ? 6 : dow - 1));
   const start = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate());
@@ -75,7 +74,7 @@ test('[IB-101] REGRESSION: Cycle: a session marked completed counts and has its 
 test('Cycle: summary card shows future-cycle messaging', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
-  const todayIso = localIso(new Date());
+  const todayIso = datesToday();
   const startIso = addIsoDays(todayIso, 7);
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: startIso });
 

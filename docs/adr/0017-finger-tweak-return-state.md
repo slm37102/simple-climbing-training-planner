@@ -196,6 +196,8 @@ With RPE on target the step is +2.5% of *added* kg, and below 10 kg added that r
 | Dismissing a pain warning | Covers the level it was given for, so red still shows after a dismissed amber | The red one carries the start button |
 | Today left open overnight | A readiness or pain check-in first moves the page to the new day, and isn't saved to the old one | It would overwrite yesterday's pain, which may be what holds the ceiling |
 
+Since 2026-12-24 a day lasts until 4 a.m. everywhere in the app (`today()` in `js/dates.js`, IB-113), so "today" and "the new day" above mean that. A pain value or a return that is entered half an hour past midnight belongs to the evening's session.
+
 Text that would have contradicted the state is silent while it runs: the weekly pointer to crimps or pockets, "±2–5 kg between sets by margin", the "benchmark may be due for a refresh" note, and the RPE-drift advice to confirm with a max test.
 
 **Known limits.**

@@ -6,6 +6,7 @@ import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
+import { setSelectedDate } from './today.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -47,7 +48,7 @@ export function renderCalendar(root) {
     });
     root.querySelector('#dayPanel')?.addEventListener('click', e => {
       if (!e.target.closest('[data-open-today]')) return;
-      sessionStorage.setItem('todaySelectedDate', selectedIso);
+      setSelectedDate(selectedIso);
       location.hash = '#today';
     });
   }
