@@ -52,10 +52,7 @@ function exLine(ex) {
     if (ex.loadPctRange) bits.push(`${pct(ex.loadPctRange)} of max-hang total load`);
     else bits.push('bodyweight');
   } else if (ex.kind === 'pullup') {
-    bits.push(`${ex.reps}`);
-    if (typeof ex.prescribedSets === 'number' && `${ex.prescribedSets} × ${ex.prescribedReps}` !== ex.reps.replace(/\s/g, ' ')) {
-      bits.push(`(sets today: ${ex.prescribedSets} × ${ex.prescribedReps})`);
-    }
+    bits.push(`${ex.prescribedSets} × ${ex.prescribedReps}`);
     if (ex.rest) bits.push(ex.rest);
     if (ex.pctRange) bits.push(`${pct(ex.pctRange)} of 1RM total load`);
   } else if (ex.kind === 'antagonist-block') {

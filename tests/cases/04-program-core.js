@@ -550,8 +550,7 @@ test('[ADR-0007] taper week gets a step volume cut with taperNote, intensity hel
   assert(sess.taperNote && /volume cut/i.test(sess.taperNote), 'taperNote missing');
   const pull = sess.exercises.find(e => e.kind === 'pullup');
   // KG-B13: template now authors full pre-cut volume (4), so the single
-  // taper cut lands at 2 — the "2 × 2" the reps text already states — not
-  // the pre-fix double-cut result of 1.
+  // taper cut lands at 2, not the pre-fix double-cut result of 1.
   assertEq(pull.prescribedSets, 2, 'taper pull-up 4 (pre-cut) sets → cut to 2');
   assert(pull.pctRange[0] >= 0.75, 'intensity must be held through the taper cut');
 });

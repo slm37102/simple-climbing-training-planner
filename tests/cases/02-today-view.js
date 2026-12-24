@@ -539,6 +539,27 @@ test('[IB-159] Today: sleep, soreness and fatigue say which end is the good one,
   } finally { root.remove(); resetStorage(); }
 });
 
+test('[IB-171] Today: in a week with fewer sets the row of the pull-up card says so too, like its title and its field', () => {
+  const sets = root => {
+    const card = [...root.querySelectorAll('.acc[data-ex]')].find(el => el.querySelector('.acc-title').textContent === 'Weighted pull-ups');
+    const row = [...card.querySelectorAll('.rx-row')].find(el => el.querySelector('.rx-label')?.textContent === 'Sets');
+    return [row.querySelector('.rx-val').textContent, card.querySelector('.acc-sub').textContent.split(' · ')[0], card.querySelector('[id$="-sets"]').value];
+  };
+  for (const [week, iso, settings, want] of [
+    ['recovery in Base', '2026-05-25', {}, ['3 × 5', '3×5', '3']],
+    ['recovery in Build', '2026-07-13', { cycleWeeks: 14 }, ['3 × 3', '3×3', '3']],
+    ['an accepted early cut', '2026-06-22', { earlyVolumeCuts: [{ from: '2026-06-22', to: '2026-06-29' }] }, ['3 × 3', '3×3', '3']],
+    ['taper', '2026-07-20', {}, ['2 × 2', '2×2', '2']],
+    ['an ordinary week', '2026-06-22', {}, ['5 × 3', '5×3', '5']]
+  ]) {
+    onDay(iso, {}, root => {
+      Storage.setPlanSettings(Storage.getActivePlan().id, settings);
+      renderToday(root);
+      assertEq(sets(root), want, week);
+    });
+  }
+});
+
 // ─── ADR-0027 / IB-008: the "Belayer today?" choice ───────────────────────
 // 2026-06-18 is the Thursday and 2026-06-20 the Saturday of Build week 7.
 const BUILD_THU = '2026-06-18', BUILD_SAT = '2026-06-20';

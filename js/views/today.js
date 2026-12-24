@@ -1261,7 +1261,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
     // finger-tweak ceiling (ADR-0017).
     const cap = hasLoadPct ? null : Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
     if (cap?.kg < 0) loadStr = `bodyweight with ${-cap.kg} kg off`;
-    const sets = ex.sets || ex.reps || '';
+    const sets = ex.sets || `${ex.prescribedSets} × ${ex.prescribedReps}`;
     const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
     // Labeled rows instead of a single "·"-joined line — hang/rest/sets read
     // as distinct facts (work time vs. rest vs. rep scheme) rather than one
