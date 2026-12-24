@@ -396,7 +396,7 @@ test('[IB-009] a Base or Build Thursday opens with 2 × 3 max hangs in the same 
 
 test('[IB-009] the climbing on a Base or Build Thursday is the same as before, ramp and energy system included', () => {
   const climbing = (week, focus) => Program.build(fbPlan({ focus }), fbDay(week, 3)).exercises.slice(1);
-  assertEq(climbing(1, 'boulder').map(e => [e.name, e.prescribedTarget.value]), [['Projecting (mid-grade)', 75]]);
+  assertEq(climbing(1, 'boulder').map(e => [e.name, e.prescribedTarget.value]), [['Technique boulders', 8]]);
   assertEq(climbing(7, 'boulder').map(e => [e.name, e.prescribedTarget.value]), [['Limit boulders', 4]]);
   assertEq(climbing(8, 'sport').map(e => [e.name, e.prescribedTarget.value]), [['60/60 intervals', 20]]);
   const ramped = Program.build(fbPlan({ focus: 'sport' }), fbDay(2, 3));

@@ -6,7 +6,7 @@
 // See docs/training-philosophy.md and docs/adr/0002-configurable-cycle-length.md for rationale.
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
-import { SKILL_DRILLS } from './drills.js';
+import { SKILL_DRILLS, drillOfWeek } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasEntry, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
@@ -501,6 +501,36 @@ function buildLeadSession(day, phase, isDeload, weeksLeft, peakType) {
   return { ...session, exercises: session.exercises.map(ex => ({ ...ex, howto: ex.howto ? `${ex.howto} ${cue}` : cue })) };
 }
 
+// ADR-0030: the bouldering Thursday of Base. The hard hangs come first that day, so the climbing after
+// them is easier, and about how you climb. The numbers are app conventions, unvalidated.
+const TECHNIQUE_THURSDAY = {
+  sessionId: 'thu-technique-base',
+  label: 'Technique boulders (Base)',
+  energySystem: 'Skill',
+  exercises: [
+    { kind:'boulder', name: 'Technique boulders', prescribed: 'about 8 problems below your limit · climb each one twice, better the second time', rpeRange: [6, 8], prescribedTarget: { value: 8, unit: 'problems' },
+      howto: 'Rest until fresh before the second go, and fix one thing from the first.', usesDrill: true }
+  ]
+};
+// What that day was before. One that was logged as this keeps it: its result is in minutes.
+const PROJECTING_THURSDAY = {
+  sessionId: 'thu-projecting-base',
+  label: 'Projecting / technique boulders',
+  energySystem: 'Skill / Strength',
+  exercises: [
+    { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
+      howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
+  ]
+};
+const wasProjecting = overrides => doneOf(overrides, 'boulder')?.name === PROJECTING_THURSDAY.exercises[0].name;
+
+// The exercise of this kind that was done on a day with something logged: the one with an entry.
+// On a completed day without one it is the first on the list.
+function doneOf(overrides, kind) {
+  const ofKind = (overrides?.logged ?? []).filter(ex => ex.kind === kind);
+  return ofKind.find(hasEntry) ?? (overrides?.completed ? ofKind[0] : undefined);
+}
+
 function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'comp') {
   if (flavor === 'lead') return buildLeadSession('thu', phase, isDeload, weeksLeft, peakType);
   if (flavor === 'boulder') {
@@ -561,15 +591,7 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
       };
     }
     // base
-    return {
-      sessionId: 'thu-projecting-base',
-      label: 'Projecting / technique boulders',
-      energySystem: 'Skill / Strength',
-      exercises: [
-        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
-          howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
-      ]
-    };
+    return TECHNIQUE_THURSDAY;
   }
   // sport-emphasis
   if (phase === 'base') {
@@ -884,7 +906,7 @@ const LIGHT_DAY = {
   energySystem: '—',
   exercises: [
     { kind:'mobility', name: '15–20 min mobility', prescribed: 'shoulders, hips, wrists' },
-    { kind:'skill', name: 'Skill drill (optional, no fingers)', prescribed: 'pick one drill to focus on today', drills: SKILL_DRILLS, optional: true },
+    { kind:'skill', name: 'Skill drill (optional, no fingers)', prescribed: 'the drill of these two weeks, or another one', drills: SKILL_DRILLS, usesDrill: true, optional: true },
     // KG-A7: 2x/week antagonist/shoulder dosing — a short ~10-min version here,
     // distinct from Monday's full block, so the block never disappears entirely.
     { kind: 'antagonist-block', name: 'Short antagonist/shoulder block', items: TUE_ANTAGONIST_BLOCK }
@@ -1626,6 +1648,9 @@ function finishSession(session, env) {
     out.retest = env.retest;
     out.weekIdx = env.ctx.weekIdx;
     out.cycleWeeks = env.weeks;
+    // ADR-0030: the drill for the warm-up of any day, and for the exercises that are about it.
+    out.drill = drillOfWeek(env.ctx.weekIdx);
+    out.exercises = session.exercises?.map(ex => (ex.usesDrill ? { ...ex, drill: out.drill } : ex));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
   return structuredClone(out);
@@ -1937,7 +1962,8 @@ export const Program = {
       if (deload && retest) session = buildRetestSession();
       else session = buildMonHangboard(phase, deload, focus);
     } else if (slot === 'thu-main') {
-      session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
+      const climbing = buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
+      session = withThursdayHang(climbing === TECHNIQUE_THURSDAY && wasProjecting(overrides) ? PROJECTING_THURSDAY : climbing, env);
     } else if (slot === 'sat-main') {
       session = (hybridBuildMix && styleFlavor === 'sport')
         ? buildSat6060Threshold()
