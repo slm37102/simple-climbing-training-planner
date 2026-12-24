@@ -199,7 +199,8 @@ export const Loads = {
   // daysSincePrevious: since the previous actual. More than ten hold the step.
   // daysOff (ADR-0031): the longest stretch without this lift since then. It sets the cut.
   // afterLighter: the last session was on a Lighter day, and the previous actual is from before it.
-  // wayBack: the most a comeback from a break allows today, as { kg, isFirst }, or null.
+  // wayBack: the most that the way back from a break or from weeks with pain allows today, as
+  // { kg, why }, or null.
   // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
   // testedOn (ADR-0025): the day of a max test that set the previous actual aside, or
   // null. Only the trail reads it; the caller has already dropped the actual.
@@ -323,8 +324,7 @@ export const Loads = {
     const isAtLimit = !!wayBack && kg >= wayBack.kg;
     if (isAtLimit && kg > wayBack.kg) {
       kg = wayBack.kg;
-      reason.push(wayBack.isFirst ? `first time back after a break: no more than your last load before it, ${kg}kg (ADR-0031)`
-        : 'on the way back from a break: one step a week, up to the load from before it (ADR-0031)');
+      reason.push(wayBack.why);
     }
 
     // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
@@ -425,17 +425,18 @@ export const Loads = {
     // Such days hold a phase back and say nothing about its load, so it starts as soon as the finger
     // is fine, and so does the next block of that phase (ADR-0014). Not if one of them felt too hard
     // even so, or if the last one came within a step of the start. And after a finger-tweak return
-    // the phase goes on step by step (ADR-0017).
+    // the phase goes on step by step (ADR-0017), but the next block doesn't.
     const otherPhase = iso => list.findLast(([d, { phase }]) => d < iso && phase && phase !== since[0].phase)?.[0];
     const isNewBlock = !since.length || otherPhase(dateISO) > since[0].date;
     const blockFrom = since.length ? otherPhase(since[0].date) : null, block = since.filter(({ date }) => !(blockFrom > date)); // a long cycle has two Build blocks
     const hadReturn = !isNewBlock && !!returnFrom && returnFrom > block.at(-1).date;
     const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isAtStart = ({ actual: { kg } }) => kg + LOAD_STEP * (bm.bodyweight + kg) >= (lo + hi) / 2;
     const isSore = isPain(holdProgression), wasSore = isSoreOn(dateISO), lastCounted = block.find(counts);
-    const heldBack = !isSore && !hadReturn && block.length > 0 && !(lastCounted && isAtStart(lastCounted)) && block.every(session => !counts(session)
-      || (isSoreOn(session.date) && !armedOn(bm, session.date) && !wasTooHard(session)));
+    const wasHeld = ({ date }) => (armedOn(bm, date) ? isNewBlock : isSoreOn(date));
+    const heldBack = !isSore && !hadReturn && block.length > 0 && !(lastCounted && isAtStart(lastCounted))
+      && block.every(session => !counts(session) || (wasHeld(session) && !wasTooHard(session)));
     // After Lighter days alone, the last normal day of an earlier Build block still counts.
-    const startsNow = heldBack && (isNewBlock || !wasSore) && (block.some(({ date }) => isSoreOn(date)) || !since.some(counts));
+    const startsNow = heldBack && (isNewBlock || !wasSore) && (block.some(wasHeld) || !since.some(counts));
     const prev = startsNow ? null : since.find(counts) ?? since[0];
     const prevActual = prev?.actual ?? {};
     const lifted = liftedOn(list, lift, tested, dateISO), from = prev?.date ?? lifted.at(-1);
@@ -443,6 +444,8 @@ export const Loads = {
     // Lighter day. And no answer since the pain is no reason to start a phase.
     const last = loadsOf(list, lift, dateISO).at(-1), startsPhase = isNewBlock || !block.some(counts);
     const isCapped = last && (isSore ? startsPhase || prev !== since[0] || isSoreOn(last.date) : startsPhase && wasSore);
+    const log = { list, lift, lifted, tested, dateISO, bodyweight: bm?.bodyweight, tweak: bm?.fingerTweak };
+    const afterBreak = this.wayBackOn(log), afterPain = this.afterPainOn(log);
     return this.resolveEffective({
       exercise,
       previousActualKg: prevActual.kg ?? null,
@@ -452,14 +455,14 @@ export const Loads = {
       daysSincePrevious: from ? daysBetween(from, dateISO) : null,
       daysOff: from ? longestBreak(lifted, from, dateISO) : null,
       afterLighter: !!prev && prev !== since[0],
-      wayBack: this.wayBackOn({ list, lift, lifted, tested, dateISO, bodyweight: bm?.bodyweight }),
+      wayBack: afterBreak && afterPain ? (afterPain.kg < afterBreak.kg ? afterPain : afterBreak) : afterBreak || afterPain,
       readinessMultiplier,
       benchmarks,
       holdProgression,
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
       testedOn,
       lastLoad: isCapped ? { kg: last.kg, daysOff: daysBetween(lifted.at(-1), dateISO) } : null,
-      lateStart: isNewBlock ? null : startsNow ? (isSoreOn(since[0].date) ? 'sore' : 'light') : heldBack && wasSore && !startsPhase ? 'unanswered' : null
+      lateStart: isNewBlock || (startsNow && afterPain) ? null : startsNow ? (isSoreOn(since[0].date) ? 'sore' : 'light') : heldBack && wasSore && !startsPhase ? 'unanswered' : null
     });
   },
 
@@ -480,11 +483,30 @@ export const Loads = {
     const loads = loadsOf(list, lift, dateISO), before = loads.findLast(l => l.date <= left);
     if (!before || tested >= before.date || daysBetween(back, dateISO) > daysBetween(left, back)) return null;
     const since = loads.filter(l => l.date >= back && !l.isLight);
-    if (!since.length) return { kg: before.kg, isFirst: true };
+    if (!since.length) return { kg: before.kg, why: `first time back after a break: no more than your last load before it, ${before.kg}kg (ADR-0031)` };
     const weekAgo = since.findLast(l => daysBetween(l.date, dateISO) >= 7);
     const { kg } = weekAgo ?? since[0];
     if (kg >= before.kg) return null;
-    return { kg: weekAgo ? Math.min(kg + LOAD_STEP * (bodyweight + kg), before.kg) : kg };
+    return { kg: weekAgo ? Math.min(kg + LOAD_STEP * (bodyweight + kg), before.kg) : kg, why: 'on the way back from a break: one step a week, up to the load from before it (ADR-0031)' };
+  },
+
+  // ADR-0031, IB-133: after more than two weeks with pain, or a finger-tweak return of any length, the
+  // most is one step above the load of a week earlier. That lasts as long as they did, or until a new
+  // max is tested. A day without a check-in says nothing. Null while the finger is still sore, because
+  // then the load is held, and in a return, because that has its own cap.
+  afterPainOn({ list, lift, tested, dateISO, bodyweight, tweak }) {
+    const { armedAt, endedAt, stoppedAt } = tweak || {}, left = endedAt ?? stoppedAt;
+    const isOver = left > armedAt && left <= dateISO && !(tested > left), inReturn = d => isOver && d >= armedAt && d < left;
+    const answers = [...(isOver ? [{ date: armedAt, isSore: true }, { date: left, isSore: false }] : []),
+      ...list.filter(([d, day]) => d <= dateISO && !(tested > d) && checkIn(day)).map(([date, day]) => ({ date, isSore: checkIn(day) === 'flare' || inReturn(date) }))
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    const lastSore = answers.findLastIndex(a => a.isSore), over = answers[lastSore + 1];
+    if (lastSore < 0 || !over) return null;
+    const began = answers[answers.findLastIndex((a, i) => i < lastSore && !a.isSore) + 1];
+    const days = daysBetween(began.date, over.date), hadReturn = isOver && armedAt >= began.date && left <= over.date;
+    if ((days <= PAIN_SPELL_DAYS && !hadReturn) || daysBetween(over.date, dateISO) > days) return null;
+    const weekAgo = loadsOf(list, lift, dateISO).findLast(l => daysBetween(l.date, dateISO) >= 7 && !l.isLight);
+    return weekAgo ? { kg: weekAgo.kg + LOAD_STEP * (bodyweight + weekAgo.kg), why: `after ${hadReturn ? 'a finger-tweak return' : `${days} days with pain`}: one step a week above your last load (ADR-0031)` } : null;
   },
 
   // Format helper
@@ -570,6 +592,7 @@ function clampToBenchmark(value, baseMax) {
 // evidence-backed, the numbers are not. Permanent, not awaiting calibration (ADR-0020).
 const HOLD_AFTER_DAYS = 10; // no step up after more days than this (ADR-0008's grace window)
 const BREAK_MAX_STEPS = 4;  // 10% of all that is held
+const PAIN_SPELL_DAYS = 14; // more days with pain than this, and the loads come back step by step
 
 // ADR-0009 progression constants. +2.5% is the bottom of the verified "+2.5–10% once
 // targets hit" band (research § Strength), conservative for tendon-limited lifts.

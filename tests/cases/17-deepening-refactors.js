@@ -276,6 +276,54 @@ test('[IB-121] the finger is still sore: no more than on the last sore day, what
   assertEq(again({ '2026-09-14': hung(14.5), '2026-09-17': hung(9, 'thu-limit') }).suggestedKg, 14.5, 'in the middle of a phase the load is held, not lowered (ADR-0014)');
 });
 
+test('[IB-133] after more than two weeks with pain the loads come back one step a week', () => {
+  // Pain every Monday from 14 September on, at 5 kg.
+  const mondays = (n, day = () => sore(5)) => Object.fromEntries(Array.from({ length: n }, (_, i) => [addIsoDays('2026-09-14', 7 * i), day()]));
+  const next = (iso, days, ...rest) => newPhase(iso, { ...ENDED_BASE, ...days, [iso]: fine }, ...rest);
+  assertEq(next('2026-09-28', mondays(2)).suggestedKg, 14.5, 'two weeks: the phase starts');
+  const back = next('2026-10-05', mondays(3));
+  assertEq(back.suggestedKg, 7);
+  assert(/after 21 days with pain: one step a week above your last load/.test(trail(back)), trail(back));
+  assertEq(next('2026-10-05', mondays(3, () => ({ ...sore(5), phase: 'base' }))).suggestedKg, 7, 'also if the next phase starts by then');
+
+  // From there on it is one step above the load of a week earlier, whatever session that was in.
+  const later = { ...mondays(3), '2026-10-02': fine, '2026-10-01': hung(7, 'thu-limit') };
+  assertEq(next('2026-10-05', later).suggestedKg, 7, 'four days later: still the sore Monday');
+  assertEq(next('2026-10-08', later).suggestedKg, 9, 'a week later');
+  // It lasts as long as the pain did, here 18 days, or until a max is tested.
+  const slow = { ...later, '2026-10-08': hung(9, 'thu-limit'), '2026-10-15': hung(9, 'thu-limit') };
+  assertEq([next('2026-10-20', slow), next('2026-10-21', slow)].map(r => r.suggestedKg), [11, 14.5]);
+  assertEq(next('2026-10-05', mondays(3), null, { history: [hangTest('2026-10-03')] }).suggestedKg, 14.5, 'tested since');
+  assertEq(next('2026-10-05', { ...mondays(3), '2026-09-25': fine }).suggestedKg, 14.5, 'a clear answer in between ended the first two weeks');
+  assertEq(next('2026-10-05', mondays(3, () => ({ readiness: { pain: { value: 6 } } }))).suggestedKg, 7, 'the hangs were skipped: one step above the last ones');
+});
+
+test('[IB-133][ADR-0017] a finger-tweak return counts like days with pain, however short it was', () => {
+  // Stopped on Tuesday. On Thursday come the first hangs of their kind in this phase.
+  const days = { ...ENDED_BASE, '2026-09-14': { ...hung(10, 'x'), readiness: { pain: { value: 4 } } }, '2026-09-21': { ...hung(9.5, 'x'), ...fine } };
+  const fingerTweak = { armedAt: '2026-09-15', ceilingPct: 0.85, lastRampIso: '2026-09-15' }, stopped = { ...fingerTweak, stoppedAt: '2026-09-22' };
+  const on = (iso, tweak, more) => newPhase(iso, { ...days, [iso]: fine, ...more }, null, { fingerTweak: tweak });
+  assertEq(on('2026-09-24', null).suggestedKg, 14.5, 'fixture: one sore Monday costs no weeks');
+  const first = on('2026-09-24', stopped);
+  assertEq(first.suggestedKg, 12);
+  assert(/after a finger-tweak return: one step a week above your last load/.test(trail(first)), trail(first));
+  assertEq(on('2026-09-24', { ...fingerTweak, endedAt: '2026-09-22' }).suggestedKg, 12, 'one that has run its course as well');
+  assertEq(on('2026-09-24', stopped, { '2026-09-23': { readiness: { pain: { value: 4 } } }, '2026-09-24': {} }).suggestedKg, 9.5, 'sore again: the last load');
+  assertEq([on('2026-09-30', stopped), on('2026-10-01', stopped)].map(r => r.suggestedKg), [11.5, 14.5], 'as long as the return and the pain before it, here 8 days');
+  assertEq(newPhase('2026-09-24', { ...days, '2026-09-24': fine }, null, { fingerTweak: stopped, history: [hangTest('2026-09-23')] }).suggestedKg, 14.5, 'or until a max is tested');
+});
+
+test('[IB-133] after a cycle with a finger-tweak return the next Build starts in its own range', () => {
+  const inPhase = (phase, day) => ({ ...day, phase }), days = { '2026-07-06': inPhase('build', sore(10)), '2026-07-13': inPhase('build', hung(9.5)), '2026-07-20': inPhase('build', hung(10.5)) };
+  for (const base of ['2026-07-30', '2026-08-13', '2026-08-27', '2026-09-07']) days[base] = inPhase('base', { ...hung(8, 'thu-limit'), ...fine });
+  const fingerTweak = { armedAt: '2026-07-07', ceilingPct: 0.86, lastRampIso: '2026-07-20', stoppedAt: '2026-07-22' };
+  const next = more => newPhase('2026-09-14', { ...days, ...more }, null, { history: [], fingerTweak }).suggestedKg;
+  assertEq(next(), 14.5, 'its loads were those of the return');
+  assertEq(next({ '2026-07-06': inPhase('build', hung(9.5)), '2026-07-05': {} }), 10.5, 'a day before it counts');
+  delete days['2026-07-06'];
+  assertEq(next(), 14.5, 'nothing but the return');
+});
+
 test('[IB-121] a sore day that felt too hard counts: one step back, with or without pain the next time', () => {
   const hard = { '2026-09-14': rated(sore(5), 9.5) };
   assertEq(newPhase('2026-09-21', { ...ENDED_BASE, ...hard, '2026-09-21': fine }).suggestedKg, 3);

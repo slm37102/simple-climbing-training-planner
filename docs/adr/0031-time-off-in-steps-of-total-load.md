@@ -1,6 +1,6 @@
 # Time off costs one step per two weeks, and a Lighter day costs that day only
 
-**Status:** Prepared 2026-12-24, waiting for the athlete's decision. Settles IB-090, IB-127 and IB-129. The sizes are app conventions, unvalidated (KG-B21, KG-C7).
+**Status:** Prepared 2026-12-24, waiting for the athlete's decision. Settles IB-090, IB-127, IB-129 and IB-133. The sizes are app conventions, unvalidated (KG-B21, KG-C7).
 
 ## Context
 
@@ -21,6 +21,10 @@ The unit is [ADR-0023](0023-progression-step-of-total-load.md)'s step: 2.5% of b
 **3. A Lighter day lowers that day's load and no other.** It takes 15% of the added kilos as before, or one step where that is more. The next normal day goes on from the last normal one and repeats its load. A rest-level check-in counts as a Lighter day for whoever trains anyway. Three exceptions: a lighter load that was still too hard does count, a finger that is still sore gets no more than last time ([ADR-0014](0014-monitoring-model.md)), and from the start of a finger-tweak return on every day counts, because that goes step by step ([ADR-0017](0017-finger-tweak-return-state.md)).
 
 **4. After two weeks off the banner offers fewer sets for the first week back.** It is a tick box, ticked, and takes the same cut as an early recovery week ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). It asks because the app can't see climbing that wasn't logged.
+
+**5. After more than two weeks with pain the loads come back one step a week, too** (IB-133). The first check-in without pain starts the phase's loads ([ADR-0014](0014-monitoring-model.md)), so that one sore Monday costs no weeks. After a month that is another matter: with four sore weeks from the first Build Monday on, the hangs went from 10 to 18.5 kg and the pull-ups from 20 to 28 in one session, while the finger guide says 2–5% a week. So from the first check-in with pain to the first without one, more than 14 days count like a break. The most is then one step above the load of a week earlier, for as long as the pain lasted or until a new max is tested.
+
+A **finger-tweak return** counts like days with pain, however short it was. [ADR-0017](0017-finger-tweak-return-state.md) leaves it step by step, but that went by the last session of the same kind. So the first Thursday hangs of a phase, or a new phase, took the full load at once: stopped on a Tuesday after 9.5 kg, 14.5 on the Thursday after. And its loads say nothing about the next cycle. The Build after a cycle with a return starts in the middle of its range instead of where the return was (9 kg instead of 14.5).
 
 | Last load | 1 week off | 2 or 3 | 4 or 5 | 6 | 8 or more | Lighter today |
 |---|---|---|---|---|---|---|
@@ -45,4 +49,4 @@ At 70 kg bodyweight. In brackets what it was, where it differs, at the longest t
 - The number of steps rests on the direction only: loading a finger hard right after a break is a known trigger for injuries, and no study says how much less is right.
 - The first normal day after a Lighter one repeats the last normal load. So a Lighter day still costs a week, as ADR-0023 says.
 
-Pinned by the `[ADR-0031]`, `[IB-090]`, `[IB-127]` and `[IB-129]` cases in `tests/cases/11-loads-taper.js`, `17-deepening-refactors.js` and `05-replan.js`.
+Pinned by the `[ADR-0031]`, `[IB-090]`, `[IB-127]`, `[IB-129]` and `[IB-133]` cases in `tests/cases/11-loads-taper.js`, `17-deepening-refactors.js` and `05-replan.js`.
