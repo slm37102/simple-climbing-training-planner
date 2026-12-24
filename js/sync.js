@@ -39,7 +39,10 @@ const showOffline = () => setStatus(isUnsynced() ? 'offline — not synced yet' 
 // Does this device have something the server has not confirmed? Stored, because the app may be
 // closed before there is a connection again.
 const isUnsynced = () => localStorage.getItem(UNSYNCED_KEY) === '1';
-const setUnsynced = on => { try { localStorage.setItem(UNSYNCED_KEY, on ? '1' : '0'); } catch (_) { /* the storage is full: Storage says so */ } };
+const setUnsynced = on => {
+  if (on === isUnsynced()) return;
+  try { localStorage.setItem(UNSYNCED_KEY, on ? '1' : '0'); } catch (_) { /* the storage is full: Storage says so */ }
+};
 function showSynced() { setUnsynced(false); setStatus('synced ' + new Date().toLocaleTimeString()); }
 
 // Another tab may have changed accounts. What is stored here then belongs to the new one, and must

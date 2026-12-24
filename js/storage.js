@@ -562,9 +562,11 @@ export const Storage = {
   },
 
   // For a tab that hears of a save in another one. If that runs an older version of the app, it wrote
-  // what it has without looking, so what only this tab has goes back in.
+  // what it has without looking, so what only this tab has goes back in. And if it was closed right
+  // after its save, it may not have uploaded it. So the news counts as a change here too.
   hear() {
     const known = stored, news = this.refresh();
+    if (news) emit();
     if (stored === known) return news;
     let lacksSome = true;
     try { lacksSome = this.hasNewsFor(JSON.parse(stored)); } catch (_) { /* not readable, so it lacks all */ }

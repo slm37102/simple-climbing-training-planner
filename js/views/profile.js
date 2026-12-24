@@ -70,7 +70,7 @@ export function renderProfile(root) {
   let benchDraft = null, benchOpened = null;
 
   function isoFirstOfMonth(isoOrNull) {
-    const base = isoOrNull || toLocalISO(new Date());
+    const base = isoOrNull || today();
     return base.slice(0, 7) + '-01';
   }
 
@@ -349,7 +349,7 @@ export function renderProfile(root) {
     const year      = parseInt(monthISO.slice(0, 4), 10);
     const month     = parseInt(monthISO.slice(5, 7), 10); // 1-based
     const monthName = new Date(year, month - 1, 1).toLocaleString('default', { month: 'long' });
-    const todayISO  = toLocalISO(new Date());
+    const todayISO  = today();
 
     const next = formSettings(opts.mode);
     const bandStart = Program.effectiveStart(next), bandEnd = Program.effectiveEnd(next);
@@ -429,7 +429,7 @@ export function renderProfile(root) {
       const v = pickerState.compDate;
       if (v) {
         const start = Program.computeStartFromComp(v, weeks);
-        const diff  = daysBetween(toLocalISO(new Date()), start);
+        const diff  = daysBetween(today(), start);
         const warn  = diff < 0
           ? ` ⚠ cycle started ${-diff} day${diff === -1 ? '' : 's'} ago — early weeks already passed.` : '';
         compHint.textContent = `Cycle: ${start} → ${v} (${weeks} wk).${warn}`;

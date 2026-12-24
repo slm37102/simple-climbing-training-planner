@@ -36,7 +36,7 @@ export function openOnboarding({ onDone } = {}) {
     activeField: 'start',     // which date the calendar edits in start-end mode
     startDate: null,
     endDate: null,
-    calMonth: toLocalISO(new Date()).slice(0, 7) + '-01',
+    calMonth: today().slice(0, 7) + '-01',
     planName: '',
   };
 
@@ -205,7 +205,7 @@ export function openOnboarding({ onDone } = {}) {
     const monthISO = state.calMonth;
     const year  = parseInt(monthISO.slice(0, 4), 10);
     const month = parseInt(monthISO.slice(5, 7), 10);
-    const todayISO = toLocalISO(new Date());
+    const todayISO = today();
     const selected = (state.schedMode === 'end-weeks' || (state.schedMode === 'start-end' && state.activeField === 'end'))
       ? state.endDate : state.startDate;
 

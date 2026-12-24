@@ -364,14 +364,35 @@ test('[IB-108] "Local only" chosen in another tab stops this one too', async () 
   });
 });
 
+// What another tab stores. Prepared before this one's sync starts, which would hear the edit itself.
+let otherTab;
+const withOtherTab = { prepare() { log('2026-12-14', 'shared'); otherTab = JSON.stringify(elsewhere(Storage.raw(), () => log('2026-12-17', 'other tab'))); } };
+
 test('[IB-109] what another tab has saved is news as well when a sync comes across it first', async () => {
-  await phone({ prepare() { log('2026-12-14', 'shared'); } }, async it => {
+  await phone(withOtherTab, async it => {
     await it.synced();
-    localStorage.setItem(KEY, JSON.stringify(elsewhere(Storage.raw(), () => log('2026-12-17', 'other tab'))));
+    localStorage.setItem(KEY, otherTab);
     const before = it.redraws;
     server.write('me', server.read('me'));
     await it.until(() => daysOf(Storage.raw()).length === 2, 'the other tab\'s entry');
     assertEq(it.redraws, before + 1);
+    await it.until(() => serverDays().length === 2, 'and it goes up');
+  });
+});
+
+test('[IB-109] a note saved in another tab that is then closed goes up from this one', async () => {
+  await phone(withOtherTab, async it => {
+    await it.synced();
+    localStorage.setItem(KEY, otherTab);
+    await sleep(60);
+    assertEq(serverDays().length, 1, 'fixture: nobody has uploaded it');
+    assert(Storage.hear(), 'this one hears of it');
+    await it.until(() => serverDays().includes('2026-12-17 other tab'), 'the note on the server');
+    await it.synced();
+    const before = server.transactions;
+    assert(!Storage.hear());
+    await sleep(60);
+    assertEq(server.transactions, before, 'and only once');
   });
 });
 

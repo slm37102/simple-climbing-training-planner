@@ -870,6 +870,15 @@ test('[IB-113] past midnight every tab still shows the evening\'s day, until 4 a
   });
 });
 
+test('[IB-113] past midnight the calendar of the plan form still marks the evening\'s day', () => {
+  onDay('2026-06-16', {}, root => withToday('2026-07-01', () => {
+    renderProfile(root);
+    root.querySelector('[data-action="edit"]').click();
+    const marked = () => [...root.querySelectorAll('.dp-today')].map(cell => cell.textContent.trim());
+    assertEq(marked().includes('1'), false, `1 July has not begun yet: ${marked()}`);
+  }, '00:30'));
+});
+
 test('[IB-113] a tap past midnight, or on a page left open overnight, counts for the day on that page', () => {
   const retest = '2026-06-08', hang = { sessionId: 'mon-retest', exercises: [{ kind: 'test', actual: { kg: 25 } }] };
   for (const time of ['00:20', '08:00']) onDay(retest, { days: { [retest]: hang } }, root => {
