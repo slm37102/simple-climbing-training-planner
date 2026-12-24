@@ -1329,12 +1329,10 @@ function wire(root, date, session, ctx, readinessMult, page = null) {
       const day = Storage.getDay(date) || {};
       if (!wasTrainedPastHangs(day)) {
         const answer = btn.dataset.belayer === 'yes';
-        Storage.setDay(date, {
-          belayer: day.belayer === answer ? null : answer,
-          // An earlier save (a check-in, a hang) stored the name of the session being left.
-          // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
-          ...(day.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) })
-        });
+        // An earlier save (a check-in, a hang) stored the name of the session being left.
+        // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
+        Storage.setDay(date, { belayer: day.belayer === answer ? null : answer },
+          day.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) });
       }
       renderToday(root);
       root.querySelector(`[data-belayer="${btn.dataset.belayer}"]`).focus({ preventScroll: true });

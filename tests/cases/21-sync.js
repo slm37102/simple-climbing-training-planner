@@ -4,6 +4,7 @@
 import { test, assert, assertEq, resetStorage, stubConfirm, withToday } from '../harness.js';
 import { Storage, mergeState } from '../../js/storage.js';
 import { renderToday } from '../../js/views/today.js';
+import { hasEntry, wasTakenBack } from '../../js/exercise-inputs.js';
 import { server } from '../fakes/firebase.js';
 
 const KEY = 'climb-planner:state';
@@ -390,6 +391,13 @@ const seen = day => ({
   warmup: Object.keys(day.warmup || {}).filter(i => day.warmup[i]).join(), results: day.exercises.map(ex => [ex.actual.rpe, ex.actual.reps, ex.notes].filter(v => v != null).join(' ')).join('|').replace(/\|+$/, '')
 });
 
+// What the page shows for each exercise: its name and the effort logged for it.
+const shown = state => {
+  let list;
+  use(state, '22:00', root => { list = [...root.querySelectorAll('[data-ex]')].map((el, i) => `${el.querySelector('.acc-title').textContent.trim()} ${root.querySelector(`#ex-${i}-rpe`)?.value || '–'}`); });
+  return list;
+};
+
 test('[IB-106] logged at the gym without signal, then a check-in and a note at home on the laptop: the day has all of it', () => {
   const start = base();
   const phone = use(start, '18:00', page.set('#ex-0-rpe', '8'), page.set('#ex-0-reps', '3'), page.set('#ex-1-rpe', '7'),
@@ -422,6 +430,47 @@ test('[IB-106] what was taken back stays away, and is not filled in again from t
   assertEq(synced(start, again).sessionNotes, null, 'nor after another entry');
 });
 
+test('[IB-106] a day whose only entry was taken back is not turned back into the day it was, by the copy that still has it', () => {
+  const start = base(), title = state => { let t; use(state, '22:00', root => { t = root.querySelector('.display-title').textContent; }); return t; };
+  // Tuesday's drill, a note on the climbing, and a "Done" before the belayer turned up.
+  const note = text => page.set('textarea[data-ex-notes="1"]', text);
+  const written = use(start, '17:00', note('sore'));
+  assertEq(synced(written, use(written, '18:00', note(''))).exercises[1].notes, null, 'a note');
+  const TUE = '2026-12-08', drill = root => root.querySelector('[data-drill-pill="flagging"]:not([data-drill-slug="warmup"])').click();
+  const chosen = useOn(TUE, start, '17:00', drill), unchosen = useOn(TUE, chosen, '18:00', drill);
+  const skill = state => onlyPlan(state).days[TUE].exercises.find(ex => ex.kind === 'skill').actual;
+  assertEq([skill(chosen).drill, skill(both(chosen, unchosen, skill))], ['flagging', { drill: null, done: false }], 'a drill');
+  const no = page.tap('[data-belayer="no"]'), answered = use(use(written, '18:00', note('')), '19:00', no);
+  assert(title(answered) !== title(written), 'fixture: the answer can be given again');
+  assertEq(title(both(written, answered, title)), title(answered), 'and the answer given after that stays');
+  // What another device logged in the meantime is no reason to lose it.
+  const elsewhereLogged = use(start, '17:30', page.set('#ex-1-rpe', '7'));
+  assertEq(synced(elsewhereLogged, use(written, '18:00', note(''))).exercises[1].actual.rpe, 7);
+});
+
+test('[IB-106] what was taken back stays away with three devices, also when the third has another session that day', () => {
+  const start = base(), note = text => page.set('textarea[data-ex-notes="1"]', text);
+  const written = use(start, '17:00', note('sore')), takenBack = use(written, '18:00', note(''));
+  // The third device has seen neither. It hears of the correction first, and of the note itself after that.
+  for (const acts of [[page.set('#ex-0-rpe', '8')], [page.tap('[data-belayer="no"]'), page.set('#ex-1-rpe', '7')]]) {
+    const third = use(start, '19:00');
+    const logged = acts.reduce((state, act, i) => use(state, `19:0${i}`, act), third);
+    const day = synced(written, both(logged, takenBack, shown));
+    assertEq(day.exercises.map(ex => ex.notes).filter(Boolean), [], `${acts.length} entries on the third device`);
+  }
+});
+
+test('[IB-106] of two results for the same exercise the newer one counts, whichever device has the session', () => {
+  const start = use(base(), '17:00', page.set('#ex-0-rpe', '8')), rpe = (...devices) => synced(...devices).exercises.map(ex => ex.actual.rpe).filter(v => v != null);
+  // The laptop corrects the hang without having heard of the climbing, which keeps the session.
+  const climbed = use(start, '18:00', page.set('#ex-1-rpe', '7'));
+  assertEq(rpe(climbed, use(start, '19:00', page.set('#ex-0-rpe', '9'))), [9, 7]);
+  // The answer about the belayer is later than the correction, but it is no result.
+  const corrected = use(start, '18:00', page.set('#ex-0-rpe', '9')), answered = use(start, '19:00', page.tap('[data-belayer="no"]'));
+  assertEq(rpe(corrected, answered), [9]);
+  assertEq(shown(both(corrected, answered, shown))[1], shown(answered)[1], 'and the answer counts');
+});
+
 test('[IB-106] the two devices show another session that day: the newer one stays, and the results of both', () => {
   const day = (time, sessionId, exercises) => withToday(THU, () => elsewhere(plan, () => Storage.setDay(THU, { exercises }, { sessionId, status: 'partial' })), time);
   const ex = (name, actual, notes) => ({ name, kind: 'x', actual, ...(notes && { notes }) });
@@ -431,13 +480,6 @@ test('[IB-106] the two devices show another session that day: the newer one stay
   const both = synced(bouldering, lead);
   assertEq([both.sessionId, both.exercises], ['lead', [ex('Hangs', { reps: 5, rpe: 8 }), ex('Routes', { rpe: 7 }, 'pumped'), ex('Limit', { rpe: 9 })]]);
 });
-
-// What the page shows for each exercise: its name and the effort logged for it.
-const shown = state => {
-  let list;
-  use(state, '22:00', root => { list = [...root.querySelectorAll('[data-ex]')].map((el, i) => `${el.querySelector('.acc-title').textContent.trim()} ${root.querySelector(`#ex-${i}-rpe`)?.value || '–'}`); });
-  return list;
-};
 
 test('[IB-106] "Belayer today?" goes with the session that was trained, not with a later or earlier answer elsewhere', () => {
   // Without an answer it is a lead week.
@@ -571,24 +613,29 @@ test('[IB-106] 400 random histories: all devices end up the same, and nothing en
   let seed, now, entries;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
   // The session on the page goes by the belayer answer, until more than the hangs is logged (ADR-0027).
-  const logged = day => (day?.exercises || []).filter(ex => Object.keys(ex.actual).length);
+  const logged = day => (day?.exercises || []).filter(ex => Object.values(ex.actual).some(v => v != null));
   const underWay = day => logged(day).some(ex => ex.kind !== 'hangboard');
   const session = day => `session ${day?.belayer ?? null}`;
   const filledIn = iso => {
-    const day = Storage.getDay(iso), exercises = NAMES.map(name => logged(day).find(ex => ex.name === name) || { name, kind: name === 'Hangs' ? 'hangboard' : 'boulder', actual: {} });
+    const day = Storage.getDay(iso), exercises = NAMES.map(name => day?.exercises?.find(ex => ex.name === name) || { name, kind: name === 'Hangs' ? 'hangboard' : 'boulder', actual: {} });
     return { status: 'partial', sessionNotes: '', ...day, ...(!underWay(day) && { sessionId: session(day), exercises }) };
   };
-  const enter = (iso, part, entry) => { Storage.setDay(iso, entry, filledIn(iso)); entries.set(`${iso} ${part}`, now); };
+  const enter = (iso, part, entry, value = now) => { Storage.setDay(iso, entry, filledIn(iso)); entries.set(`${iso} ${part}`, value); };
+  const setResult = (iso, name, actual, value) => enter(iso, 'results', { exercises: filledIn(iso).exercises.map(ex => ex.name === name ? { ...ex, actual: { ...ex.actual, ...actual } } : ex) }, value);
   const read = {
-    results: day => logged(day).flatMap(ex => Object.values(ex.actual)), readiness: day => Object.values(day.readiness), note: day => [day.sessionNotes],
-    // Of the same hang on two devices, the one counts that belongs to a session trained further.
-    hangs: (day, value) => (logged(day).some(ex => ex.kind === 'hangboard') ? [value] : [])
+    // What was emptied stays empty.
+    results: (day, value) => value.emptied ? (value.emptied.every(k => day.exercises.find(ex => ex.name === value.name)?.actual[k] == null) ? [value] : []) : logged(day).flatMap(ex => Object.values(ex.actual)),
+    readiness: day => Object.values(day.readiness), note: day => [day.sessionNotes]
   };
   const acts = [
-    iso => { const { exercises } = filledIn(iso), i = random(3); enter(iso, i || underWay(Storage.getDay(iso)) ? 'results' : 'hangs', { exercises: exercises.map((ex, j) => j === i ? { ...ex, actual: { ...ex.actual, [['kg', 'rpe'][random(2)]]: now } } : ex) }); },
+    iso => setResult(iso, NAMES[random(3)], { [['kg', 'rpe'][random(2)]]: now }),
+    iso => {
+      const had = logged(Storage.getDay(iso)), ex = had[random(had.length)];
+      if (ex) setResult(iso, ex.name, Object.fromEntries(Object.keys(ex.actual).map(k => [k, null])), { name: ex.name, emptied: Object.keys(ex.actual) });
+    },
     iso => enter(iso, 'readiness', { readiness: { ...Storage.getDay(iso)?.readiness, [['sleep', 'soreness'][random(2)]]: now } }),
     iso => enter(iso, 'note', { sessionNotes: now }),
-    iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: [true, false, null][random(3)], ...(day?.exercises && { sessionId: null, exercises: logged(day) }) }); },
+    iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: [true, false, null][random(3)] }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(ex => hasEntry(ex) || wasTakenBack(ex)) }); },
     () => { const key = ['bodyweight', 'maxHang20mm'][random(2)]; Storage.setGlobalBenchmarks({ ...Storage.get().benchmarks, [key]: now }); entries.set(key, now); },
     () => { const [key, part] = [['cycleWeeks', 'schedule'], ['gapAcknowledgedThrough', 'gap']][random(2)]; Storage.setPlanSettings(Storage.activeId(), { [key]: now }); entries.set(part, `${key} ${now}`); }
   ];

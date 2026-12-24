@@ -1,6 +1,6 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
-import { hasEntry, wasTrainedPastHangs } from './exercise-inputs.js';
+import { hasEntry, wasTakenBack, wasTrainedPastHangs } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -254,7 +254,7 @@ function joinTestDay(earlier, later) {
 
 // Keys that only make sense together are one part.
 const PART = {
-  ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer', 'exercises'].map(key => [key, 'session'])),
+  ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer'].map(key => [key, 'session'])),
   ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions'].map(key => [key, 'schedule']))
 };
 const partOf = key => PART[key] ?? key;
@@ -268,9 +268,9 @@ function dateOf(record, key) {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
-// without anybody having entered it.
+// without anybody having entered it. A result also says which session the day has.
 function enter(record, entry, filledIn = {}) {
-  const now = stamp(record.updatedAt), parts = Object.keys(entry).map(partOf);
+  const now = stamp(record.updatedAt), parts = Object.keys(entry).flatMap(key => key === 'exercises' ? ['session', key] : partOf(key));
   const next = { ...record, ...filledIn, ...entry };
   return parts.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(parts.map(part => [part, now])), updatedAt: now }, updatedAt: now } : next;
 }
@@ -279,27 +279,32 @@ function enter(record, entry, filledIn = {}) {
 const changesIn = (record, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) => !same(record[key], value)));
 
 // Merges `theirs` into `own` and returns whether that changed anything. join(newer, older, key)
-// makes one value out of two.
+// makes one value out of two. For the results of a day it also gets the list to put them in.
 function mergeRecord(own, theirs, join = newer => newer) {
-  const updatedAt = newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, at = { updatedAt };
-  // "Belayer today?" can't be answered any more on a day that keeps its session. So an answer from
-  // a device that had not heard of it does not count either, unless "completed" was taken back.
-  const { status } = newer(dateOf(theirs, 'status'), dateOf(own, 'status')) ? theirs : own;
-  const [mineStays, theirsStays] = [own, theirs].map(day => wasTrainedPastHangs({ ...day, status: status === 'completed' && day.status }));
+  const newest = key => newer(dateOf(theirs, key), dateOf(own, key)) ? theirs : own;
+  const results = into => join(newest('exercises').exercises, (newest('exercises') === own ? theirs : own).exercises, 'exercises', into?.exercises);
+  // A day keeps its session once more than the hangs is logged or it is marked as completed
+  // (ADR-0027). So a belayer answer from a device that had not heard of that does not count,
+  // unless it was taken back since.
+  const left = results(), completed = newest('status').status === 'completed';
+  const [mineStays, theirsStays] = [own, theirs].map(day => wasTrainedPastHangs({
+    status: completed && day.status,
+    exercises: left?.filter(ex => day.exercises?.some(e => e.name === ex.name && hasEntry(e)))
+  }));
+  const session = mineStays === theirsStays ? newest('sessionId') : mineStays ? own : theirs;
+  const updatedAt = newest('updatedAt').updatedAt, at = { updatedAt };
   let changed = false, dated = updatedAt !== own.updatedAt;
   for (const key of new Set([...Object.keys(own), ...Object.keys(theirs)])) {
     if (key === 'at' || key === 'updatedAt') continue;
-    const part = partOf(key), mine = dateOf(own, key), other = dateOf(theirs, key);
-    const theirsWins = part === 'session' && mineStays !== theirsStays ? theirsStays : newer(other, mine);
-    const [winner, loser] = theirsWins ? [theirs, own] : [own, theirs];
+    const part = partOf(key), winner = part === 'session' ? session : newest(key), loser = winner === own ? theirs : own;
+    const date = dateOf(winner, key);
+    if (date) at[part] = date;
+    dated ||= date !== dateOf(own, key);
     // What only the other one has fills a gap, but not inside a part whose keys belong together:
-    // the name of a session goes with its session. Results are kept whatever session that is.
-    const value = key in winner || key === 'exercises' ? join(winner[key], loser[key], key)
+    // the name of a session goes with its session.
+    const value = key === 'exercises' ? results(session) : key in winner ? join(winner[key], loser[key], key)
       : part === key ? loser[key] : key in own ? null : undefined;
     if (value !== undefined && !same(own[key], value)) { own[key] = value; changed = true; }
-    const date = theirsWins ? other : mine;
-    if (date) at[part] = date;
-    dated ||= date !== mine;
   }
   if (changed || dated) Object.assign(own, { at, updatedAt });
   return changed;
@@ -310,20 +315,20 @@ const isObject = value => !!value && typeof value === 'object' && !Array.isArray
 // What was never entered in the newer version of something comes from the older one. So the app
 // withdraws an entry of a day with null or false, and never by removing a key or with ''.
 function fillIn(newer, older) {
-  if (newer === undefined || newer === '') return older ?? newer;
+  if (newer === undefined || newer === '') return older === undefined ? newer : older;
   if (!isObject(newer) || !isObject(older)) return newer;
   return Object.fromEntries([...new Set([...Object.keys(newer), ...Object.keys(older)])].map(key => [key, fillIn(newer[key], older[key])]));
 }
 
-function joinDayPart(newer, older, key) {
+function joinDayPart(newer, older, key, session = newer) {
   if (key !== 'exercises') return fillIn(newer, older);
-  // A result stays with the exercise it was logged for. If that is not in the newer version's
-  // session (the day had another one on the other device), it goes to the end.
-  const list = [...(newer || [])], met = new Set();
-  for (const ex of older || []) {
+  // A result stays with the exercise it was logged for. If that is not in the day's session (it
+  // had another one on the other device), it goes to the end.
+  const list = [...(session || [])], met = new Set();
+  for (const ex of (session === newer ? older : newer) || []) {
     let i = list.findIndex((own, i) => own.name === ex.name && !met.has(i));
-    if (i >= 0) list[i] = fillIn(list[i], ex);
-    else if (hasEntry(ex)) i = list.push(ex) - 1;
+    if (i >= 0) list[i] = session === newer ? fillIn(list[i], ex) : fillIn(ex, list[i]);
+    else if (hasEntry(ex) || wasTakenBack(ex)) i = list.push(ex) - 1;
     met.add(i);
   }
   return list;
