@@ -10,7 +10,7 @@ import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
 import { climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
-import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
+import { fingerState, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
 import { guideButton } from './guides.js';
 
 export function renderLog(root) {
@@ -146,7 +146,7 @@ export function renderLog(root) {
       benchmarks: Storage.get().benchmarks,
       dayLog,
       asOfIso,
-      tweakArmed: tweakArmed(asOfIso),
+      ...fingerState(asOfIso),
       ctx: Program.resolveForSettings(activePlan.settings, asOfIso),
       settings: activePlan.settings
     });
@@ -170,7 +170,7 @@ export function renderLog(root) {
       btn.addEventListener('click', () => {
         const key = btn.dataset.logSignalAccept;
         if (Monitoring.acceptNeedsRedFlagScreen(signals[key])) {
-          openRedFlagScreen({ onArmed: renderSignalsPanel });
+          openRedFlagScreen({ onChange: renderSignalsPanel });
           return;
         }
         const patch = Monitoring.acceptSettingsPatch(signals[key], activePlan.settings, asOfIso);

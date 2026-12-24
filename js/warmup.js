@@ -7,7 +7,7 @@ import { WARMUP_DRILLS } from './drills.js';
 // reaching back here and closing a cycle.
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, dayOf } from './dates.js';
-import { armedOn, checkIn } from './tweak-return.js';
+import { armedOn, checkedOn, checkIn } from './tweak-return.js';
 import { liftOf } from './max-tests.js';
 import { Loads } from './loads.js';
 import { dateOf } from './storage.js';
@@ -74,10 +74,12 @@ export const Warmup = {
     const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-') || isGoalDay;
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
-    const hasHangs = !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
+    // With an open red flag any hangs on the page are done already (ADR-0017).
+    const hasHangs = !session.flagged && !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
     const isHangboard = hasHangs && !isClimbing, hangsFirst = hasHangs && isClimbing;
 
-    const steps = [...numbered(TWO_STAGE_WARMUP, 0), { key: 'light', text: LIGHT_NO_HANGS }];
+    const steps = numbered(TWO_STAGE_WARMUP, 0);
+    if (!session.flagged) steps.push({ key: 'light', text: LIGHT_NO_HANGS });
     if (isHangboard) steps.push(...numbered(HANGBOARD_PROGRESSION, 4));
     if (hangsFirst)  steps.push(...HANGBOARD_PROGRESSION.map((text, i) => ({ key: `hang-${i}`, text })));
     if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
@@ -106,8 +108,9 @@ export const Warmup = {
   //   1. The day is the Monday opening a Build run — both blocks of a
   //      double-block cycle qualify (`isBuildRunStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
-  //   3. No finger-tweak return is running, and no pain was logged that day: this is a
-  //      max hang (ADR-0017, ADR-0025). dayLog is the day's stored entry.
+  //   3. No finger-tweak return is running, no red flag is open, the finger wasn't checked that
+  //      day, and no pain was logged: this is a max hang (ADR-0017, ADR-0025). dayLog is the
+  //      day's stored entry.
   //   4. It is not the first day back after a break (ADR-0031), when the hangs are light for a
   //      reason. `days` are the logged ones.
   //
@@ -129,7 +132,7 @@ export const Warmup = {
   // start, so that throw was latent rather than impossible.
   isMicroRetestDue({ ctx, benchmarks, dateISO, dayLog = null, days = [] }) {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
-    if (armedOn(benchmarks, dateISO) || checkIn(dayLog) === 'flare') return false;
+    if ([armedOn, checkedOn].some(is => is(benchmarks, dateISO)) || checkIn(dayLog) === 'flare') return false;
     if (Loads.breakSteps(Loads.daysWithout('maxHang20mm', { days, dateISO, benchmarks }))) return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
@@ -152,6 +155,6 @@ export const Warmup = {
     // ADR-0007: the day before the goal is a full rest, light no-hangs included.
     return session?.sessionId === 'rest-pre-goal'
       ? [...basics, 'No hangboard, no climbing today']
-      : [...basics, 'No hard hangs, no climbing today', LIGHT_NO_HANGS];
+      : [...basics, 'No hard hangs, no climbing today', ...(session?.flagged ? [] : [LIGHT_NO_HANGS])];
   }
 };

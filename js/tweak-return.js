@@ -6,7 +6,10 @@
 // Pure functions of the stored state and the day logs; callers persist what comes
 // back, in `globalBenchmarks.fingerTweak`:
 //
-//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, endedAt?, stoppedAt? }   (dates are ISO days)
+//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, startedAt?, endedAt?, stoppedAt? }
+//
+// These are ISO days. Only `startedAt` is a time: when it was started, or went on, last. It decides
+// between the copies of two devices that sync (ADR-0029).
 //
 // null or absent means not armed, so no schema bump was needed. A return that is over
 // keeps its state, because its days keep their session and the loads go on from there. One
@@ -14,6 +17,15 @@
 // that day's check-in can bring it back. One that was stopped by hand gains `stoppedAt`. It
 // sits with the athlete, not the plan, on purpose: a plan-scoped state would vanish when a
 // new cycle starts mid-tweak and hand full load back to a sore finger.
+//
+// A ticked red flag is a state of its own, in `globalBenchmarks.fingerFlag` (IB-045):
+//
+//   { flaggedAt, startedAt, checkedAt? }
+//
+// From the day it was ticked until the finger has been checked, the plan has no finger
+// training, and a return that was running takes no step. It is apart from the return because
+// each has its own date when two devices sync (ADR-0029): a check-in on the one that has not
+// heard of the flag can't hide it.
 //
 // The starting ceiling and where it ends are hang bands, so program.js owns them
 // (TWEAK_START_PCT / tweakExitPct) and callers pass them in. This module must not
@@ -30,17 +42,46 @@ const RAMP_DAYS = 7;
 
 const roundPct = p => Math.round(p * 100) / 100; // keeps 0.85 + 7 × 0.01 equal to 0.92
 
-export function arm(dateISO, startPct) {
-  return { armedAt: dateISO, ceilingPct: startPct, lastRampIso: dateISO, redFlagsAckAt: dateISO };
+// Starts a return. One that is running (`running`) starts again, and its days so far stay in it.
+export function arm(dateISO, startPct, running = null) {
+  return { armedAt: running?.armedAt ?? dateISO, ceilingPct: startPct, lastRampIso: dateISO, redFlagsAckAt: dateISO };
+}
+
+// Goes on under the cap it had, once the finger has been checked. The next step counts from that day.
+export function resume(state, dateISO) {
+  return { ...state, lastRampIso: dateISO, redFlagsAckAt: dateISO };
+}
+
+// The day it started, or the last day it started again or went on.
+const startedOn = state => state.redFlagsAckAt ?? state.armedAt;
+
+// The day a red flag was ticked, for as long as the finger has not been checked, or null.
+export function openFlag(benchmarks) {
+  const { flaggedAt, checkedAt } = benchmarks?.fingerFlag ?? {};
+  return checkedAt ? null : flaggedAt ?? null;
+}
+
+// Has it begun by that date? Today is in it, even if it began "tomorrow", on another device in another
+// time zone (IB-156).
+const hasBegun = (from, dateISO) => !!from && (dateISO >= from || dateISO >= today());
+
+// Was a red flag open on that date? The days until the check-up keep the sessions they had.
+export function flaggedOn(benchmarks, dateISO) {
+  const { flaggedAt, checkedAt } = benchmarks?.fingerFlag ?? {};
+  return hasBegun(flaggedAt, dateISO) && !hasBegun(checkedAt, dateISO);
+}
+
+// On the day that a finger was checked it can hang again, but a max test waits for another day.
+export function checkedOn(benchmarks, dateISO) {
+  const { checkedAt } = benchmarks?.fingerFlag ?? {};
+  return hasBegun(checkedAt, dateISO) && checkedAt >= dateISO;
 }
 
 // The armed state on a date, or null. Days outside the return keep the session that was
-// really prescribed then. But today is in it, even if it began "tomorrow", on another device in
-// another time zone (IB-156).
+// really prescribed then.
 export function armedOn(benchmarks, dateISO) {
   const state = benchmarks?.fingerTweak;
-  const hasBegun = from => !!from && (dateISO >= from || dateISO >= today());
-  return hasBegun(state?.armedAt) && !hasBegun(state.endedAt ?? state.stoppedAt) ? state : null;
+  return hasBegun(state?.armedAt, dateISO) && !hasBegun(state.endedAt ?? state.stoppedAt, dateISO) ? state : null;
 }
 
 // A share of total system load → added kg on the 20 mm edge (ADR-0013), rounded DOWN
@@ -92,32 +133,33 @@ export function progress(state, { days, asOfIso, exitPct }) {
   let flareIso = null;
   for (const [iso, day] of days || []) {
     // Pain on the day the return started is why it started, not a setback in it.
-    if (iso <= state.armedAt || iso < since || iso > asOfIso) continue;
+    if (iso <= startedOn(state) || iso < since || iso > asOfIso) continue;
     if (iso > (flareIso || '') && checkIn(day) === 'flare') flareIso = iso;
   }
   const next = roundPct(state.ceilingPct + RAMP_PCT);
   const nextPct = next >= exitPct ? null : next;
   // Peak → Taper lowers the band. A ceiling already level with it has nothing left to
-  // cap, so there is no week to wait out, only pain to be clear of.
+  // cap, so there is no week to wait out, only pain to be clear of. After a check-up there is one.
   let nextIso = addDays(flareIso || since, RAMP_DAYS);
-  if (!flareIso && state.ceilingPct >= exitPct) nextIso = asOfIso;
+  if (!flareIso && since !== startedOn(state) && state.ceilingPct >= exitPct) nextIso = asOfIso;
   if (asOfIso >= nextIso) return { status: 'log-pain', nextIso, flareIso: null, nextPct };
   return { status: flareIso ? 'held' : 'waiting', nextIso, flareIso, nextPct };
 }
 
 // The state after today's check-in: one step up, finished (`endedAt`), or unchanged.
-// Silence never moves it up — missing data must not argue for more load.
-export function advance(state, { days, asOfIso, exitPct }) {
+// Silence never moves it up — missing data must not argue for more load. Neither does anything
+// while a red flag is open.
+export function advance(state, { days, asOfIso, exitPct, flagged = false }) {
   const answers = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => checkIn(day));
   if (answers.includes('flare')) {
     // A corrected mis-tap: this day's "clear" check-in earned a step it should not have.
     // If that step finished the return, it is running again. The day the return starts
     // carries the same date but has no step to undo.
-    if (state.lastRampIso !== asOfIso || state.armedAt === asOfIso) return state;
+    if (state.lastRampIso !== asOfIso || startedOn(state) === asOfIso) return state;
     const { endedAt, ...running } = state;
     return { ...running, ceilingPct: roundPct(state.ceilingPct - RAMP_PCT), lastRampIso: addDays(asOfIso, -RAMP_DAYS) };
   }
-  if (state.endedAt || !answers.includes('clear')) return state;
+  if (state.endedAt || flagged || !answers.includes('clear')) return state;
   const { status, nextPct } = progress(state, { days, asOfIso, exitPct });
   if (status !== 'log-pain') return state;
   const stepped = { ...state, ceilingPct: roundPct(state.ceilingPct + RAMP_PCT), lastRampIso: asOfIso };
@@ -127,4 +169,4 @@ export function advance(state, { days, asOfIso, exitPct }) {
 // Stopped by hand. From this day on it is no longer armed.
 export function stop(state, dateISO) { return { ...state, stoppedAt: dateISO }; }
 
-export const TweakReturn = { arm, armedOn, ceilingKg, progress, advance, stop };
+export const TweakReturn = { arm, resume, openFlag, flaggedOn, armedOn, ceilingKg, progress, advance, stop };

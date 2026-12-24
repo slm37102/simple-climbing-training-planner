@@ -10,9 +10,9 @@
 //                               unless it is a max test, whose number is the result.
 // kind === 'antagonist-block' → no inputs at all (composite item; uses notes).
 // kind === 'climbs'           → none of these fields: two grades, kept beside the maxes (climbs.js).
-// kind === 'switched-off'     → holds the place of an exercise that is off, because of the
-//                               finger-tweak return (ADR-0017) or, for a max test, a pain
-//                               check-in (ADR-0025); nothing to log.
+// kind === 'switched-off'     → holds the place of an exercise that is off, because of a
+//                               finger-tweak return or an open red flag (ADR-0017) or, for a
+//                               max test, a pain check-in (ADR-0025); nothing to log.
 
 import { liftOf } from './max-tests.js';
 

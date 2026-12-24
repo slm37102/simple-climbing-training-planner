@@ -822,6 +822,77 @@ test('[IB-106] a finger-tweak return started without signal is not ended by a ne
   assertEq([globalBenchmarks.bodyweight, globalBenchmarks.fingerTweak], [71, { armedAt: THU, ceilingPct: 30 }]);
 });
 
+test('[IB-045] a red flag ticked on one device shows on the other one, until it says there that the finger has been checked', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click(), state = all => { const { startedAt, ...flag } = all.globalBenchmarks.fingerFlag ?? {}; return flag; };
+  const shows = (all, time) => { let found; use(all, time, root => { found = !!root.querySelector('[data-red-flag]'); }); return found; };
+  const start = base();
+  const phone = use(start, '18:00', page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]'));
+  const laptop = withToday(THU, () => elsewhere(start, () => Storage.setGlobalBenchmarks({ bodyweight: 71 })), '19:00');
+  const synced = both(phone, laptop, state);
+  assertEq([state(synced), shows(synced, '20:00')], [{ flaggedAt: THU }, true], 'the later bodyweight says nothing about the finger');
+  const checked = use(synced, '21:00', page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]'));
+  assertEq([state(both(phone, checked, state)), shows(both(phone, checked, state), '22:00')], [{ flaggedAt: THU, checkedAt: THU }, false], 'the older copy does not bring it back');
+});
+
+test('[IB-045] a red flag ticked without signal stays when the other device ends the return after it', () => {
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-11-02', ceilingPct: 0.92 } }));
+  const phone = at(start, '18:00', () => Storage.setGlobalBenchmarks({ fingerFlag: { flaggedAt: THU } }));
+  const laptop = at(start, '19:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-11-02', ceilingPct: 0.92, endedAt: THU } }));
+  const { globalBenchmarks } = both(phone, laptop, ({ globalBenchmarks: { fingerFlag, fingerTweak } }) => [fingerFlag, fingerTweak]);
+  assertEq([globalBenchmarks.fingerFlag, globalBenchmarks.fingerTweak.endedAt], [{ flaggedAt: THU }, THU]);
+});
+
+test('[IB-045] a return that was started again without signal is not ended by a check-in on the device that had not heard of it', () => {
+  const tweak = { armedAt: '2026-11-02', ceilingPct: 0.91, lastRampIso: '2026-11-23', redFlagsAckAt: '2026-11-02', crimpAt: '2026-11-30' };
+  const again = { armedAt: tweak.armedAt, ceilingPct: 0.85, lastRampIso: THU, redFlagsAckAt: THU }, tweakOf = state => state.globalBenchmarks.fingerTweak;
+  const known = () => Storage.setGlobalBenchmarks({ fingerTweak: tweak });
+  // Once with a clock that was days ahead when the first of them was saved: then what comes next has the same date on both.
+  for (const start of [at(base(), '10:00', known), withToday('2026-12-13', () => elsewhere(base(), known))]) {
+    const phone = at(start, '18:00', () => Storage.setGlobalBenchmarks({ fingerTweak: again }));
+    const laptop = at(start, '19:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { ...tweak, endedAt: '2026-12-11' } }));
+    const synced = both(phone, laptop, tweakOf);
+    assertEq(tweakOf(synced), again);
+    // An older version of the app goes by the dates alone. It must agree, or the two would send it back and forth.
+    const { at: dates } = synced.globalBenchmarks;
+    assert(dates.fingerTweak > laptop.globalBenchmarks.at.fingerTweak && dates.updatedAt >= dates.fingerTweak, JSON.stringify([dates, laptop.globalBenchmarks.at]));
+    assertEq([mergeState(clone(synced), clone(laptop)), tweakOf(both(synced, laptop, tweakOf)), tweakOf(both(synced, phone, tweakOf))], [false, again, again], 'and that settles it');
+    // What comes after the restart counts by its date again.
+    const stopped = at(synced, '20:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { ...again, stoppedAt: THU } }));
+    assertEq(tweakOf(both(stopped, synced, tweakOf)).stoppedAt, THU);
+  }
+});
+
+test('[IB-045] a return that an older version of the app started again on the same day is not lost to the first start', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click(), start = [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')];
+  const stop = [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')], stoppedAt = state => state.globalBenchmarks.fingerTweak.stoppedAt ?? null;
+  const stopped = use(use(base(), '08:00', ...start), '09:00', ...stop);
+  // It stores only the day of a start.
+  const older = at(stopped, '19:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 0.85, lastRampIso: THU, redFlagsAckAt: THU } }));
+  const synced = both(older, stopped, stoppedAt);
+  assertEq([stoppedAt(stopped), stoppedAt(synced)], [THU, null], 'it runs');
+  const again = use(use(synced, '20:00', ...stop), '21:00', ...start);
+  assertEq(stoppedAt(both(again, use(synced, '20:30', ...stop), stoppedAt)), null, 'and a start of this version after that one counts');
+});
+
+test('[IB-045] the last start counts, also after one that a wrong clock dated ahead, and a new red flag is not closed by the answer to an older one', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click();
+  const start = [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')], checked = [page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]')];
+  const stop = [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')];
+  const flag = [page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]')];
+  const [tweakOf, flagOf] = ['fingerTweak', 'fingerFlag'].map(key => state => { const { armedAt, flaggedAt, checkedAt } = state.globalBenchmarks[key]; return [armedAt ?? flaggedAt, checkedAt ?? null]; });
+  const ahead = useOn('2026-12-17', base(), '10:00', ...start);
+  assertEq(tweakOf(both(use(ahead, '18:00', ...stop, ...start), ahead, tweakOf)), [THU, null], 'a return');
+  const flagged = useOn('2026-12-17', base(), '10:00', ...flag), again = use(use(flagged, '17:00', ...checked), '18:00', ...flag);
+  assertEq(flagOf(both(again, flagged, flagOf)), [THU, null], 'a red flag');
+  // The phone has no signal: checked on Wednesday, ticked again on Thursday. The laptop only knows Monday's.
+  const monday = useOn('2026-12-07', base(), '18:00', ...flag), phone = use(useOn('2026-12-09', monday, '18:00', ...checked), '18:00', ...flag);
+  assertEq(flagOf(both(phone, useOn('2026-12-11', monday, '18:00', ...checked), flagOf)), [THU, null], 'a new one');
+  // A return that goes on after a check-up has started again. The laptop stops it as it was.
+  const running = useOn('2026-12-07', base(), '18:00', ...start), worse = [page.tap('[data-tweak-worse]'), ...flag.slice(1)], stoppedAt = state => state.globalBenchmarks.fingerTweak.stoppedAt ?? null;
+  const stopped = useOn('2026-12-11', running, '18:00', ...stop);
+  assertEq([stoppedAt(stopped), stoppedAt(both(use(running, '18:00', ...worse, ...checked), stopped, stoppedAt))], ['2026-12-11', null], 'going on');
+});
+
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
   const FRI = '2026-12-11', tick = on => root => { const box = root.querySelector('[data-rest-check="0"]'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); };
   const start = useOn(FRI, at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 30 } })), '08:00', tick(true));
