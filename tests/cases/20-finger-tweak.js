@@ -544,13 +544,119 @@ test('[IB-014] Today: any red flag refuses to arm and says to stop loading and g
   onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) } }, root => {
     root.querySelector('[data-signal-accept="painCheckIn"]').click();
     screenEl().querySelector('[data-tweak-flagged]').click();
-    assertEq(tweakState(), null);
+    assertEq(tweakState()?.armedAt, undefined);
     assert(/stop loading/i.test(screenEl().textContent) && /evaluated/i.test(screenEl().textContent));
     assert(!screenEl().querySelector('[data-tweak-none]'), 'no way to arm from the refusal');
     screenEl().querySelector('[data-close]').click();
     assert(!screenEl());
-    assertEq(tweakState(), null);
-    assert(root.querySelector('[data-signal-accept="painCheckIn"]'), 'the warning is not dismissed by refusing');
+    assertEq(tweakState()?.armedAt, undefined);
+    assert(root.querySelector('[data-signal-banner="painCheckIn"]'), 'the warning is not dismissed by refusing');
+  });
+});
+
+// ─── IB-045: a red flag that was ticked stays on Today until the finger has been checked ───
+
+const FLAGGED = { ...BM, fingerTweak: { flaggedAt: BUILD_MON } };
+const reminder = root => root.querySelector('[data-red-flag]');
+
+test('[IB-045] Today: a ticked red flag stays as one red reminder with one button, and is kept before the screen is closed', () => {
+  for (const [iso, from] of [[BUILD_MON, '[data-signal-accept="painCheckIn"]'], ['2026-06-19', '[data-tweak-start]']]) onDay(iso, { days: iso === BUILD_MON ? { [iso]: pain(7) } : {} }, root => {
+    assert(!reminder(root), 'fixture');
+    root.querySelector(from).click();
+    screenEl().querySelector('[data-tweak-flagged]').click();
+    assertEq(tweakState(), { flaggedAt: iso }, 'the back gesture closes the screen without another tap');
+    assert(/Today/.test(screenEl().textContent), 'the screen says where the reminder is');
+    screenEl().dispatchEvent(new Event('cancel', { cancelable: true }));
+    assertEq(root.querySelectorAll('[data-red-flag]').length, 1);
+    assert(reminder(root).classList.contains('major'), 'red');
+    assertEq(reminder(root).querySelectorAll('button').length, 1);
+    const text = reminder(root).textContent;
+    assert(text.includes(iso === BUILD_MON ? 'Mon 15 Jun' : 'Fri 19 Jun') && /hangs, campus and hard crimping/.test(text), text);
+    assert(!root.querySelector('[data-tweak-start], [data-signal-accept="painCheckIn"]'), 'and nothing on the page offers a return now');
+  });
+});
+
+test('[IB-045] Today: the reminder is on every kind of page, also weeks later, but not on another day\'s page', () => {
+  const pages = { '2026-06-16': 'a light Tuesday', '2026-06-17': 'a rest day', '2026-06-18': 'a Thursday', '2026-07-25': 'the day before the goal', '2026-07-29': 'the retest after the goal', '2026-08-20': 'a cycle that is over', '2026-04-20': 'before the cycle' };
+  for (const [iso, page] of Object.entries(pages)) onDay(iso, { benchmarks: FLAGGED }, root => assertEq(root.querySelectorAll('[data-red-flag]').length, 1, page));
+  onDay(BUILD_MON, { benchmarks: FLAGGED, settings: { startDate: null } }, root => assert(/Set up your cycle/.test(root.textContent) && reminder(root), 'a plan without a date'));
+  onDay(BUILD_MON, { benchmarks: FLAGGED }, root => {
+    setSelectedDate('2026-06-18');
+    renderToday(root);
+    assert(!reminder(root), 'like the other banners');
+  });
+});
+
+test('[IB-045] a red flag starts no return and changes nothing in the plan, and a return that is over stays on record', () => {
+  for (const iso of Program.planDays(planOf().settings)) assertEq(Program.build(planOf(), iso, FLAGGED), Program.build(planOf(), iso, BM), iso);
+  assertEq(chain(FLAGGED), chain(BM));
+  const over = armedBm({ endedAt: '2026-06-01' }).fingerTweak;
+  assertEq(TweakReturn.flag(over, BUILD_MON), { ...over, flaggedAt: BUILD_MON }, 'the days of that return keep their sessions');
+  assertEq(TweakReturn.unflag(TweakReturn.flag(over, BUILD_MON)), over);
+  assertEq(TweakReturn.unflag(TweakReturn.flag(null, BUILD_MON)), null);
+  assertEq(TweakReturn.unflag(null), null, 'answered on the other device while this screen was open');
+});
+
+test('[IB-045] Today: "It has been checked" offers the return, and only an answer takes the reminder away', () => {
+  const later = '2026-06-25', open = root => reminder(root).querySelector('button').click();
+  onDay(later, { benchmarks: FLAGGED }, root => {
+    open(root);
+    assert(screenEl().querySelector('.wizard-foot').inert, 'the second half of a double tap answers nothing');
+    assert(!screenEl().querySelector('.tweak-flags'), 'not the list again: a pop that was felt stays a yes');
+    assert(/checked the finger/.test(screenEl().textContent) && /85%/.test(screenEl().textContent), screenEl().textContent);
+    screenEl().querySelector('.wizard-top [data-close]').click();
+    assertEq([tweakState(), !!reminder(root)], [{ flaggedAt: BUILD_MON }, true], 'Cancel');
+    open(root);
+    screenEl().dispatchEvent(new Event('cancel', { cancelable: true }));
+    assertEq([tweakState(), !!reminder(root)], [{ flaggedAt: BUILD_MON }, true], 'Escape');
+    open(root);
+    screenEl().querySelector('[data-tweak-unflag]').click();
+    assertEq([tweakState(), !!reminder(root), !!screenEl()], [null, false, false], 'no return needed');
+    assert(root.querySelector('[data-tweak-start]'), 'and one can be started by hand again');
+  });
+  onDay(later, { benchmarks: FLAGGED }, root => {
+    open(root);
+    screenEl().querySelector('[data-tweak-none]').click();
+    assertEq(tweakState(), TweakReturn.arm(later, 0.85));
+    assert(!reminder(root) && root.querySelector('[data-tweak-card]'), 'the return took its place');
+  });
+});
+
+test('[IB-045] while a red flag is open, no other advice offers a return or asks for a max hang', () => {
+  const tooHard = kg => ({ exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', rpeRange: [8, 9], actual: { kg, rpe: 9.5 } }] });
+  const days = { '2026-06-01': tooHard(6), '2026-06-08': tooHard(6), [BUILD_MON]: pain(7) };
+  const advice = (benchmarks, render, sel) => { let el; onDay(BUILD_MON, { benchmarks, days, render }, root => { el = ['painCheckIn', 'rpeDrift'].map(key => root.querySelector(sel(key)).cloneNode(true)); }); return el; };
+  for (const [render, sel, accept] of [[renderToday, key => `[data-signal-banner="${key}"]`, '[data-signal-accept]'], [renderLog, key => `[data-log-signal="${key}"]`, '[data-log-signal-accept]']]) {
+    assert(advice(BM, render, sel)[0].querySelector(accept), 'fixture: red pain offers one');
+    const [red, drift] = advice(FLAGGED, render, sel);
+    assert(!red.querySelector(accept) && red.querySelector('[data-guide]') && /skipping today/.test(red.textContent), 'the pain advice stays, with the guide');
+    assert(/no max test/i.test(drift.textContent), drift.textContent);
+  }
+  const quiet = Monitoring.activeSignals({ days: Object.entries(days).slice(0, 2), benchmarkHistory: [], dayLog: {}, asOfIso: A, flagged: true });
+  assert(/no max test/i.test(quiet.rpeDrift.action), 'also without pain today');
+});
+
+test('[IB-045] Log: a red flag ticked there takes the offer away at once', () => {
+  onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) }, render: renderLog }, root => {
+    root.querySelector('[data-log-signal-accept="painCheckIn"]').click();
+    screenEl().querySelector('[data-tweak-flagged]').click();
+    screenEl().querySelector('[data-close]').click();
+    assertEq(tweakState(), { flaggedAt: BUILD_MON });
+    assert(root.querySelector('[data-log-signal="painCheckIn"]') && !root.querySelector('[data-log-signal-accept]'));
+  });
+});
+
+test('[IB-045] a finger that goes on the day a return finished: the page says stop, not that normal hangs are back', () => {
+  const finished = armedBm({ ceilingPct: 0.92, lastRampIso: BUILD_MON, endedAt: BUILD_MON });
+  onDay(BUILD_MON, { benchmarks: finished, days: { [BUILD_MON]: pain(1) } }, root => {
+    assert(/hangs, campus and max-hang tests are back/.test(root.querySelector('[data-tweak-card]').textContent), 'fixture');
+    root.querySelector('[data-tweak-start]').click();
+    screenEl().querySelector('[data-tweak-flagged]').click();
+    screenEl().querySelector('[data-close]').click();
+    assert(reminder(root) && !root.querySelector('[data-tweak-card]'));
+    assertEq(tweakState(), { ...finished.fingerTweak, flaggedAt: BUILD_MON });
+    root.querySelector('button[data-pain-pill][data-val="7"]').click();
+    assert(tweakState().ceilingPct === 0.91 && !tweakState().endedAt && reminder(root), 'the pain brings the cap back, and the reminder stays');
   });
 });
 
@@ -592,7 +698,7 @@ test('[IB-112] Today: "Read the guide" opens the guide over the page, with every
     screenEl().querySelector('[data-tweak-flagged]').click();
     screenEl().querySelector('[data-guide]').click();
     assert(guideEl().open, 'also from the advice to stop');
-    assertEq(tweakState(), null);
+    assertEq(tweakState(), { flaggedAt: BUILD_MON });
   });
 });
 

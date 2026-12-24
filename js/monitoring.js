@@ -173,13 +173,14 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   return null; // green — no flag
 }
 
-// Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarkHistory, climbs, todayPain, asOfIso, tweakArmed = false }) {
+// Aggregate entry point: everything a caller needs in one call. flagged: a finger with a red
+// flag has to be checked first (ADR-0017), so nothing here may offer a return or ask for a max.
+export function computeSignals({ days, benchmarkHistory, climbs, todayPain, asOfIso, tweakArmed = false, flagged = false }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: !!painCheckInSignal(todayPain) }),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: flagged || !!painCheckInSignal(todayPain) }),
     retestPlateau: retestTrajectorySignal(benchmarkHistory, climbs),
-    painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
+    painCheckIn: painCheckInSignal(todayPain, { tweakArmed: tweakArmed || flagged })
   };
 }
 
@@ -194,9 +195,9 @@ export function computeSignals({ days, benchmarkHistory, climbs, todayPain, asOf
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
 // painOnly: see isPainOnly.
-export function activeSignals({ days, benchmarkHistory, climbs, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
+export function activeSignals({ days, benchmarkHistory, climbs, dayLog, asOfIso, tweakArmed = false, flagged = false, painOnly = false }) {
   const dismissed = dayLog?.dismissedSignals || {};
-  const raw = computeSignals({ days, benchmarkHistory, climbs, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
+  const raw = computeSignals({ days, benchmarkHistory, climbs, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, flagged });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }

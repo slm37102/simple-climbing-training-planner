@@ -56,6 +56,8 @@ Cross-source **CONVENTION** (clinical-exam consensus). Any of the following mean
 - [ ] Pain that **limits range of motion**, pain **at rest**, or a noticeable **loss of force**
 - [ ] **Sharp pain persisting beyond 1–2 weeks**, recurring swelling, nerve symptoms, or mechanical locking/catching
 
+In the app, ticking one of these starts no return. Today then keeps a red reminder until you tap that the finger has been checked.
+
 This is exactly where the tweak zone hands off to the diagnosed-injury literature (Schöffl grading, imaging, staged rehab timelines of 6+ weeks) — that territory is out of this guide's scope by design.
 
 ---

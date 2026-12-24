@@ -19,6 +19,7 @@ const FINGER_TWEAK = `
   <p>For a finger that got sore, not for an injured one. This is not medical advice.</p>
   <h2>Stop and have it checked if</h2>
   <ul class="tweak-flags">${RED_FLAGS.map(flag => `<li>${flag}</li>`).join('')}</ul>
+  <p>Tick one of them when the app asks, and Today reminds you until the finger has been checked.</p>
   <h2>Can you load it today?</h2>
   <p>Rate the pain from 0 to 10 while you climb, afterwards and the next morning.</p>
   <ul>

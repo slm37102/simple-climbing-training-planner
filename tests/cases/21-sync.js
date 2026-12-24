@@ -761,6 +761,18 @@ test('[IB-106] a finger-tweak return started without signal is not ended by a ne
   assertEq([globalBenchmarks.bodyweight, globalBenchmarks.fingerTweak], [71, { armedAt: THU, ceilingPct: 30 }]);
 });
 
+test('[IB-045] a red flag ticked on one device shows on the other one, until it says there that the finger has been checked', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click(), state = all => all.globalBenchmarks.fingerTweak ?? null;
+  const shows = (all, time) => { let found; use(all, time, root => { found = !!root.querySelector('[data-red-flag]'); }); return found; };
+  const start = base();
+  const phone = use(start, '18:00', page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]'));
+  const laptop = withToday(THU, () => elsewhere(start, () => Storage.setGlobalBenchmarks({ bodyweight: 71 })), '19:00');
+  const synced = both(phone, laptop, state);
+  assertEq([state(synced), shows(synced, '20:00')], [{ flaggedAt: THU }, true], 'the later bodyweight says nothing about the finger');
+  const checked = use(synced, '21:00', page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-unflag]'));
+  assertEq([state(both(phone, checked, state)), shows(both(phone, checked, state), '22:00')], [null, false], 'the older copy does not bring it back');
+});
+
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
   const FRI = '2026-12-11', tick = on => root => { const box = root.querySelector('[data-rest-check="0"]'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); };
   const start = useOn(FRI, at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 30 } })), '08:00', tick(true));

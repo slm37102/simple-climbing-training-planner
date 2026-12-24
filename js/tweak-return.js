@@ -15,6 +15,10 @@
 // sits with the athlete, not the plan, on purpose: a plan-scoped state would vanish when a
 // new cycle starts mid-tweak and hand full load back to a sore finger.
 //
+// `flaggedAt` can be there too, on its own or beside a return that is over: the day a red
+// flag was ticked, so that no return started. Today reminds the athlete until the finger
+// has been checked (IB-045). It changes nothing in the plan.
+//
 // The starting ceiling and where it ends are hang bands, so program.js owns them
 // (TWEAK_START_PCT / tweakExitPct) and callers pass them in. This module must not
 // import program.js: program.js imports it.
@@ -32,6 +36,15 @@ const roundPct = p => Math.round(p * 100) / 100; // keeps 0.85 + 7 × 0.01 equal
 
 export function arm(dateISO, startPct) {
   return { armedAt: dateISO, ceilingPct: startPct, lastRampIso: dateISO, redFlagsAckAt: dateISO };
+}
+
+export const flag = (state, dateISO) => ({ ...state, flaggedAt: dateISO });
+
+// The finger has been checked. A return that is over stays, because its days keep the
+// sessions they had. Null in: the other device got the answer first.
+export function unflag(state) {
+  const { flaggedAt, ...rest } = state ?? {};
+  return rest.armedAt ? rest : null;
 }
 
 // The armed state on a date, or null. Days outside the return keep the session that was
@@ -107,4 +120,4 @@ export function advance(state, { days, asOfIso, exitPct }) {
 // Stopped by hand. From this day on it is no longer armed.
 export function stop(state, dateISO) { return { ...state, stoppedAt: dateISO }; }
 
-export const TweakReturn = { arm, armedOn, ceilingKg, progress, advance, stop };
+export const TweakReturn = { arm, flag, unflag, armedOn, ceilingKg, progress, advance, stop };

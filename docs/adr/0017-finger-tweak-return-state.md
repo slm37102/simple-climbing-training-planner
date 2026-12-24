@@ -209,6 +209,18 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 
 [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) gives Base and Build a second hard fingerboard day, on Thursday. A return switches it off in place, like campus, so a sore finger has one hard hang day a week. §2 still holds for the sessions that stay: none of them loses a set. The light no-hangs stay as well, with their "stop if it hurts". The density guard still counts that Thursday, so a sport-focus Saturday doesn't get its volume back for being injured, which is why the pass runs last (§4).
 
+## Addendum (2026-12-24) — A ticked red flag stays on Today (IB-045)
+
+The refusal screen used to be the end of it: once closed, nothing was kept, and the next hang day showed its normal session without a word. The risky day is the one when the finger feels better and the plan says "hang".
+
+The tick is now saved, as the day in `flaggedAt` in `globalBenchmarks.fingerTweak`: on its own, or beside a return that is over. It is saved at the tap, not when the screen closes, and reaches the other device like the rest of that entry ([ADR-0029](0029-sync-merges-before-it-writes.md)). While it is there:
+
+- **Today opens with one red reminder**, on every kind of day, with one button: "It has been checked".
+- **That button opens its own screen.** It doesn't ask the list again, because a pop that was felt stays a yes. It says to start a return only if whoever checked the finger allows loading, and that their own plan goes first. "Start a return" and "No return needed" both take the reminder away. Cancel keeps it.
+- **Nothing else offers a return**, and the effort-drift advice asks for no max test. The pain advice stays, with the guide instead of the start button.
+
+The plan itself doesn't change, and the refusal screen says so. Taking hangs, campus and hard bouldering out until the check-up was considered and not picked: the app would need a plan without fingers for it. The reminder has no end date, because only a check-up can answer it.
+
 ## Sources
 
 - [`return-from-tweak.md`](../return-from-tweak.md) — §1 pain gate (Silbernagel, EXTRAPOLATION), §2 grip mechanism (**VALIDATED**) and ladder (CONVENTION), §3 reload ramp (CONVENTION), §4 red flags. Evidence mapping: [`research/return-from-tweak-evidence.md`](../research/return-from-tweak-evidence.md).
