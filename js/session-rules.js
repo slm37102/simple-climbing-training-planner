@@ -11,9 +11,10 @@ import { liftOf, lastTested, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 import { buildPhasePattern, hardPhasePos, Cycle } from './cycle.js';
 import {
-  REPEATER_SETS_TWO_GRIPS, THURSDAY_HANG_LABEL, isThursdayHang, CORE_PROGRESS, STYLE_OPPOSITES, attachStyleNote,
-  buildMonHangboard, SIXTY_SIXTY_EXERCISE, UNTIL_YOU_FALL, buildThuMain, withThursdayHang, HANG_TEST_WITH_MARGIN,
-  PULLUP_TEST_WITH_MARGIN, optionalTest, CLIMBS, LIGHT_DAY
+  REPEATER_SETS_TWO_GRIPS, BASE_REPEATERS, HANGBOARD, THURSDAY_HANG_LABEL, isThursdayHang, CORE_PROGRESS,
+  STYLE_OPPOSITES, attachStyleNote, buildMonHangboard, SIXTY_SIXTY_EXERCISE, UNTIL_YOU_FALL, doneOf,
+  buildThuMain, withThursdayHang, HANG_TEST_WITH_MARGIN, PULLUP_TEST_WITH_MARGIN, optionalTest, CLIMBS,
+  LIGHT_DAY
 } from './sessions.js';
 
 // ============== Deload volume cut (Lattice-style) ==============
@@ -376,6 +377,16 @@ export function retestOff({ plan, ctx, dateISO, benchmarks, todayISO }) {
   if (trained && (day.sessionId === 'mon-retest' || testsOn(day).length)) return null;
   if (testedLastMonday(plan, dateISO, 'mon-retest')) return 'done';
   return sorenessOn(dateISO, { plan, benchmarks, todayISO }) || (trained ? 'logged' : null);
+}
+
+// Is it the light Base Monday then, whatever phase the week is in? With pain it is: the retest of an
+// 8-week trip or project plan is in Peak (ADR-0024), whose own Monday goes close to the limit
+// (ADR-0025). Hangs that were done decide first, and a light page with something logged stays.
+export function isLightRetestMonday(ctx, overrides) {
+  if (!ctx.retest) return false;
+  const hang = doneOf(overrides, 'hangboard');
+  return hang ? hang.name !== HANGBOARD.peak.name
+    : !!overrides?.sore || overrides?.logged?.[0]?.name === BASE_REPEATERS.name;
 }
 
 // A plan worked back from a comp date can have moved a week since its last test Monday

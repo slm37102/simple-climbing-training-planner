@@ -370,7 +370,7 @@ export const wasProjecting = overrides => doneOf(overrides, 'boulder')?.name ===
 
 // The exercise of this kind that was done on a day with something logged: the one with an entry.
 // On a completed day without one it is the first on the list.
-function doneOf(overrides, kind) {
+export function doneOf(overrides, kind) {
   const ofKind = (overrides?.logged ?? []).filter(ex => ex.kind === kind);
   return ofKind.find(hasEntry) ?? (overrides?.completed ? ofKind[0] : undefined);
 }
