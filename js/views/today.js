@@ -73,13 +73,13 @@ function retestBenchmarkSection(session, date) {
   return `<div class="field" id="retestBenchmarkBox" style="${button || line ? '' : 'display:none'}"><div>${button}</div><p class="muted" style="margin:8px 0 0">${line}</p></div>`;
 }
 
-function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
+function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog, drill) {
   const ticked = key => !!dayLog.warmup?.[key];
   return `<details data-fold="warm-up">
       <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
       <ul class="checklist">${warmup.map((t,i) =>
         `<li><label><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
-      ${warmupDrillPickerHtml(skillDrills, dayLog.warmupDrill)}
+      ${warmupDrillPickerHtml(skillDrills, dayLog.warmupDrill, drill)}
     </details>`;
 }
 
@@ -773,7 +773,7 @@ export function renderToday(root) {
     </details></div>`;
 
   // Warm-up — collapsed
-  if (routine.warmup.length) body += `<div class="card" style="padding-top:6px;padding-bottom:6px">${warmupFoldHtml(routine, dayLog)}</div>`;
+  if (routine.warmup.length) body += `<div class="card" style="padding-top:6px;padding-bottom:6px">${warmupFoldHtml(routine, dayLog, session.drill)}</div>`;
 
   // Exercises — accordion cards, the next one open. Comp day has none.
   if (session.exercises.length) {
@@ -1004,7 +1004,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const slug = btn.dataset.drillSlug, ex = session.exercises[slug]; // none for the warm-up
       const isChosen = choose(btn, root.querySelectorAll(`button[data-drill-pill][data-drill-slug="${slug}"]`)); // of any category
       const drill = isChosen ? (ex?.drills ?? WARMUP_DRILLS).find(d => d.key === btn.dataset.drillPill) : null;
-      root.querySelector(`#drill-focus-${slug}`).innerHTML = drillFocusHtml(drill);
+      root.querySelector(`#drill-focus-${slug}`).innerHTML = drillFocusHtml(drill, session.drill);
       if (!ex) {
         persist({ warmupDrill: drill?.key ?? null });
         return;
