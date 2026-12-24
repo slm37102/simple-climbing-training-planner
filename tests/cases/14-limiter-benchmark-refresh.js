@@ -1206,7 +1206,6 @@ test('[IB-092] REGRESSION: a pain tap leaves the pain row under the thumb, whate
 });
 
 test('[IB-092] a pain check-in says where its advice is, if the top of it is out of sight or behind the header', () => {
-  document.querySelectorAll('.toast').forEach(el => el.remove()); // left by earlier tests, above the page
   withToday('2026-06-04', () => {
     const p = mountDay('2026-06-04', { tested: [[0, 15, 25]] }), header = document.createElement('div');
     header.className = 'app-header';
