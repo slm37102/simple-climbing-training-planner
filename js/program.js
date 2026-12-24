@@ -6,7 +6,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
-import { armedOn, isRed } from './tweak-return.js';
+import { armedOn, checkedOn, flaggedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
 import { lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
@@ -19,7 +19,7 @@ import {
 } from './sessions.js';
 import {
   wasLightDay, sorenessOn, cycleTestFor, retestOff, isLightRetestMonday, applyRetested, applySoreDay,
-  hadPainLately, applyTweakReturn, PRESCRIPTION_PASSES, finishSession
+  hadPainLately, applyTweakReturn, applyRedFlag, PRESCRIPTION_PASSES, finishSession
 } from './session-rules.js';
 
 export const Program = {
@@ -65,27 +65,30 @@ export const Program = {
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
-  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017). { isTomorrowEasier }: for the
-  // Sunday hint. { thursdayWithoutHang }:
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, flagged }: a
+  // finger-tweak return is running on this date, and a red flag is open (ADR-0017).
+  // { isTomorrowEasier }: for the Sunday hint. { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
-  // { sore, completed }: a day with pain (see sorenessOn), or marked as completed. { isRedDay }:
-  // a red one, which says to skip what loads the finger.
+  // { sore, completed }: a day with pain (see sorenessOn), an open red flag or a check-up of the
+  // finger, or marked as completed. { checkedToday }: it is the check-up. { isRedDay }: a day with
+  // red pain, which says to skip what loads the finger.
   // { painLately }: the last pain answer of the past week was a sore one (ADR-0001 addendum).
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
       // ADR-0012: the week of the retest after the goal is the only out-of-cycle state with real
-      // behavior. Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One
-      // that was logged before the return started keeps its page.
-      if (isRetestWeek(ctx) && (!overrides?.tweakReturn || overrides.logged)) {
+      // behavior. Not offered during a finger-tweak return, nor from a red flag to the day of the
+      // check-up: it is a max-hang test (ADR-0017). One that was logged before then keeps its page.
+      const isOffered = !(overrides?.tweakReturn || overrides?.flagged || overrides?.checkedToday) || overrides.logged;
+      if (isRetestWeek(ctx) && isOffered) {
         let retest = applyRetested(buildPostGoalRetestSession(), overrides ?? {});
         if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
         if (overrides?.sore) retest = applySoreDay(retest, overrides);
+        if (overrides?.flagged) retest = applyRedFlag(retest, overrides);
         return finishSession(retest, null);
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
@@ -140,6 +143,7 @@ export const Program = {
       // optional status are untouched; this is a hint only, surfaced when
       // tomorrow is a hard (non-deload/retest) Build or Peak Monday, and neither an early
       // volume cut nor a finger-tweak return makes it an easier one.
+      if (overrides?.flagged) return finishSession(applyRedFlag(session, overrides), env);
       if (ctx.preHeavyMonday && !overrides?.isTomorrowEasier) {
         session.sunHint = 'Heavy fingers tomorrow — consider keeping this under ~60 minutes of easy mileage.';
         session.exercises[0].targetRange = [45, 60];
@@ -256,6 +260,8 @@ export const Program = {
       completed: isAllDone(day),
       tweakReturn,
       isTomorrowEasier: tweakReturn || !!cutOn(addDays(dateISO, 1)),
+      flagged: flaggedOn(benchmarks, dateISO),
+      checkedToday: checkedOn(benchmarks, dateISO),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
@@ -267,8 +273,9 @@ export const Program = {
   // ADR-0027: does this session have a lead and a bouldering version to pick from?
   // Thursday and Saturday do, outside boulder focus. The rest day before the goal and an
   // accepted light day sit on the same weekdays, but their ids carry no thu-/sat-.
+  // With an open red flag there is nothing to pick: hard climbing is off (ADR-0017).
   asksForBelayer(session) {
-    return /^(thu|sat)-/.test(session?.sessionId || '') && session.focus !== 'boulder';
+    return /^(thu|sat)-/.test(session?.sessionId || '') && session.focus !== 'boulder' && !session.flagged;
   },
 
   // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands

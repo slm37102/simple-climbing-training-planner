@@ -18,7 +18,11 @@ function emit() {
 const copy = value => JSON.parse(JSON.stringify(value));
 // Now, but always after the date of what is being replaced: a clock that was wrong once must not
 // make every later entry look old.
-const stamp = replaced => new Date(Math.max(Date.now(), (Date.parse(replaced) || 0) + 1)).toISOString();
+export const stamp = replaced => new Date(Math.max(Date.now(), (Date.parse(replaced) || 0) + 1)).toISOString();
+
+// When a finger-tweak return, or a red flag, was started last. An older version of the app stores only the
+// day, and then this is its end in the last time zone: what was started before on that day is older.
+export const startTime = state => state?.startedAt ?? (state?.redFlagsAckAt ? `${addDays(state.redFlagsAckAt, 1)}T12:00:00.000Z` : '');
 
 function makeUUID() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -366,11 +370,13 @@ function mergeRecord(own, theirs) {
   const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
   // The one with the newer version of an entry. If neither is newer, the one that was saved last. If
   // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
+  // A finger-tweak return, or a red flag, goes by its last start first: a device that has not heard of
+  // that start goes on with the older one, and could end it (ADR-0017).
   const newest = (path, mine, other) => {
-    const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
+    const dates = [[mine, other].map(startTime), [dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
     // Before that, for a test result: the date of the list, which is all that an older version knows.
     if (path.startsWith('history/')) dates.splice(-1, 0, [ownDates, theirDates].map(all => all.history ?? ''));
-    if (path === 'fingerTweak') dates.unshift([own, theirs].map(startOf));
+    if (path === 'fingerTweak') dates.splice(1, 0, [own, theirs].map(startOf));
     const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
@@ -379,10 +385,18 @@ function mergeRecord(own, theirs) {
     if ((isObject(mine) || isObject(other)) && HOLDS_ENTRIES.includes(path.split('/')[0])) {
       return Object.fromEntries(Object.keys({ ...mine, ...other }).map(key => [key, pick(`${path}/${key}`, mine?.[key], other?.[key])]).filter(([, value]) => value !== undefined));
     }
-    const from = newest(path, mine, other), [value, date] = from === theirs ? [other, dateOf(theirs, path, other)] : [mine, dateOf(own, path, mine)];
-    at[path] = date;
-    if (path === 'fingerTweak') at['fingerTweak/start'] = startOf(from);
-    return date ? value : value ?? other ?? mine;
+    const ownDate = record => dateOf(record, path, record === own ? mine : other);
+    const [won, lost] = newest(path, mine, other) === theirs ? [theirs, own] : [own, theirs], value = won === own ? mine : other;
+    // A start that counts must be the newest entry too, or an older version of the app, which goes by the
+    // dates alone, would send its own back again and again.
+    const latest = dateIn => {
+      const [date, before] = [won, lost].map(dateIn);
+      return before && !newer(date, before) && startTime(mine) !== startTime(other) ? new Date(Date.parse(before) + 1).toISOString() : date;
+    };
+    at[path] = latest(ownDate);
+    if (path === 'fingerTweak') at['fingerTweak/start'] = latest(startOf);
+    if (newer(at[path], at.updatedAt)) at.updatedAt = at[path];
+    return ownDate(won) ? value : value ?? other ?? mine;
   };
 
   // Which of the two sessions the day keeps. What was logged on one page can have no place on the
