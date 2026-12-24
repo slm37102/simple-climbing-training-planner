@@ -5,6 +5,7 @@ import { daysBetween, dayOf, today } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { liftOf, lastTested } from './max-tests.js';
 import { isSoreOn } from './monitoring.js';
+import { Loads } from './loads.js';
 import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
@@ -94,7 +95,7 @@ export const Warmup = {
   },
   MICRO_RETEST_STALE_DAYS,
 
-  // ADR-0012: is a Build-Monday micro-retest due for this day? Three conditions,
+  // ADR-0012: is a Build-Monday micro-retest due for this day? Four conditions,
   // all domain rules, so they belong beside the threshold and the warm-up step
   // they gate rather than in the view (IB-032 — inline in the Today view this
   // could only be exercised by mounting the view):
@@ -105,6 +106,8 @@ export const Warmup = {
   //   3. No finger-tweak return is running, and the finger doesn't count as sore: this is a
   //      max hang (ADR-0017, ADR-0025). dayLog is the day's stored entry, days the whole log.
   //      Ahead of today only the plan counts.
+  //   4. It is not the first day back after a break (ADR-0031), when the hangs are light for a
+  //      reason.
   //
   // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
   // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
@@ -126,6 +129,7 @@ export const Warmup = {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
     if (armedOn(benchmarks, dateISO) || checkIn(dayLog) === 'flare') return false;
     if (dateISO <= today() && isSoreOn(days, dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO))) return false;
+    if (Loads.breakSteps(Loads.daysWithout('maxHang20mm', { days, dateISO, benchmarks }))) return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
     const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();

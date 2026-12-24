@@ -1,6 +1,6 @@
 // Monitoring signals (ADR-0014, closes KG-A4/KG-D6): four reactive
 // exception-catcher signals layered on top of the already-implemented
-// proactive system (3:1 deloads, taper, readiness multiplier, layoff decay)
+// proactive system (3:1 deloads, taper, readiness multiplier, time off)
 // — not a training-load model (KG-A12 stays won't-fix). Every threshold
 // below beyond "deviation from your own baseline" is an app convention,
 // unvalidated (KG-C7 posture); the pain-gate boundaries are the one
@@ -269,9 +269,14 @@ export function acceptNeedsRedFlagScreen(sig) {
 // coming week's sessions" — the 7 days from acceptance, whatever the
 // calendar-week boundary. Returns null for signals that change no setting.
 export function acceptSettingsPatch(sig, settings, asOfIso) {
-  if (sig?.actionKey !== 'early-deload') return null;
+  return sig?.actionKey === 'early-deload' ? volumeCutPatch(settings, asOfIso) : null;
+}
+
+// Fewer sets for the 7 days from a date. afterBreak: for the first week back from a break
+// (ADR-0031), which only changes what the page says about it.
+export function volumeCutPatch(settings, from, { afterBreak = false } = {}) {
   const cur = Array.isArray(settings?.earlyVolumeCuts) ? settings.earlyVolumeCuts : [];
-  return { earlyVolumeCuts: [...cur, { from: asOfIso, to: addDays(asOfIso, 7) }] };
+  return { earlyVolumeCuts: [...cur, { from, to: addDays(from, 7), ...(afterBreak && { afterBreak }) }] };
 }
 
 export const Monitoring = {
@@ -285,5 +290,6 @@ export const Monitoring = {
   dismissPatch,
   signalHasAccept,
   acceptNeedsRedFlagScreen,
-  acceptSettingsPatch
+  acceptSettingsPatch,
+  volumeCutPatch
 };

@@ -82,3 +82,7 @@ The retest is on offer for seven days, and it was the same page on each of them:
 The card "Cycle Complete" compared the sessions with all days of the plan, so a cycle without one missed session read "59 / 84 days". Now it counts the days that have a session, without rest days and the comp, as the Cycle tab does for a week (`Program.sessionDays`). A week that came again after "Extend plan" counts once, as in the Log.
 
 Later the same day this became the plan's *main* sessions (IB-226). With the light Tuesdays and the optional Sundays in the count, a week with all three main sessions still read "3 / 5", and a cycle that the Log's Phases tab gave as 33 of 35 read "34 / 58" on the card.
+
+## Addendum (2026-12-24) — not on the first day back after a break (ADR-0031)
+
+After more than two weeks without hangs the first ones are light, down to 3 kg where Build would have 11. The warm-up of the same session still built up to a max hang. So the Build-Monday micro-retest is left out on that day.
