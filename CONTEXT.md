@@ -45,6 +45,10 @@ The **first Monday of a cycle**, which tests the max hang and the 1RM weighted p
 
 A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus, max-hang tests and Thursday's hangs are switched off, and the sets that stay are left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
 
+## Open red flag
+
+A sign of more than a tweak that was ticked on that screen, until the athlete taps "It has been checked" and says whether a return starts. Until then the plan has **no finger training**, on every device: hangs, campus, max tests, the dynamic problem and the light no-hangs are off. Climbing stays, with a note to keep it easy and open-handed. A red reminder opens every page of Today. On the day of the check-up only the max tests still wait. It can also be ticked during a return, which then stands still.
+
 ## Tweak ceiling
 
 The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. The return ends when it reaches the current phase's own hang band (with several plans running, the heaviest one's). It can only ever lower a suggested load.

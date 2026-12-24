@@ -88,10 +88,12 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // otherwise reconstructible (phases change which range applied).
 // Both have to be from now (IB-158): a pause, another phase or a new max starts the loads anew.
 // A micro-retest is a max, so the advice becomes "go lighter" while the finger or elbow is sore,
-// when the next Monday is in the taper, and on the hangboard while a finger-tweak return is running
-// (tweakArmed, ADR-0017). It shows on every day of the week, so it names the day for it.
-export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = null, ctx = null, benchmarks = null } = {}) {
-  for (const kind of ['hangboard', 'pullup']) {
+// after a check-up of the finger (checkedToday), when the next Monday is in the taper, and on the
+// hangboard while a finger-tweak return is running (tweakArmed, ADR-0017). It shows on every day of
+// the week, so it names the day for it. There are no hangs to go lighter with while the finger has a
+// red flag (flagged).
+export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, flagged = false, checkedToday = false, todayPain = null, ctx = null, benchmarks = null } = {}) {
+  for (const kind of flagged ? ['pullup'] : ['hangboard', 'pullup']) {
     const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
     if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
     if (daysBetween(prev.iso, latest.iso) > DRIFT_DAYS || daysBetween(latest.iso, asOfIso) > DRIFT_DAYS) continue;
@@ -106,7 +108,9 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
       const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
       const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
-        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? 'this close to the goal' : null;
+        : flagged ? 'until your finger has been checked'
+        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts'
+        : checkedToday ? 'on the day of a check-up' : isTooLate ? 'this close to the goal' : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
@@ -157,9 +161,10 @@ export function retestTrajectorySignal(history, climbs) {
 // — see docs/return-from-tweak.md): green ≤3 / amber 3-5 (hold progression) /
 // red >5 or worse-next-morning (skip finger loading today).
 //
-// Red offers to start a finger-tweak return (ADR-0017). Once one is running there is
-// nothing left to start, so it goes back to pointing at the guide.
-export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
+// Red offers to start a finger-tweak return (ADR-0017). While one runs it offers to start that
+// one again, but only once its cap has gone up (canRestart). Before that there is nothing to go
+// back from, so it points at the guide.
+export function painCheckInSignal(pain, { tweakArmed = false, canRestart = false } = {}) {
   if (!pain) return null;
   // The tick alone is enough: it is a trigger of its own, with or without a number.
   const worseNextMorning = pain.settledByMorning === false;
@@ -168,9 +173,9 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
       key: 'pain-red',
       severity: 'red',
       message: 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles. If it is your elbow, skip the pull-ups too.',
-      ...(tweakArmed
+      ...(tweakArmed && !canRestart
         ? { action: 'See the return-from-tweak guide', actionKey: 'return-from-tweak' }
-        : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', guideLabel: 'Read the guide' }),
+        : { action: canRestart ? 'Start the return again' : 'Start a finger-tweak return', actionKey: 'start-tweak-return', guideLabel: 'Read the guide' }),
       guide: 'finger-tweak'
     };
   }
@@ -201,11 +206,11 @@ export const isSoreOn = (days, dateISO, tested) => !!painCheckInSignal(lastPain(
 
 // Pain is easily forgotten the next day, but without an answer the finger still counts as sore. So it comes up
 // again until today has one (IB-184). A max hang since then is an answer, too. A pull-up test isn't: it says
-// nothing about a finger. The card of a finger-tweak return asks already. Outside the cycle, only the retest
+// nothing about a finger. The card of a finger-tweak return asks already, and a red flag has a reminder of its own. Outside the cycle, only the retest
 // after the goal loads a finger.
-function painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }) {
+function painUnansweredSignal(days, asOfIso, { tweakArmed, flagged, todayPain, ctx, benchmarks }) {
   const { iso, pain } = lastPain(days, asOfIso, todayPain, lastTested(benchmarks, 'maxHang20mm', asOfIso)) ?? {};
-  if (!painCheckInSignal(pain) || tweakArmed || (isPainOnly(ctx) && !isRetestWeek(ctx))) return null;
+  if (!painCheckInSignal(pain) || tweakArmed || flagged || (isPainOnly(ctx) && !isRetestWeek(ctx))) return null;
   const answer = [pain.value, pain.settledByMorning === false ? 'worse that morning' : null].filter(part => part != null).join(', ');
   const [day, month, date] = new Date(iso + 'T00:00:00').toDateString().split(' '); // "Wed Jun 24 2026", in any language
   return {
@@ -215,13 +220,15 @@ function painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, bench
   };
 }
 
-// Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArmed = false, ctx = null }) {
+// Aggregate entry point: everything a caller needs in one call. flagged: a finger with a red
+// flag has to be checked first (ADR-0017), so nothing here may offer a return or ask for a max.
+export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArmed = false, canRestart = false, flagged = false, checkedToday = false, ctx = null }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, flagged, checkedToday, todayPain, ctx, benchmarks }),
     retestPlateau: retestTrajectorySignal(benchmarks?.history, climbsIn(benchmarks)),
-    painCheckIn: painCheckInSignal(todayPain, { tweakArmed }) ?? painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks })
+    painCheckIn: painCheckInSignal(todayPain, { tweakArmed: tweakArmed || flagged, canRestart: canRestart && !flagged })
+      ?? painUnansweredSignal(days, asOfIso, { tweakArmed, flagged, todayPain, ctx, benchmarks })
   };
 }
 
@@ -236,9 +243,10 @@ export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArme
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
 // ctx: the day in the plan (Program.resolveForSettings), settings: the plan's.
-export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = false, ctx = {}, settings = null }) {
+// finger: what the pages know of the finger, from fingerState (js/views/tweak-return.js).
+export function activeSignals({ days, benchmarks, dayLog, asOfIso, ctx = {}, settings = null, ...finger }) {
   const dismissed = dayLog?.dismissedSignals || {}, painOnly = isPainOnly(ctx), isCut = isCutAnyway(ctx, settings, asOfIso);
-  const raw = computeSignals({ days, benchmarks, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, ctx });
+  const raw = computeSignals({ days, benchmarks, todayPain: dayLog?.readiness?.pain || null, asOfIso, ctx, ...finger });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || (isCut && k === 'readinessTrend') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }

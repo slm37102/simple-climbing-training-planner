@@ -213,6 +213,28 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 
 The last two hangs of the warm-up are at 80% of the max. The cap of a return starts at 85%, but the day's load can be lower than the cap, and also lower than 80%. The same can happen with pain, on a Lighter day and on the first day back from a break. The line now ends with "but never above today's load". A day with a max test has no such load, and its line stays as it was. Pinned by the `[IB-192]` case in `tests/cases/08-drills.js`.
 
+## Addendum (2026-12-24) — A ticked red flag takes finger training out of the plan (IB-045)
+
+The refusal screen used to be the end of it: once closed, nothing was kept, and the next hang day showed its normal session without a word. The risky day is the one when the finger feels better and the plan says "hang".
+
+The tick is now saved, in a state of its own: `globalBenchmarks.fingerFlag`, `{ flaggedAt, startedAt, checkedAt? }`. It is saved at the tap, not when the screen closes. It is apart from the return so that it has its own date when two devices sync ([ADR-0029](0029-sync-merges-before-it-writes.md)): a check-in on the one that hasn't heard of the flag can't hide it. From the day of the tick until the finger has been checked:
+
+- **The plan has no finger training.** Hangs, campus, max tests and the dynamic problem are off, and so are the light no-hangs. What is off keeps its place on the page, and what was done before the tick keeps its result. For the tests it is a day with pain ([ADR-0025](0025-cycle-start-strength-test.md)): the test Monday becomes the usual one, and the start test waits for week 2. No other session gets volume back for it.
+- **Climbing stays**, with a note: easy and open-handed, without dynamic moves, and stop if it hurts. The app has no plan without fingers, and how much of it a hurt finger takes is for whoever checks it.
+- **Today opens with one red reminder**, on the page of every day, because a missed one can still be done late. It has one button: "It has been checked".
+- **That button opens its own screen.** It doesn't ask the list again, because a pop that was felt stays a yes. It says to go on only if whoever checked the finger allows loading. "Start a return" and "No return needed" both close the flag. Cancel keeps it, also for somebody who follows a physio's own plan.
+- **Nothing else offers a return**, and the effort-drift advice says nothing about hangs and asks for no max test. The pain advice stays, with the guide instead of the start button.
+
+**On the day of the check-up the finger can hang again, but every max test still waits.** It would be the first load in weeks, a minute after the answer. A test Monday stays the usual one, and week 2 takes over the start test. The retest after the goal comes a day later. The effort-drift advice says to go lighter instead of asking for a max.
+
+There is no end date, because only a check-up can answer it. The days it was open keep their session afterwards.
+
+**A red flag can also come up during a return**, and until now the list could only be opened before one. The return's card has a button for it, "It got worse". Red pain offers "Start the return again", but only once the cap has gone up, because before that there is nothing to go back from. Both go through the same list. While a flag is open the return takes no step and its card is hidden. After the check-up it can go on under the cap it had, or start again at 85%. Either way the next step counts from that day, also the one that ends the return, and the days so far stay in the return.
+
+**When two devices sync, the return with the latest start wins**, where going on after a check-up is a start too. A device that hasn't heard of it goes on with the old one, and a clear check-in there could end the return a day after it was started again. The same goes for red flags: the answer to an older one doesn't close a new one. For everything else the newer entry wins ([ADR-0029](0029-sync-merges-before-it-writes.md)).
+
+Considered and not picked: only the reminder, with the plan as it was. Every page then contradicted itself, with "Stop loading this finger" above a hang and its kilos, and a Monday marked as completed counted as hangs done.
+
 ## Sources
 
 - [`return-from-tweak.md`](../return-from-tweak.md) — §1 pain gate (Silbernagel, EXTRAPOLATION), §2 grip mechanism (**VALIDATED**) and ladder (CONVENTION), §3 reload ramp (CONVENTION), §4 red flags. Evidence mapping: [`research/return-from-tweak-evidence.md`](../research/return-from-tweak-evidence.md).

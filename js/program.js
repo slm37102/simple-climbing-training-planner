@@ -7,7 +7,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS, drillOfWeek } from './drills.js';
-import { armedOn, checkIn } from './tweak-return.js';
+import { armedOn, checkedOn, checkIn, flaggedOn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasEntry, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
@@ -1268,12 +1268,13 @@ const testsOn = day => {
   return list.slice(0, end < 0 ? list.length : end).map(testLift).filter(Boolean);
 };
 
-// Is a finger or elbow sore on that day? 'sore' by its own check-in, 'unanswered' if it has none and was sore
-// before: the loads wait for an answer, too (ADR-0014). Ahead of today the plan counts.
+// Is a finger or elbow sore on that day? 'sore' by its own check-in, or because of a red flag that still has to
+// be checked, or was checked that day (ADR-0017). 'unanswered' if it has none and was sore before: the loads
+// wait for an answer, too (ADR-0014). Ahead of today the plan counts.
 function sorenessOn(dateISO, { plan, benchmarks, todayISO }) {
   const own = checkIn(plan?.days?.[dateISO]);
-  if (own) return own === 'flare' ? 'sore' : null;
-  return todayISO && dateISO <= todayISO && wasSoreBefore(dateISO, { plan, benchmarks }) ? 'unanswered' : null;
+  if (own === 'flare' || flaggedOn(benchmarks, dateISO) || checkedOn(benchmarks, dateISO)) return 'sore';
+  return !own && todayISO && dateISO <= todayISO && wasSoreBefore(dateISO, { plan, benchmarks }) ? 'unanswered' : null;
 }
 // Was the last answer before that day with pain, and no max hang tested since?
 function wasSoreBefore(dateISO, { plan, benchmarks }) {
@@ -1322,7 +1323,7 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
     // Monday with either lift.
     const completed = first?.status === 'completed';
     const hadToWait = !tests.length && !armedOn(benchmarks, start) && wasSoreBefore(start, { plan, benchmarks });
-    const isPutOff = checkIn(first) === 'flare' || hadToWait || wasLightDay(first) || (completed && tests.some(isOff));
+    const isPutOff = sorenessOn(start, { plan, benchmarks, todayISO }) === 'sore' || hadToWait || wasLightDay(first) || (completed && tests.some(isOff));
     if (!isPutOff && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
   }
 
@@ -1385,29 +1386,42 @@ function applyRetested(session, { lastTest, logged }) {
 const ALREADY_DONE = 'Already done? Clear the pain check-in (0, no tick), enter the result, then log the pain again.';
 const NO_ANSWER = 'the last check-in before this day was with pain, and there is none for this day yet.';
 const ANSWER_FIRST = 'Answer the pain question first. With 0–2 and no tick, you can test.';
+// Why a test is off on a sore day.
+const whyNoTest = ({ checkedToday }) => (checkedToday ? 'because your finger has only just been checked' : 'because of your pain check-in');
+
+// Was it done, going by what is stored of it? What was marked as completed counts, except what was
+// already off by that time.
+const isDoneOn = ({ completed }, stored) => (completed ? !isOff(stored) : actualHasResult(stored?.actual));
+
+// "Limit Bouldering + Campus" would promise what the session no longer has.
+function labelWithoutOff(label, exercises) {
+  const has = kind => exercises.some(ex => ex.kind === kind);
+  if (!has('campus')) label = label.replace(' + Campus', '');
+  return has('hangboard') ? label : label.replace(THURSDAY_HANG_LABEL, '').replace(/^Hangboard/, 'Pull-ups');
+}
 
 // Pain on a test page that has to stay: something is logged on it, or it is the one after a goal.
-// The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
-// except a test that was already off by that time.
-function applySoreDay(session, { logged, completed, sore }) {
-  const isDone = ex => (completed ? !isOff(ex) : actualHasResult(ex?.actual));
-  const goesOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
+// The tests without a result go off then (ADR-0025).
+function applySoreDay(session, overrides) {
+  const goesOff = (ex, i) => ex.kind === 'test' && !isDoneOn(overrides, overrides.logged?.[i]);
   if (!session.exercises.some(goesOff)) return session;
+  const isSore = overrides.sore === 'sore', why = whyNoTest(overrides);
   return {
     ...session,
-    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, sore === 'sore' ? 'Off today, because of your pain check-in' : 'Off until the pain question is answered') : ex)),
-    testNote: `The max tests without a result are off${sore === 'sore' ? ` today, because of your pain check-in. ${ALREADY_DONE}` : `: ${NO_ANSWER} ${ANSWER_FIRST}`}`
+    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, isSore ? `Off today, ${why}` : 'Off until the pain question is answered') : ex)),
+    testNote: `The max tests without a result are off${isSore ? ` today, ${why}.${overrides.checkedToday ? '' : ` ${ALREADY_DONE}`}` : `: ${NO_ANSWER} ${ANSWER_FIRST}`}`
   };
 }
 
-function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
+function applyCycleTest(session, overrides) {
+  const { cycleTest: which, logged, tweakReturn, checkedToday } = overrides;
   if (which === 'sore' || which === 'unanswered') {
     // Once something is logged the day stays the usual Monday, so no test comes back. During a
     // finger-tweak return the hang test doesn't either.
     const [why, how] = which === 'sore'
-      ? ['today, because of your pain check-in.', tweakReturn ? ALREADY_DONE.replace('Already', 'Pull-up test already') : ALREADY_DONE]
+      ? [`today, ${whyNoTest(overrides)}.`, checkedToday ? '' : tweakReturn ? ALREADY_DONE.replace('Already', 'Pull-up test already') : ALREADY_DONE]
       : [`yet: ${NO_ANSWER}`, tweakReturn ? ANSWER_FIRST.replace('test.', 'test your pull-up.') : ANSWER_FIRST];
-    return { ...session, testNote: `No strength test ${why}${logged ? '' : ` ${how}`}` };
+    return { ...session, testNote: `No strength test ${why}${logged || !how ? '' : ` ${how}`}` };
   }
   const flags = { isRetest: true, cycleStart: true };
   if (which === 'pullup') {
@@ -1510,11 +1524,23 @@ function applyTweakReturn(session, { logged, sore, completed }) {
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
-  // "Limit Bouldering + Campus" would promise what the session no longer has.
-  let { label } = session;
-  if (!has('campus')) label = label.replace(' + Campus', '');
-  if (!has('hangboard')) label = label.replace(THURSDAY_HANG_LABEL, '');
-  return tweakNote ? { ...session, label, exercises, tweakNote } : session;
+  return tweakNote ? { ...session, label: labelWithoutOff(session.label, exercises), exercises, tweakNote } : session;
+}
+
+// ADR-0017: a red flag was ticked, and the finger has not been checked yet. Then there is no finger
+// training at all. It counts as a sore finger, so the tests and the dynamic problem are off already.
+function applyRedFlag(session, overrides) {
+  const why = 'Off until your finger has been checked';
+  const exercises = session.exercises.map((ex, i) => {
+    if (isOff(ex)) return { ...ex, prescribed: why };
+    const isFingerWork = ex.kind === 'hangboard' || ex.kind === 'campus';
+    return isFingerWork && !isDoneOn(overrides, overrides.logged?.[i]) ? switchedOff(ex.name, why) : ex;
+  });
+  return {
+    ...session, exercises, label: labelWithoutOff(session.label, exercises), testNote: null, densityNote: null,
+    flagged: true, // for the warm-up, which has no light no-hangs either
+    tweakNote: 'No finger training until your finger has been checked. If you climb, keep it easy and open-handed, without dynamic moves, and stop if it hurts.'
+  };
 }
 
 // ============== Prescription pipeline ==============
@@ -1532,8 +1558,9 @@ function applyTweakReturn(session, { logged, sore, completed }) {
 //     after every volume pass, mirroring where the kg chain applies its own
 //     readiness multiplier; the start-of-cycle test is laid over the result
 //     (ADR-0025); the finger-tweak guard runs after that, mirroring where the
-//     kg chain applies its ceiling (ADR-0017). Pain comes last: it switches off
-//     what is left of a test, and takes the cue to fall away.
+//     kg chain applies its ceiling (ADR-0017). Then pain switches off what is
+//     left of a test and takes the cue to fall away, and an open red flag
+//     switches off all finger training (ADR-0017).
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once. The
@@ -1563,11 +1590,11 @@ const PRESCRIPTION_PASSES = [
   },
   {
     name: 'anti-style-cue', // KG-A10
-    // Silent during a finger-tweak return when the anti-style is crimps/pockets: the
-    // return's own note says to skip them (ADR-0017). Slopers/pinches still show.
+    // Silent during a finger-tweak return, or while a red flag is open, when the anti-style is
+    // crimps/pockets: their own note says to skip them (ADR-0017). Slopers/pinches still show.
     when: (s, env) => (env.slot === 'thu-main' || env.slot === 'sat-main')
       && env.styleFlavor === 'boulder' && (env.phase === 'base' || env.phase === 'build')
-      && !(env.overrides?.tweakReturn && STYLE_OPPOSITES[env.benchmarks?.dominantStyle]?.includes('crimp')),
+      && !((env.overrides?.tweakReturn || env.overrides?.flagged) && STYLE_OPPOSITES[env.benchmarks?.dominantStyle]?.includes('crimp')),
     apply: (s, env) => attachStyleNote(s, env.benchmarks)
   },
   {
@@ -1664,6 +1691,12 @@ const PRESCRIPTION_PASSES = [
     name: 'sore-cue',
     when: (s, env) => !!s.exercises?.some(ex => ex.howto?.includes(UNTIL_YOU_FALL)) && !!env.overrides?.sore,
     apply: s => ({ ...s, exercises: s.exercises.map(ex => (ex.howto ? { ...ex, howto: ex.howto.replace(UNTIL_YOU_FALL, '') } : ex)) })
+  },
+  {
+    // ADR-0017: last, because a red flag is the reason for all that is off then.
+    name: 'red-flag-guard',
+    when: (s, env) => !!env.overrides?.flagged && !s.isRest,
+    apply: (s, env) => applyRedFlag(s, env.overrides)
   }
 ];
 
@@ -1694,6 +1727,7 @@ function finishSession(session, env) {
     out.cycleWeeks = env.weeks;
     // ADR-0030: the drill for the warm-up of any day, and for the exercises that are about it.
     out.drill = drillOfWeek(env.ctx.weekIdx);
+    out.flagged = !!env.overrides?.flagged; // ADR-0017: the warm-up has no light no-hangs either
     out.exercises = session.exercises?.map(ex => (ex.usesDrill ? { ...ex, drill: out.drill } : ex));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
@@ -1924,25 +1958,28 @@ export const Program = {
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
-  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, flagged }: a
+  // finger-tweak return is running on this date, and a red flag is open (ADR-0017). { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
-  // { sore, completed }: a day with pain (see sorenessOn), or marked as completed.
+  // { sore, completed }: a day with pain (see sorenessOn), an open red flag or a check-up of the
+  // finger, or marked as completed. { checkedToday }: it is the check-up.
   // { painLately }: the last pain answer of the past week was a sore one (ADR-0001 addendum).
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
       // ADR-0012: the week of the retest after the goal is the only out-of-cycle state with real
-      // behavior. Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One
-      // that was logged before the return started keeps its page.
-      if (isRetestWeek(ctx) && (!overrides?.tweakReturn || overrides.logged)) {
+      // behavior. Not offered during a finger-tweak return, nor from a red flag to the day of the
+      // check-up: it is a max-hang test (ADR-0017). One that was logged before then keeps its page.
+      const isOffered = !(overrides?.tweakReturn || overrides?.flagged || overrides?.checkedToday) || overrides.logged;
+      if (isRetestWeek(ctx) && isOffered) {
         let retest = applyRetested(buildPostGoalRetestSession(), overrides ?? {});
         if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
         if (overrides?.sore) retest = applySoreDay(retest, overrides);
+        if (overrides?.flagged) retest = applyRedFlag(retest, overrides);
         return finishSession(retest, null);
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
@@ -1996,6 +2033,7 @@ export const Program = {
       // Coach-review §8: athlete agency is preserved — the prescription and
       // optional status are untouched; this is a hint only, surfaced when
       // tomorrow is a hard (non-deload/retest) Build or Peak Monday.
+      if (overrides?.flagged) return finishSession(applyRedFlag(session, overrides), env);
       if (ctx.preHeavyMonday) {
         session.sunHint = 'Heavy fingers tomorrow — consider keeping this under ~60 minutes of easy mileage.';
       }
@@ -2108,6 +2146,8 @@ export const Program = {
       painLately: hadPainLately(plan, dateISO),
       completed: isAllDone(day),
       tweakReturn,
+      flagged: flaggedOn(benchmarks, dateISO),
+      checkedToday: checkedOn(benchmarks, dateISO),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
