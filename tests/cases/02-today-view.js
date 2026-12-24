@@ -12,7 +12,7 @@ import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.j
 import { Replan, MAJOR_GAP_DAYS } from '../../js/replan.js';
 import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
-import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
+import { inputVisibility, repsLabel, actualHasResult, hasEntry, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
 import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
@@ -735,9 +735,9 @@ test('[IB-132] a day logged before the plan changed shows its results where they
     ['2026-05-07', { focus: 'boulder' }, { focus: 'sport' }],                 // another session
     ['2026-06-15', { focus: 'boulder' }, { focus: 'hybrid' }],                // the same one without its campus ladders
     ['2026-06-15', { focus: 'hybrid' }, { focus: 'boulder' }],                // or with them
-    ['2026-06-08', { focus: 'hybrid' }, { focus: 'hybrid', cycleWeeks: 14 }, 'mon-hangboard-base'] // the retest becomes an ordinary Monday
+    ['2026-06-08', { focus: 'hybrid', cycleWeeks: 12 }, { focus: 'hybrid', cycleWeeks: 14 }] // the retest becomes an ordinary Monday
   ];
-  for (const [iso, from, to, stays] of changes) onDay(iso, { days: { [iso]: { belayer: true } } }, root => {
+  for (const [iso, from, to] of changes) onDay(iso, { days: { [iso]: { belayer: true } } }, root => {
     const cards = () => [...root.querySelectorAll('[data-ex]')].map(card => card.dataset.fold);
     const shown = i => { const el = root.querySelector(`#ex-${i}-rpe`); return !el || el.hasAttribute('data-default') ? '' : el.value; };
     change(from);
@@ -758,8 +758,6 @@ test('[IB-132] a day logged before the plan changed shows its results where they
     }
     change(from);
     renderToday(root);
-    // The note was saved on the ordinary Monday, so the day stays that (ADR-0025).
-    if (stays) return assertEq([Storage.getDay(iso).sessionId, !!root.querySelector('[data-other-session]')], [stays, true]);
     was.forEach((name, i) => assertEq(shown(i), String(logged[name] ?? ''), `${name} is back with the old plan`));
     assert(!root.querySelector('[data-other-session]'));
   });
@@ -767,6 +765,159 @@ test('[IB-132] a day logged before the plan changed shows its results where they
   onDay('2026-05-08', { days: { '2026-05-08': { sessionId: 'thu-projecting-base', status: 'partial', exercises: [{ name: 'Projecting (mid-grade)', kind: 'boulder', actual: { sets: 5 } }] } } }, root => {
     assert(!root.querySelector('[data-ex]'), 'fixture: a rest day now');
     assert(/Projecting \(mid-grade\)/.test(root.querySelector('[data-other-session]').textContent), 'it says so as well');
+  });
+});
+
+test('[IB-153] a day stays the session that was done on it, whatever is saved there after the plan changed', () => {
+  const change = settings => Storage.setPlanSettings(Storage.activeId(), settings);
+  const tap = (root, sel) => root.querySelector(sel).click();
+  const type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const later = {
+    'a note': root => type(root, '#sessionNotes', 'Felt easy'),
+    'how it felt': root => tap(root, '[data-pill="sessionFeel"][data-val="4"]'),
+    'a warm-up tick': root => tap(root, '[data-warmup="0"]'),
+    'a cool-down tick': root => tap(root, '[data-cooldown="0"]'),
+    'a check-in': root => tap(root, '[data-pill="sleep"][data-val="2"]'),
+    'pain': root => tap(root, '[data-pain-pill][data-val="2"]')
+  };
+  const done = iso => { const { sessionId, label, phase, week, isDeload, exercises } = Storage.getDay(iso); return { sessionId, label, phase, week, isDeload, exercises }; };
+  // 16 weeks have this Monday in Base, 12 weeks in Build.
+  const onChanged = (iso, act, fn) => onDay(iso, {}, root => {
+    change({ cycleWeeks: 16 });
+    renderToday(root);
+    act(root);
+    const was = structuredClone(done(iso));
+    change({ cycleWeeks: 12 });
+    renderToday(root);
+    fn(root, was);
+  });
+  const complete = root => tap(root, '#markCompleted'), hang = root => type(root, '#ex-1-rpe', '8.5');
+
+  for (const [name, act] of Object.entries({ complete, hang })) for (const [what, save] of Object.entries(later)) {
+    onChanged('2026-06-15', act, (root, was) => {
+      assertEq([was.sessionId, was.phase], ['mon-hangboard-base', 'base'], 'fixture');
+      assert(!root.querySelector('[data-fold="Max hangs (intro)"]'), 'fixture: the page has another session now');
+      save(root);
+      assertEq(done('2026-06-15'), was, `${name}, then ${what}`);
+      renderToday(root);
+      assert(/Max hangs \(intro\)/.test(root.querySelector('[data-other-session]').textContent), `${name}, then ${what}: the page says what was done`);
+    });
+  }
+
+  onChanged('2026-06-15', complete, (root, was) => {
+    const names = [...root.querySelectorAll('[data-ex]')].map(card => card.dataset.fold), both = names.findIndex(name => was.exercises.some(ex => ex.name === name) && root.querySelector(`#ex-${names.indexOf(name)}-rpe`));
+    const added = names.findIndex((name, i) => !was.exercises.some(ex => ex.name === name) && root.querySelector(`#ex-${i}-rpe`));
+    assert(both >= 0 && added >= 0, 'fixture');
+    type(root, `#ex-${both}-rpe`, '8');
+    type(root, `[data-ex-notes="${added}"]`, 'One more set');
+    const now = done('2026-06-15');
+    assertEq(now.exercises.map(ex => ex.name), [...was.exercises.map(ex => ex.name), names[added]], 'a result changes its own exercise, or adds it');
+    assertEq(now.exercises.filter(ex => hasEntry(ex)).map(ex => [ex.name, ex.actual.rpe ?? ex.notes]), [[names[both], 8], [names[added], 'One more set']]);
+    assertEq([now.sessionId, now.label, now.week], [was.sessionId, was.label, was.week]);
+  });
+
+  onChanged('2026-06-15', complete, (root, was) => {
+    tap(root, '#markPartial');
+    assertEq(done('2026-06-15'), was, 'taken back');
+    complete(root);
+    assertEq([done('2026-06-15').sessionId, done('2026-06-15').phase], ['mon-hangboard-build', 'build'], 'completed again: what the page shows now');
+    assert(!root.querySelector('[data-other-session]'));
+  });
+
+  onChanged('2026-06-15', later['a check-in'], (root, was) => {
+    assertEq(was.sessionId, 'mon-hangboard-base', 'fixture');
+    later['a note'](root);
+    assertEq(done('2026-06-15').sessionId, 'mon-hangboard-build', 'nothing was done yet, so the day has the session of the page');
+  });
+
+  onChanged('2026-06-15', hang, root => {
+    complete(root);
+    assertEq([done('2026-06-15').sessionId, done('2026-06-15').exercises.at(-1).name], ['mon-hangboard-build', 'Max hangs (intro)'], 'completed: what the page shows, and what was logged before');
+  });
+
+  onChanged('2026-06-15', hang, root => {
+    type(root, '#ex-0-rpe', '9');
+    assertEq([done('2026-06-15').sessionId, done('2026-06-15').phase], ['mon-hangboard-build', 'build'], 'a result on this page: the day has its session');
+    assert(done('2026-06-15').exercises.some(ex => ex.name === 'Max hangs (intro)' && ex.actual.rpe === 8.5), 'and still the other one');
+  });
+
+  // What was off was not done, and an exercise that this session had once is not from another one.
+  const stored = [{ name: 'Max 10s hang on 20mm edge', kind: 'switched-off', actual: {} }, ...[1, 2, 3, 4, 5, 6, 7].map(i => ({ name: `Old one ${i}`, kind: 'mobility', actual: {} }))];
+  for (const [sessionId, note] of [['mon-retest', /: Old one 1, Old one 2/], ['mon-hangboard-build', null]]) {
+    onDay('2026-06-15', { days: { '2026-06-15': { sessionId, status: 'completed', exercises: stored } } }, root => {
+      const text = root.querySelector('[data-other-session]')?.textContent;
+      assert(note ? note.test(text) : text === undefined, `${sessionId}: ${text}`);
+    });
+  }
+
+  // A result that only the session on the page has: that one was done, and the next loads go by it.
+  const names = root => [...root.querySelectorAll('[data-ex]')].map(card => card.dataset.fold);
+  for (const withNumbers of [false, true]) onDay('2026-06-15', {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 24, pullup1RM: 30 });
+    renderToday(root);
+    if (withNumbers) type(root, '#ex-0-kg', '14');
+    complete(root);
+    change({ cycleWeeks: 16 });
+    renderToday(root);
+    const i = names(root).indexOf('Max hangs (intro)');
+    type(root, `#ex-${names(root).indexOf('Weighted pull-ups')}-rpe`, '8');
+    type(root, '[data-ex-notes="0"]', 'cold');
+    assertEq(done('2026-06-15').sessionId, 'mon-hangboard-build', 'what both sessions have, or a note, changes nothing');
+    type(root, `#ex-${i}-kg`, '6');
+    type(root, `#ex-${i}-rpe`, '10');
+    const { sessionId, phase, exercises } = done('2026-06-15');
+    assertEq([sessionId, phase, Storage.getDay('2026-06-15').status], ['mon-hangboard-base', 'base', 'completed']);
+    assertEq(exercises.filter(ex => hasEntry(ex)).map(ex => ex.name), ['7/3 Repeaters', 'Max hangs (intro)', 'Weighted pull-ups', ...(withNumbers ? ['Max-Weight 10s'] : [])]);
+    setSelectedDate('2026-06-22');
+    renderToday(root);
+    assert(+root.querySelector(`#ex-${i}-kg`).value < 6, `6 kg was too hard: ${root.querySelector(`#ex-${i}-kg`).value}`);
+  });
+
+  // On a day that was not completed, any entry on an exercise does that.
+  onChanged('2026-06-15', hang, root => {
+    type(root, `#ex-${names(root).indexOf('Weighted pull-ups')}-rpe`, '8');
+    type(root, '[data-ex-notes="0"]', 'cold');
+    assertEq([done('2026-06-15').sessionId, done('2026-06-15').exercises.filter(ex => hasEntry(ex)).map(ex => ex.name)], ['mon-hangboard-build', ['Max-Weight 10s', 'Weighted pull-ups', 'Max hangs (intro)']]);
+  });
+
+  // The version of July listed the planned exercises on a light day. An entry there now is the light day's own.
+  const listed = ['Max-Weight 10s', 'Weighted pull-ups', 'Core'].map(name => ({ name, kind: 'pullup', prescribed: '', actual: {}, notes: '' }));
+  onDay('2026-06-15', { days: { '2026-06-15': { sessionId: 'readiness-rest-swap', acceptedReadinessSwap: true, readiness: { sleep: 1, soreness: 1, fatigue: 1 }, status: 'completed', exercises: listed } } }, root => {
+    const drill = root.querySelector('[data-drill-pill]'), card = drill.closest('[data-ex]');
+    drill.click();
+    assertEq(done('2026-06-15').exercises.filter(ex => hasEntry(ex)).map(ex => ex.name), [card.dataset.fold]);
+  });
+
+  onDay('2026-05-07', {}, root => {
+    complete(root);
+    const was = structuredClone(done('2026-05-07'));
+    change({ anchorMode: 'compDate', startDate: null, compDate: '2026-05-08', cycleWeeks: 12 });
+    renderToday(root);
+    tap(root, '[data-rest-check="0"]');
+    assertEq([done('2026-05-07'), Storage.getDay('2026-05-07').status, Storage.getDay('2026-05-07').recovery], [was, 'completed', { 0: true }], 'a rest day now');
+  });
+});
+
+test('[IB-153] Today: hangs logged before an answer about the belayer stay hangs, and any entry gives the day its session again', () => {
+  const THU = '2026-06-18', type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  for (const [what, act] of Object.entries({
+    'how it felt': root => root.querySelector('[data-pill="sessionFeel"][data-val="4"]').click(),
+    'a check-in': root => root.querySelector('[data-pill="sleep"][data-val="4"]').click(),
+    'a tick': root => root.querySelector('[data-warmup="0"]').click(),
+    'nothing else': null
+  })) onDay(THU, {}, root => {
+    type(root, '#ex-0-reps', '3');
+    root.querySelector('[data-belayer="yes"]').click();
+    assertEq(Storage.getDay(THU).sessionId, null, 'fixture: the answer clears it');
+    act?.(root);
+    assert(!act || (Storage.getDay(THU).sessionId === 'thu-lead-redpoint' && Storage.getDay(THU).label.startsWith(title(root))), `${what}: ${Storage.getDay(THU).sessionId}`);
+    // Another plan: its first exercise must not take over the hangs.
+    Storage.setPlanSettings(Storage.activeId(), { cycleWeeks: 8 });
+    renderToday(root);
+    const first = root.querySelector('[data-ex="0"]').dataset.fold;
+    assert(first !== 'Thursday max hangs', `fixture: ${first}`);
+    type(root, '#ex-0-reps', '5');
+    assertEq(Storage.getDay(THU).exercises.filter(ex => hasEntry(ex)).map(ex => [ex.name, ex.actual.reps]), [[first, 5], ['Thursday max hangs', 3]], what);
   });
 });
 

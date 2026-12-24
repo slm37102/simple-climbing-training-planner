@@ -803,8 +803,8 @@ export function renderToday(root) {
     root.innerHTML = body;
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
-        const recovery = { ...getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked };
-        setDay(date, { recovery }, { sessionId: 'rest', label: session.label, status: 'rest' });
+        const day = getDay(date), recovery = { ...day?.recovery, [cb.dataset.restCheck]: cb.checked };
+        setDay(date, { recovery }, wasTrained(day) ? {} : { sessionId: 'rest', label: session.label, status: 'rest' });
       });
     });
     wireDateNav(root, date);
@@ -1315,28 +1315,36 @@ function notesField(i, value, openByDefault) {
     <textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
 }
 
-// What a day keeps of the plan for an exercise. The Log and the load chain read it.
-const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange });
+// What a day keeps of the plan for an exercise, for the Log, the load chain and the warnings: the target
+// of that day can't be worked out again once the phase has moved on. A drill is found by its key, so a
+// later change of the list reaches every day (KG-A9 addendum).
+const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {} });
 
 // What is stored on a day for each exercise of a session. After a change of the plan, or from another
 // device, that can be another session, or this one with other exercises. So it goes by name. A test
 // keeps its result when it becomes optional. In the same session the place counts for a name that is
 // not on the page: an exercise that is off now, or one that an older version called something else.
+// An answer about the belayer leaves the entries only, without a session, so their places say nothing.
+const nameOf = ex => String(ex?.name).replace(/ \(optional\)$/, '');
 function storedOn(session, day) {
-  const logged = day?.exercises || [], isSame = !day?.sessionId || day.sessionId === session.sessionId;
-  const nameOf = ex => String(ex?.name).replace(/ \(optional\)$/, ''), names = (session.exercises || []).map(nameOf);
+  const logged = day?.exercises || [], names = (session.exercises || []).map(nameOf);
+  const isSame = day?.sessionId ? day.sessionId === session.sessionId : day?.belayer === undefined;
   return names.map((name, i) => logged.find(was => nameOf(was) === name) ?? (isSame && !names.includes(nameOf(logged[i])) ? logged[i] : undefined));
 }
 
 function otherSessionHtml(session, day) {
-  const here = storedOn(session, day), others = (day.exercises || []).filter(ex => hasEntry(ex) && !here.includes(ex));
+  const isDone = ex => day.status === 'completed' && day.sessionId !== session.sessionId && !isOff(ex);
+  const here = storedOn(session, day), others = (day.exercises || []).filter(ex => (hasEntry(ex) || isDone(ex)) && !here.includes(ex));
   return others.length ? `<div class="deload-note" data-other-session>⚙ Also logged on this day, in another session: ${esc(others.map(ex => ex.name).join(', '))}. You find it in the Log.</div>` : '';
 }
 
 // page: what the banners and refresh() go by. The retest after a goal has none.
 function wire(root, date, session, ctx, readinessMult, page) {
-  function getOrInitDay() {
-    const cur = getDay(date) || {}, logged = cur.exercises || [], stored = storedOn(session, cur);
+  const saved = () => getDay(date) || {};
+
+  // What is stored along with an entry: the session on this page, with what was logged in it so far.
+  function pageAsDay() {
+    const cur = saved(), logged = cur.exercises || [], stored = storedOn(session, cur);
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
@@ -1345,40 +1353,49 @@ function wire(root, date, session, ctx, readinessMult, page) {
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
       label: session.label, // the Log's name for a day without a load or an effort
-      // Carry kind/optional/prescribedTarget onto the persisted exercise so
-      // js/views/log.js's edit form (which reads only the stored day, never the
-      // live Program session) can pick the right inputVisibility/repsLabel/drill
-      // picker for a past day instead of falling back to generic sets+reps+rpe.
-      // Drill options are NOT persisted here (KG-A9 addendum) — log.js resolves
-      // them from the js/drills.js catalog instead, so a later drill-list edit
-      // doesn't get frozen into every already-logged day. rpeRange (ADR-0014)
-      // is carried too — the RPE-drift monitoring signal compares a logged
-      // RPE against the target range that applied *that day*, which isn't
-      // otherwise reconstructible once the phase has moved on.
       // Frozen once something is entered on it, not at the first save. Until then a check-in
       // (IB-058) or an answer about the belayer (ADR-0027) can still change the session.
-      // A test that goes off or on again does so with its note, until the day is completed: what
-      // was off by then was not done (ADR-0025).
+      // A test that goes off or on again does so with its note (ADR-0025).
       // What was logged in another session comes after the exercises of this page.
       exercises: [...session.exercises.map((ex, i) => {
-        const was = stored[i], isKept = isOff(was) === isOff(ex) ? hasEntry(was) : was && cur.status === 'completed';
-        return isKept ? was : { ...planned(ex), prescribed: '', actual: {}, ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
+        const was = stored[i];
+        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...planned(ex), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
+  }
+
+  // Was another session done on this day? An answer about the belayer leaves it without one.
+  const isOther = day => wasTrained(day) && !!day.sessionId && day.sessionId !== session.sessionId;
+
+  // What was done stays (IB-153): a completed day is the session that was completed, whatever the plan
+  // says now, and a day with results of another session is that one until a result of this one is saved.
+  function persist(patch, isThisOne = false) {
+    const day = saved(), stays = day.status === 'completed' || (isOther(day) && !patch.exercises && patch.status !== 'completed');
+    setDay(date, patch, stays && !isThisOne ? {} : pageAsDay());
+    syncBelayerBox(root, date);
+  }
+
+  // Saves what was entered on exercise i of this page. On a completed day that changes only its own
+  // exercise, or adds it: what was not done then, like a test that was off, doesn't come in with it.
+  function saveExercise(i, change) {
+    const day = saved(), page = pageAsDay().exercises, isDone = day.status === 'completed', list = isDone ? [...day.exercises ?? []] : page;
+    const at = isDone ? list.indexOf(storedOn(session, day)[i]) : i, was = list[at];
+    // One that was only listed there, under another name, gives way to the one on this page.
+    const cur = was && (hasEntry(was) || isOff(was) || nameOf(was) === nameOf(session.exercises[i])) ? was : planned(session.exercises[i]), now = { ...cur, ...change(cur) };
+    // A result that only this session has: then this is the one that was done, and the next loads go by it.
+    const isThisOne = isDone && !was && isOther(day) && actualHasResult(now.actual);
+    if (isThisOne) page[i] = now;
+    else list.splice(at < 0 ? list.length : at, 1, now);
+    persist({ exercises: isThisOne ? page : list }, isThisOne);
   }
 
   // Saves a result. It can only be on a test that is on, so it goes by that name, whatever the test
   // was when the day was completed.
   function saveActual(i, patch) {
-    const d = getOrInitDay(), cur = d.exercises[i], actual = { ...asActualObj(cur.actual), ...patch };
-    d.exercises[i] = { ...cur, ...(isOff(cur) && actualHasResult(actual) && planned(session.exercises[i])), actual };
-    persist({ exercises: d.exercises });
-  }
-
-  function persist(patch) {
-    const d = getOrInitDay();
-    setDay(date, patch, d);
-    syncBelayerBox(root, date);
+    saveExercise(i, cur => {
+      const actual = { ...asActualObj(cur.actual), ...patch };
+      return { ...(isOff(cur) && actualHasResult(actual) && planned(session.exercises[i])), actual };
+    });
   }
 
   const movedToNewDay = newDayGuard(root, date);
@@ -1420,8 +1437,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
         return;
       }
       // readiness keys
-      const d = getOrInitDay();
-      const r = { ...d.readiness, [key]: val };
+      const r = { ...saved().readiness, [key]: val };
       const readiness = Loads.computeReadinessMultiplier(r);
       persist({ readiness: r });
       root.querySelector('[data-readiness-summary]').innerHTML = readinessLineHtml(readiness);
@@ -1435,8 +1451,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // ===== Pain check-in (ADR-0014, distinct from generic soreness) =====
   function persistPain(patch, control) {
     if (movedToNewDay()) return;
-    const d = getOrInitDay();
-    const r = { ...d.readiness, pain: { ...(d.readiness?.pain || {}), ...patch } };
+    const { readiness } = saved(), r = { ...readiness, pain: { ...readiness?.pain, ...patch } };
     persist({ readiness: r });
     afterPainCheckIn(root, page, control);
   }
@@ -1480,10 +1495,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
 
       const actual = { drill: drill?.key ?? null, done: !!drill };
       root.querySelector(`[data-ex="${slug}"] .acc-sub`).textContent = accSub(ex, actual);
-      const d = getOrInitDay();
-      const cur = d.exercises[slug];
-      d.exercises[slug] = { ...cur, actual: { ...asActualObj(cur.actual), ...actual } };
-      persist({ exercises: d.exercises });
+      saveActual(+slug, actual);
       if (!drill) refresh(root, page, `[data-drill-pill="${btn.dataset.drillPill}"][data-drill-slug="${slug}"]`);
     });
   });
@@ -1625,19 +1637,11 @@ function wire(root, date, session, ctx, readinessMult, page) {
   });
 
   // ===== Notes per-exercise =====
-  root.querySelectorAll('textarea[data-ex-notes]').forEach(inp => inp.addEventListener('change', () => {
-    const d = getOrInitDay();
-    const idx = +inp.dataset.exNotes;
-    const cur = d.exercises[idx] || { name: session.exercises[idx].name };
-    d.exercises[idx] = { ...cur, notes: inp.value };
-    persist({ exercises: d.exercises });
-  }));
+  root.querySelectorAll('textarea[data-ex-notes]').forEach(inp => inp.addEventListener('change', () => saveExercise(+inp.dataset.exNotes, () => ({ notes: inp.value }))));
 
   // ===== Warmup / cooldown =====
   root.querySelectorAll('input[data-warmup]').forEach(cb => cb.addEventListener('change', () => {
-    const d = getOrInitDay();
-    const w = { ...d.warmup, [cb.dataset.warmup]: cb.checked };
-    persist({ warmup: w });
+    persist({ warmup: { ...saved().warmup, [cb.dataset.warmup]: cb.checked } });
     const sum = cb.closest('details')?.querySelector('summary .count');
     if (sum) {
       const total = root.querySelectorAll('input[data-warmup]').length;
@@ -1646,9 +1650,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
     }
   }));
   root.querySelectorAll('input[data-cooldown]').forEach(cb => cb.addEventListener('change', () => {
-    const d = getOrInitDay();
-    const w = { ...d.cooldown, [cb.dataset.cooldown]: cb.checked };
-    persist({ cooldown: w });
+    persist({ cooldown: { ...saved().cooldown, [cb.dataset.cooldown]: cb.checked } });
     const sum = cb.closest('details')?.querySelector('summary .count');
     if (sum) {
       const total = root.querySelectorAll('input[data-cooldown]').length;

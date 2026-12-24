@@ -81,7 +81,7 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // 2 consecutive load-matched hangboard/pullup sessions with avg RPE above
 // the target range at non-increased kg. Requires the logged exercise to
 // carry its own rpeRange (persisted alongside the actual — see
-// today.js's getOrInitDay) since a historical day's target range isn't
+// `planned` in today.js) since a historical day's target range isn't
 // otherwise reconstructible (phases change which range applied).
 // A micro-retest is a max, so the advice becomes "go lighter" while there is pain today
 // (sore), and on the hangboard while a finger-tweak return is running (tweakArmed, ADR-0017).
