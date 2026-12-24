@@ -64,6 +64,7 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Power-endurance** runs a two-band model (`docs/adr/0006`): 60/60 threshold intervals in Build (sport weeks), 30/30 lactic sharpening only in the final ≤4 weeks, with interval rest tightening 5s/week toward the goal.
 - **Hybrid focus mixes within the week in Build** (`docs/adr/0010`): Thursday is always limit bouldering, Saturday alternates a boulder with a sport format. In the other phases the whole week alternates.
 - **Lead or bouldering, day by day** (`docs/adr/0027`): in hybrid and sport plans, Today asks "Belayer today?" on Thursdays and Saturdays. Yes gives a lead session, no a bouldering one, and an unanswered day follows the plan. Sunday's optional climb can be a third, easy lead day.
+- **Base bouldering is about technique** (`docs/adr/0030`): that Thursday is about 8 problems below the limit, each one climbed twice, better the second time. The app sets one drill for two weeks, also for the light Tuesday and the Thu/Sat warm-ups, and another one can be picked.
 - **Loads are % of total system load** (bodyweight + benchmark), not added weight alone (`docs/adr/0013`) — a set bodyweight benchmark is required before hangboard/pull-up kg can be computed.
 - **Start-of-cycle strength test** (`docs/adr/0025`): the first Monday of a cycle tests the max hang and the 1RM pull-up instead of training them. A lift tested in the two weeks before is skipped, a missed test moves to the second Monday, and there is none on a sore finger or during a finger-tweak return. **The newest test sets the loads**: the next session of that kind starts mid-range from the new max instead of carrying on from an old load.
 - **Hardest climbs** (`docs/adr/0014`, addendum): every test page also takes the grade of the hardest boulder and route since the last test. None is required. The Log lists them, and two flat tests are no plateau for who climbed harder since.
@@ -107,7 +108,7 @@ js/monitoring.js         Reactive drift signals (readiness trend, RPE drift, ret
 js/tweak-return.js       Finger-tweak return state: the hang ceiling and its pain-gated ramp
 js/limiter.js            Informational benchmark-vs-norm readout for the Profile tab
 js/replan.js             Missed-session gap detection (feeds the Today gap banner)
-js/drills.js             Technique-drill catalog (Tuesday picker + Thu/Sat warm-up picker)
+js/drills.js             Technique-drill catalog (Tuesday picker + Thu/Sat warm-up picker) and the drill the app sets
 js/storage.js            LocalStorage + JSON import/export + merging two devices' copies, schema migrations
 js/sync.js               Firebase Google sign-in + Firestore mirror
 js/warmup.js             Warm-up & cooldown checklists
