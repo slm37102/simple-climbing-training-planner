@@ -280,6 +280,62 @@ test('[ADR-0001] Thu Peak campus is gated basic ladders at sub-max RPE', () => {
   assert(campus.rpeRange[1] <= 9, `campus RPE ceiling should be ≤9, got ${campus.rpeRange[1]}`);
 });
 
+// ─── IB-018: outside a bouldering plan, a dynamic problem and no campus board (ADR-0001 addendum) ──
+
+const DYNAMIC = 'make the first problem a dynamic one, on big holds with a good landing · ', CAMPUS = 'Campus board: basic ladders (1-3-5, matched feet)';
+// A plan from Mon 2026-05-04, and the date of a weekday in it (0 = Mon, 3 = Thu).
+const mixedPlan = (focus, days = {}, settings = {}) => ({ focus, days, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp', ...settings } });
+const dayOf = (week, weekday) => datesAddDays('2026-05-04', (week - 1) * 7 + weekday);
+const limitOf = s => s.exercises?.find(ex => ex.name === 'Limit boulders');
+
+test('[IB-018] a hybrid or a sport plan has no campus board: every limit-bouldering Thursday starts with a dynamic problem', () => {
+  for (const focus of ['hybrid', 'sport']) for (const [cycleWeeks, peakType] of [[8, 'comp'], [8, 'trip'], [12, 'comp'], [12, 'trip'], [24, 'comp']]) for (const belayer of [undefined, false, true]) {
+    const found = [];
+    buildPhasePattern(cycleWeeks, peakType).forEach(({ phase }, i) => {
+      for (let weekday = 0; weekday < 7; weekday++) {
+        const iso = dayOf(i + 1, weekday), s = Program.build(mixedPlan(focus, { [iso]: { belayer } }, { cycleWeeks, peakType }), iso), at = `${focus} ${cycleWeeks} ${peakType}, belayer ${belayer}, wk${i + 1} day ${weekday}`;
+        assert(!/campus/i.test(JSON.stringify(s)), `${at}: ${s.label}`);
+        const limit = limitOf(s), hard = phase === 'build' || phase === 'peak', boulders = focus === 'hybrid' && (phase === 'build' || i % 2 === 0);
+        assertEq(!!limit, weekday === 3 && hard && (belayer === false || (belayer === undefined && boulders)), at);
+        assertEq(/dynamic/.test(JSON.stringify(s)), !!limit, at);
+        if (limit) { assert(limit.prescribed.startsWith(DYNAMIC), `${at}: ${limit.prescribed}`); found.push(i + 1); }
+      }
+    });
+    if (focus === 'hybrid' && cycleWeeks === 12 && peakType === 'comp' && belayer === undefined) assertEq(found, [7, 8, 9, 11]);
+  }
+});
+
+test('[IB-018] the rest of those Thursdays is as in a bouldering plan, which keeps its campus board and asks for nothing dynamic', () => {
+  for (const [week, label] of [[7, 'Max hangs + Limit Bouldering (Build)'], [11, 'Limit Bouldering (Peak)']]) {
+    const [mixed, all] = ['hybrid', 'boulder'].map(focus => Program.build(mixedPlan(focus), dayOf(week, 3)));
+    assertEq(mixed.label, label);
+    assertEq(mixed.exercises, all.exercises.filter(ex => ex.kind !== 'campus').map(ex => (ex === limitOf(all) ? { ...ex, prescribed: DYNAMIC + ex.prescribed } : ex)), `week ${week}`);
+  }
+  // Thursday is still a hard finger day, so Saturday is still cut.
+  assert(Program.build(mixedPlan('hybrid'), dayOf(11, 5)).densityNote);
+  const boulder = Array.from({ length: 84 }, (_, d) => [d, Program.build(mixedPlan('boulder'), dayOf(1, d))]);
+  assertEq(boulder.filter(([, s]) => s.exercises?.some(ex => ex.kind === 'campus')).map(([d]) => [Math.floor(d / 7) + 1, d % 7]), [[7, 0], [8, 0], [9, 0], [10, 3], [11, 3]], 'on Build Mondays, then twice in Peak');
+  assert(!/dynamic/.test(JSON.stringify(boulder)));
+});
+
+test('[IB-018] a Peak Thursday that was logged with campus keeps it, with the results in their places', () => {
+  const thu = dayOf(11, 3), ex = (name, actual = {}, notes = '') => ({ name, kind: /Campus/.test(name) ? 'campus' : 'limit-boulder', actual, notes });
+  const page = (exercises, day = {}, benchmarks = null) => {
+    const s = Program.build(mixedPlan('hybrid', { [thu]: { week: 11, status: 'partial', sessionId: 'thu-limit-campus', exercises, ...day } }), thu, benchmarks, null, thu);
+    return [s.sessionId, s.label, ...s.exercises.map(e => e.name), /dynamic/.test(JSON.stringify(s))];
+  };
+  const before = ['thu-limit-campus', 'Limit Bouldering + Campus (Peak)', 'Limit boulders', CAMPUS, false], now = ['thu-limit-peak', 'Limit Bouldering (Peak)', 'Limit boulders', true];
+  for (const [what, ...exercises] of [['both', ex('Limit boulders', { reps: 2 }), ex(CAMPUS, { reps: 2 })], ['only campus', ex('Limit boulders'), ex(CAMPUS, { reps: 2 })],
+    ['only the boulders', ex('Limit boulders', { reps: 2 }), ex(CAMPUS)], ['a note', ex('Limit boulders', {}, 'roof'), ex(CAMPUS)]]) assertEq(page(exercises), before, what);
+  assertEq(page([ex('Limit boulders'), ex(CAMPUS)], { status: 'completed' }), before, 'completed without numbers');
+  assertEq(page([ex('Limit boulders'), ex(CAMPUS)]), now, 'opened, but nothing entered');
+  assertEq(page([ex('Limit boulders', { reps: 2 })], { sessionId: 'thu-limit-peak' }), now, 'logged since');
+
+  // Logged during a finger-tweak return, when campus was switched off.
+  const armed = { bodyweight: 70, maxHang20mm: 20, fingerTweak: { armedAt: '2026-07-01', ceilingPct: 0.85, lastRampIso: '2026-07-01', redFlagsAckAt: '2026-07-01' } };
+  assertEq(page([ex('Limit boulders', { reps: 2 }), { ...ex('Campus board — off'), kind: 'switched-off' }], {}, armed), ['thu-limit-campus', 'Limit Bouldering (Peak)', 'Limit boulders', 'Campus board — off', false]);
+});
+
 // ─── ADR-0007: taper holds intensity, cuts volume ─────────────────────────
 // start Mon 2026-05-04, 12-wk cycle → taper = wk 12; Mon wk12 = 2026-07-20
 

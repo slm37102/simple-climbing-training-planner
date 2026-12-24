@@ -1352,6 +1352,25 @@ function applyCycleTest(session, which, logged) {
   };
 }
 
+// ============== A dynamic problem instead of campus (ADR-0001 addendum) ==============
+// A bouldering plan builds up to campus on Build Mondays and has it in both Peak weeks. In the other
+// plans it came about once a cycle, without a build-up: too little to train power, but a load on the
+// fingers. They start every limit-bouldering Thursday with a dynamic problem instead. An app convention,
+// unvalidated. Not during a finger-tweak return: catching a hold is a jolt for the finger.
+const DYNAMIC_PROBLEM = 'make the first problem a dynamic one, on big holds with a good landing';
+// A Peak Thursday from before that keeps campus, because results are matched by index.
+const hadCampus = logged => !!logged?.some(ex => /^Campus board/.test(ex.name));
+
+function applyDynamicProblem(session, tweakReturn) {
+  return {
+    ...session,
+    sessionId: session.sessionId.replace('-campus', '-peak'),
+    label: session.label.replace(' + Campus', ''),
+    exercises: session.exercises.filter(ex => ex.kind !== 'campus')
+      .map(ex => (ex.kind === 'limit-boulder' && !tweakReturn ? { ...ex, prescribed: `${DYNAMIC_PROBLEM} · ${ex.prescribed}` } : ex))
+  };
+}
+
 // ============== Finger-tweak return (ADR-0017) ==============
 // While a declared finger-tweak return is running, take load off the finger with GRIP
 // and INTENSITY and leave VOLUME alone. That is the reverse of every cut above, on
@@ -1445,6 +1464,11 @@ const acceptedRestSwap = env => !!env.overrides?.acceptRestSwap;
 const isLighter = env => ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel);
 
 const PRESCRIPTION_PASSES = [
+  {
+    name: 'dynamic-problem', // ADR-0001 addendum
+    when: (s, env) => env.focus !== 'boulder' && s.sessionId.startsWith('thu-limit') && !hadCampus(env.overrides?.logged),
+    apply: (s, env) => applyDynamicProblem(s, env.overrides?.tweakReturn)
+  },
   {
     name: 'anti-style-cue', // KG-A10
     // Silent during a finger-tweak return when the anti-style is crimps/pockets: the
