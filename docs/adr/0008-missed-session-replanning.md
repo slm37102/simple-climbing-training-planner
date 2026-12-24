@@ -112,3 +112,21 @@ A plan that was extended before this change keeps its moved start, because nothi
 The gap was counted from the last main day with any record. The rejected option above says that nothing writes `status: 'missed'`, but Today has a "Missed" button that does, and the Calendar shows its dot. So after three weeks off, marking one of the sessions made the offer to extend the plan disappear.
 
 A main day marked "Missed" is now a missed session, for the gap and for the number in the banner, unless there are results or a note on it. Nothing else is inferred: a day with only a check-in still ends the gap, as before.
+
+## Addendum (2026-12-24) — a session marked completed without numbers is no time off (IB-154)
+
+The break was counted from the last session *with a load*. So one that was only marked completed read as a week off: after 13 kg and one such week, the next session said "first time back, 14 days since this session" and gave 11 kg. Whoever always logs that way got a little less every week.
+
+Such a session now ends the break. It says nothing about the load, though, so the next one goes on from the last load that was logged, or from the middle of the range if there is none. The step still needs its numbers ([ADR-0023](0023-progression-step-of-total-load.md)): the same load comes again until some are logged.
+
+The page now stores the load that it suggests with each exercise (`suggestedKg`). The next load is at most one step above it. That matters when the session showed less than usual: five weeks off after 12.5 kg give 11 kg on the first day back, then 13 and 14.5, and the same goes for the loads under the ceiling of a finger-tweak return ([ADR-0017](0017-finger-tweak-return-state.md)). A max that was tested since then starts the loads anew ([ADR-0025](0025-cycle-start-strength-test.md)). One that was only typed in Profile lifts the limit where no load was logged in this phase, because then the load comes from the max alone. A logged load goes on, and so does the limit: whoever comes out of a finger-tweak return and then changes the max must not get the load from before it.
+
+Some days say too little for that. They count as before, as if the day had only been opened:
+
+- numbers on other exercises only, or a note on the exercise or the session: it may have been skipped;
+- a day with a sore finger or elbow: the app advises to skip the hangs, and it holds the loads down, those of the pull-ups too ([ADR-0014](0014-monitoring-model.md));
+- a Lighter day, whose load was meant for that day;
+- an effort without its kilos (IB-149, open);
+- a day from before this change, which has no `suggestedKg`.
+
+Considered: taking the load that was shown for the last one. A Push then came on top of the last Push every week, a load that was low after a break stayed low, and a corrected max changed nothing.

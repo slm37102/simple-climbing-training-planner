@@ -2,13 +2,13 @@
 // NOTE: Deload no longer scales intensity. Per Lattice (see docs/adr/0003-deload-as-volume-cut.md)
 // deload weeks cut volume (sets) and hold intensity. The volume cut is applied in program.js
 // when building the session; this module is purely about per-rep kg.
-import { Storage } from './storage.js';
+import { Storage, dateOf } from './storage.js';
 import { daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
 // loads → monitoring and must stay that way.
 import { painCheckInSignal } from './monitoring.js';
 import { armedOn, ceilingKg, checkIn } from './tweak-return.js';
-import { isEffort, wasDone } from './exercise-inputs.js';
+import { hasNumber, isEffort, wasDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const Loads = {
@@ -28,7 +28,12 @@ export const Loads = {
   // at the bottom of this file.
   LIGHTER: 0.85,
   computeReadinessMultiplier(readiness) {
-    if (!readiness) return { multiplier: 1.0, label: 'Normal', key: 'normal' };
+    // ADR-0015 addendum (2026-08-06) / IB-058: no check-in reads Normal, not Lighter. "No check-in" =
+    // NONE of the three tapped, which includes a pain-only day: read as the straight 3 that a missing
+    // answer counts as below, it would be Lighter (pain has its own gates, ADR-0014). Deliberately looser
+    // than monitoring.js's readinessScore, which needs all three; don't align them. That suits a 28-day
+    // baseline, but here it would turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
+    if (!['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null)) return { multiplier: 1.0, label: 'Normal', key: 'normal' };
     const { sleep = 3, soreness = 3, fatigue = 3 } = readiness;
     const avg = (sleep + soreness + fatigue) / 3;
     if (avg >= 4.5) return { multiplier: 1.05, label: 'Push', key: 'push', avg };
@@ -202,9 +207,10 @@ export const Loads = {
   // null. Only the trail reads it; the caller has already dropped the actual.
   // lastLoad (ADR-0014): the most today's load may be because of pain, or null. It is what this
   // lift was last trained with, in whatever session, as { kg, daysOff }.
+  // lastTick: { kg, date } of the load that the last session showed, if that one was only marked completed.
   // soreStart: because of pain, the loads of this phase have not started yet. 'over' if they start
   // today, 'unanswered' if they wait for a check-in without pain. For the trail.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, soreStart = null }) {
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, soreStart = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -309,6 +315,13 @@ export const Loads = {
       }
     }
 
+    // The last session was only marked completed (IB-154). Nobody says how its load went, so at most one step on from it.
+    if (lastTick) {
+      const most = lastTick.kg + LOAD_STEP * (base.bodyweight + lastTick.kg), canStep = !tweakCeiling && kg < range[1];
+      if (!cap || most < cap.kg) cap = { kg: most, text: `one step above the ${lastTick.kg}kg shown on ${lastTick.date}` };
+      if (!holdProgression) reason.push(`you marked your last session like this completed without numbers${canStep ? '. Log them to step up' : ''}`);
+    }
+
     // A new phase is no reason to load a sore finger with more than last time (ADR-0014).
     if (lastLoad) {
       const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut), isSore = isPain(holdProgression);
@@ -381,27 +394,31 @@ export const Loads = {
   // at the same index is the continuity match (builders keep kg-kind exercise
   // order stable within a sessionId). See carriesOnFrom for the exception.
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
-    const done = [];
     const list = days || [], bm = benchmarks ?? Storage.get().benchmarks;
-    for (let i = list.length - 1; i >= 0; i--) {
-      const [d, entry] = list[i];
-      if (d >= dateISO) continue;
-      const actual = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId })?.actual;
-      // A day that was opened (a check-in, "missed") but has no load says nothing about
-      // the last load. Taking it for the last session restarted from the middle of the
-      // range: 9 kg that felt too hard came back as 11.
-      if (actual?.kg == null) continue;
-      done.push({ date: d, actual, phase: entry.phase });
-    }
-    // ADR-0025: a max tested since a session says more than its load does, so the load
-    // starts again mid-band. On the day of the test the logged sets stand.
-    const lift = liftOf(exercise);
-    const tested = lastTested(bm, lift, dateISO);
-    const since = done.filter(({ date }) => !(tested > date));
-    const testedOn = done.length && !since.length ? tested : null;
+    const lift = liftOf(exercise), tested = lastTested(bm, lift, dateISO);
     // The finger is sore from a check-in with pain until one without, or until a max is tested. A
     // day without one says nothing.
     const isSoreOn = date => checkIn(list.findLast(([d, entry]) => d <= date && !(tested > d) && checkIn(entry))?.[1]) === 'flare';
+    // Only marked completed, without a number: that is no time off, but no load to go on from (ADR-0008, IB-154). It
+    // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
+    // the loads down (a sore finger or elbow, a Lighter day).
+    const wasTicked = (date, day, ex) => day.status === 'completed' && ex.suggestedKg != null && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
+      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(date);
+    const done = [], ticks = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const [d, entry] = list[i];
+      if (d >= dateISO) continue;
+      const stored = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId });
+      // A day that was opened (a check-in, "missed") but has no load says nothing about
+      // the last load. Taking it for the last session restarted from the middle of the
+      // range: 9 kg that felt too hard came back as 11.
+      if (stored?.actual?.kg != null) done.push({ date: d, actual: stored.actual, phase: entry.phase });
+      else if (stored && wasTicked(d, entry, stored)) ticks.push({ date: d, kg: stored.suggestedKg, at: dateOf(entry, 'status', entry.status) });
+    }
+    // ADR-0025: a max tested since a session says more than its load does, so the load
+    // starts again mid-band. On the day of the test the logged sets stand.
+    const since = done.filter(({ date }) => !(tested > date));
+    const testedOn = done.length && !since.length ? tested : null;
     // Such days hold a phase back and say nothing about its load, so it starts as soon as the finger
     // is fine, and so does the next block of that phase (ADR-0014). Not if one of them felt too hard
     // even so, or if the last one came within a step of the start. And after a finger-tweak return
@@ -417,7 +434,11 @@ export const Loads = {
       isSoreOn(date) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
     const [prev, before] = heldBack && (startsPhase || !wasSore) ? [] : since;
     const prevActual = prev?.actual ?? {};
-    const firstBack = !!before && this.layoffDecay(daysBetween(before.date, prev.date)) < 1;
+    const tick = ticks[0]?.date > (done[0]?.date ?? '') && !(tested > ticks[0].date) ? ticks[0] : null;
+    // Without a logged load to go on from, the load comes from the max. The one that the tick showed came from the old max.
+    const isNewMax = !prev && dateOf(bm, lift, bm?.[lift]) > tick?.at;
+    const gapFrom = before && (ticks.find(({ date }) => date > before.date && date < prev.date) ?? before).date;
+    const firstBack = !!before && this.layoffDecay(daysBetween(gapFrom, prev.date)) < 1;
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
     // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
     // no answer since the pain is no reason to start a phase.
@@ -429,7 +450,8 @@ export const Loads = {
       previousAvgRpe: effortOf(prevActual),
       previousActualSets: prevActual.sets ?? null,
       previousActualReps: prevActual.reps ?? null,
-      daysSincePrevious: prev ? daysBetween(prev.date, dateISO) : daysOff,
+      lastTick: isNewMax ? null : tick,
+      daysSincePrevious: prev ? daysBetween((tick ?? prev).date, dateISO) : daysOff,
       preBreakKg: firstBack ? before.actual.kg : null,
       readinessMultiplier,
       benchmarks,
@@ -453,7 +475,10 @@ export const Loads = {
 // ADR-0026) keeps its own history whatever session it sat in: hybrid Base alternates two
 // Thursday sessions, and finding only every second one would read as a two-week layoff.
 function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
-  if (exercise?.matchByName) return entry?.exercises?.find(e => e.name === exercise.name && e.actual?.kg != null) || null;
+  if (exercise?.matchByName) {
+    const same = (entry?.exercises || []).filter(e => e.name === exercise.name);
+    return same.find(e => e.actual?.kg != null) ?? same[0] ?? null;
+  }
   const stored = entry?.sessionId === sessionId ? entry.exercises?.[exerciseIndex] : null;
   return stored && sameKind(stored, exercise) ? stored : null;
 }

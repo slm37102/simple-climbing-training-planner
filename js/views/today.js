@@ -643,17 +643,6 @@ function wireTopBanners(root, env) {
   }
 }
 
-// ADR-0015 addendum (2026-08-06) / IB-058: no check-in reads Normal, not Lighter.
-// "No check-in" = NONE of sleep/soreness/fatigue tapped, which includes a
-// pain-only day: computeReadinessMultiplier pads missing pills with 3, so passing
-// that object on would read as a reported straight-3 (pain has its own gates,
-// ADR-0014). Deliberately looser than monitoring.js's readinessScore, which needs
-// all three; don't align them. That suits a 28-day baseline, but here it would
-// turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
-function readinessForMultiplier(readiness) {
-  return ['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null) ? readiness : null;
-}
-
 const readinessLineHtml = ({ avg, label, multiplier }) =>
   `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
 
@@ -663,7 +652,7 @@ const readinessLineHtml = ({ avg, label, multiplier }) =>
 function buildPage(activePlan, date) {
   const dayLog = getDay(date) || {}, { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
-  const readiness = Loads.computeReadinessMultiplier(readinessForMultiplier(dayLog.readiness));
+  const readiness = Loads.computeReadinessMultiplier(dayLog.readiness);
   // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
   // adapter is Program's (IB-032) — it owns the label vocabulary its
   // readiness-gate pass matches on.
@@ -895,7 +884,7 @@ export function renderToday(root) {
   wireCycleComplete(root);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
-  wire(root, date, session, ctx, checkIn.multiplier, env);
+  wire(root, date, session, ctx, checkIn.multiplier, env, content.loads);
   wirePlanSwitcher(root, root);
 }
 
@@ -1338,9 +1327,11 @@ function otherSessionHtml(session, day) {
   return others.length ? `<div class="deload-note" data-other-session>⚙ Also logged on this day, in another session: ${esc(others.map(ex => ex.name).join(', '))}. You find it in the Log.</div>` : '';
 }
 
-// page: what the banners and refresh() go by. The retest after a goal has none.
-function wire(root, date, session, ctx, readinessMult, page) {
+// page: what the banners and refresh() go by. The retest after a goal has none, and no loads either.
+function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   const saved = () => getDay(date) || {};
+  // The kilos on the page go with it, for a day that is only marked completed (ADR-0008).
+  const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loads[i]?.suggestedKg });
 
   // What is stored along with an entry: the session on this page, with what was logged in it so far.
   function pageAsDay() {
@@ -1359,7 +1350,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // What was logged in another session comes after the exercises of this page.
       exercises: [...session.exercises.map((ex, i) => {
         const was = stored[i];
-        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...planned(ex), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
+        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }
@@ -1381,7 +1372,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
     const day = saved(), page = pageAsDay().exercises, isDone = day.status === 'completed', list = isDone ? [...day.exercises ?? []] : page;
     const at = isDone ? list.indexOf(storedOn(session, day)[i]) : i, was = list[at];
     // One that was only listed there, under another name, gives way to the one on this page.
-    const cur = was && (hasEntry(was) || isOff(was) || nameOf(was) === nameOf(session.exercises[i])) ? was : planned(session.exercises[i]), now = { ...cur, ...change(cur) };
+    const cur = was && (hasEntry(was) || isOff(was) || nameOf(was) === nameOf(session.exercises[i])) ? was : asPlanned(i), now = { ...cur, ...change(cur) };
     // A result that only this session has: then this is the one that was done, and the next loads go by it.
     const isThisOne = isDone && !was && isOther(day) && actualHasResult(now.actual);
     if (isThisOne) page[i] = now;
@@ -1394,7 +1385,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   function saveActual(i, patch) {
     saveExercise(i, cur => {
       const actual = { ...asActualObj(cur.actual), ...patch };
-      return { ...(isOff(cur) && actualHasResult(actual) && planned(session.exercises[i])), actual };
+      return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), actual };
     });
   }
 
