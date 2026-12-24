@@ -1421,6 +1421,35 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
   };
 }
 
+// ============== A dynamic problem instead of campus (ADR-0001 addendum) ==============
+// A bouldering plan builds up to campus on Build Mondays and has it in both Peak weeks. In the other
+// plans it came about once a cycle, without a build-up: too little to train power, but a load on the
+// fingers. They start a limit-bouldering Thursday with a dynamic problem instead. An app convention,
+// unvalidated.
+const DYNAMIC_PROBLEM = 'make the first one dynamic, on big holds with a good landing';
+// A Peak Thursday from before that keeps campus, because results are matched by index.
+const hadCampus = logged => !!logged?.some(ex => /^Campus board/.test(ex.name));
+
+// Was the last pain answer in the week up to that day a sore one? Without an answer of its own the day
+// counts as sore then: the page opens before the check-in.
+function hadPainLately(plan, dateISO) {
+  const last = Object.keys(plan?.days ?? {}).filter(iso => iso <= dateISO && iso >= addDays(dateISO, -7) && checkIn(plan.days[iso])).sort().at(-1);
+  return !!last && checkIn(plan.days[last]) === 'flare';
+}
+
+function applyDynamicProblem(session, env) {
+  const { sore, painLately, tweakReturn, forceVolumeCut } = env.overrides ?? {};
+  // Catching a hold is a jolt for the finger. And a day with less volume may have only one sequence.
+  const isDynamic = !(sore || painLately || tweakReturn || env.deload || forceVolumeCut || isLighter(env));
+  return {
+    ...session,
+    sessionId: session.sessionId.replace('-campus', '-peak'),
+    label: session.label.replace(' + Campus', ''),
+    exercises: session.exercises.filter(ex => ex.kind !== 'campus')
+      .map(ex => (ex.kind === 'limit-boulder' && isDynamic ? { ...ex, prescribed: `${DYNAMIC_PROBLEM} · ${ex.prescribed}` } : ex))
+  };
+}
+
 // ============== Finger-tweak return (ADR-0017) ==============
 // While a declared finger-tweak return is running, take load off the finger with GRIP
 // and INTENSITY and leave VOLUME alone. That is the reverse of every cut above, on
@@ -1517,6 +1546,11 @@ const acceptedRestSwap = env => !!env.overrides?.acceptRestSwap;
 const isLighter = env => ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel);
 
 const PRESCRIPTION_PASSES = [
+  {
+    name: 'dynamic-problem', // ADR-0001 addendum
+    when: (s, env) => env.focus !== 'boulder' && s.sessionId.startsWith('thu-limit') && !hadCampus(env.overrides?.logged),
+    apply: applyDynamicProblem
+  },
   {
     name: 'anti-style-cue', // KG-A10
     // Silent during a finger-tweak return when the anti-style is crimps/pockets: the
@@ -1887,6 +1921,7 @@ export const Program = {
   // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
   // { sore, completed }: a day with pain (see sorenessOn), or marked as completed.
+  // { painLately }: the last pain answer of the past week was a sore one (ADR-0001 addendum).
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -2060,6 +2095,7 @@ export const Program = {
       restOffered: !!readinessCtx?.restOffered,
       logged,
       get sore() { return sorenessOn(dateISO, { plan, benchmarks, todayISO }); }, // read only where it matters, because it goes through the log
+      painLately: hadPainLately(plan, dateISO),
       completed: isAllDone(day),
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
