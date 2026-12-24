@@ -85,8 +85,29 @@ Section 4 kept a sore athlete away from the start test only. The four other plac
 
 "Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing. On every day, the swap follows the check-in until something is logged. After that the day stays what it was logged as, the light day or the planned session. The other two swaps that can come after an entry do the same. A Peak Thursday keeps the 30/30s or 60/60s its reps were logged on. A finger-tweak return switches off only what has no result yet.
 
-Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped. In an 8-week trip or project cycle the retest is in the first Peak week ([ADR-0024](0024-eight-week-trip-recovery-week.md)), so no Build Monday follows and nothing asks again before the retest after the goal. The usual Monday there is a Peak Monday, which holds its loads like any other day with pain.
+Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped. In an 8-week trip or project cycle the retest is in the first Peak week ([ADR-0024](0024-eight-week-trip-recovery-week.md)), so no Build Monday follows and nothing asks again before the retest after the goal. The usual Monday there is a Peak Monday, which holds its loads like any other day with pain. (Since 2026-12-24 it is the light Base Monday: see the last addendum.)
 
 ## Addendum (2026-12-24) — the retest that ends Base can follow a break too (IB-125)
 
 Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now, and so does the short hang test on the first Build Monday. The one after the goal doesn't, because the taper and the goal come right before it.
+
+## Addendum (2026-12-24) — pain gives the light Base Monday in every plan (IB-131)
+
+The first addendum gave a sore athlete "the usual Monday of a recovery week" instead of the retest. Every plan has its retest at the end of Base, so that is a light Monday, except in an 8-week trip or project plan. There the retest week is in Peak ([ADR-0024](0024-eight-week-trip-recovery-week.md)), and its usual Monday goes close to the limit: 7-second hangs at effort 9 to 9.5 and pull-up doubles. A finger too sore for a max test should not do those either.
+
+**With pain, the Monday of a retest week is the Base Monday, whatever phase the week is in.** For an athlete of 70 kg with maxes of +20 kg (hang) and +30 kg (pull-up):
+
+| Week 5 of an 8-week trip, pain 4 | Before | After |
+|---|---|---|
+| Hangs | 1 × 3 at 13 kg, effort 9 to 9.5 | 1 × 3 at 4.5 kg, effort 8 to 9, and one set per grip at bodyweight |
+| Pull-ups | 3 × 2 at 18.5 kg | 3 × 5 at 8.5 kg |
+
+Those are the middle of Base's ranges, because Base was over ([ADR-0031](0031-time-off-in-steps-of-total-load.md)).
+
+- **The week after, without pain, the hangs go up from there,** by three and a half steps at most: to 11 kg after the 4.5 above. The pull-ups are back at 19 kg. Without the sore Monday, Peak starts at 15 and 19 kg.
+- **Without pain nothing changes.** A retest that was done the Monday before ([ADR-0028](0028-plan-ends-on-the-comp.md)) is still followed by a Peak Monday at recovery volume.
+- **Hangs that were done keep their page**, light or not. With only something else logged, like the pull-ups, a sore finger still gets the light hangs, and a page that was light stays light.
+
+What it gives up is one short set of Peak hangs on a day with pain. That light hangs suit a sore finger better than hard ones is an app convention, unvalidated (KG-C7 posture). Above pain 5 the page suggests skipping them.
+
+Pinned by the `[IB-131]` cases in `tests/cases/04-program-core.js` and `14-limiter-benchmark-refresh.js`.
