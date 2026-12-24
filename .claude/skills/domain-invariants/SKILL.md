@@ -37,6 +37,7 @@ The load-bearing rules of this repo's training logic, storage layer, and change-
   - the light-day swap (`wasLightDay`). The light day has no number fields, so a day stored under its id with a number on it is the planned session: an older version stored the swap over logged work;
   - a Base Thursday from when it was projecting, in minutes (`wasProjecting`), by the name of the climbing that was done (`doneOf`: it has an entry, or the day was completed without one). An older version on another device stores its own list with its first save, so a list alone proves nothing;
   - 30/30 or 60/60 on a Peak Thursday (`lacticSwapped`), by the name of the first stored exercise;
+  - the Monday of a retest week, which pain turns into the light Base Monday, also in a Peak week (`isLightRetestMonday`), by the hangs that were done (`doneOf`);
   - a Peak Thursday with campus in a hybrid or sport plan (`hadCampus`), by the name of a stored exercise;
   - a finger-tweak return (`applyTweakReturn`), and pain on a test page (`applySoreDay`), both also on the retest after a goal: they switch off only what has no result.
 - **An entry can be taken back, and then it is none.** A second tap on the chosen drill or on "Done", another status after "Mark completed", or an emptied field frees the day again. Its date stays in `at`, so the other device's copy can't bring it back (ADR-0029). `hasEntry` goes by the values, because a drill or a "Done" leaves its key behind.
