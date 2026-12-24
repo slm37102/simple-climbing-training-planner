@@ -155,3 +155,10 @@ Today and the Log told `Program.build` about the day's check-in, the Cycle tab d
 - **Without a saved max** no card has a suggested load, but the note promised "suggested loads ×0.85". It asks for loads lighter than usual.
 - **In Base** a Lighter day can end up with less volume than the first hard week, under a note that said "more aerobic volume than in the first". It says "planned" now.
 - **With pain, the cue to climb until you fall is gone**, as on a Lighter day. The advice of that day is "Nothing heavier or harder while it hurts" ([ADR-0014](0014-monitoring-model.md)).
+## Addendum (2026-12-24) — an answer that is missing counts as 4, like a missing check-in (IB-087)
+
+The build note above left a half-filled check-in open. A pill that wasn't tapped counted as 3, so "sleep 4" on its own made the day Lighter, and "sleep 1" on its own suggested rest.
+
+**Decision:** a missing answer counts as 4, the neutral point of the scale. Silence then means the same for one question as for the whole check-in. A single 1 or 2 makes the day Lighter, a single 3, 4 or 5 leaves it Normal. **Push takes all three answers**, so that nobody trains harder than planned on two of them.
+
+This lives in `computeReadinessMultiplier`, which is also where "no check-in at all" and "pain only" end up as Normal. The page shows an average only when all three are there.
