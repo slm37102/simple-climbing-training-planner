@@ -14,6 +14,7 @@
 import { daysBetween, addDays, dayOf, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
 import { TEST_FRESH_DAYS, lastTested, liftOf, isRetestWeek } from './max-tests.js';
+import { climbedHarderSince, climbsIn } from './climbs.js';
 import { dateOf } from './storage.js';
 
 const READINESS_SHORT_WINDOW = 7;
@@ -120,7 +121,11 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
 // cycleStart: true on the test that opens a cycle. The newest entry is compared with the
 // last one of its own sort (ADR-0025): a start test and the retest that ends the same
 // Base are one block apart, so two flat ones in a row are not two flat cycles.
-export function retestTrajectorySignal(history) {
+//
+// climbs: the hardest ones entered at each test, from climbsIn (climbs.js). The goal is a grade, so
+// there is no plateau for who climbed harder since. The same grade twice never raises the warning by
+// itself, because a new one can take many months.
+export function retestTrajectorySignal(history, climbs) {
   const h = (history || []).filter(e => e && e.date).slice().sort((a, b) => a.date.localeCompare(b.date));
   if (h.length < 2) return null;
   const latest = h.at(-1), sameSort = h.filter(e => !!e.cycleStart === !!latest.cycleStart);
@@ -134,9 +139,12 @@ export function retestTrajectorySignal(history) {
   // Only fire when every benchmark measured in both retests is flat-or-down
   // — a mixed result (fingers up, pulling down) should not read as a plateau.
   if (!measured.length || measured.some(flat => !flat)) return null;
+  // Climbs entered in the first two weeks after the older test still belong to it, like a lift.
+  const climbedHarder = climbedHarderSince(climbs, addDays(sameSort.filter(e => !isNow(e)).at(-1).date, TEST_FRESH_DAYS));
+  if (climbedHarder) return null;
   return {
     key: 'retest-plateau',
-    message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement.`,
+    message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement${climbedHarder === false ? ', and neither do your hardest climbs' : ''}.`,
     action: 'Open the review checklist',
     actionKey: 'review-checklist',
     guide: 'cycle-review' // which of the app's guides to open (js/views/guides.js)
@@ -210,7 +218,7 @@ export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArme
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
     rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
-    retestPlateau: retestTrajectorySignal(benchmarks?.history),
+    retestPlateau: retestTrajectorySignal(benchmarks?.history, climbsIn(benchmarks)),
     painCheckIn: painCheckInSignal(todayPain, { tweakArmed }) ?? painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks })
   };
 }

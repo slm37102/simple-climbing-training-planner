@@ -10,12 +10,13 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
 import { isEffort, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
+import { climbEntry } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, addStep } from '../ui.js';
 import { WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import { tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf } from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
-import { asActualObj, accSub, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { asActualObj, climbsSub, accSub, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
 import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
 // The test results on a page: kg per benchmark, the lifts without one, and the lift that is missing.
@@ -94,7 +95,7 @@ function postGoalRetestCardHtml(session, routine, date, dayLog) {
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
-    ${session.exercises.every(isOff) ? '' : warmupFoldHtml(routine, dayLog)}
+    ${session.exercises.every(ex => isOff(ex) || ex.kind === 'climbs') ? '' : warmupFoldHtml(routine, dayLog)}
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
       ${exercisesHtml(session, dayLog, [], date)}
     </div>
@@ -1124,6 +1125,15 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       inp.addEventListener('blur', () => { if (typed) save(); });
     });
   }
+
+  // ===== Hardest climbs (ADR-0014) =====
+  // All they can change on the page is a warning. A refresh() would take the focus off the list, and
+  // after midnight it would leave the page before the second one is set.
+  root.querySelectorAll('[data-climb]').forEach(select => select.addEventListener('change', () => {
+    Storage.setGlobalBenchmarks(climbEntry(date, select.dataset.climb, select.value || null));
+    select.closest('[data-ex]').querySelector('.acc-sub').textContent = climbsSub(date);
+    keepUnderThumb(root, `#${select.id}`, () => redrawBanners(root, page));
+  }));
 
   // An entry can change more than its field: the first one brings the loads of a check-in that
   // suggested rest, and answers the offer of a light day. Without its only entry, the day follows

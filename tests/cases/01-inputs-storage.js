@@ -38,7 +38,7 @@ test('inputVisibility test → kg+reps+rpe for the two lifts (no sets — single
   }
 });
 
-test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and says where its grade goes', () => {
+test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and the page has a field for its grade', () => {
   withToday('2026-06-08', () => {
     const plan = Storage.getActivePlan();
     Storage.updatePlan(plan.id, { focus: 'boulder' });
@@ -51,7 +51,8 @@ test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and s
       const fields = i => [...root.querySelectorAll(`[data-ex="${i}"] input`)].map(f => f.id.replace(`ex-${i}-`, ''));
       assertEq([0, 1, 2].map(fields), [['kg', 'rpe', 'reps'], ['kg', 'rpe', 'reps'], ['rpe']]);
       // The effort counts as the result, so the card asks for it too. All of it shows while the card is closed.
-      assertEq(root.querySelector('[data-ex="2"] .acc-sub').textContent, 'hardest send in 60 min · RPE + grade in note');
+      assertEq(root.querySelector('[data-ex="2"] .acc-sub').textContent, 'hardest send in 60 min · RPE · grade below');
+      assert(root.querySelector('[data-climb="boulder"]'));
     } finally { root.remove(); }
   });
 });

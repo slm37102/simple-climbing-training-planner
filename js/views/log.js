@@ -7,6 +7,7 @@ import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
+import { climbsIn, climbsText } from '../climbs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
@@ -262,8 +263,11 @@ export function renderLog(root) {
       const hasFeel = e.sessionFeel != null && status !== 'missed' && (wasTrained(e) || dateOf(e, 'sessionFeel', e.sessionFeel));
       const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : hasFeel && `Feel ${feelStars(e.sessionFeel)}`,
         fmtReadiness(e.readiness), fmtPain(e.readiness), e.warmupDrill && `Warm-up drill: ${esc(drillName(e.warmupDrill))}`];
-      const exRows = (isCheckIn ? [] : e.exercises || []).map(x => {
-        const actual = fmtActual(x);
+      // The climbs go by the date: a day that an older version stored has no row for them.
+      const climbs = climbsText(climbsIn(Storage.get().benchmarks)[date]), rows = isCheckIn ? [] : [...(e.exercises || [])];
+      if (climbs && !rows.some(x => x.kind === 'climbs')) rows.push({ name: 'Hardest climbs', kind: 'climbs' });
+      const exRows = rows.map(x => {
+        const actual = x.kind === 'climbs' ? climbs : fmtActual(x);
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
@@ -313,6 +317,17 @@ export function renderLog(root) {
 
   // ── Tab 2: Charts ─────────────────────────────────────────────────────
 
+  // The hardest climbs of every test (ADR-0014). They are the athlete's, so no plan or range filters them.
+  function climbsCardHtml() {
+    const rows = Object.entries(climbsIn(Storage.get().benchmarks)).map(([date, test]) => [date, climbsText(test)]);
+    if (!rows.length) return '';
+    return `<div class="card" data-climbs>
+        <h3 style="margin:0 0 10px">Hardest climbs, entered at each test</h3>
+        <div class="bench-rows">${rows.sort().reverse().map(([date, text]) =>
+          `<div class="bench-row"><span class="b-name">${esc(fmtDateHuman(date))}</span><span class="muted">${esc(text)}</span></div>`).join('')}</div>
+      </div>`;
+  }
+
   function renderCharts() {
     const rangeBtn = r => `<button data-chart-range="${r}" class="${chartRange === r ? 'active' : ''}">${r === 'all' ? 'All' : r}</button>`;
     document.getElementById('logContent').innerHTML = `
@@ -328,7 +343,8 @@ export function renderLog(root) {
       <div class="card">
         <h3 aria-level="2" style="margin:0 0 10px">Average RPE by Week</h3>
         <canvas id="chartRpe" style="width:100%;height:130px"></canvas>
-      </div>`;
+      </div>
+      ${climbsCardHtml()}`;
 
     document.querySelectorAll('[data-chart-range]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -415,8 +431,8 @@ export function renderLog(root) {
           : before ? 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.'
           : isAnyDone ? 'No loads or efforts logged yet. Enter kilos or RPE to see charts.'
           : 'No data logged yet. Complete sessions to see charts.';
-        document.querySelectorAll('#logContent .card').forEach(c => { c.remove(); });
-        document.getElementById('logContent').insertAdjacentHTML('beforeend',
+        document.querySelectorAll('#logContent .card:not([data-climbs])').forEach(c => { c.remove(); });
+        document.querySelector('#logContent .seg').insertAdjacentHTML('afterend',
           `<p class="muted" style="padding:10px 0">${note}</p>`);
         return;
       }

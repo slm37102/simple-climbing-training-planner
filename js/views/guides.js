@@ -49,7 +49,7 @@ const CYCLE_REVIEW = `
   <p>Go through these with your Log at hand. Most of them are judgement calls, not tested rules.</p>
   <h2>1. Your tests</h2>
   <ul>
-    <li>Compare the last tests of this cycle with the ones that opened it: hang, pull-up and grade. Write down the difference.</li>
+    <li>Compare the last tests of this cycle with the ones that opened it: hang, pull-up and hardest climbs (the Log lists them under Charts). Write down the difference.</li>
     <li>Have you done the retest that Today offers in the week after the plan ends? You are rested then, so it is the fairest number of the cycle.</li>
     <li>Lower than before? After a break, an illness or a busy time that is no surprise. Without one, something in the plan should change.</li>
     <li>Flat or lower for the second cycle in a row? Then change something in the points below.</li>
