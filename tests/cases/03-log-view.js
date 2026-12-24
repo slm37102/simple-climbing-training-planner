@@ -23,7 +23,8 @@ import { renderProfile } from '../../js/views/profile.js';
 
 const nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-// Opens the Charts tab and gives what was drawn: { chartHangboard: { dots, texts }, … }.
+// Opens the Charts tab and gives what was drawn, in CSS pixels, and the canvas with its title:
+// { chartHangboard: { dots, texts, width, height, canvas, title }, … }.
 async function drawnCharts() {
   const drawn = {}, proto = CanvasRenderingContext2D.prototype, { arc, fillText } = proto;
   const on = canvas => (drawn[canvas.id] = drawn[canvas.id] || { dots: [], texts: [] });
@@ -35,9 +36,19 @@ async function drawnCharts() {
     renderLog(root);
     root.querySelector('[data-log-tab="charts"]').click();
     await nextFrames();
-    for (const id in drawn) drawn[id].height = root.querySelector(`#${id}`).offsetHeight;
+    for (const id in drawn) {
+      const canvas = root.querySelector(`#${id}`);
+      Object.assign(drawn[id], { canvas, width: canvas.offsetWidth, height: canvas.offsetHeight, title: canvas.previousElementSibling.textContent });
+    }
     return drawn;
   } finally { Object.assign(proto, { arc, fillText }); root.remove(); }
+}
+
+// What a chart shows, read off its own axis: the value of each dot, and the numbers on the axis.
+function readOff({ dots, texts }) {
+  const axis = texts.filter(t => /^-?\d+$/.test(t.text)), [low, high] = [axis[0], axis.at(-1)];
+  const valueAt = y => +low.text + (y - low.y) / (high.y - low.y) * (high.text - low.text);
+  return { values: dots.map(d => Math.round(valueAt(d.y) * 10) / 10), axis: axis.map(t => +t.text) };
 }
 
 // "Hangboard Max Load": a week now holds two hang sessions, and two dots on one week drew
@@ -85,6 +96,59 @@ test('[IB-094] REGRESSION: Log charts keep assisted loads inside the frame, and 
       if (id === 'chartRpe') assert(top.value === 10 && bottom.value >= 0, `RPE goes from 0 to 10: ${top.value}`);
     }
   }
+});
+
+// The charts of a plan that starts on 2026-05-04.
+function chartsOf(days, settings = {}) {
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', ...settings });
+  for (const [iso, day] of Object.entries(days)) Storage.setDay(iso, day);
+  return drawnCharts();
+}
+const lifted = (kind, kg, rpe) => ({ kind, name: { hangboard: 'Max hangs (intro)', pullup: 'Weighted pull-ups' }[kind], actual: { kg, rpe } });
+
+test('[IB-094] Log: the kg charts leave the max tests out, and their titles say so', async () => {
+  const drawn = await chartsOf({
+    '2026-06-08': { status: 'completed', exercises: [ // the retest Monday, and training after it
+      { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 25, rpe: 9.5 } }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: 37, rpe: 9.5 } }] },
+    '2026-06-11': { status: 'completed', exercises: [lifted('hangboard', 6, 8.5), lifted('pullup', 14, 9)] }
+  });
+  const seen = Object.fromEntries(Object.values(drawn).map(chart => [chart.title, readOff(chart).values]));
+  assertEq(seen, { 'Heaviest training hang of the week · kg': [6], 'Weighted pull-ups in training · kg': [14], 'Average RPE by Week': [9.1] });
+});
+
+test('[IB-094] Log charts: a plan longer than 12 weeks fits, up to its last week', async () => {
+  const { dots, texts, width } = (await chartsOf({
+    '2026-05-04': { status: 'completed', exercises: [lifted('hangboard', 10, 8)] },
+    '2026-08-17': { status: 'completed', exercises: [lifted('hangboard', 12, 8)] }
+  }, { cycleWeeks: 16 })).chartHangboard;
+  const [first, last] = ['W1', 'W16'].map(week => texts.find(t => t.text === week)?.x);
+  assertEq(dots.map(d => d.x), [first, last]);
+  assert(last < width, `week 16 is at ${last} of ${width} px`);
+});
+
+test('[IB-094] Log charts are drawn in the pixels of the screen, so they are sharp on a phone', async () => {
+  const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+  Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
+  try {
+    const { canvas, width, height, dots: [dot] } = (await chartsOf({ '2026-05-25': { status: 'completed', exercises: [lifted('hangboard', 10, 8)] } })).chartHangboard;
+    assertEq([canvas.width, canvas.height], [width * 3, height * 3]);
+    const [r, g, b] = canvas.getContext('2d').getImageData(Math.round(dot.x * 3), Math.round(dot.y * 3), 1, 1).data;
+    assertEq('#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''), Storage.getActivePlan().color.toLowerCase(), 'the dot is where the drawing says');
+  } finally { Object.defineProperty(window, 'devicePixelRatio', real); }
+});
+
+test('[IB-094] Log: an effort outside 1–10 that is already stored counts nowhere, and its chart keeps its axis', async () => {
+  // A week each: the efforts of its Monday's exercises.
+  const weeks = (...efforts) => Object.fromEntries(efforts.map((list, i) => [addIsoDays('2026-05-04', i * 7),
+    { status: 'completed', exercises: list.map(rpe => lifted('hangboard', 10, rpe)) }]));
+  const slips = weeks([8.5, 85], [0], [11, 6, 7]);
+  assertEq(readOff((await chartsOf(slips)).chartRpe).values, [8.5, 6.5]);
+  assert(phaseLines(slips)[0].includes('Avg RPE: 7.2'), phaseLines(slips)[0]);
+  // Nothing left to draw. The pull-up chart is empty too, and the hangs beside them are not.
+  const { chartRpe, chartPullup, chartHangboard } = await chartsOf(weeks([85]));
+  assertEq([readOff(chartRpe), readOff(chartPullup)], [{ values: [], axis: [4, 6, 8, 10] }, { values: [], axis: [0, 20, 40, 60] }]);
+  assertEq(readOff(chartHangboard).values, [10]);
 });
 
 test('[IB-097] Log charts: after "Extend plan" the weeks go on from where they were', async () => {
@@ -277,18 +341,22 @@ test('[IB-091] Log: the taper expects the sessions its last week has, and the co
   assertEq(taperOn(null, { '2026-07-20': done }), '1/2 sessions', 'with a start date the last Saturday is the full rest before the last day');
 });
 
+// The Phases tab, a line per phase: "3/18 sessions · Avg RPE: 7.5 · Vol: 12 sets".
+function phaseLines(days, settings = {}) {
+  let lines;
+  onLogTab(null, '2026-06-20', days, root => {
+    Storage.setPlanSettings(Storage.getActivePlan().id, settings);
+    renderLog(root);
+    root.querySelector('[data-log-tab="phases"]').click();
+    lines = ['base', 'build', 'peak', 'taper'].map(phase =>
+      [...root.querySelector(`#logContent .badge.${phase}`).parentElement.children].slice(2).map(el => el.textContent).join(' · '));
+  });
+  return lines;
+}
+
 test('[IB-101] REGRESSION: Log Phases counts the main sessions that were done, each once, and nothing else', () => {
   const day = (status, actual = {}, more = {}) => ({ status, sessionId: 'x', exercises: [{ kind: 'boulder', name: 'Session', actual }], ...more });
-  const base = (days, settings = {}) => {
-    let text;
-    onLogTab(null, '2026-06-20', days, root => {
-      Storage.setPlanSettings(Storage.getActivePlan().id, settings);
-      renderLog(root);
-      root.querySelector('[data-log-tab="phases"]').click();
-      text = root.querySelector('.badge.base').parentElement.textContent;
-    });
-    return /\d+\/\d+ sessions/.exec(text)[0];
-  };
+  const base = (days, settings) => /\d+\/\d+ sessions/.exec(phaseLines(days, settings)[0])[0];
   const week1 = {
     '2026-05-04': day('completed', { rpe: 8 }),                     // Monday
     '2026-05-05': day('completed', { done: true }),                 // Tuesday: a light day
@@ -303,4 +371,24 @@ test('[IB-101] REGRESSION: Log Phases counts the main sessions that were done, e
   // Week 5 was half done when the break came, and runs again after it.
   const again = { '2026-06-01': day('completed'), '2026-06-15': day('completed'), '2026-06-18': day('completed') };
   assertEq(base(again, { extensions: [{ from: '2026-06-15', days: 14 }] }), '2/18 sessions');
+});
+
+test('[IB-101] Log Phases: a plan without dates still has its sessions, and the ones done before the dates were cleared', () => {
+  const undated = { startDate: null };
+  const perPhase = settings => phaseLines({}, { ...undated, ...settings }).map(line => line.split(' ')[0]);
+  assertEq(perPhase({}), ['0/18', '0/9', '0/6', '0/3']);
+  assertEq(perPhase({ cycleWeeks: 16, peakType: 'trip' }), ['0/24', '0/12', '0/6', '0/6']);
+  const done = (iso, phase) => ({ [iso]: { status: 'completed', week: 1, phase, exercises: [{ kind: 'route', name: 'Session', actual: { rpe: 8 } }] } });
+  // Monday, Thursday, a light Tuesday and an optional Sunday; a Monday with only a check-in; the first Monday of Build.
+  const days = { ...done('2026-05-04', 'base'), ...done('2026-05-07', 'base'), ...done('2026-05-05', 'base'), ...done('2026-05-10', 'base'),
+    '2026-05-11': { week: 2, phase: 'base', painCheckIn: { level: 1 } }, ...done('2026-06-15', 'build') };
+  const [base, build] = phaseLines(days, undated);
+  assertEq([base, build], phaseLines(days).slice(0, 2), 'the same as with the dates');
+  assert(base.startsWith('2/18') && build.startsWith('1/9'), `${base} | ${build}`);
+});
+
+test('[IB-101] Log Phases: results count the same in the sessions, the effort and the sets, whatever the day is marked', () => {
+  const day = status => ({ '2026-05-18': { status, exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 6, sets: 5, reps: 5, rpe: 9 } }] } });
+  for (const status of ['completed', 'partial', 'missed', undefined]) assertEq(phaseLines(day(status))[0], '1/18 sessions · Avg RPE: 9.0 · Vol: 5 sets', status);
+  assertEq(phaseLines({ '2026-05-18': { status: 'missed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: {}, notes: 'Shoulder hurt, skipped' }] } })[0], '0/18 sessions · Avg RPE: —', 'a note alone is no session');
 });

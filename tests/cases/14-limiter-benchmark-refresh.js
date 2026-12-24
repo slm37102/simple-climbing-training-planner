@@ -841,6 +841,48 @@ test('[IB-102] a check-in that redraws the page leaves open what was open, and c
   });
 });
 
+test('[IB-102] a fold stays open when a check-in changes its title, or when another one has the same title', () => {
+  const hang = { sessionId: 'mon-hangboard-build', status: 'completed', exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 10, sets: 6, reps: 6, rpe: 8.5 } }] };
+  const tweaked = { fingerTweak: { armedAt: '2026-05-11', ceilingPct: 0.85, lastRampIso: '2026-05-11', redFlagsAckAt: '2026-05-11' } };
+  const why = i => `[data-ex="${i}"] [data-load-reason]`, warmup = 'details:has([data-warmup])';
+  const readiness = '[data-readiness-summary] + details', tweak = '[data-tweak-card] details';
+  // The fold that is open, and what the check-in changes: its title, or its place. Or the other fold with that title.
+  for (const [iso, page, fold, pain, before, { after = before, moved = fold, twin }] of [
+    ['2026-05-25', { start: '2026-04-13', benchmarks: { maxHang20mm: 20 }, days: { '2026-05-18': hang } }, why(0), 4, 'Why 12 kg?', { after: 'Why 10 kg?' }],
+    ['2026-06-15', { tested: [[-14, 15, 25]], days: { '2026-06-08': { sessionId: 'mon-retest', status: 'missed' } } }, warmup, 4, 'Warm-up 0/9', { after: 'Warm-up 0/8' }],
+    ['2026-05-04', {}, '[data-ex="2"]', 4, 'Core', { moved: '[data-ex="3"]' }],
+    ['2026-05-11', { benchmarks: { maxHang20mm: 25, pullup1RM: 30 }, tested: [[-3, 25, 30]] }, why(1), 0, 'Why 8.5 kg?', { twin: why(2) }],
+    ['2026-05-14', { benchmarks: tweaked }, readiness, 1, 'About these numbers', { twin: tweak }],
+    ['2026-05-14', { benchmarks: tweaked }, tweak, 1, 'About these numbers', { twin: readiness }]
+  ]) withToday(iso, () => {
+    const p = mountDay(iso, page), at = sel => p.root.querySelector(sel);
+    const title = d => (d.querySelector('.acc-title') ?? d.querySelector('summary')).textContent.replace(/\s+/g, ' ').trim();
+    try {
+      p.root.querySelectorAll('details').forEach(d => { d.open = d === at(fold); });
+      assertEq(title(at(fold)), before, 'fixture');
+      at(`[data-pain-pill][data-val="${pain}"]`).click();
+      assertEq([title(at(moved)), title(at(twin ?? moved))], [after, after], 'fixture');
+      assertEq([at(moved).open, !!twin && at(twin).open], [true, false], `${iso} ${before}, after pain ${pain}`);
+    } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-102] every fold on Today has a name of its own', () => {
+  const p = mountDay('2026-05-04');
+  try {
+    for (const focus of ['hybrid', 'boulder', 'sport']) for (const tweak of [null, { armedAt: '2026-05-04', ceilingPct: 0.85, lastRampIso: '2026-05-04' }]) {
+      Storage.updatePlan(Storage.getActivePlan().id, { focus });
+      Storage.setGlobalBenchmarks({ fingerTweak: tweak });
+      for (let day = 0; day < 91; day++) { // twelve weeks, and the one with the last retest
+        const iso = addIsoDays('2026-05-04', day);
+        p.open(iso);
+        const names = [...p.root.querySelectorAll('details')].map(d => d.dataset.fold);
+        assert(names.every(Boolean) && new Set(names).size === names.length, `${focus} ${iso}: ${JSON.stringify(names)}`);
+      }
+    }
+  } finally { p.root.remove(); }
+});
+
 test('[IB-100] a pain check-in on a page without a load leaves the cards as they are', () => {
   withToday('2026-06-06', () => { // a Saturday in Base
     const p = mountDay('2026-06-06', { tested: [[0, 15, 25]] });

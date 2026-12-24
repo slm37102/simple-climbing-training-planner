@@ -112,3 +112,21 @@ test('[IB-068] a legitimate palette colour still renders unchanged', () => {
     assert(root.innerHTML.includes('#F0607A'), 'a valid palette colour must survive the whitelist');
   } finally { root.remove(); }
 });
+
+test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', () => {
+  // An imported backup can hold anything, and this reason names the day of the last max test.
+  const date = '2026-05-20<img src=x>';
+  resetStorage();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date, maxHang20mm: 20, pullup1RM: 30 }] });
+  Storage.setDay('2026-05-18', { sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ name: '7/3 Repeaters', kind: 'hangboard', actual: {} }, { name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 8, rpe: 8 } }] });
+  sessionStorage.setItem('todaySelectedDate', '2026-05-25');
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderToday(root);
+    const why = root.querySelector('[data-load-reason]');
+    assert(why.textContent.includes(date), why.textContent);
+    assert(!root.querySelector('img'), 'no element came out of it');
+  } finally { root.remove(); }
+});

@@ -74,6 +74,11 @@ export function howto(ex) {
   return ex.howto ?? HOWTO_BY_KIND[ex.kind] ?? '';
 }
 
+// Effort (RPE) goes from 1 to 10. Anything else is a slip, like 85 typed for 8.5.
+export function isEffort(rpe) {
+  return rpe >= 1 && rpe <= 10;
+}
+
 // Has the athlete entered anything on this stored exercise? Looser than actualHasResult
 // on purpose (a note counts): a false here lets a save replace the exercise, and lets
 // program.js give the day another session (ADR-0025).

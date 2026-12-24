@@ -209,6 +209,104 @@ test('Today: stepper +/- click clears data-default and persists', () => {
   } finally { root.remove(); }
 });
 
+// Types like a person: `change` only fires if another number comes out than was there before.
+const typeInto = (el, text) => {
+  el.closest('details').open = true;
+  el.focus(); el.select(); document.execCommand('insertText', false, text);
+};
+
+test('[IB-102] Today: a number typed over the same pre-filled one is saved, however the field is left', () => {
+  const tap = selector => root => root.querySelector(selector).click(); // the focus stays in the field, as on iOS
+  const before = { sessionId: 'mon-hangboard-base', status: 'partial', exercises: [
+    { name: '7/3 Repeaters', kind: 'hangboard', actual: {} },
+    { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: 6, sets: 6, reps: 8, rpe: 7.5 } }] };
+  const ways = [
+    ['the next field', '2026-05-25', '#ex-1-kg', root => root.querySelector('#ex-1-rpe').focus()],
+    ['a pain check-in', '2026-05-25', '#ex-1-kg', tap('[data-pain-pill][data-val="4"]')],
+    ['a readiness check-in', '2026-05-25', '#ex-1-kg', tap('[data-pill="sleep"][data-val="3"]')],
+    ['another day', '2026-05-25', '#ex-1-kg', tap('[data-date-nav="1"]')],
+    ['another tab', '2026-05-25', '#ex-1-kg', root => { root.innerHTML = ''; }], // app.js clears the page
+    ['the belayer answer', BUILD_THU, '#ex-0-kg', tap('[data-belayer="yes"]')]
+  ];
+  for (const [way, iso, field, leave] of ways) {
+    onDay(iso, { days: { '2026-05-18': before } }, root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+      renderToday(root);
+      const kg = root.querySelector(field), i = +field.match(/\d/)[0], number = kg.value;
+      assert(number && kg.hasAttribute('data-default'), `fixture: ${way}: a pre-filled load`);
+      typeInto(kg, number);
+      assert(!kg.closest('.stepper-default'), `${way}: a typed number is not greyed`);
+      leave(root);
+      assertEq(Storage.getDay(iso)?.exercises?.[i].actual, { kg: +number }, way);
+      sessionStorage.setItem('todaySelectedDate', iso);
+      renderToday(root);
+      assert(!root.querySelector(field).hasAttribute('data-default'), `${way}: it shows as logged`);
+    });
+  }
+  // The whole prescription typed in as it stands there, then the day is closed.
+  onDay('2026-05-18', {}, root => {
+    const [sets, reps] = ['#ex-0-sets', '#ex-0-reps'].map(sel => root.querySelector(sel).value);
+    typeInto(root.querySelector('#ex-0-sets'), sets);
+    typeInto(root.querySelector('#ex-0-reps'), reps);
+    tap('#markCompleted')(root);
+    renderToday(root);
+    const day = Storage.getDay('2026-05-18');
+    assertEq([day.status, day.exercises[0].actual], ['completed', { sets: +sets, reps: +reps }]);
+  });
+  // Only looking at a field is no result.
+  onDay('2026-05-18', {}, root => {
+    root.querySelector('#ex-0-sets').focus(); root.querySelector('#ex-0-reps').focus();
+    renderToday(root);
+    assertEq(Storage.getDay('2026-05-18'), null);
+  });
+});
+
+test('[IB-094] Today: an effort outside 1–10 is not saved, and the field goes back to what was there', () => {
+  const effort = (root, iso) => {
+    const field = root.querySelector('#ex-0-rpe');
+    const stored = () => Storage.getDay(iso)?.exercises?.[0].actual.rpe;
+    return {
+      type(text) { typeInto(field, text); field.blur(); },
+      step(sign) { root.querySelector(`[data-step="${sign}"][data-target="ex-0-rpe"]`).click(); },
+      is(value, kept, msg) { assertEq([field.value, field.hasAttribute('data-default') ? 'pre-filled' : stored()], [value, kept], msg); }
+    };
+  };
+  const refused = () => /RPE goes from 1 to 10/.test([...document.querySelectorAll('.toast')].at(-1)?.textContent);
+  onDay('2026-05-18', {}, root => {
+    const { type, step, is } = effort(root, '2026-05-18');
+    is('8', 'pre-filled', 'fixture');
+    type('85');
+    is('8', 'pre-filled', '85 for 8.5');
+    assert(refused(), 'and a message says why');
+    assertEq(Storage.getDay('2026-05-18'), null, 'nothing was entered');
+    type('9.5'); step('+');
+    is('10', 10);
+    step('+');
+    is('10', 10, 'no step past 10');
+    type('0');
+    is('10', 10, 'typed 0');
+    type('1'); step('-');
+    is('1', 1, 'no step under 1');
+    // On iOS the next tap leaves the focus here, and saves every field of the card.
+    typeInto(root.querySelector('#ex-0-rpe'), '11');
+    root.querySelector('[data-step="+"][data-target="ex-0-sets"]').click();
+    is('11', 1, 'not with another field either');
+  });
+  // A max test has no target effort, so its field is empty and has no number to step from.
+  onDay('2026-06-08', {}, root => {
+    const { step, is } = effort(root, '2026-06-08');
+    is('', undefined, 'fixture');
+    step('+');
+    is('1', 1);
+  });
+  onDay('2026-06-08', {}, root => {
+    const { step, is } = effort(root, '2026-06-08');
+    step('-'); step('-');
+    is('9.5', 9.5);
+    assert(!refused());
+  });
+});
+
 test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
   const thu = '2026-06-18'; // wk 7, Build
   const open = (day, fn) => {

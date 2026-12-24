@@ -1842,9 +1842,12 @@ export const Program = {
     // yields an index no week has, so it is never matched. Each is counted from the start
     // of its own date: the plan may have been extended since (ADR-0008). A week can run
     // again after that, and then only a cut in the run this date belongs to counts.
-    const startOn = iso => addDays(start, extendedBy(plan.settings, iso) - extendedBy(plan.settings, dateISO));
+    // `extensions` are those this date's start has in it: no later one, and not the one of the
+    // same day either if the session was logged before the tap (resolveDay).
+    const extensions = extensionsOf(plan?.settings).filter(e => this.resolveForSettings(plan.settings, e.from).start <= start);
+    const startOn = iso => extensions.reduce((monday, e) => (e.from > iso ? addDays(monday, -e.days) : monday), start);
     const weekOf = iso => Math.floor(daysBetween(startOn(iso), iso) / 7) + 1;
-    const runAgain = iso => extensionsOf(plan.settings).some(e => e.from > iso && e.from <= dateISO && weekOf(e.from) <= weekOf(iso));
+    const runAgain = iso => extensions.some(e => e.from > iso && weekOf(e.from) <= weekOf(iso));
     const forcedCutWeeks = new Set(cuts.map(r => r.from).filter(iso => snapToMonday(iso) <= dateISO && !runAgain(iso)).map(weekOf));
     // ADR-0026: a Thursday already done, or begun, without the hangs keeps the list it was
     // logged with. Results are matched by index, so a new first line would move them all

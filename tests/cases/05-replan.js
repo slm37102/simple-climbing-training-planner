@@ -349,6 +349,22 @@ test('[IB-097] REGRESSION: a session logged on the day of the tap stays what it 
   }
 });
 
+test('[IB-097] REGRESSION: "Extend plan" leaves the ramp around an early cut as it was, up to the session logged that day', () => {
+  // The ramp leaves out the week a cut starts in (ADR-0022): here week 2, from its Thursday on.
+  const settings = { earlyVolumeCuts: [{ from: '2026-05-14', to: '2026-05-21' }] }, sport = { focus: 'sport', settings };
+  const target = (plan, iso) => Program.build(plan, iso, EXT_BM).exercises.at(-1).prescribedTarget.value;
+  for (const [lastDay, back, amount] of [['2026-05-21', '2026-06-04', 12], ['2026-05-23', '2026-06-06', 35]]) { // routes, minutes
+    const plan = trainedUntil(back, { ...sport, from: back, days: trainedUntil(lastDay, sport).days }), [after] = extendOn(plan, back);
+    assertEq([target(plan, back), target(after, back)], [amount, amount], `logged on ${back}, then the tap`);
+  }
+  // Two weeks off after week 2, so it runs again. Its first run and the days after that are the past.
+  const plan = trainedUntil('2026-05-16', sport), [after] = extendOn(plan, '2026-05-30');
+  assertEq(Program.resolveForSettings(after.settings, '2026-05-30').weekIdx, 2, 'fixture');
+  for (const [iso, amount] of [['2026-05-14', 6], ['2026-05-21', 11], ['2026-05-23', 35]]) assertEq([target(plan, iso), target(after, iso)], [amount, amount], iso);
+  // The cut week is left out as a whole: this Thursday comes before the cut of its Saturday.
+  assertEq(target(trainedUntil('2026-05-11', { ...sport, settings: { earlyVolumeCuts: [{ from: '2026-05-16', to: '2026-05-23' }] } }), '2026-05-14'), 10);
+});
+
 test('[IB-097] an extension counts only while it lies inside the plan, and entries that make no sense are left out', () => {
   const settings = more => ({ anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...more });
   const holds = (s, msg) => {

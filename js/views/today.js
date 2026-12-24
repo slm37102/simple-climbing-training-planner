@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -411,14 +411,15 @@ function wirePainRow(root, save) {
 
 // Runs a redraw and keeps the control that was tapped where it was on the screen, with the
 // focus on it. A banner or a note can appear above it, and the next tap of a quick pair
-// would otherwise land on another row. What was folded out stays that way.
+// would otherwise land on another row. What was folded out stays that way: `data-fold` says
+// what a fold belongs to, because the check-in can change its title ("Why 12 kg?").
 function keepUnderThumb(root, selector, redraw) {
   const control = () => root.querySelector(selector);
   const top = control().getBoundingClientRect().top;
-  const folds = () => [...root.querySelectorAll('details')].map(d => [(d.querySelector('.acc-title') ?? d.querySelector('summary')).textContent, d]);
-  const open = new Map(folds().map(([name, d]) => [name, d.open]));
+  const folds = () => root.querySelectorAll('details[data-fold]');
+  const open = new Map([...folds()].map(d => [d.dataset.fold, d.open]));
   redraw();
-  for (const [name, d] of folds()) if (open.has(name)) d.open = open.get(name);
+  for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
   if (!control()) return; // gone with its card: that check-in ended the finger-tweak return
   window.scrollBy(0, control().getBoundingClientRect().top - top);
   control().focus({ preventScroll: true });
@@ -783,7 +784,7 @@ export function renderToday(root) {
       ${readinessRow('soreness')}
       ${readinessRow('fatigue')}
       <p class="muted" data-readiness-summary style="margin:4px 0 0">Avg ${rdAvg ? rdAvg.toFixed(1) : '—'} → <b>${rdLabel}</b> ${multiplier ? `(×${multiplier})` : ''}</p>
-      <details class="muted" style="margin-top:6px;font-size:0.85em">
+      <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
         The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
         logged effort moves the next load, are an app convention, not clinical
@@ -801,7 +802,7 @@ export function renderToday(root) {
   // Warm-up — collapsed
   if (warmup.length) {
     const ticked = key => !!dayLog?.warmup?.[key];
-    body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details>
+    body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details data-fold="warm-up">
       <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
       <ul class="checklist">${warmup.map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
@@ -839,7 +840,7 @@ export function renderToday(root) {
   // Cooldown — collapsed
   if (cooldown.length) {
     const checkedCount = Object.values(dayLog?.cooldown || {}).filter(Boolean).length;
-    body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details>
+    body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details data-fold="cooldown">
       <summary>Cooldown <span class="count">${checkedCount}/${cooldown.length}</span></summary>
       <ul class="checklist">${cooldown.map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-cooldown="${i}" ${dayLog?.cooldown?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
@@ -1034,9 +1035,9 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
 // Why this load is suggested: the steps `Loads.resolveForDay` took to get there (IB-041).
 // It opens on a tap, because a phone has no way to show a hover tooltip (IB-102). Asked to
 // rest, the athlete gets no load, so there is nothing to explain.
-function loadReasonHtml(suggestion) {
+function loadReasonHtml(ex, suggestion) {
   if (suggestion?.suggestedKg == null) return '';
-  return `<details class="muted why-load" data-load-reason><summary>Why ${suggestion.suggestedKg} kg?</summary>
+  return `<details class="muted why-load" data-load-reason data-fold="why ${esc(ex.name)}"><summary>Why ${suggestion.suggestedKg} kg?</summary>
     <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
 }
 
@@ -1163,7 +1164,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
 
   if (ex.kind === 'antagonist-block') {
     const items = ex.items.map(it => `<div class="item-row" style="padding:5.5px 0"><span class="item-name">${it.name}</span><span class="muted" style="text-align:right">${it.prescribed}</span></div>`).join('');
-    return `<details class="acc" data-ex="${i}">
+    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}">
       <summary>
         <div>
           <div class="acc-title">${ex.name}</div>
@@ -1240,7 +1241,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
     : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
 
   const openAttr = i === 0 ? ' open' : '';
-  return `<details class="acc" data-ex="${i}"${openAttr}>
+  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${openAttr}>
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
@@ -1250,7 +1251,7 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
     </summary>
     <div class="acc-body">
       ${prescribeBlock}
-      ${loadReasonHtml(suggestion)}
+      ${loadReasonHtml(ex, suggestion)}
       ${exerciseInputs(i, ex, actual, suggestion)}
       ${notesField(i, notes, !!notes)}
     </div>
@@ -1448,16 +1449,12 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       const inp = root.querySelector(`#${targetId}`);
       if (!inp) return;
       const cur = parseFloat(inp.value);
-      const next = (isNaN(cur) ? 0 : cur) + dir * amount;
-      inp.value = next;
+      // An empty effort field can't count from 0: + starts it at 1, − at 10.
+      const first = targetId.endsWith('-rpe') ? (dir > 0 ? 1 : 10) : dir * amount;
+      inp.value = isNaN(cur) ? first : cur + dir * amount;
       clearDefaultFlag(inp);
       inp.dispatchEvent(new Event('change', { bubbles: true }));
     });
-  });
-
-  // Typing in the input directly: drop the "default" flag so we persist it.
-  root.querySelectorAll('.stepper input[type=number]').forEach(inp => {
-    inp.addEventListener('input', () => clearDefaultFlag(inp));
   });
 
   // ===== Suggestion buttons (pre-fill kg) =====
@@ -1485,8 +1482,17 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     if (live(setsEl)) out.sets = parseInt(setsEl.value, 10);
     if (live(kgEl))   out.kg   = parseFloat(kgEl.value);
     if (live(repsEl)) out.reps  = parseFloat(repsEl.value);
-    if (live(rpeEl))  out.rpe   = parseFloat(rpeEl.value);
+    if (live(rpeEl) && isEffort(rpeEl.value)) out.rpe = parseFloat(rpeEl.value);
     return out;
+  }
+  // Puts back what is stored, or the greyed pre-fill if nothing is.
+  function refuseEffort(i, inp) {
+    flash(`RPE goes from 1 to 10, so ${inp.value} was not saved.`, 3000);
+    const stored = asActualObj(Storage.getDay(date)?.exercises?.[i]?.actual).rpe;
+    inp.value = stored ?? inp.defaultValue;
+    if (stored != null || inp.value === '') return;
+    inp.setAttribute('data-default', '1');
+    inp.closest('.stepper').classList.add('stepper-default');
   }
   function refreshRetestBenchmarkBox(saved = false) {
     const box = root.querySelector('#retestBenchmarkBox');
@@ -1508,10 +1514,19 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
   for (let i = 0; i < session.exercises.length; i++) {
     ['sets','kg','reps','rpe'].forEach(k => {
       const inp = root.querySelector(`#ex-${i}-${k}`);
-      if (inp) inp.addEventListener('change', () => {
+      if (!inp) return;
+      // Typing the number that is already there, like a pre-filled load that was right, ends
+      // without a `change`. It is an entry all the same, so leaving the field saves it then.
+      let typed = false;
+      const save = () => {
+        typed = false;
+        if (k === 'rpe' && inp.value !== '' && !isEffort(inp.value)) return refuseEffort(i, inp);
         clearDefaultFlag(inp);
         updateExerciseActual(i);
-      });
+      };
+      inp.addEventListener('input', () => { typed = true; clearDefaultFlag(inp); });
+      inp.addEventListener('change', save);
+      inp.addEventListener('blur', () => { if (typed) save(); });
     });
   }
 

@@ -5,8 +5,8 @@
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
-import { today } from '../dates.js';
-import { isAnswerOnly, isSessionDone } from '../exercise-inputs.js';
+import { today, snapToMonday } from '../dates.js';
+import { isAnswerOnly, isEffort, isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
 
@@ -285,11 +285,11 @@ export function renderLog(root) {
     document.getElementById('logContent').innerHTML = `
       <div class="seg" style="width:200px;margin-left:auto">${rangeBtn('4w')}${rangeBtn('8w')}${rangeBtn('12w')}${rangeBtn('all')}</div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Heaviest hang of the week · kg</h3>
+        <h3 style="margin:0 0 10px">Heaviest training hang of the week · kg</h3>
         <canvas id="chartHangboard" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
-        <h3 style="margin:0 0 10px">Weighted pull-ups · kg</h3>
+        <h3 style="margin:0 0 10px">Weighted pull-ups in training · kg</h3>
         <canvas id="chartPullup" style="width:100%;height:130px"></canvas>
       </div>
       <div class="card">
@@ -341,9 +341,10 @@ export function renderLog(root) {
           for (const ex of (entry.exercises || [])) {
             const a = ex.actual;
             if (!a || typeof a !== 'object') continue;
+            // Max tests (kind 'test') stay out, because one among the training loads hides the trend.
             if (ex.kind === 'hangboard' && a.kg != null) bestHang[w] = Math.max(bestHang[w] ?? -Infinity, a.kg);
             if (ex.kind === 'pullup'    && a.kg != null) puPts.push({ x: w, y: a.kg });
-            if (a.rpe != null) { (rpeMap[w] = rpeMap[w] || []).push(a.rpe); }
+            if (isEffort(a.rpe)) { (rpeMap[w] = rpeMap[w] || []).push(a.rpe); }
           }
         }
 
@@ -417,7 +418,8 @@ export function renderLog(root) {
 
     const html = plans.map(plan => {
       const startISO = Program.effectiveStart(plan.settings);
-      const phaseRanges = rangesFromPattern(Program.phasePattern(plan.settings));
+      const pattern = Program.phasePattern(plan.settings);
+      const phaseRanges = rangesFromPattern(pattern);
 
       // The plan's main sessions and those done, by week and slot: after "Extend plan" a week
       // can run twice (ADR-0008), and it still is the same three sessions.
@@ -434,19 +436,21 @@ export function renderLog(root) {
       const setsByPhase   = { base: 0, build: 0, peak: 0, taper: 0 };
 
       for (const [date, entry] of Storage.listDays(plan.id)) {
-        if (entry.status !== 'completed' && entry.status !== 'partial') continue;
+        if (!isSessionDone(entry)) continue; // the same rule as for the count above
         let ph = null;
         if (startISO) {
           const ctx = Program.resolveForSettings(plan.settings, date);
           if (ctx && !ctx.outOfCycle && ctx.slot !== 'goal') ph = ctx.phase; // the comp is no training session
         } else if (PHASES.includes(entry.phase)) {
+          // The plan's dates were cleared after this day, so its own record has to do.
           ph = entry.phase;
+          if (Program.resolveDate(date, snapToMonday(date)).isMain) done[ph].add(date);
         }
         if (!ph) continue;
         for (const ex of (entry.exercises || [])) {
           const a = ex.actual;
           if (a && typeof a === 'object') {
-            if (a.rpe  != null) rpeByPhase[ph].push(a.rpe);
+            if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
             if (a.sets != null) setsByPhase[ph] += a.sets;
           }
         }
@@ -454,7 +458,7 @@ export function renderLog(root) {
 
       const phaseRows = PHASES.map(ph => {
         const logged   = done[ph].size;
-        const expected = planned[ph].size;
+        const expected = startISO ? planned[ph].size : 3 * pattern.filter(week => week.phase === ph).length; // no dates: three a week
         const pct      = expected ? Math.min(100, Math.round((logged / expected) * 100)) : 0;
         const rpes     = rpeByPhase[ph];
         const avgRpe   = rpes.length
