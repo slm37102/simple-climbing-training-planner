@@ -21,7 +21,7 @@ A stronger athlete started below the range. A weaker one started above it: 12 kg
 
 ## Decision
 
-**1. Week 1's Monday measures both maxes.** They are the first two tests of the retest that ends Base: the heaviest 10-second hang on the 20 mm edge, and the one-rep-max weighted pull-up. They replace that day's hangs and pull-ups. The core and S&C work stays. There is no boulder-grade test, because it sets no load.
+**1. Week 1's Monday measures both maxes.** They are the first two tests of the retest that ends Base: the heaviest 10-second hang on the 20 mm edge, and the one-rep-max weighted pull-up. They replace that day's hangs and pull-ups. The core and S&C work stays. There is no boulder-grade test, because it sets no load. (Since 2026-12-24 the page does ask what was climbed: [ADR-0014](0014-monitoring-model.md), addendum on the hardest climbs.)
 
 **2. One test between two cycles, not two.** A lift tested in the 14 days before the first Monday is still fresh.
 
