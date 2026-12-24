@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
-import { tweakArmed, openRedFlagScreen } from './tweak-return.js';
+import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
 import { guideButton } from './guides.js';
 
 export function renderLog(root) {
@@ -129,12 +129,11 @@ export function renderLog(root) {
   function renderSignalsPanel() {
     const el = document.getElementById('logSignalsPanel');
     if (!el) return;
-    const activePlan = Storage.getActivePlan();
+    const activePlan = planToRead(), asOfIso = today();
     if (!activePlan) { el.innerHTML = ''; return; }
-    const asOfIso = today();
-    const dayLog = Storage.getDay(activePlan.id, asOfIso) || {};
+    const dayLog = activePlan.days[asOfIso] || {};
     const signals = Monitoring.activeSignals({
-      days: Storage.listDays(activePlan.id),
+      days: daysOf(activePlan),
       benchmarkHistory: Storage.get().benchmarks?.history,
       dayLog,
       asOfIso,

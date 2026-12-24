@@ -61,6 +61,21 @@ export function checkIn(day) {
   return pain?.value != null ? 'clear' : null;
 }
 
+// The plan with the pain check-ins of every plan in its days, because it is the same finger. Its own
+// answer for a day comes first, then one with pain. To read from only: what is saved goes to one plan.
+// isElsewhere: this plan has no entry of its own for the day, so its log doesn't go back that far.
+export function withEveryPain(plan, plans) {
+  const days = { ...plan.days };
+  for (const other of plans.filter(({ id }) => id !== plan.id)) {
+    for (const [iso, day] of Object.entries(other.days || {})) {
+      if (checkIn(plan.days?.[iso]) || !checkIn(day) || (checkIn(days[iso]) && checkIn(day) === 'clear')) continue;
+      const own = days[iso] ?? { isElsewhere: true };
+      days[iso] = { ...own, readiness: { ...own.readiness, pain: day.readiness.pain } };
+    }
+  }
+  return { ...plan, days };
+}
+
 // What the ceiling is waiting for on a date, as { status, nextIso, flareIso, nextPct }:
 //   'waiting'  — a week since the last step isn't up yet
 //   'held'     — pain since the last step pushed the next one out to a week after it

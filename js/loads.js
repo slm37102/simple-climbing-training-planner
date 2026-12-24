@@ -499,8 +499,8 @@ function sameKind(stored, exercise) {
 function lastLifted(days, lift, tested, dateISO) {
   const done = days.filter(([d, entry]) => d < dateISO && entry?.exercises?.some(ex =>
     liftOf(ex) === lift && wasDone(entry, ex))).map(([d]) => d);
-  const last = [...done, tested].filter(Boolean).sort().pop();
-  return last && days.length && days[0][0] <= last ? last : null;
+  const last = [...done, tested].filter(Boolean).sort().pop(), start = days.find(([, entry]) => !entry?.isElsewhere)?.[0];
+  return last && start && start <= last ? last : null;
 }
 
 // The heaviest set of a lift on the latest earlier day that has one, in any session, as { date, kg }.
