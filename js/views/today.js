@@ -1270,8 +1270,10 @@ function renderExercise(ex, i, stored, suggestion, date) {
     }
     // Bodyweight-only hangs get no suggested kg, but bodyweight alone can be over a
     // finger-tweak ceiling (ADR-0017).
-    const cap = hasLoadPct ? null : Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
-    if (cap?.kg < 0) loadStr = `bodyweight with ${-cap.kg} kg off`;
+    if (!hasLoadPct) {
+      const cap = Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
+      loadStr = cap?.kg < 0 ? `bodyweight with ${-cap.kg} kg off` : 'bodyweight';
+    }
     const sets = ex.sets || ex.reps || '';
     const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
     // Labeled rows instead of a single "·"-joined line — hang/rest/sets read

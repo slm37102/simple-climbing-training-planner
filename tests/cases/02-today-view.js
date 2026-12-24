@@ -998,6 +998,35 @@ test('[IB-167] a hang card invites more load only on a day whose load may rise',
   assertEq(load(MONDAY, { days, today: { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } }), [null, false], 'asked to rest');
 });
 
+test('[IB-168] a hang card names the edge, the sets in all, and bodyweight where nothing is added', () => {
+  const rows = (iso, i = 0, more = {}) => firstCard(iso, more, root => cardRows(root, i));
+  const [repeaters, intro] = [0, 1].map(i => rows('2026-05-18', i));
+  assertEq([repeaters.Work, repeaters.Sets, repeaters.Load], ['7s × 6 reps, 20mm edge', '2 sets per grip (half-crimp + open-crimp)', 'bodyweight']);
+  // Read like the repeaters above it, "2 sets" was twice as many near-max hangs.
+  assertEq([intro.Work, intro.Sets], ['10s weighted, 20mm edge', '3 hangs × 2 sets in all — low-end load, crisp form']);
+  assertEq(rows('2026-06-22')['Between sets'], "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.");
+  assertEq(rows('2026-05-25').Sets, '2 sets per grip (half-crimp + open-crimp) · Deload: 1 instead of 2');
+  assertEq(rows('2026-07-13').Sets, '4 hangs × 2 sets in all — leave 1–2s in reserve · Deload: 1 instead of 2');
+  // A sore finger may well stay on something bigger, as the guide says.
+  const inReturn = iso => rows(iso, 0, { benchmarks: { fingerTweak: { armedAt: '2026-05-18', ceilingPct: 0.7 } } });
+  assertEq(['2026-05-18', '2026-05-25'].map(inReturn).map(({ Work, Sets, Load }) => [Work, Sets, Load]), [4, 2].map(sets => ['7s × 6 reps, 20mm edge or bigger', `${sets} sets, all open-hand`, 'bodyweight with 7 kg off']));
+});
+
+test('[IB-168] every hang of the plan names its edge, and its text counts what its fields do', () => {
+  const seen = new Set();
+  for (const focus of ['boulder', 'sport', 'hybrid']) for (let d = 0; d < 98; d++) {
+    const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 14 };
+    const { exercises = [], deload } = Program.build({ focus, settings, days: {} }, addIsoDays('2026-05-04', d), { bodyweight: 70, maxHang20mm: 20, pullup1RM: 40 });
+    for (const ex of exercises.filter(({ kind }) => kind === 'hangboard')) {
+      const [, hangs, sets] = /^(?:2–)?(\d) hangs × (\d)(?:–\d)? sets? in all/.exec(ex.sets) ?? [];
+      assert(/, 20mm edge$/.test(ex.hang) && (hangs || /per grip/.test(ex.sets)), `${ex.name}: ${ex.hang} · ${ex.sets}`);
+      if (hangs && !deload) assertEq([+hangs, +sets], [ex.prescribedReps, ex.prescribedSets], ex.name);
+      seen.add(ex.name);
+    }
+  }
+  assertEq(seen.size, 7, [...seen].join(', '));
+});
+
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────
 
 // Opens Today on `iso` with a 12-week plan worked back from `compDate`.
