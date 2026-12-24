@@ -156,6 +156,12 @@ test('[IB-158] RPE drift is about now: two weeks in a row, of one phase, with no
   }
 });
 
+test('[IB-161] the advice on pain holds on a day without hangs as well', () => {
+  const [amber, red] = [{ value: 4 }, { value: 7 }].map(pain => Monitoring.painCheckInSignal(pain));
+  assertEq([amber.message, amber.action], ['Pain in the amber zone.', 'Nothing heavier or harder while it hurts']);
+  assertEq(red.message, 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles.');
+});
+
 test('[IB-158] the advice to test the max is for a Monday without pain, and not for the taper', () => {
   const ctx = { phase: 'build', slot: 'rest' }, advice = (asOf, days, more) => Monitoring.activeSignals({ days, asOfIso: asOf, ctx, ...more }).rpeDrift;
   assert(/micro-retest on a Monday/.test(advice('2026-06-24', hardMondays()).action), 'it also shows on rest days, and is no work for one');

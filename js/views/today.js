@@ -418,7 +418,7 @@ function painRowHtml(pain) {
       </div>
       <div class="scale-anchors"><span>0 · no pain</span><span>10 · severe</span></div>
       <label class="pain-worse" style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)">
-        <input type="checkbox" data-pain-worse ${pain?.settledByMorning === false ? 'checked' : ''}> Worse this morning than after yesterday's session
+        <input type="checkbox" data-pain-worse ${pain?.settledByMorning === false ? 'checked' : ''}> Worse this morning than after your last session
       </label>
     </div>`;
 }
@@ -434,6 +434,18 @@ function wirePainRow(root, save) {
   });
   root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
     save({ settledByMorning: !e.target.checked }, '[data-pain-worse]');
+  });
+}
+
+// The check-in of a page without a session to log: a rest day, or one outside the cycle.
+function wirePainOnly(root, env) {
+  const movedToNewDay = newDayGuard(root, env.date);
+  wirePainRow(root, (patch, control) => {
+    if (movedToNewDay()) return;
+    const day = getDay(env.date) || {};
+    const readiness = { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } };
+    setDay(env.date, { readiness }, { ...env.painOnly, ...day });
+    afterPainCheckIn(root, env, control);
   });
 }
 
@@ -490,7 +502,7 @@ function newDayGuard(root, date) {
   return () => {
     if (!drawnToday || date === todayIso()) return false;
     renderToday(root);
-    window.scrollTo(0, 0); // the date is at the top; a rest day may have no check-in to show
+    window.scrollTo(0, 0); // the date is at the top
     flash("It's a new day, so that tap wasn't saved. This is today's page.", 4500);
     return true;
   };
@@ -569,15 +581,7 @@ const TOP_BANNERS = [
     html: (model, env) => tweakCardHtml(model, env.painOnly ? painRowHtml(env.dayLog.readiness?.pain) : ''),
     wire: (root, _m, env) => {
       wireTweakCard(root, () => renderToday(root));
-      if (!env.painOnly) return;
-      const movedToNewDay = newDayGuard(root, env.date);
-      wirePainRow(root.querySelector('[data-tweak-card]'), (patch, control) => {
-        if (movedToNewDay()) return;
-        const day = getDay(env.date) || {};
-        const readiness = { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } };
-        setDay(env.date, { readiness }, { ...env.painOnly, ...day });
-        afterPainCheckIn(root, env, control);
-      });
+      if (env.painOnly) wirePainOnly(root, env);
     }
   },
   {
@@ -788,8 +792,11 @@ export function renderToday(root) {
     body += `<div class="card"><h2>Recovery checklist</h2>
       <ul class="checklist">${Warmup.restRecoveryChecklist(session).map((t,i) =>
         `<li><label style="display:flex;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)"><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
-      <p class="muted">Recovered well? It will improve tomorrow's readiness.</p>
-      ${tweakStartHtml(date)}</div>`;
+      <p class="muted">Recovered well? It will improve tomorrow's readiness.</p></div>`;
+    // Pain that is worse the morning after counts as red (ADR-0014), and the day after Thursday's
+    // hangs is a rest day. The card of a finger-tweak return has the question already.
+    const hasPainRow = !!tweakCardModel(date), painHtml = (hasPainRow ? '' : painRowHtml(dayLog.readiness?.pain)) + tweakStartHtml(date);
+    if (painHtml) body += `<div class="card">${painHtml}</div>`;
     root.innerHTML = body;
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
@@ -800,6 +807,7 @@ export function renderToday(root) {
     wireDateNav(root, date);
     wireCycleComplete(root);
     wireTopBanners(root, env);
+    if (!hasPainRow) wirePainOnly(root, env);
     wireTweakStart(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
@@ -807,8 +815,9 @@ export function renderToday(root) {
 
   if (ctx.slot.endsWith('-main') && dayLog.status !== 'completed') body += beforeTweakHtml(date);
 
-  // Readiness — pill selectors (sleep / soreness / fatigue, 1–5)
-  const readinessRow = (key) => `
+  // Readiness — pill selectors (sleep / soreness / fatigue, 1–5). 5 is the good end of all three,
+  // which nobody would guess for soreness and fatigue.
+  const readinessRow = (key, worst, best) => `
     <div class="field">
       <label id="pill-lbl-${key}">${key.charAt(0).toUpperCase() + key.slice(1)}</label>
       <div class="pill-group" role="group" aria-labelledby="pill-lbl-${key}" data-pill-group="${key}">
@@ -816,14 +825,15 @@ export function renderToday(root) {
           `<button type="button" class="pill ${readiness?.[key]===v?'active':''}" data-pill="${key}" data-val="${v}" aria-pressed="${readiness?.[key]===v}">${v}</button>`
         ).join('')}
       </div>
+      <div class="scale-anchors"><span>1 · ${worst}</span><span>5 · ${best}</span></div>
     </div>`;
 
   body += `<div>
     <div class="section-label" style="margin-bottom:9px">Readiness</div>
     <div class="card">
-      ${readinessRow('sleep')}
-      ${readinessRow('soreness')}
-      ${readinessRow('fatigue')}
+      ${readinessRow('sleep', 'poor', 'great')}
+      ${readinessRow('soreness', 'very sore', 'not sore')}
+      ${readinessRow('fatigue', 'very tired', 'fresh')}
       <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(checkIn)}</p>
       <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
