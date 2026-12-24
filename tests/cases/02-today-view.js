@@ -520,10 +520,23 @@ test('Today: pain scale pills carry severity zones + the row has direction ancho
     assert(/pz-green/.test(zone(2)), '0–2 are the green (fine) zone');
     assert(/pz-amber/.test(zone(4)), '3–5 are the amber (hold) zone');
     assert(/pz-red/.test(zone(8)), '6–10 are the red (skip) zone');
-    const anchors = root.querySelector('.scale-anchors');
+    const anchors = root.querySelector('[data-pill-group="pain"] + .scale-anchors');
     assert(anchors && /no pain/i.test(anchors.textContent) && /severe/i.test(anchors.textContent),
       'the scale must show no-pain → severe direction anchors');
   } finally { root.remove(); }
+});
+
+test('[IB-159] Today: sleep, soreness and fatigue say which end is the good one, and it is the one that adds load', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    withToday('2026-05-25', () => renderToday(root));
+    const ends = key => [...root.querySelectorAll(`[data-pill-group="${key}"] + .scale-anchors span`)].map(el => el.textContent);
+    assertEq(['sleep', 'soreness', 'fatigue'].map(ends), [['1 · poor', '5 · great'], ['1 · very sore', '5 · not sore'], ['1 · very tired', '5 · fresh']]);
+    const key = v => Loads.computeReadinessMultiplier({ sleep: v, soreness: v, fatigue: v }).key;
+    assertEq([key(5), key(1)], ['push', 'rest'], 'fixture: as the app has always read them');
+  } finally { root.remove(); resetStorage(); }
 });
 
 // ─── ADR-0027 / IB-008: the "Belayer today?" choice ───────────────────────

@@ -892,7 +892,32 @@ test('[IB-014] Today: rest days and days between cycles show the card with a pai
       assertEq(tweakState().ceilingPct, 0.85, at);
     });
   }
-  onDay('2026-06-17', {}, root => assert(!root.querySelector('[data-pain-pill]'), 'an ordinary rest day stays as it was'));
+});
+
+test('[IB-161] Today: a rest day asks for the pain as well, because "worse this morning" is about the hangs of the day before', () => {
+  const thursday = '2026-06-18', friday = '2026-06-19', rows = root => root.querySelectorAll('[data-pill-group="pain"]').length;
+  onDay(friday, { days: { [thursday]: { sessionId: 'thu-limit', status: 'completed', exercises: [{ name: 'Max hangs', kind: 'hangboard', actual: { kg: 12, rpe: 9 } }] } } }, root => {
+    assertEq([!!root.querySelector('[data-rest-check]'), rows(root)], [true, 1]);
+    const box = root.querySelector('[data-pain-worse]');
+    assert(/Worse this morning than after your last session/.test(box.closest('label').textContent), 'and on a Saturday "yesterday" was a rest day');
+    box.click();
+    const { sessionId, status, readiness } = Storage.getDay(friday);
+    assertEq([sessionId, status, readiness], ['rest', 'rest', { pain: { settledByMorning: false } }]);
+    assert(root.querySelector('[data-signal-banner="painCheckIn"] [data-signal-accept]'), 'the advice, with the offer of a return');
+    assert(root.querySelector('[data-pain-worse]').checked && rows(root) === 1);
+    root.querySelector('[data-pain-pill][data-val="1"]').click();
+    root.querySelector('[data-pain-worse]').click();
+    assertEq([Storage.getDay(friday).readiness.pain, root.querySelector('[data-signal-banner="painCheckIn"]')], [{ settledByMorning: true, value: 1 }, null]);
+    root.querySelector('[data-rest-check="0"]').click();
+    renderToday(root);
+    assertEq([root.querySelector('[data-pain-pill].active').dataset.val, root.querySelector('[data-rest-check="0"]').checked], ['1', true], 'beside the checklist');
+  });
+  // A return asks on its own card. Its last check-in ends it, and the question stays there that day.
+  onDay('2026-06-17', { benchmarks: armedBm({ armedAt: '2026-05-04', ceilingPct: 0.99, lastRampIso: '2026-06-08' }) }, root => {
+    assertEq([rows(root), !!root.querySelector('[data-tweak-card] [data-pain-pill]')], [1, true]);
+    root.querySelector('[data-pain-pill][data-val="0"]').click();
+    assertEq([tweakState().endedAt, rows(root), !!root.querySelector('[data-tweak-start]')], ['2026-06-17', 1, true]);
+  });
 });
 
 test('[IB-014] Today: while a return runs, a page asks for the pain once, on a training day and on a rest day', () => {
