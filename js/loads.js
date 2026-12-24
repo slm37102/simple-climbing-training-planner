@@ -220,6 +220,8 @@ export const Loads = {
     // Not during a finger-tweak return (ADR-0017): a refresh is a max-hang test, the
     // one thing that state exists to prevent.
     const reason = [base.conventionNote];
+    // The hang percentages come from climbing coaches, these don't (IB-039).
+    if (exercise.kind === 'pullup') reason.push('A general strength-training rule of thumb. If it feels wrong, trust your effort score.');
     const range = base.addedKgRange;
     if (!tweakCeiling && previousActualKg != null && previousActualKg > range[1]) {
       reason.push('ADR-0013: ranges re-based to total-load convention — if RPE stays in-range at loads above the new range top, your benchmark may be due for a refresh (ADR-0012 micro-retest).');

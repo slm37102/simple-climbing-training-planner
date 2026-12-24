@@ -25,3 +25,7 @@ All loaded-exercise percentages multiply the *added-kg* benchmark, but physiolog
 - The band-derivation spec is a prerequisite for the implementation ticket (graduated as its own map ticket, blocking assembly).
 - Suggested loads shift mid-plan (mostly downward in Base) — migration note + tooltip disclosure required; the next retest re-anchors.
 - `benchmark-norms.md`'s dual-unit tables become directly usable by the limiter readout (ADR-0011) and this engine without conversion gymnastics.
+
+## Addendum (2026-12-24) — the pull-up percentages say what they are (IB-039)
+
+The bands for hangs come from climbing coaches. The ones for pull-ups come from general strength training, and the app showed both in the same way. "Why … kg?" on the pull-ups now says that the load is a general rule of thumb, and to trust the effort score if it feels wrong. The bands stay as they are.
