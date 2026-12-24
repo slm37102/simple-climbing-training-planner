@@ -826,6 +826,27 @@ test('[IB-144] a row of the Log reacts to a tap wherever it is touched, and "Can
   });
 });
 
+test('[IB-152] a row of the Log says in full what was trained, also on a narrow phone', async () => {
+  const hung = { sessionId: 'mon-hangboard-base', label: 'Hangboard (base) + S&C', phase: 'taper', isDeload: true, exercises: ['Max hangs (intro)', 'Weighted pull-ups'].map(name => ({ name, actual: { kg: 16.5, rpe: 8.5 } })) };
+  const climbed = { sessionId: 'thu-limit', label: 'Max hangs + Limit Bouldering', phase: 'build', isDeload: true, exercises: [{ name: 'Limit bouldering', actual: { rpe: 9 } }] };
+  const prepare = () => { Storage.setDay('2026-12-21', { status: 'completed' }, hung); Storage.setDay('2026-12-24', { status: 'completed' }, climbed); };
+  await openApp({ at: '2027-01-08T19:00', prepare }, async it => {
+    await it.drawn();
+    await it.tab('log');
+    for (const width of [320, 390]) {
+      it.win.frameElement.style.width = `${width}px`;
+      const rows = [...it.doc.querySelectorAll('.log-row-header')];
+      assertEq(rows.map(row => row.querySelector('.muted').textContent), ['RPE 9 · Max hangs + Limit Bouldering', 'Max hangs (intro) 16.5kg @8.5 · Weighted pull-ups 16.5kg @8.5']);
+      for (const row of rows) {
+        assert(/2026/.test(row.textContent) && /Deload/.test(row.textContent), 'fixture');
+        for (const el of [row, row.querySelector('.muted')]) assert(el.scrollWidth <= el.clientWidth, `${width}: ${el.textContent.trim()} is cut off`);
+        assertEq(row.querySelector('.muted').getBoundingClientRect().left, row.querySelector('b').getBoundingClientRect().left, 'a line of its own');
+      }
+      assert(it.doc.documentElement.scrollWidth <= width, `${width}: the page is ${it.doc.documentElement.scrollWidth} wide`);
+    }
+  });
+});
+
 test('[IB-144] on a narrow phone no word on a button is cut in two', async () => {
   await openApp({ at: '2026-12-07T19:00' }, async it => {
     await it.drawn();

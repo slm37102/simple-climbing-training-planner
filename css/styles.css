@@ -374,7 +374,9 @@ dialog.wizard li{margin:7px 0}
 .tweak-card details{font:400 12px/1.45 'Archivo';margin-bottom:10px}
 .tweak-card .row button,.tweak-card .row .ghost{font-size:11px}
 /* It fills the padding of its card, so a tap beside the text counts too. */
-.log-row-header{display:flex;align-items:center;gap:8px;width:calc(100% + 24px);padding:10px 12px;margin:-10px -12px;border:0;background:none;color:inherit;text-align:left}
+.log-row-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:calc(100% + 24px);padding:10px 12px;margin:-10px -12px;border:0;background:none;color:inherit;text-align:left}
+.log-row-header .muted{flex:1 1 100%}
+.log-row-arrow{margin-left:auto;color:var(--muted);font-size:.8rem}
 /* Log signals: the message gets its own line, or an accept button squeezes it to a column. */
 .signal-row{flex-wrap:wrap}
 .signal-row .b-name{flex:1 1 100%}
