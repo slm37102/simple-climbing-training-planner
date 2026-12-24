@@ -159,7 +159,7 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
     return {
       key: 'pain-red',
       severity: 'red',
-      message: "Pain above the amber zone (or worse this morning) — suggest skipping today's finger-loading exercises.",
+      message: 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles.',
       ...(tweakArmed
         ? { action: 'See the return-from-tweak guide', actionKey: 'return-from-tweak' }
         : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', guideLabel: 'Read the guide' }),
@@ -170,8 +170,8 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
     return {
       key: 'pain-amber',
       severity: 'amber',
-      message: "Pain in the amber zone — hold today's progression, don't advance load.",
-      action: "Hold today's progression",
+      message: 'Pain in the amber zone.',
+      action: 'Nothing heavier or harder until a check-in without pain',
       actionKey: 'hold-progression'
     };
   }

@@ -493,7 +493,7 @@ test('[IB-014] pain-red finally offers an action, behind the red-flag screen; am
   assertEq(signals(false).painCheckIn.actionKey, 'start-tweak-return');
   const whileArmed = signals(true).painCheckIn;
   assert(!Monitoring.signalHasAccept(whileArmed), 'already running: nothing to start');
-  assert(/skipping today/.test(whileArmed.message) && whileArmed.guide, 'but red pain still says skip today, with the guide');
+  assert(/skipping finger-loading/.test(whileArmed.message) && whileArmed.guide, 'but red pain still says to skip the hangs, with the guide');
 });
 
 test('[IB-014] dismissing an amber warning does not hide a red one later that day', () => {
@@ -901,8 +901,8 @@ test('[IB-161] Today: a rest day asks for the pain as well, because "worse this 
     const box = root.querySelector('[data-pain-worse]');
     assert(/Worse this morning than after your last session/.test(box.closest('label').textContent), 'and on a Saturday "yesterday" was a rest day');
     box.click();
-    const { sessionId, status, readiness } = Storage.getDay(friday);
-    assertEq([sessionId, status, readiness], ['rest', 'rest', { pain: { settledByMorning: false } }]);
+    const { sessionId, label, status, readiness } = Storage.getDay(friday);
+    assertEq([sessionId, label, status, readiness], ['rest', root.querySelector('.display-title').textContent, 'rest', { pain: { settledByMorning: false } }]);
     assert(root.querySelector('[data-signal-banner="painCheckIn"] [data-signal-accept]'), 'the advice, with the offer of a return');
     assert(root.querySelector('[data-pain-worse]').checked && rows(root) === 1);
     root.querySelector('[data-pain-pill][data-val="1"]').click();
