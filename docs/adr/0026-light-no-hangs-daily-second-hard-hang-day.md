@@ -21,7 +21,7 @@ The plan had one fingerboard session a week, on Monday, in every phase. The phil
 
 3. **Thursday, because it is already a climbing day.** It adds no extra day on the fingers, and it is 72 hours after Monday. The corpus caps the week at four climbing and finger-training days, and the optional Sunday already makes four.
 
-4. **These hangs keep their own loads.** Loads normally carry on from the same place in the same session. Hybrid Base alternates two Thursday sessions, so each comes back after two weeks, which would read as a break and cut the load ([ADR-0008](0008-missed-session-replanning.md)). So the last load is found by the exercise's name instead. The name differs from Monday's and between the phases, so Monday and Thursday never feed each other, and Build starts from the middle of its own band.
+4. **These hangs keep their own loads.** Loads normally carry on from the same place in the same session. Hybrid Base alternates two Thursday sessions, so each comes back after two weeks, which would read as a break and cut the load ([ADR-0008](0008-missed-session-replanning.md); no longer since [ADR-0031](0031-time-off-in-steps-of-total-load.md), which counts the lift in any session). So the last load is found by the exercise's name instead. The name differs from Monday's and between the phases, so Monday and Thursday never feed each other, and Build starts from the middle of its own band.
 
 5. **Recovery weeks cut them like everything else**, to one set of 3 with the load held. That includes the retest week, where Monday's max test is the other hard finger day.
 

@@ -92,3 +92,7 @@ A new plan that starts after the running one ends now waits, and the wizard says
 `previousEnd` is set by that tap and not before, because the running plan can still be extended, get another comp date, or be given up. In the last case there was no goal, so the plan that waited has no retest in front of it.
 
 If the plan before took longer, or nobody looked at the card, the first week of the next one may be over by the time of the tap. A plan with a start date then starts anew, on that day if it is a Monday and else on the next one, and the card says so. Otherwise it would begin with a week in which nothing can be trained any more. One with a comp date keeps its dates, and the card says in which week it would go on. As with "Start New Cycle", the weeks before the tap don't count as missed.
+
+## Addendum (2026-12-24) — not on the first day back after a break (ADR-0031)
+
+After more than two weeks without hangs the first ones are light, down to 3 kg where Build would have 11. The warm-up of the same session still built up to a max hang. So the Build-Monday micro-retest is left out on that day.
