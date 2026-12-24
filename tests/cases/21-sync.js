@@ -177,6 +177,13 @@ test('[IB-106] the sign-in ran out while the phone was in the pocket, and there 
     server.signInExpired = false;
     await it.synced();
     assertEq(serverDays(), ['2026-12-14 before', '2026-12-17 gym']);
+    // Or it runs out in the middle of an upload, between the read and the write.
+    server.onRead = () => { server.signInExpired = true; };
+    log('2026-12-18', 'crag');
+    await it.until(() => /^save failed/.test(it.status), 'that upload ends as well');
+    server.signInExpired = false;
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 before', '2026-12-17 gym', '2026-12-18 crag']);
   });
 });
 
@@ -985,6 +992,11 @@ const withPlans = (activePlanId, activePlanAt, ids, deletedPlans = {}) => {
   const s = base(), plan = onlyPlan(s);
   return { ...s, activePlanId, activePlanAt, deletedPlans, plans: Object.fromEntries(ids.map(id => [id, { ...clone(plan), id, name: id }])) };
 };
+
+test('[IB-107] the empty plan that a new device starts with does not get into a copy that has another one', () => {
+  const used = at(base(), '10:00', () => Storage.updatePlan(Storage.activeId(), { name: 'mine' })), unused = elsewhere(null, () => {});
+  assertEq(plansOf(both(used, unused, plansOf)), ['mine *']);
+});
 
 test('[IB-107] a deleted plan comes back when it was used on another device after that', () => {
   const start = withPlans('a', '2026-12-01T10:00:00.000Z', ['a', 'b']), used = state => [plansOf(state), daysOf(state)];

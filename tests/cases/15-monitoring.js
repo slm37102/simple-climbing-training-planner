@@ -254,6 +254,7 @@ test('[ADR-0014][IB-112] red pain and two flat retests name a guide that the app
   assertEq([0, 2, 3, 5, 6].map(colour), ['clear', 'clear', 'amber', 'amber', 'red'], 'fixture');
   for (const line of [/<b>0–2:<\/b> carry on/, /<b>3–5:<\/b> hold the load/, /<b>Above 5, or worse the next morning:<\/b> no finger training/]) assert(line.test(body), String(line));
   assert(/20–40% effort/.test(body) && /Add 2–5% a week/.test(body), 'the numbers of docs/return-from-tweak.md');
+  assert(/<b>Open hand .*<b>Slow eccentrics.*<b>Back to crimping\.<\/b> Half crimp first\. Full crimp last/s.test(body), 'and its order');
 
   resetStorage();
   const plan = Storage.getActivePlan();

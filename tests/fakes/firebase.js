@@ -8,8 +8,8 @@
 //  - A transaction needs the server, and runs again if the document changed under it.
 //  - setDoc without a connection waits, and then writes over whatever is there.
 //  - `undefined` anywhere in the data is refused.
-//  - A sign-in lasts an hour. When it cannot be renewed, a read in a transaction fails with a code
-//    the library does not know, and the transaction never ends.
+//  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
+//    a code the library does not know, and the transaction never ends.
 const copy = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const later = fn => setTimeout(fn, 0);
 const path = uid => `users/${uid}/state/main`;
@@ -33,7 +33,7 @@ export const server = {
     if (on) for (const write of waiting.splice(0)) write();
     for (const l of listeners) if (l.metadata) tell(l);
   },
-  signIn: uid => tellAuth(user = uid ? { uid } : null),
+  signIn: uid => tellAuth(user = uid ? { uid, getIdToken: async () => { if (server.signInExpired) throw notRenewed(); return 'token'; } } : null),
   stopListeners() { for (const l of listeners) { listeners.delete(l); l.error?.(new Error('permission-denied')); } }
 };
 
@@ -53,6 +53,7 @@ function check(value, at = 'data') {
   if (value === undefined) throw new Error(`Unsupported field value: undefined (found in field ${at})`);
   if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) check(v, `${at}.${k}`);
 }
+const notRenewed = () => Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
 const unavailable = () => Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' });
 server.reset();
 
@@ -91,7 +92,7 @@ export async function runTransaction(db, fn) {
     await fn({
       async get(ref) {
         await 0;
-        if (server.signInExpired) throw Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
+        if (server.signInExpired) throw notRenewed();
         if (!up || server.failing > 0) { server.failing--; throw unavailable(); }
         read.set(ref, docs[ref]?.version || 0);
         const answer = snapshot(docs[ref]?.data, false), meanwhile = server.onRead;
@@ -101,6 +102,7 @@ export async function runTransaction(db, fn) {
       set(ref, data) { check(data); writes.set(ref, copy(data)); }
     }).catch(e => { if (/^auth/.test(e.code)) return new Promise(() => {}); throw e; });
     await 0;
+    if (server.signInExpired) return new Promise(() => {});
     if (!up) throw unavailable();
     if ([...read].every(([ref, version]) => (docs[ref]?.version || 0) === version)) { for (const [ref, data] of writes) put(ref, data); return; }
   }

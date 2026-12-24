@@ -596,6 +596,16 @@ test('[IB-112] Today: "Read the guide" opens the guide over the page, with every
   });
 });
 
+test('[IB-112] a moment after a screen has closed, the page takes taps again', async () => {
+  onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) } }, root => {
+    root.querySelector('[data-signal-banner="painCheckIn"] [data-guide]').click();
+    guideEl().querySelector('[data-close]').click();
+  });
+  assertEq(document.body.style.pointerEvents, 'none', 'fixture: it takes none at first');
+  await new Promise(done => setTimeout(done, 600));
+  assertEq(document.body.style.pointerEvents, '');
+});
+
 test('[IB-014] Today: logging red pain shows the banner straight away, and open cards are left alone', () => {
   onDay(BUILD_MON, {}, root => {
     assert(!root.querySelector('[data-signal-banner]'), 'fixture: a quiet day');

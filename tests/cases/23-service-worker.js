@@ -51,6 +51,19 @@ test('[IB-114] a new version gets its files from the server, not from the browse
   assertEq([it.boxes.has('an older version'), it.boxes.size, it.self.claimed], [false, 1, true], 'then the older version goes, and open pages hear of it');
 });
 
+test('[IB-110] every file that the app loads is kept for later, so nothing is missing without signal', async () => {
+  const kept = (await worker(weakSignal)).asked.map(file => file.url), found = new Set(), open = [HOME + 'index.html'];
+  const names = { html: /(?:src|href)="([^"]+)"/g, js: /\b(?:from|import)\s*\(?["'](\.[^"']+)/g, css: /url\(["']?([^"')]+)/g };
+  while (open.length) {
+    const url = open.pop(), [type] = url.match(/\w+$/);
+    if (found.has(url) || !url.startsWith(HOME)) continue;
+    found.add(url);
+    if (names[type]) open.push(...[...(await (await fetch(url)).text()).matchAll(names[type])].map(([, name]) => new URL(name, url).href.split('#')[0]));
+  }
+  assert(found.size > 25 && found.has(HOME + 'js/views/guides.js'), `fixture: found ${found.size}`);
+  assertEq([...found].filter(url => !kept.includes(url)), []);
+});
+
 test('[IB-116] with a weak signal the page comes from the cache, with the files it belongs to', async () => {
   const it = await worker(weakSignal);
   for (const address of ['./', './index.html', './?source=pwa']) assertEq(await it.get(address, 'navigate'), 'from the cache', address);

@@ -232,7 +232,9 @@ export const Sync = {
       await this._fs.runTransaction(db, async tx => {
         // A sign-in that can't be renewed for lack of signal fails with a code this library
         // (10.12.2) does not know, and then it never ends the transaction. It does for a plain error.
-        const snap = await tx.get(ref).catch(e => { throw /^auth/.test(e.code) ? new Error(e.code) : e; });
+        const plainError = e => { throw /^auth/.test(e.code) ? new Error(e.code) : e; };
+        const snap = await tx.get(ref).catch(plainError);
+        await user?.getIdToken().catch(plainError); // the write needs the sign-in too, and it may have run out since
         if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
         if (Storage.isNewer(snap.data())) throw new Error('saved by a newer version of the app');
         if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;

@@ -63,7 +63,7 @@ const CYCLE_REVIEW = `
   <h2>3. What holds you back</h2>
   <ul>
     <li>Profile compares your hang with what is usual for your target grade, and your pull-ups with the point from which more strength hardly helps. Strength explains only a small part of a grade, so take both as a hint.</li>
-    <li>Is it something else than last cycle? Then a plan that is two weeks longer can help: most of the added weeks go to Base.</li>
+    <li>Is it something else than last cycle? Then a plan that is two weeks longer can help: the added weeks go to Base and Build.</li>
     <li>Is bouldering or sport climbing behind? A cycle with only that focus gives it more than a hybrid one.</li>
   </ul>
   <h2>4. How hard was Peak?</h2>
