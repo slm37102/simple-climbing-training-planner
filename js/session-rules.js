@@ -581,13 +581,16 @@ export const PRESCRIPTION_PASSES = [
     // ADR-0014: the readiness-trend signal's one-tap "accept" — an athlete-
     // triggered early volume cut, reusing the deload mechanism as a pass
     // rather than touching the phase-pattern's deload/retest flags. The guard
-    // is what makes it never double-cut an already-cut week.
+    // is what makes it never double-cut an already-cut week. The first week back
+    // from a break takes the same cut, if the athlete leaves its box ticked (ADR-0031).
     name: 'forced-volume-cut',
     when: (s, env) => !!env.overrides?.forceVolumeCut
       && !env.deload && env.phase !== 'taper' && !s.isRest && !s.isRetest,
-    apply: s => ({
+    apply: (s, env) => ({
       ...applyDeloadVolume(s),
-      deloadNote: 'Early volume cut — accepted from the readiness-trend signal.'
+      deloadNote: env.overrides.forceVolumeCut.afterBreak
+        ? 'First week back after a break — fewer sets, same effort (ADR-0031).'
+        : 'Early volume cut — accepted from the readiness-trend signal.'
     })
   },
   {

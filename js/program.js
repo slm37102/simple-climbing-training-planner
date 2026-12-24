@@ -186,7 +186,7 @@ export const Program = {
   // Primary entry point: builds a session from a plan object and an ISO date string.
   // benchmarks (KG-A10, optional) — see prescribeForContext; also carries the
   // finger-tweak state (ADR-0017), read against the date. ADR-0014: reads
-  // settings.earlyVolumeCuts — [{from, to} ISO date ranges, to exclusive] —
+  // settings.earlyVolumeCuts — [{from, to, afterBreak?} ISO date ranges, to exclusive] —
   // an accepted readiness-trend signal cuts "the coming week's sessions"
   // (the ADR's words): the 7 days from acceptance, whatever the week
   // boundary, not the already-in-progress calendar week's index. The Base ramp
@@ -206,7 +206,7 @@ export const Program = {
     const start = ctx?.start ?? null;
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
       .filter(r => r && r.from && r.to);
-    const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
+    const forceVolumeCut = ctx && !ctx.outOfCycle ? cuts.find(r => dateISO >= r.from && dateISO < r.to) : null;
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched. Each is counted from the start
     // of its own date: the plan may have been extended since (ADR-0008). A week can run
