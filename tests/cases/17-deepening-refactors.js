@@ -191,8 +191,7 @@ test('Program.resolveForSettings derives peakType — trip plans keep their 2-we
 
 test('Monitoring lifecycle: dismissPatch shape + the actionKey accept adapter', () => {
   const patched = Monitoring.dismissPatch({ status: 'partial', dismissedSignals: { old: true } }, 'rpeDrift');
-  assertEq(patched.status, 'partial', 'other day fields preserved');
-  assertEq(patched.dismissedSignals, { old: true, rpeDrift: true });
+  assertEq(patched, { dismissedSignals: { old: true, rpeDrift: true } }, 'only what is new, so the rest of the day does not count as entered now (ADR-0029)');
   const sig = { actionKey: 'early-deload' };
   assert(Monitoring.signalHasAccept(sig), 'early-deload is the accept-able action');
   assert(!Monitoring.signalHasAccept({ actionKey: 'confirm-retest' }), 'advisory actions are dismissal-only');

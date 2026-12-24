@@ -4,7 +4,7 @@ import { Sync } from './sync.js';
 import { renderToday } from './views/today.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderLog } from './views/log.js';
-import { renderProfile } from './views/profile.js';
+import { renderProfile, profileInUse } from './views/profile.js';
 
 const views = {
   today: renderToday,
@@ -31,11 +31,23 @@ function navigate(name) {
   window.scrollTo(0, 0);
 }
 
+// Redraws the page after another device changed something. Not while a field has the focus or a
+// form is open, because typed text is only saved when the field is left: then it waits for that.
+let redrawDue = false;
+function redraw() {
+  const name = (location.hash || '#today').slice(1);
+  const typing = document.activeElement?.matches('#view input:not([type="checkbox"]), #view textarea, #view select');
+  redrawDue = typing || ((TAB_FOR[name] || name) === 'profile' && profileInUse());
+  if (!redrawDue) navigate(name);
+}
+
 function init() {
   Storage.init();
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.addEventListener('click', () => navigate(b.dataset.view))
   );
+  // Later, so the tap that ended the typing still finds its button.
+  document.getElementById('view').addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
   window.addEventListener('hashchange', () => navigate((location.hash || '#today').slice(1)));
 
   // Auth gate: show if first run and sync available
@@ -44,13 +56,9 @@ function init() {
       const el = document.getElementById('syncStatus');
       if (!el) return;
       el.textContent = s;
-      el.classList.toggle('on', /synced|signed/i.test(s));
+      el.classList.toggle('on', /^(synced|signed-in)/.test(s));
     },
-    onRemoteUpdate: () => {
-      const currentView = (location.hash || '#today').slice(1);
-      // Don't wipe the Profile forms while user might be actively editing
-      if (currentView !== 'profile' && currentView !== 'plans' && currentView !== 'settings') navigate(currentView);
-    }
+    onRemoteUpdate: redraw
   }).then(({ needsAuthGate }) => {
     if (needsAuthGate) showAuthGate();
     else navigate((location.hash || '#today').slice(1));

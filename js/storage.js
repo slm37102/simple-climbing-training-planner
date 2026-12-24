@@ -1,16 +1,21 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
+import { hasEntry, wasTrainedPastHangs } from './exercise-inputs.js';
 
 const KEY = 'climb-planner:state';
+const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
 const SCHEMA_VERSION = 6;
 
 const listeners = new Set();
-let suppressEmit = 0;
 
 function emit() {
-  if (suppressEmit > 0) return;
   listeners.forEach(fn => { try { fn(); } catch(_) {} });
 }
+
+const copy = value => JSON.parse(JSON.stringify(value));
+// Now, but always after the date of what is being replaced: a clock that was wrong once must not
+// make every later entry look old.
+const stamp = replaced => new Date(Math.max(Date.now(), (Date.parse(replaced) || 0) + 1)).toISOString();
 
 function makeUUID() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -29,8 +34,6 @@ function defaultSettings() {
     gapAcknowledgedThrough: null, // ISO date up to which a detected gap was handled/acknowledged (ADR-0008)
     earlyVolumeCuts: [], // accepted readiness-trend early volume cuts: [{from, to}] ISO date ranges, to exclusive (ADR-0014)
     units: 'kg',
-    syncEnabled: true,
-    localOnly: false,
     updatedAt: new Date().toISOString()
   };
 }
@@ -69,11 +72,12 @@ function defaultPlan(id, name = 'Plan 1') {
 function defaultState() {
   const id = makeUUID();
   const plan = defaultPlan(id);
-  plan.auto = true; // startup placeholder — pruned by mergeRemote if remote has real plans (S4)
+  plan.auto = true; // startup placeholder — makes way for the first real plan in a merge (S4)
   return {
     version: SCHEMA_VERSION,
     activePlanId: id,
     plans: { [id]: plan },
+    deletedPlans: {}, // id → when, so a deleted plan does not come back from another device
     globalSettings: {},
     globalBenchmarks: {
       bodyweight: null,
@@ -202,6 +206,7 @@ function migrate(s) {
 
   // Normalise all plans — fills in missing fields on freshly-loaded or newly-added plans
   s.globalSettings = s.globalSettings || {};
+  s.deletedPlans = s.deletedPlans || {};
   s.globalBenchmarks = s.globalBenchmarks || {
     bodyweight: null, maxHang20mm: null, pullup1RM: null,
     sportGrade: '', boulderGrade: '', dominantStyle: 'crimp', dominantAngle: 'slight-overhang',
@@ -238,6 +243,160 @@ function joinTestDay(earlier, later) {
   return { ...later, ...earlier, ...tested };
 }
 
+// ── Two devices, one record (ADR-0029) ──
+//
+// A day, the settings and the benchmarks have parts that two devices can change while they are
+// out of touch. So every part has its own date, in `at`, and the newer one counts. A part without
+// a date is what the page filled in by itself, and never beats an entry. An older version of the
+// app changes `updatedAt` but not `at`, so when the two don't match, everything has that one date.
+
+// Keys that only make sense together are one part.
+const PART = {
+  ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer', 'exercises'].map(key => [key, 'session'])),
+  ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions'].map(key => [key, 'schedule']))
+};
+const partOf = key => PART[key] ?? key;
+const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
+// What older versions stored with any tap. There it does not tell whether somebody chose it.
+const PREFILLED = { status: 'partial', sessionFeel: 3 };
+function dateOf(record, key) {
+  const at = datesOf(record);
+  return at[partOf(key)] ?? (key in PREFILLED && record[key] === PREFILLED[key] ? '' : at['*'] ?? '');
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// The record with an entry in it. `filledIn` is what the page stores along with the entry,
+// without anybody having entered it.
+function enter(record, entry, filledIn = {}) {
+  const now = stamp(record.updatedAt), parts = Object.keys(entry).map(partOf);
+  const next = { ...record, ...filledIn, ...entry };
+  return parts.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(parts.map(part => [part, now])), updatedAt: now }, updatedAt: now } : next;
+}
+
+// A form saves all of its fields, but only the changed ones are new.
+const changesIn = (record, form) => Object.fromEntries(Object.entries(form).filter(([key, value]) => !same(record[key], value)));
+
+// Merges `theirs` into `own` and returns whether that changed anything. join(newer, older, key)
+// makes one value out of two.
+function mergeRecord(own, theirs, join = newer => newer) {
+  const updatedAt = newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, at = { updatedAt };
+  // "Belayer today?" can't be answered any more on a day that keeps its session. So an answer from
+  // a device that had not heard of it does not count either, unless "completed" was taken back.
+  const { status } = newer(dateOf(theirs, 'status'), dateOf(own, 'status')) ? theirs : own;
+  const [mineStays, theirsStays] = [own, theirs].map(day => wasTrainedPastHangs({ ...day, status: status === 'completed' && day.status }));
+  let changed = false, dated = updatedAt !== own.updatedAt;
+  for (const key of new Set([...Object.keys(own), ...Object.keys(theirs)])) {
+    if (key === 'at' || key === 'updatedAt') continue;
+    const part = partOf(key), mine = dateOf(own, key), other = dateOf(theirs, key);
+    const theirsWins = part === 'session' && mineStays !== theirsStays ? theirsStays : newer(other, mine);
+    const [winner, loser] = theirsWins ? [theirs, own] : [own, theirs];
+    // What only the other one has fills a gap, but not inside a part whose keys belong together:
+    // the name of a session goes with its session. Results are kept whatever session that is.
+    const value = key in winner || key === 'exercises' ? join(winner[key], loser[key], key)
+      : part === key ? loser[key] : key in own ? null : undefined;
+    if (value !== undefined && !same(own[key], value)) { own[key] = value; changed = true; }
+    const date = theirsWins ? other : mine;
+    if (date) at[part] = date;
+    dated ||= date !== mine;
+  }
+  if (changed || dated) Object.assign(own, { at, updatedAt });
+  return changed;
+}
+
+const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+// What was never entered in the newer version of something comes from the older one. So the app
+// withdraws an entry of a day with null or false, and never by removing a key or with ''.
+function fillIn(newer, older) {
+  if (newer === undefined || newer === '') return older ?? newer;
+  if (!isObject(newer) || !isObject(older)) return newer;
+  return Object.fromEntries([...new Set([...Object.keys(newer), ...Object.keys(older)])].map(key => [key, fillIn(newer[key], older[key])]));
+}
+
+function joinDayPart(newer, older, key) {
+  if (key !== 'exercises') return fillIn(newer, older);
+  // A result stays with the exercise it was logged for. If that is not in the newer version's
+  // session (the day had another one on the other device), it goes to the end.
+  const list = [...(newer || [])], met = new Set();
+  for (const ex of older || []) {
+    let i = list.findIndex((own, i) => own.name === ex.name && !met.has(i));
+    if (i >= 0) list[i] = fillIn(list[i], ex);
+    else if (hasEntry(ex)) i = list.push(ex) - 1;
+    met.add(i);
+  }
+  return list;
+}
+
+// A plan nobody has used: the empty one a new device starts with.
+const isPlaceholder = plan => plan.auto === true && Object.keys(plan.days).length === 0;
+
+// Merges another copy of the state into `mine`: of every part the newer version wins (ADR-0029).
+// Returns whether `mine` changed. Both states are migrated ones, and `theirs` is given away.
+//
+// It must work the other way round too, because that is how Storage.hasNewsFor finds out whether
+// there is something to upload. So a rule may only look at what the two copies say, and copies
+// that differ but are equally new count as the same: two devices would send them back and forth.
+export function mergeState(mine, theirs) {
+  let changed = false;
+  const take = (into, key, value) => { into[key] = value; changed = true; };
+
+  // A deleted plan stays deleted, unless it was used on another device after that.
+  for (const [id, at] of Object.entries(theirs.deletedPlans)) {
+    if (newer(at, mine.deletedPlans[id])) take(mine.deletedPlans, id, at);
+  }
+  const isDeleted = ([id, plan]) => !!mine.deletedPlans[id] && !newer(plan.updatedAt, mine.deletedPlans[id]);
+  // Each device deleted another plan and none would be left: keep them.
+  const everyPlan = [...Object.entries(mine.plans), ...Object.entries(theirs.plans)];
+  if (everyPlan.every(isDeleted)) {
+    for (const [id, plan] of everyPlan) take(plan, 'updatedAt', new Date(Date.parse(mine.deletedPlans[id]) + 1).toISOString());
+  }
+
+  // The startup placeholder makes way for any other plan, and is not worth taking over (S4).
+  const theirPlans = Object.entries(theirs.plans).filter(entry => !isDeleted(entry));
+  for (const [id, plan] of Object.entries(mine.plans)) {
+    if (isDeleted([id, plan]) || (isPlaceholder(plan) && !theirs.plans[id] && theirPlans.length)) {
+      delete mine.plans[id];
+      changed = true;
+    }
+  }
+  for (const [id, plan] of theirPlans) {
+    const own = mine.plans[id];
+    if (own) changed = mergePlan(own, plan) || changed;
+    else if (!isPlaceholder(plan) || !Object.keys(mine.plans).length) take(mine.plans, id, plan);
+  }
+
+  // Which plan is in use. Without a date (never switched since dates are kept) the other copy decides.
+  if (!mine.plans[mine.activePlanId]) delete mine.activePlanAt;
+  const theyChose = newer(theirs.activePlanAt, mine.activePlanAt) || (!mine.activePlanAt && theirs.activePlanId !== mine.activePlanId);
+  if (theyChose && mine.plans[theirs.activePlanId]) {
+    take(mine, 'activePlanId', theirs.activePlanId);
+    mine.activePlanAt = theirs.activePlanAt;
+  }
+  if (!mine.plans[mine.activePlanId]) take(mine, 'activePlanId', Object.keys(mine.plans).sort()[0]);
+
+  // `history` is append-only (ADR-0014), so it is united by date (IB-059). Which one is newer then
+  // only decides about a lift both tested on one day.
+  return mergeRecord(mine.globalBenchmarks, theirs.globalBenchmarks,
+    (newer, older, key) => (key === 'history' ? mergeBenchmarkHistory(older, newer) : newer)) || changed;
+}
+
+function mergePlan(own, theirs) {
+  let changed = false;
+  const take = (into, key, value) => { into[key] = value; changed = true; };
+  // Name, focus, colour, archived. They have their own date, because updatedAt moves with every logged day.
+  const { settings, benchmarks, days, auto, updatedAt, ...details } = theirs;
+  if (newer(theirs.detailsAt, own.detailsAt)) { Object.assign(own, details); changed = true; }
+  changed = mergeRecord(own.settings, settings) || changed;
+  if (newer(benchmarks.updatedAt, own.benchmarks.updatedAt)) take(own, 'benchmarks', benchmarks);
+  for (const [date, day] of Object.entries(days)) {
+    if (!own.days[date]) take(own.days, date, day);
+    else changed = mergeRecord(own.days[date], day, joinDayPart) || changed;
+  }
+  if (own.auto && !auto) take(own, 'auto', false);
+  if (newer(updatedAt, own.updatedAt)) take(own, 'updatedAt', updatedAt);
+  return changed;
+}
+
 let state = null;
 
 export const Storage = {
@@ -250,13 +409,23 @@ export const Storage = {
       state = defaultState();
     }
     this._save();
+    if (localStorage.getItem(LOCAL_ONLY_KEY) == null) this.setLocalOnly(!!this.get().settings.localOnly);
     return state;
   },
+
+  _current() {
+    return state || this.init();
+  },
+
+  // "Local only" is a choice for this device, so it is kept beside the state, which syncs. (It
+  // used to be a plan setting, and switched off the other devices as well.)
+  localOnly() { return localStorage.getItem(LOCAL_ONLY_KEY) === '1'; },
+  setLocalOnly(on) { localStorage.setItem(LOCAL_ONLY_KEY, on ? '1' : '0'); },
 
   // Returns state with convenience accessors for the active plan so legacy
   // callers that destructure { settings, benchmarks, days } continue working.
   get() {
-    const s = state || this.init();
+    const s = this._current();
     const ap = s.plans[s.activePlanId] || Object.values(s.plans)[0];
     return {
       ...s,
@@ -273,21 +442,21 @@ export const Storage = {
   // --- Plan management ---
 
   getActivePlan() {
-    const s = state || this.init();
+    const s = this._current();
     return s.plans[s.activePlanId] || Object.values(s.plans)[0];
   },
 
   getPlan(id) {
-    return (state || this.init()).plans[id] || null;
+    return this._current().plans[id] || null;
   },
 
   listPlans() {
-    return Object.values((state || this.init()).plans)
+    return Object.values(this._current().plans)
       .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
   },
 
   addPlan(planData) {
-    const s = state || this.init();
+    const s = this._current();
     const id = makeUUID();
     const plan = defaultPlan(id, planData.name || 'New Plan');
     plan.focus = planData.focus || 'hybrid';
@@ -305,41 +474,41 @@ export const Storage = {
   // Shallow-merge patch into plan top-level fields only.
   // settings / benchmarks / days have their own dedicated setters.
   updatePlan(id, patch) {
-    const s = state || this.init();
+    const s = this._current();
     const plan = s.plans[id];
     if (!plan) throw new Error(`Plan not found: ${id}`);
     const { settings, benchmarks, days, ...rest } = patch;
-    Object.assign(plan, rest, { updatedAt: new Date().toISOString(), auto: false });
+    Object.assign(plan, rest, { updatedAt: stamp(plan.updatedAt), detailsAt: stamp(plan.detailsAt), auto: false });
     this._save(); emit();
   },
 
   setActivePlan(id) {
-    const s = state || this.init();
+    const s = this._current();
     if (!s.plans[id]) throw new Error(`Plan not found: ${id}`);
     s.activePlanId = id;
+    s.activePlanAt = stamp(s.activePlanAt);
     this._save(); emit();
   },
 
   archivePlan(id) {
-    const s = state || this.init();
-    const plan = s.plans[id];
-    if (!plan) throw new Error(`Plan not found: ${id}`);
-    plan.archived = true;
-    plan.updatedAt = new Date().toISOString();
-    this._save(); emit();
+    this.updatePlan(id, { archived: true });
   },
 
   deletePlan(id) {
-    const s = state || this.init();
+    const s = this._current();
     if (Object.keys(s.plans).length <= 1) throw new Error('Cannot delete the only plan.');
+    s.deletedPlans[id] = stamp(s.plans[id]?.updatedAt);
     delete s.plans[id];
-    if (s.activePlanId === id) s.activePlanId = Object.keys(s.plans)[0];
+    if (s.activePlanId === id) {
+      s.activePlanId = Object.keys(s.plans)[0];
+      s.activePlanAt = stamp(s.activePlanAt);
+    }
     this._save(); emit();
   },
 
   // Deep-clone plan with a new id, new name, today's createdAt, and empty days.
   duplicatePlan(id, newName) {
-    const s = state || this.init();
+    const s = this._current();
     const src = s.plans[id];
     if (!src) throw new Error(`Plan not found: ${id}`);
     const newId = makeUUID();
@@ -349,6 +518,7 @@ export const Storage = {
     clone.createdAt = today();
     clone.days      = {};
     clone.updatedAt = new Date().toISOString();
+    clone.auto      = false;
     s.plans[newId] = clone;
     this._save(); emit();
     return newId;
@@ -357,17 +527,17 @@ export const Storage = {
   // --- Per-plan data setters ---
 
   setPlanSettings(planId, patch) {
-    const s = state || this.init();
+    const s = this._current();
     const plan = s.plans[planId];
     if (!plan) throw new Error(`Plan not found: ${planId}`);
-    plan.settings = { ...plan.settings, ...patch, updatedAt: new Date().toISOString() };
-    plan.updatedAt = new Date().toISOString();
+    plan.settings = enter(plan.settings, changesIn(plan.settings, patch));
+    plan.updatedAt = stamp(plan.updatedAt);
     plan.auto = false; // first real edit clears the auto-default flag (S4)
     this._save(); emit();
   },
 
   setPlanBenchmarks(planId, patch, { archive = false } = {}) {
-    const s = state || this.init();
+    const s = this._current();
     const plan = s.plans[planId];
     if (!plan) throw new Error(`Plan not found: ${planId}`);
     if (archive && plan.benchmarks.maxHang20mm != null) {
@@ -386,7 +556,7 @@ export const Storage = {
   // getDay(date)          — legacy 1-arg form, uses active plan
   // getDay(planId, date)  — new 2-arg form
   getDay(...args) {
-    const s = state || this.init();
+    const s = this._current();
     if (args.length === 1) {
       const ap = s.plans[s.activePlanId] || Object.values(s.plans)[0];
       return ap?.days[args[0]] || null;
@@ -395,22 +565,17 @@ export const Storage = {
     return s.plans[planId]?.days[date] || null;
   },
 
-  // setDay(date, patch)          — legacy 2-arg form, uses active plan
-  // setDay(planId, date, patch)  — new 3-arg form
+  // setDay(date, patch)          — uses the active plan
+  // setDay(planId, date, patch)
+  // Both take one more argument, `filledIn`: what the page stores with this entry although
+  // nobody entered it, like the names of the exercises (see enter).
   setDay(...args) {
-    const s = state || this.init();
-    let planId, date, patch;
-    if (args.length === 2) {
-      planId = s.activePlanId;
-      [date, patch] = args;
-    } else {
-      [planId, date, patch] = args;
-    }
+    const s = this._current();
+    const [planId, date, patch, filledIn] = typeof args[1] === 'string' ? args : [s.activePlanId, ...args];
     const plan = s.plans[planId];
     if (!plan) throw new Error(`Plan not found: ${planId}`);
-    const cur = plan.days[date] || {};
-    plan.days[date] = { ...cur, ...patch, updatedAt: new Date().toISOString() };
-    plan.updatedAt  = new Date().toISOString();
+    plan.days[date] = enter(plan.days[date] || {}, patch, filledIn);
+    plan.updatedAt = stamp(plan.updatedAt);
     plan.auto = false; // first logged day clears the auto-default flag (S4)
     this._save(); emit();
   },
@@ -418,7 +583,7 @@ export const Storage = {
   // deleteDay(date)        — legacy 1-arg form, uses active plan
   // deleteDay(planId, date) — new 2-arg form
   deleteDay(...args) {
-    const s = state || this.init();
+    const s = this._current();
     let planId, date;
     if (args.length === 1) { planId = s.activePlanId; date = args[0]; }
     else                   { [planId, date] = args; }
@@ -432,7 +597,7 @@ export const Storage = {
   // listDays()       — legacy 0-arg form, uses active plan
   // listDays(planId) — new 1-arg form
   listDays(...args) {
-    const s = state || this.init();
+    const s = this._current();
     const planId = args.length === 0 ? s.activePlanId : args[0];
     const plan = s.plans[planId];
     if (!plan) return [];
@@ -442,7 +607,7 @@ export const Storage = {
   // --- Backwards-compat shims — delegate to active plan ---
 
   setSettings(patch) {
-    this.setPlanSettings((state || this.init()).activePlanId, patch);
+    this.setPlanSettings(this._current().activePlanId, patch);
   },
 
   setBenchmarks(patch) {
@@ -450,9 +615,8 @@ export const Storage = {
   },
 
   setGlobalBenchmarks(patch) {
-    const s = state || this.init();
-    if (!s.globalBenchmarks) s.globalBenchmarks = {};
-    Object.assign(s.globalBenchmarks, patch, { updatedAt: new Date().toISOString() });
+    const s = this._current();
+    s.globalBenchmarks = enter(s.globalBenchmarks, changesIn(s.globalBenchmarks, patch));
     this._save(); emit();
   },
 
@@ -463,15 +627,14 @@ export const Storage = {
   // cycleStart marks the test that opens a cycle (ADR-0025). One day is one entry, so
   // saving again corrects it.
   saveRetestBenchmarks(patch, date = today(), { cycleStart = false } = {}) {
-    const s = state || this.init();
-    if (!s.globalBenchmarks) s.globalBenchmarks = {};
-    s.globalBenchmarks.history = mergeBenchmarkHistory(s.globalBenchmarks.history, [{
+    const s = this._current();
+    const history = mergeBenchmarkHistory(s.globalBenchmarks.history, [{
       date,
       maxHang20mm: patch.maxHang20mm ?? null,
       pullup1RM: patch.pullup1RM ?? null,
       ...(cycleStart && { cycleStart: true })
     }]);
-    Object.assign(s.globalBenchmarks, patch, { updatedAt: new Date().toISOString() });
+    s.globalBenchmarks = enter(s.globalBenchmarks, { ...changesIn(s.globalBenchmarks, patch), history });
     this._save(); emit();
   },
 
@@ -486,7 +649,17 @@ export const Storage = {
     if (!incoming.plans || Array.isArray(incoming.plans) || typeof incoming.plans !== 'object') {
       throw new Error('Invalid import: plans must be a non-array object');
     }
-    state = migrate(incoming);
+    if (!Object.keys(incoming.plans).length) throw new Error('Invalid import: there is no plan in it');
+    const next = migrate(incoming);
+    // Restoring a backup is the newest change there is. Dated like that, it wins over what the
+    // synced copy and the other devices have in the same places.
+    const now = stamp();
+    for (const plan of Object.values(next.plans)) {
+      plan.updatedAt = plan.detailsAt = plan.settings.updatedAt = plan.benchmarks.updatedAt = now;
+      for (const day of Object.values(plan.days)) day.updatedAt = now;
+    }
+    next.globalBenchmarks.updatedAt = next.activePlanAt = now;
+    state = next;
     this._save(); emit();
   },
 
@@ -495,91 +668,18 @@ export const Storage = {
     this._save(); emit();
   },
 
-  // Merge incoming remote state with local using per-plan, per-day LWW.
-  // Returns true if local actually changed (so callers can decide whether to re-render).
-  // Does NOT emit() — sync caller would otherwise loop (mergeRemote → emit → upload → snapshot → mergeRemote).
+  // Takes in the synced copy. Returns whether anything here changed, so the caller knows to
+  // re-render. Does NOT emit(): that would start an upload, whose answer would merge again.
   mergeRemote(remote) {
     if (!remote) return false;
-    remote = migrate(remote);
-    let changed = false;
-
-    for (const [planId, remotePlan] of Object.entries(remote.plans || {})) {
-      const localPlan = state.plans[planId];
-      if (!localPlan) {
-        // Remote has a plan that doesn't exist locally — add it.
-        state.plans[planId] = remotePlan;
-        changed = true;
-      } else {
-        // Merge settings LWW
-        if (newer(remotePlan.settings?.updatedAt, localPlan.settings?.updatedAt)) {
-          localPlan.settings = remotePlan.settings; changed = true;
-        }
-        // Merge benchmarks LWW
-        if (newer(remotePlan.benchmarks?.updatedAt, localPlan.benchmarks?.updatedAt)) {
-          localPlan.benchmarks = remotePlan.benchmarks; changed = true;
-        }
-        // Merge days LWW
-        for (const [date, day] of Object.entries(remotePlan.days || {})) {
-          const local = localPlan.days[date];
-          if (!local || newer(day.updatedAt, local.updatedAt)) {
-            localPlan.days[date] = day; changed = true;
-          }
-        }
-        // Update plan-level updatedAt if remote is newer
-        if (newer(remotePlan.updatedAt, localPlan.updatedAt)) {
-          localPlan.updatedAt = remotePlan.updatedAt; changed = true;
-        }
-      }
-      // Local plans not in remote are intentionally kept as-is (offline-created).
-    }
-
-    // Prune ONLY the auto-created startup default plan when remote already has real plans.
-    // Plans created via addPlan() have auto:false and survive regardless of their day count (S4).
-    if (Object.keys(remote.plans || {}).length > 0) {
-      for (const [planId, plan] of Object.entries(state.plans)) {
-        if (!remote.plans[planId] && plan.auto === true) {
-          delete state.plans[planId];
-          changed = true;
-        }
-      }
-    }
-
-    // Sync activePlanId from remote (so active plan is correct after first login).
-    if (remote.activePlanId && state.plans[remote.activePlanId]) {
-      if (state.activePlanId !== remote.activePlanId) {
-        state.activePlanId = remote.activePlanId;
-        changed = true;
-      }
-    }
-
-    // Guard: ensure activePlanId still points to a valid plan after pruning.
-    if (!state.plans[state.activePlanId]) {
-      state.activePlanId = Object.keys(state.plans)[0] || null;
-      changed = true;
-    }
-
-    // Merge globalBenchmarks: scalar fields LWW on updatedAt, but `history` is
-    // append-only (ADR-0014) so union it by date (IB-059) — a wholesale replace
-    // would drop retest snapshots logged on another device, regardless of which
-    // side's updatedAt is newer. That only decides who wins when both sides have a
-    // result for the same lift on the same day.
-    if (remote.globalBenchmarks) {
-      const local = state.globalBenchmarks?.history, theirs = remote.globalBenchmarks.history;
-      const theirsIsNewer = newer(remote.globalBenchmarks.updatedAt, state.globalBenchmarks?.updatedAt);
-      const mergedHistory = theirsIsNewer ? mergeBenchmarkHistory(local, theirs) : mergeBenchmarkHistory(theirs, local);
-      if (theirsIsNewer) {
-        state.globalBenchmarks = { ...remote.globalBenchmarks }; changed = true;
-      }
-      if (!state.globalBenchmarks) { state.globalBenchmarks = { ...remote.globalBenchmarks }; changed = true; }
-      if (JSON.stringify(state.globalBenchmarks.history || []) !== JSON.stringify(mergedHistory)) changed = true;
-      state.globalBenchmarks.history = mergedHistory;
-    }
-
-    if (changed) {
-      suppressEmit++;
-      try { this._save(); } finally { suppressEmit--; }
-    }
+    const changed = mergeState(this._current(), migrate(remote));
+    this._save();
     return changed;
+  },
+
+  // Does this device have anything the synced copy lacks? The same merge, the other way round.
+  hasNewsFor(remote) {
+    return mergeState(migrate(copy(remote)), copy(this._current()));
   },
 
   // Wipe everything (used when switching auth accounts).
@@ -591,7 +691,7 @@ export const Storage = {
 
   raw() { return state; },
 
-  activeId() { return (state || this.init()).activePlanId; }
+  activeId() { return this._current().activePlanId; }
 };
 
 export function newer(a, b) {

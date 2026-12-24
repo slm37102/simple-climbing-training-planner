@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { inputVisibility, repsLabel, isSessionDone, hasEntry, wasTrained, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -318,12 +318,11 @@ function wireReadinessSwapBanner(root, date) {
     if (root.contains(document.activeElement)) document.activeElement.blur();
     const day = Storage.getDay(date) || {};
     if (wasTrained(day)) flash('Already logged, so this session stays as it is.');
-    else Storage.setDay(date, { ...day, acceptedReadinessSwap: true });
+    else Storage.setDay(date, { acceptedReadinessSwap: true });
     renderToday(root);
   });
   root.querySelector('[data-readiness-swap-decline]')?.addEventListener('click', () => {
-    const day = Storage.getDay(date) || {};
-    Storage.setDay(date, { ...day, declinedReadinessSwap: true });
+    Storage.setDay(date, { declinedReadinessSwap: true });
     renderToday(root);
   });
 }
@@ -440,21 +439,13 @@ function belayerBoxHtml(date, belayer) {
   </div>`;
 }
 
-// Entries are matched to exercises by position, so once there is one the session must
-// stay the one it was made on. "Completed" counts: the athlete did what was on screen.
-// Thursday's hangs don't: every version opens with the same ones (ADR-0026), and they are
-// often logged before the belayer turns up.
-function belayerLocked(day) {
-  return day.status === 'completed' || (day.exercises || []).some(ex => ex.kind !== 'hangboard' && hasEntry(ex));
-}
-
 // Updates the buttons in place. Redrawing them would swallow a tap that is also what
 // ends (and so saves) an edit in another field.
 function syncBelayerBox(root, date) {
   const box = root.querySelector('[data-belayer-box]');
   if (!box) return;
   const day = Storage.getDay(date) || {};
-  const locked = belayerLocked(day);
+  const locked = wasTrainedPastHangs(day);
   box.querySelectorAll('.pill').forEach(p => { p.disabled = locked; });
   box.querySelector('#belayer-hint').textContent =
     locked ? 'Already logged, so this stays as it is.'
@@ -542,7 +533,8 @@ const TOP_BANNERS = [
       wirePainRow(root.querySelector('[data-tweak-card]'), (patch, control) => {
         if (movedToNewDay()) return;
         const day = Storage.getDay(env.date) || {};
-        Storage.setDay(env.date, { ...env.painOnly, ...day, readiness: { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } } });
+        const readiness = { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } };
+        Storage.setDay(env.date, { readiness }, { ...env.painOnly, ...day });
         afterPainCheckIn(root, env, control);
       });
     }
@@ -759,9 +751,8 @@ export function renderToday(root) {
     root.innerHTML = body;
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
-        const cur = dayLog.recovery || {};
-        cur[cb.dataset.restCheck] = cb.checked;
-        Storage.setDay(date, { sessionId: 'rest', status: 'rest', recovery: cur });
+        const recovery = { ...Storage.getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked };
+        Storage.setDay(date, { recovery }, { sessionId: 'rest', status: 'rest' });
       });
     });
     wireDateNav(root);
@@ -1279,15 +1270,14 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     const cur = Storage.getDay(date) || {};
     const logged = (cur.exercises || []).some(hasEntry) ? cur.exercises : [];
     return {
+      // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
+      // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
+      status: 'partial', sessionFeel: 3, sessionNotes: '', warmup: {}, cooldown: {},
+      ...cur,
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
       // The Log lists a day without results by its id. Comp day gets its name instead.
       ...(ctx.slot === 'goal' && { label: session.label }),
-      status: cur.status || 'partial',
-      // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
-      // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
-      ...(cur.readiness ? { readiness: cur.readiness } : {}),
-      sessionFeel: cur.sessionFeel ?? 3,
       // Carry kind/optional/prescribedTarget onto the persisted exercise so
       // js/views/log.js's edit form (which reads only the stored day, never the
       // live Program session) can pick the right inputVisibility/repsLabel/drill
@@ -1304,18 +1294,14 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // A changed belayer answer leaves only the hangs (ADR-0027), so add what comes after.
       exercises: [...logged, ...session.exercises.slice(logged.length).map(ex => ({
         name: ex.name, kind: ex.kind, optional: ex.optional,
-        prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual:{}, notes:''
-      }))],
-      sessionNotes: cur.sessionNotes || '',
-      warmup: cur.warmup || {},
-      cooldown: cur.cooldown || {},
-      warmupDrill: cur.warmupDrill
+        prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {}
+      }))]
     };
   }
 
   function persist(patch) {
     const d = getOrInitDay();
-    Storage.setDay(date, { ...d, ...patch });
+    Storage.setDay(date, patch, d);
     syncBelayerBox(root, date);
   }
 
@@ -1330,7 +1316,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
       // made on the session on screen, and it may be the entry that locks the answer.
       if (root.contains(document.activeElement)) document.activeElement.blur();
       const day = Storage.getDay(date) || {};
-      if (!belayerLocked(day)) {
+      if (!wasTrainedPastHangs(day)) {
         const answer = btn.dataset.belayer === 'yes';
         Storage.setDay(date, {
           belayer: day.belayer === answer ? null : answer,
@@ -1558,7 +1544,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
     const d = getOrInitDay();
     const idx = +inp.dataset.exNotes;
     const cur = d.exercises[idx] || { name: session.exercises[idx].name };
-    d.exercises[idx] = { ...cur, notes: inp.value };
+    d.exercises[idx] = { ...cur, notes: inp.value || null };
     persist({ exercises: d.exercises });
   }));
 
@@ -1588,7 +1574,7 @@ function wire(root, date, session, ctx, readinessMult, onPainCheckIn) {
 
   // ===== Session-level =====
   const notes = root.querySelector('#sessionNotes');
-  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value }));
+  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value || null }));
 
   root.querySelector('#markCompleted')?.addEventListener('click', () => {
     persist({ status: 'completed' });

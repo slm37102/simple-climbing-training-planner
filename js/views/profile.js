@@ -23,6 +23,10 @@ const ANGLE_CHOICES = [['slab', 'Slab'], ['vert', 'Vertical'], ['slight-overhang
 const STYLE_READ = { crimp: 'crimps', pocket: 'pockets', sloper: 'slopers', pinch: 'pinches' };
 const ANGLE_READ = { slab: 'slab', vert: 'vertical', 'slight-overhang': 'slight overhang', steep: 'steep overhang', roof: 'roof' };
 
+// Is a form open, or a backup pasted? Then a redraw would throw away what was typed.
+export const profileInUse = () =>
+  !!document.querySelector('#view [data-bench-input], #view #pf-card') || !!document.getElementById('ioArea')?.value;
+
 function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 'No dates set';
@@ -284,7 +288,7 @@ export function renderProfile(root) {
           ${user
             ? '<button class="mini-btn ghost-mini" id="signOutBtn">Sign out</button>'
             : '<button class="mini-btn" id="signInBtn2">Sign in</button>'}
-          <button class="mini-btn ghost-mini" id="toggleLocal">${settings.localOnly ? 'Enable sync' : 'Local only'}</button>
+          <button class="mini-btn ghost-mini" id="toggleLocal">${Storage.localOnly() ? 'Enable sync' : 'Local only'}</button>
         </div>
       </div>
       <div class="setting-row">
@@ -299,7 +303,7 @@ export function renderProfile(root) {
         <button class="mini-btn" id="importConfirmBtn" style="margin-top:8px;align-self:flex-end">Import this backup</button>
       </div>
       <div class="setting-row">
-        <div><div class="s-name" style="color:var(--bad)">Reset all data</div><div class="s-sub">Cannot be undone</div></div>
+        <div><div class="s-name" style="color:var(--bad)">Reset this device</div><div class="s-sub">Clears its data. Cannot be undone</div></div>
         <button class="mini-btn ghost-mini" style="color:var(--bad)" id="resetBtn">Reset</button>
       </div>
     </div>`;
@@ -630,7 +634,7 @@ export function renderProfile(root) {
       await Sync.signOut(); render();
     });
     document.getElementById('toggleLocal')?.addEventListener('click', () => {
-      Sync.setLocalOnly(!Storage.get().settings.localOnly);
+      Sync.setLocalOnly(!Storage.localOnly());
       render();
     });
     document.getElementById('exportBtn')?.addEventListener('click', () => {
@@ -651,15 +655,20 @@ export function renderProfile(root) {
       if (typeof parsed !== 'object' || Array.isArray(parsed) || !parsed.plans) {
         flash('Not a valid backup — expected an object with a "plans" key.'); return;
       }
-      // S3: import REPLACES all local data wholesale; when signed in it also overwrites the
-      // synced copy on the next upload. Make that destructive intent explicit before proceeding.
-      if (!confirm('Import will REPLACE all current plans and data with this backup. '
-        + 'If you are signed in, it will also overwrite your synced copy. Continue?')) return;
+      // S3: an import replaces everything on this device, so say so first. The synced copy is
+      // merged, never replaced (ADR-0029), so nothing that only it has is lost.
+      if (!confirm('Import will REPLACE all plans and data on this device with this backup.\n\n'
+        + (Storage.localOnly() || !Sync.user() ? '' : 'You are signed in: the backup also goes into your synced copy, and wins wherever '
+          + 'both have something. Plans and days that only the synced copy has are kept, and come back here.\n\n')
+        + 'Continue?')) return;
       try { Storage.importJson(json); flash('Imported.'); render(); }
       catch (e) { flash('Import failed: ' + e.message); }
     });
     document.getElementById('resetBtn')?.addEventListener('click', () => {
-      if (confirm('Reset all local data? This cannot be undone.')) { Storage.reset(); render(); }
+      if (confirm(Storage.localOnly() || !Sync.user()
+        ? 'Reset all data on this device? This cannot be undone.'
+        : 'Reset the data on this device? You are signed in, so your synced copy stays and loads again. Anything that is not synced yet is lost.'
+      )) { Storage.reset(); render(); }
     });
   }
 

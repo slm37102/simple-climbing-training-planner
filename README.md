@@ -78,9 +78,10 @@ The service worker requires the app to be served over **https** (or localhost) t
 ## Sync model
 
 - LocalStorage is the **primary local cache** (instant first paint, full offline). Firestore is mirrored at `users/{uid}/state/main`.
-- On open: render from LocalStorage, then `onSnapshot` merges remote in (per-plan, per-day Last-Write-Wins by `updatedAt`).
-- On edit: write LocalStorage immediately, debounce 800ms then write to Firestore.
-- Trade-off: simultaneous edits to the same day from two devices in the same minute resolve as last-write-wins. Acceptable for a single user.
+- On open: render from LocalStorage, then take in what the server has. Whatever this device has and the server lacks goes up, however long ago it was logged.
+- On edit: write LocalStorage immediately, then after 800 ms read the synced copy, merge and write, in one transaction. So nothing is written over a copy that was not read.
+- Every part of a day (check-in, session, note, status, …) has its own date and the newer one wins, so a session logged without signal survives a check-in on the laptop. If the *same* part was changed on two devices, the later change wins. See [ADR-0029](docs/adr/0029-sync-merges-before-it-writes.md).
+- "Local only" and "Reset this device" are about this device, not the synced copy.
 - The Firebase web config is **public** by design; security is enforced by Firestore rules tied to your Google UID.
 
 ## Files
@@ -102,7 +103,7 @@ js/tweak-return.js       Finger-tweak return state: the hang ceiling and its pai
 js/limiter.js            Informational benchmark-vs-norm readout for the Profile tab
 js/replan.js             Missed-session gap detection (feeds the Today gap banner)
 js/drills.js             Technique-drill catalog (Tuesday picker + Thu/Sat warm-up picker)
-js/storage.js            LocalStorage + JSON import/export + LWW remote merge, schema migrations
+js/storage.js            LocalStorage + JSON import/export + merging two devices' copies, schema migrations
 js/sync.js               Firebase Google sign-in + Firestore mirror
 js/warmup.js             Warm-up & cooldown checklists
 js/exercise-inputs.js    Which inputs an exercise shows, and what counts as trained

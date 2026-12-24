@@ -1,5 +1,11 @@
-// Firebase Auth (Google) + Firestore mirror.
-// Loaded as ES modules from gstatic CDN (so no build step needed).
+// Google sign-in, and a copy of the whole state in Firestore that the athlete's devices share.
+// Loaded as ES modules from the gstatic CDN, so no build step is needed.
+//
+// Gyms have bad signal, so two rules hold here (ADR-0029):
+// - Nothing is written over the synced copy unread. An upload reads it, merges it into this
+//   device's state and writes the result, in one transaction.
+// - Only the server's own answer counts. After each one the two are compared, and whatever
+//   this device has and the synced copy lacks goes up, however long ago it was logged.
 import { Storage } from './storage.js';
 import { firebaseConfig, SYNC_ENABLED } from '../firebase-config.js';
 
@@ -8,31 +14,27 @@ const APP_URL  = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-app.
 const AUTH_URL = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-auth.js`;
 const FS_URL   = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-firestore.js`;
 
-let app = null, auth = null, db = null, user = null;
-let docRef = null;
-let unsubSnap = null;
-let saveTimer = null;
+const LAST_UID_KEY = 'climb-planner:lastUid';
+const SAVE_DELAY = 800;
+// A failed upload is tried again after a while, because a phone's connection comes and goes.
+const UPLOAD_MAX_RETRIES = 5;
+
 let onStatusCb = () => {};
 let onRemoteCb = () => {};
-let initialized = false;
-let firebaseAvailable = false;
-let lastKnownUid = null;
-// S1: gate that prevents uploading un-merged local state before the first snapshot arrives.
-// Reset on each _attachDoc; set true after the first merge (or when remote is empty).
-let hydrated = false;
-// S1: set when an upload is suppressed because the gate wasn't open yet, so we can flush
-// it once the first remote merge completes (otherwise the edit waits for the next change).
-let pendingUpload = false;
-const LAST_UID_KEY = 'climb-planner:lastUid';
-// A failed upload used to be terminal ("save failed" then nothing until the
-// next Storage change) — so a transient mobile-network blip could strand an
-// edit off the server until the app was next touched, or forever if it was
-// closed. Retry with exponential backoff instead; each retry re-reads
-// Storage.raw() so it always pushes the newest state.
-const UPLOAD_MAX_RETRIES = 5;
+let app = null, auth = null, db = null, user = null;
+let started = null;       // the promise of _start(), once the library has loaded
+let docRef = null;        // the synced copy of the signed-in account, while it is being followed
+let stopFollowing = null;
+let firstAnswer = null;   // resolves when the server, or the lack of one, is known
+let connected = null;     // did the last answer come from the server? null: none yet
+let unsaved = false;      // this device has something the server has not confirmed
+let saveTimer = null;
+let uploading = false;
 let uploadAttempt = 0;
 
 function setStatus(s) { onStatusCb(s); }
+const showSynced = () => setStatus('synced ' + new Date().toLocaleTimeString());
+const showOffline = () => setStatus(unsaved ? 'offline — not synced yet' : 'offline');
 
 // Pure retry policy (exported for tests): ms to wait before retry `attempt`
 // (0-based) — 1s, 2s, 4s, 8s, 16s, capped at 30s — or null once the max is
@@ -43,19 +45,14 @@ export function uploadRetryDelay(attempt, max = UPLOAD_MAX_RETRIES) {
 }
 
 async function loadFirebase() {
-  if (firebaseAvailable) return true;
+  if (db) return true;
   try {
-    const [{ initializeApp }, authMod, fsMod] = await Promise.all([
-      import(APP_URL),
-      import(AUTH_URL),
-      import(FS_URL)
-    ]);
-    app = initializeApp(firebaseConfig);
+    const [appMod, authMod, fsMod] = await Promise.all([import(APP_URL), import(AUTH_URL), import(FS_URL)]);
+    app  = appMod.initializeApp(firebaseConfig);
     auth = authMod.getAuth(app);
     db   = fsMod.getFirestore(app);
     Sync._auth = authMod;
     Sync._fs   = fsMod;
-    firebaseAvailable = true;
     return true;
   } catch (e) {
     console.warn('Firebase failed to load — running local-only', e);
@@ -63,9 +60,7 @@ async function loadFirebase() {
   }
 }
 
-function configValid() {
-  return firebaseConfig && firebaseConfig.apiKey && firebaseConfig.apiKey !== 'REPLACE_ME';
-}
+const configValid = () => !!firebaseConfig?.apiKey && firebaseConfig.apiKey !== 'REPLACE_ME';
 
 export const Sync = {
   _auth: null, _fs: null,
@@ -73,59 +68,45 @@ export const Sync = {
   async init({ onStatus, onRemoteUpdate } = {}) {
     if (onStatus) onStatusCb = onStatus;
     if (onRemoteUpdate) onRemoteCb = onRemoteUpdate;
-    initialized = true;
+    window.addEventListener('online', () => this._wake());
+    document.addEventListener('visibilitychange', () => (document.hidden ? this._saveNow() : this._wake()));
+    if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
+    const signedIn = await this._start();
+    if (!SYNC_ENABLED) return { needsAuthGate: configValid() && !Storage.get().benchmarks.bodyweight };
+    return { needsAuthGate: signedIn === false };
+  },
 
-    const state = Storage.get();
-    if (!SYNC_ENABLED || state.settings.localOnly || !configValid()) {
-      setStatus(state.settings.localOnly ? 'local-only' : 'offline');
-      const needsAuthGate = !state.settings.localOnly && configValid() && !state.benchmarks.bodyweight;
-      if (!configValid()) return { needsAuthGate: false };
-      return { needsAuthGate };
-    }
-
-    const ok = await loadFirebase();
-    if (!ok) { setStatus('offline'); return { needsAuthGate: false }; }
-
-    // Hook up auth state changes
-    let resolved = false;
-    let storageHookInstalled = false;
-    return new Promise(resolve => {
-      this._auth.onAuthStateChanged(auth, async u => {
-        const prev = user;
-        user = u;
-        if (u) {
-          // Detect account switch: clear local state so we don't merge data across users.
-          const lastUid = lastKnownUid || localStorage.getItem(LAST_UID_KEY);
-          if (lastUid && lastUid !== u.uid) {
-            const ok = confirm(
-              'You signed in with a different Google account.\n\n' +
-              'OK = clear this device\'s local data and load the new account\'s data.\n' +
-              'Cancel = stay signed out (keeps current local data).'
-            );
-            if (!ok) {
-              await this._auth.signOut(auth);
-              setStatus('signed-out');
-              if (!resolved) { resolved = true; resolve({ needsAuthGate: true }); }
-              return;
-            }
-            Storage.clearLocal();
-          }
-          lastKnownUid = u.uid;
-          localStorage.setItem(LAST_UID_KEY, u.uid);
-
-          setStatus('signed-in: connecting…');
-          await this._attachDoc();
-          if (!storageHookInstalled) {
-            Storage.onChange(() => this._scheduleUpload());
-            storageHookInstalled = true;
-          }
-          if (!resolved) { resolved = true; resolve({ needsAuthGate: false }); }
-        } else {
-          setStatus('signed-out');
-          if (!resolved) { resolved = true; resolve({ needsAuthGate: !state.settings.localOnly }); }
-        }
-      });
+  // Loads the library and follows the signed-in account from then on. Resolves to whether
+  // someone is signed in, or to null without a connection: then _wake() tries again.
+  _start() {
+    if (!SYNC_ENABLED || !configValid()) { setStatus('offline'); return Promise.resolve(null); }
+    started ??= loadFirebase().then(ok => {
+      if (!ok) { started = null; setStatus('offline'); return null; }
+      return new Promise(resolve => this._auth.onAuthStateChanged(auth, async u => {
+        await this._onUser(u);
+        resolve(!!user);
+      }));
     });
+    return started;
+  },
+
+  async _onUser(u) {
+    this._unfollow();
+    user = u;
+    if (!u) { setStatus(Storage.localOnly() ? 'local-only' : 'signed-out'); return; }
+    // Another account: what is stored here must not get into it.
+    const lastUid = localStorage.getItem(LAST_UID_KEY);
+    if (lastUid && lastUid !== u.uid) {
+      const ok = confirm(
+        'You signed in with a different Google account.\n\n' +
+        'OK = clear this device\'s local data and load the new account\'s data.\n' +
+        'Cancel = stay signed out (keeps current local data).'
+      );
+      if (!ok) { await this._auth.signOut(auth); return; }
+      Storage.clearLocal();
+    }
+    localStorage.setItem(LAST_UID_KEY, u.uid);
+    if (!Storage.localOnly()) this._follow();
   },
 
   async signIn() {
@@ -133,83 +114,119 @@ export const Sync = {
     if (!ok) throw new Error('Firebase unavailable');
     const { GoogleAuthProvider, signInWithPopup } = this._auth;
     await signInWithPopup(auth, new GoogleAuthProvider());
-    Storage.setSettings({ localOnly: false });
+    Storage.setLocalOnly(false);
+    await this._start();
+    if (user) this._follow();
+    await firstAnswer; // so the page that opens next has the synced data
   },
 
   async signOut() {
     if (!auth) return;
-    if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+    this._unfollow();
     await this._auth.signOut(auth);
-    setStatus('signed-out');
   },
 
   setLocalOnly(on) {
-    Storage.setSettings({ localOnly: !!on });
-    setStatus(on ? 'local-only' : 'offline');
+    Storage.setLocalOnly(on);
+    if (on) { this._unfollow(); setStatus('local-only'); }
+    else if (user) this._follow();
+    else if (started) setStatus('signed-out');
+    else this._start();
   },
 
-  async _attachDoc() {
-    if (!user) return;
-    // S1: reset hydration gate; cancel any debounced upload from before attachment.
-    hydrated = false;
-    clearTimeout(saveTimer);
+  _follow() {
+    if (docRef) return;
     const { doc, onSnapshot } = this._fs;
-    docRef = doc(db, 'users', user.uid, 'state', 'main');
-    if (unsubSnap) unsubSnap();
-    unsubSnap = onSnapshot(docRef,
-      snap => {
-        if (snap.exists()) {
-          const remote = snap.data();
-          // mergeRemote returns true only if local actually changed; emit is suppressed
-          // internally so this does NOT re-trigger the upload pipeline.
-          const changed = Storage.mergeRemote(remote);
-          hydrated = true; // S1: safe to upload now that remote is merged
-          setStatus('synced ' + new Date().toLocaleTimeString());
-          if (changed) onRemoteCb();
-          // S1: flush any edit that was made (and suppressed) during the hydration window.
-          if (pendingUpload) { pendingUpload = false; this._scheduleUpload(); }
-        } else {
-          // Remote is empty (new account) — safe to push local state up.
-          hydrated = true; // S1: no remote to clobber
-          this._uploadNow();
-        }
-      },
-      err => { console.warn('snapshot error', err); setStatus('error'); }
-    );
+    const ref = docRef = doc(db, 'users', user.uid, 'state', 'main');
+    setStatus('signed-in: connecting…');
+    firstAnswer = new Promise(answered => {
+      // Metadata changes too: they say when the connection goes and when it is back.
+      const stopSnapshots = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
+        try { if (ref === docRef) this._onAnswer(snap); }
+        catch (e) { console.error('The synced copy cannot be read', e); setStatus('error'); }
+        answered();
+      }, err => {
+        console.warn('snapshot error', err);
+        if (ref === docRef) { this._unfollow(); setStatus('error'); } // _wake() starts over
+        answered();
+      });
+      const stopEdits = Storage.onChange(() => this._save());
+      stopFollowing = () => { stopSnapshots(); stopEdits(); };
+    });
   },
 
-  _scheduleUpload() {
-    if (!user || !docRef) return;
+  _unfollow() {
+    stopFollowing?.();
+    clearTimeout(saveTimer);
+    stopFollowing = docRef = saveTimer = connected = null;
+    unsaved = false;
+  },
+
+  _onAnswer(snap) {
+    // Without a connection the library answers from memory, and a document it has not seen yet
+    // "does not exist". That says nothing about the synced copy.
+    connected = !snap.metadata.fromCache;
+    if (!connected) { showOffline(); return; }
+    // mergeRemote returns true only if something here changed, and does not count as an edit.
+    if (snap.exists() && Storage.mergeRemote(snap.data())) onRemoteCb();
+    if (!snap.exists() || Storage.hasNewsFor(snap.data())) this._save();
+    else if (!saveTimer && !uploading) { unsaved = false; showSynced(); }
+  },
+
+  // After an edit here, or when the synced copy turns out to lack something.
+  _save() {
+    unsaved = true;
     uploadAttempt = 0; // a fresh edit restarts the backoff and supersedes any pending retry
+    if (connected === false) { showOffline(); return; } // the next answer from the server brings it up
     setStatus('saving…');
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => this._uploadNow(), 800);
+    saveTimer = setTimeout(() => this._upload(), SAVE_DELAY);
   },
 
-  async _uploadNow() {
-    if (!user || !docRef) return;
-    // S1: don't upload before first remote merge; remember to flush once hydrated.
-    if (!hydrated) { pendingUpload = true; return; }
-    const { setDoc } = this._fs;
+  // The app goes to the background, and a phone may stop it there.
+  _saveNow() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    this._upload();
+  },
+
+  // Back in the foreground, or the browser says there is a connection again.
+  _wake() {
+    if (Storage.localOnly()) return;
+    if (!user) this._start();
+    else if (!docRef) this._follow();
+    else if (unsaved && !saveTimer && !uploading) this._save();
+  },
+
+  async _upload() {
+    saveTimer = null;
+    if (!docRef || !connected) return; // the next answer from the server starts it
+    if (uploading) { this._save(); return; } // one at a time
+    const ref = docRef;
+    let merged = false, failed = null;
+    uploading = true;
     try {
-      await setDoc(docRef, Storage.raw(), { merge: false });
-      uploadAttempt = 0;
-      setStatus('synced ' + new Date().toLocaleTimeString());
-    } catch (e) {
-      console.warn('upload failed', e);
-      const delay = uploadRetryDelay(uploadAttempt);
-      if (delay != null) {
-        uploadAttempt++;
-        setStatus(`save failed — retrying (${uploadAttempt}/${UPLOAD_MAX_RETRIES})…`);
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(() => this._uploadNow(), delay);
-      } else {
-        // Exhausted the burst; the next Storage change re-arms _scheduleUpload.
-        setStatus('save failed — will retry on your next change');
-      }
-    }
+      await this._fs.runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (ref !== docRef) throw new Error('no longer signed in to this account');
+        if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
+        tx.set(ref, JSON.parse(JSON.stringify(Storage.raw()))); // as JSON, because Firestore refuses `undefined`
+      });
+    } catch (e) { failed = e; }
+    uploading = false;
+    if (ref !== docRef) return;
+    if (merged) onRemoteCb();
+    if (saveTimer) return; // edited meanwhile, so another upload is on its way
+    if (!failed) { uploadAttempt = 0; unsaved = false; showSynced(); return; }
+
+    console.warn('upload failed', failed);
+    if (!connected) { showOffline(); return; }
+    const delay = uploadRetryDelay(uploadAttempt);
+    if (delay == null) { setStatus('save failed — will retry on your next change'); return; }
+    uploadAttempt++;
+    setStatus(`save failed — retrying (${uploadAttempt}/${UPLOAD_MAX_RETRIES})…`);
+    saveTimer = setTimeout(() => this._upload(), delay);
   },
 
-  isSignedIn() { return !!user; },
   user() { return user; }
 };

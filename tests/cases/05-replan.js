@@ -195,10 +195,10 @@ test('[IB-095] detectGap: dismissing a signal is not training either', () => {
   const none = Replan.detectGap(plan({}), todayIso);
   assertEq([none.severity, none.gapDays, none.missedCount], ['major', 21, 8], 'fixture');
   for (const before of [null, { belayer: true }]) {
-    const day = { ...Monitoring.dismissPatch(before, 'rpeDrift', { key: 'rpe-high' }), updatedAt: 'x' };
+    const day = { ...before, ...Monitoring.dismissPatch(before, 'rpeDrift', { key: 'rpe-high' }), updatedAt: 'x' };
     assertEq(Replan.detectGap(plan({ [thu]: day }), todayIso), none, JSON.stringify(before));
   }
-  const saved = Monitoring.dismissPatch({ status: 'partial', exercises: [] }, 'rpeDrift', { key: 'rpe-high' });
+  const saved = { status: 'partial', exercises: [], ...Monitoring.dismissPatch(null, 'rpeDrift', { key: 'rpe-high' }) };
   assertEq(Replan.detectGap(plan({ [thu]: saved }), todayIso), null, 'a day that was also saved from still counts');
 });
 

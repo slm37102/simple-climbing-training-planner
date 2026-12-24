@@ -41,9 +41,10 @@ Data flow is layered:
 js/views/*   → read Storage.get(), Program.*, Loads.*   (pure read of plan + math)
              → write via Storage.setDay / setPlanSettings / setGlobalBenchmarks
 js/storage.js→ LocalStorage is the source of truth; emits change events
-js/sync.js   → subscribes Storage.onChange, debounced 800ms upload to
-               Firestore users/{uid}/state/main; onSnapshot merges remote back
-               via Storage.mergeRemote (per-plan, per-day Last-Write-Wins on updatedAt)
+js/sync.js   → subscribes Storage.onChange; 800ms later one transaction reads
+               Firestore users/{uid}/state/main, merges it (Storage.mergeRemote:
+               every part of a day has its own date, the newer wins; ADR-0029)
+               and writes the result; onSnapshot merges what other devices saved
 ```
 
 ### Domain model

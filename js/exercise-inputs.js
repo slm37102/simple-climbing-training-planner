@@ -96,6 +96,12 @@ export function wasTrained(day) {
   return day?.status === 'completed' || !!day?.exercises?.some(hasEntry);
 }
 
+// The same, but Thursday's hangs alone don't count: every version of that session opens with the
+// same ones (ADR-0026), and they are often logged before the belayer turns up (ADR-0027).
+export function wasTrainedPastHangs(day) {
+  return day?.status === 'completed' || !!day?.exercises?.some(ex => ex.kind !== 'hangboard' && hasEntry(ex));
+}
+
 // Was this exercise done that day? A session marked completed counts without numbers.
 // A note alone does not: it may well say "skipped".
 export function wasDone(day, ex) {

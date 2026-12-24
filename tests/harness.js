@@ -34,9 +34,9 @@ export function resetStorage() {
 
 // Runs fn with "today" pinned, so view cases don't depend on the weekday the suite
 // happens to run on. Every module reads the global Date at call time.
-export function withToday(iso, fn) {
+export function withToday(iso, fn, time = '12:00') {
   const RealDate = globalThis.Date;
-  const fixed = new RealDate(iso + 'T12:00:00').getTime();
+  const fixed = new RealDate(`${iso}T${time}`).getTime();
   globalThis.Date = class extends RealDate {
     constructor(...args) { if (args.length) super(...args); else super(fixed); }
     static now() { return fixed; }

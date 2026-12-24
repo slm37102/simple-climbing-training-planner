@@ -19,6 +19,14 @@
   button.danger { background: #dc2626; }
   a { color: #60a5fa; }
 </style>
+<!-- js/sync.js loads Firebase from these addresses. Here they lead to a stand-in. -->
+<script type="importmap">
+{ "imports": {
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js": "./fakes/firebase.js",
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js": "./fakes/firebase.js",
+  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js": "./fakes/firebase.js"
+} }
+</script>
 </head>
 <body>
 <h1>Smoke Tests</h1>
@@ -55,6 +63,7 @@ import './cases/17-deepening-refactors.js';
 import './cases/18-onboarding-view.js';
 import './cases/19-ui-escaping.js';
 import './cases/20-finger-tweak.js';
+import './cases/21-sync.js';
 
 document.getElementById('run').addEventListener('click', runAll);
 document.getElementById('clear').addEventListener('click', () => {

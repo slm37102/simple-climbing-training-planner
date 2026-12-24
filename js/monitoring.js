@@ -198,7 +198,7 @@ export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakAr
 // Day-log patch recording a dismissal (persist with Storage.setDay). sig: the
 // signal on screen, whose key says which level was dismissed.
 export function dismissPatch(dayLog, key, sig) {
-  return { ...(dayLog || {}), dismissedSignals: { ...(dayLog?.dismissedSignals || {}), [key]: sig?.key ?? true } };
+  return { dismissedSignals: { ...(dayLog?.dismissedSignals || {}), [key]: sig?.key ?? true } };
 }
 
 // True when the signal's response changes something (renders as an accept
