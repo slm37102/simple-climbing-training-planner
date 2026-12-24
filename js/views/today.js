@@ -764,7 +764,7 @@ export function renderToday(root) {
       return;
     }
     const which = activePlan.settings.anchorMode === 'compDate'
-      ? `Cycle window: ${start} → ${activePlan.settings.compDate}`
+      ? `Cycle window: ${start} → ${esc(activePlan.settings.compDate)}`
       : `Cycle starts ${start}`;
     const weeks = Program.cycleWeeksOf(activePlan.settings);
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>

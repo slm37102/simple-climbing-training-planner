@@ -34,7 +34,7 @@ function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 'No dates set';
   const missed = Program.missedWeeks(plan.settings);
-  return `${start} → ${Program.effectiveEnd(plan.settings)} · ${Program.cycleWeeksOf(plan.settings)}wk${missed ? ` + ${missed} missed` : ''}`;
+  return `${start} → ${escHtml(Program.effectiveEnd(plan.settings))} · ${Program.cycleWeeksOf(plan.settings)}wk${missed ? ` + ${missed} missed` : ''}`;
 }
 
 function planProgressPct(plan) {

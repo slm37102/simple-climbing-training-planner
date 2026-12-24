@@ -152,7 +152,8 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
 test('[IB-146] what a backup or another device brings is text on every page, whatever is in it', () => {
   const bad = '"><img src=x>', date = '2026-05-18';
   const root = document.body.appendChild(document.createElement('div'));
-  const pages = { renderToday, 'Today after the plan': at => { setSelectedDate('2026-08-03'); renderToday(at); }, renderCalendar, renderLog, renderProfile };
+  const todayOn = iso => at => { setSelectedDate(iso); renderToday(at); };
+  const pages = { renderToday, 'Today before the plan': todayOn('2026-04-20'), 'Today after the plan': todayOn('2026-08-03'), renderCalendar, renderLog, renderProfile };
   const looksRight = (what, change) => assert(root.textContent.trim() && !document.querySelector('img'), `${what}: an element came out of ${change}`);
   try {
     for (const change of [
@@ -160,6 +161,7 @@ test('[IB-146] what a backup or another device brings is text on every page, wha
       state => { Object.values(state.plans)[0].focus = bad; Object.values(state.plans)[0].settings.focus = bad; },
       state => { Object.values(state.plans)[0].days[date].phase = bad; },
       state => { const { days } = Object.values(state.plans)[0]; days[date + bad] = days[date]; },
+      state => { Object.assign(Object.values(state.plans)[0].settings, { anchorMode: 'compDate', compDate: `2026-07-25 (${bad}` }); }, // a date: what follows a bracket is skipped
       state => { Object.assign(state.globalBenchmarks, { bodyweight: bad, maxHang20mm: bad, pullup1RM: bad }); }
     ]) {
       resetStorage();
