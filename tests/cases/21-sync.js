@@ -1092,6 +1092,13 @@ test('[ADR-0031] an effort stays with the kilos that its own page showed', () =>
   }
 });
 
+test('[IB-149] and with the sets and reps', () => {
+  const start = base(), shownIn = state => { const { suggestedKg, prescribedSets, prescribedReps } = onlyPlan(state).days[THU].exercises[0]; return [suggestedKg, prescribedSets, prescribedReps]; };
+  const save = (time, [suggestedKg, prescribedSets, prescribedReps], entry) => at(start, time, () => Storage.setDay(THU, { exercises: [{ name: 'Hangs', kind: 'hangboard', suggestedKg, prescribedSets, prescribedReps, ...entry }] }, { sessionId: 'x' }));
+  const hung = save('18:00', [11, 1, 3], { actual: { rpe: 8 } });
+  for (const time of ['08:00', '19:00']) assertEq(shownIn(both(hung, save(time, [13, 2, 4], { actual: {}, notes: 'skin' }), shownIn)), [11, 1, 3], `a note at ${time}`);
+});
+
 test('[IB-106] what is being typed goes to its own exercise when another session comes in from the laptop', () => {
   const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
   const S_AND_C = 'S&C / press & shoulder block', results = (state, iso) => onlyPlan(state).days[iso].exercises.filter(hasEntry).map(ex => [ex.name, ex.actual.kg ?? ex.actual.drill ?? ex.notes]);

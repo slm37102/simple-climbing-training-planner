@@ -213,8 +213,9 @@ test('[IB-154] a session marked completed without numbers is no time off, so the
   assertEq(['maxHang20mm', 'pullup1RM'].map(lift => Loads.daysWithout(lift, { days: sore, dateISO: '2026-07-20', benchmarks: { bodyweight: 70, history: [] } })), [35, 7]);
   assertEq(buildHang('2026-07-20', { ...Object.fromEntries(sore), '2026-07-19': { exercises: [], readiness: { pain: { value: 0 } } } }).suggestedKg, 8.5, 'as after any break of five weeks');
 
-  // No step up after a Lighter day, nor after an effort that was too hard, also without the kilos.
-  for (const [what, entry, why] of [['a Lighter day', { ...ticked, readiness: { sleep: 3, soreness: 3, fatigue: 3 } }, /first normal day after a Lighter one/], ['too hard', day('completed', { rpe: 10 }), /progression held/]]) {
+  // No step up after a Lighter day, nor after an effort that was too hard, also if nobody knows at how many kilos.
+  for (const [what, entry, why] of [['a Lighter day', { ...ticked, readiness: { sleep: 3, soreness: 3, fatigue: 3 } }, /first normal day after a Lighter one/],
+    ['too hard at the 14.5 kg it showed', day('completed', { rpe: 10 }), /RPE above target.*prev 14\.5kg/], ['too hard, from an older version', day('completed', { rpe: 10 }, { suggestedKg: undefined }), /progression held/]]) {
     const eff = at('2026-06-29', { '2026-06-22': entry });
     assert(eff.suggestedKg === 12.5 && why.test(trail(eff)), `${what}: ${eff.suggestedKg}, ${trail(eff)}`);
   }

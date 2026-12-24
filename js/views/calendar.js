@@ -2,7 +2,7 @@
 // phase-tinted day cells, logged dots, comp marker, tap → day detail card.
 import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
-import { isSessionDone } from '../exercise-inputs.js';
+import { doneAs, isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
@@ -240,7 +240,7 @@ function summaryCardHtml(settings, days = {}) {
   for (const iso of planDays) {
     const exercises = days[iso]?.exercises || [];
     for (const ex of exercises) {
-      const kg = numericKg(ex?.actual?.kg);
+      const kg = numericKg(doneAs(ex)?.kg);
       if (kg == null) continue;
       const lift = liftOf(ex);
       if (lift === 'maxHang20mm') bestHang = bestHang == null ? kg : Math.max(bestHang, kg);
