@@ -10,7 +10,7 @@ Every autoregulation *magnitude* in the load chain is an app-invented constant:
 |---|---|---|
 | readiness multipliers | ×1.05 / ×1.00 / ×0.85 / rest, at avg cutoffs 4.5 / 3.5 / 2.5 | `js/loads.js:24-31` |
 | RPE thermostat (`autoAdjust`) | flat ±5% | `js/loads.js:47-52` |
-| layoff decay | grace 10 d, −3%/wk, floor ×0.85 | `js/loads.js:296-298` |
+| layoff decay | grace 10 d, −3%/wk, floor ×0.85. Since [ADR-0031](0031-time-off-in-steps-of-total-load.md): one step of 2.5% of total load per two weeks, four at most | `js/loads.js:296-298` |
 | targets-hit progression | `TARGETS_HIT_PROGRESS = 1.025` | `js/loads.js:303` |
 | per-session cap | `MAX_SESSION_PROGRESS = 1.05` | `js/loads.js:304` |
 

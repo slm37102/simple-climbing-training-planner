@@ -53,7 +53,7 @@ A result below zero is an **assisted load**: weight taken off, so more negative 
 
 ## Progression step
 
-What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain, on a Lighter day, and on the first session after a break. After a break, steps lead back to the load from before it before they go past it.
+What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain, on a Lighter day, and on the first session after a break. It is also the unit of what is taken off: one step for every two weeks without the lift, four at most, and at least one on a Lighter day (`docs/adr/0031-time-off-in-steps-of-total-load.md`). After a break the load goes back up at most one step a week, until it is where it was before.
 
 ## Session slot
 

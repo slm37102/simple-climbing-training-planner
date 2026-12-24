@@ -112,3 +112,7 @@ A plan that was extended before this change keeps its moved start, because nothi
 The gap was counted from the last main day with any record. The rejected option above says that nothing writes `status: 'missed'`, but Today has a "Missed" button that does, and the Calendar shows its dot. So after three weeks off, marking one of the sessions made the offer to extend the plan disappear.
 
 A main day marked "Missed" is now a missed session, for the gap and for the number in the banner, unless there are results or a note on it. Nothing else is inferred: a day with only a check-in still ends the gap, as before.
+
+## Addendum (2026-12-24) — time off costs steps, and the banner offers fewer sets (ADR-0031)
+
+[ADR-0031](0031-time-off-in-steps-of-total-load.md) replaces the load decay above: one step of 2.5% of total load for every two weeks without the lift, four at most, and no more than the last load on the first day back. The note at 8 to 13 days says only "ease back in", because the loads don't change up to two weeks. From 14 days on, the banner has a tick box for fewer sets in the first week back.

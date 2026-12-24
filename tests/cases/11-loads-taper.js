@@ -74,7 +74,7 @@ test('[KG-B11a] resolveEffective clamps a previousActualKg-progression path that
   const layoff = Loads.resolveEffective({
     exercise, previousActualKg: -10, previousAvgRpe: 8.5, daysSincePrevious: 60, benchmarks
   });
-  assertEq(layoff.suggestedKg, -11.5, '60 days off from the tested max must come back with MORE help, not be held at the max');
+  assertEq(layoff.suggestedKg, -16, '60 days off from the tested max must come back with MORE help, not be held at the max');
   assert(!layoff.reason.some(r => /clamped to benchmark/i.test(r)), 'a move to more assistance has nothing to clamp');
 });
 
@@ -141,7 +141,7 @@ const resolveFrom = (kg, over = {}, maxHang20mm = -10) => Loads.resolveEffective
 
 test('[IB-084] REGRESSION: every lever moves an assisted load the way it means to (ADR-0021 table)', () => {
   assertEq(resolveFrom(-20).suggestedKg, -20, 'nothing to adjust → mirror the previous load');
-  assertEq(resolveFrom(-20, { daysSincePrevious: 60 }).suggestedKg, -23, '60-day layoff ×0.85 → 15% MORE help (was -18: harder after time off)');
+  assertEq(resolveFrom(-20, { daysSincePrevious: 60 }).suggestedKg, -25, '60 days off → 10% of the 50 kg held as MORE help (was -18: harder after time off)');
   assertEq(resolveFrom(-20, { readinessMultiplier: 0.85 }).suggestedKg, -23, 'Lighter ×0.85 → 15% more help');
   assertEq(resolveFrom(-20, { previousAvgRpe: 9.8 }).suggestedKg, -21, 'RPE too high → more help, by a full step (IB-086: 2.5% of the 50 kg held)');
   assertEq(resolveFrom(-20, TARGETS_HIT).suggestedKg, -19, 'targets hit → less help, a step that stops at the top of the −22…−19 range');
@@ -164,9 +164,9 @@ test('[IB-084] the +5% cap and the benchmark clamp both bound the HARDER directi
   assertEq(stacked.suggestedKg, -19, 'stacked upward levers stop at 5% less help per session');
   assert(stacked.reason.some(r => /^capped/.test(r)), 'and the trail says the cap engaged');
   assert(!resolveFrom(-20, { readinessMultiplier: 0.85 }).reason.some(r => /^capped/.test(r)), 'a move to more help is never capped');
-  // The cap follows the decayed seed, as it does on a positive load.
-  assertEq(resolveFrom(-20, { daysSincePrevious: 60, previousAvgRpe: 5, readinessMultiplier: 1.05 }).suggestedKg, -22,
-    'layoff to -23, then at most 5% off that — not off the pre-layoff -20');
+  // The cap follows the load after the break's cut, as it does on a positive load.
+  assertEq(resolveFrom(-20, { daysSincePrevious: 60, previousAvgRpe: 5, readinessMultiplier: 1.05 }).suggestedKg, -23.5,
+    'the break makes it -25, then at most 5% off that — not off the -20 from before');
   // ADR-0021 §3: from -12 a Push stops at -11.5; from the tested max it stops there.
   assertEq(resolveFrom(-12, { readinessMultiplier: 1.05 }).suggestedKg, -11.5);
   assertEq(resolveFrom(-10, { readinessMultiplier: 1.05 }).suggestedKg, -10, 'never past the tested max');
@@ -205,11 +205,11 @@ test('[IB-084] REGRESSION: a small POSITIVE benchmark still yields assisted Base
   assertEq(Loads.prescribeLoadKg(hang, benchmarks).addedKgRange, [-6, -2], 'fixture: 80–85% of an 80kg total is below bodyweight');
   // First ever session: the midpoint seed is negative with no previous actual.
   assertEq(at(hang), -4);
-  assertEq(at(hang, { readinessMultiplier: 0.85 }), -4.5, 'Lighter on the first session → more help (was -3.5)');
+  assertEq(at(hang, { readinessMultiplier: 0.85 }), -5.5, 'Lighter on the first session → more help, a whole step (ADR-0031)');
   assertEq(at(pull), -7);
-  assertEq(at(pull, { readinessMultiplier: 0.85 }), -8.5, 'pull-ups run through the same chain');
+  assertEq(at(pull, { readinessMultiplier: 0.85 }), -9, 'pull-ups run through the same chain');
   // And with history.
-  assertEq(at(hang, { previousActualKg: -4, previousAvgRpe: 8.5, daysSincePrevious: 60 }), -4.5, 'layoff → more help (was -3.5)');
+  assertEq(at(hang, { previousActualKg: -4, previousAvgRpe: 8.5, daysSincePrevious: 60 }), -10.5, 'a break → more help (was -3.5)');
 });
 
 test('[IB-084] the reason trail tells an assisted athlete what actually happened', () => {
@@ -218,7 +218,7 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
   has({ previousAvgRpe: 9.8 }, /^RPE above target → −2\.5% of total load$/);
   has({ previousAvgRpe: 5 }, /^prev -20kg, auto-adj → 5% less assistance \(RPE 5\)$/);
   has(TARGETS_HIT, /^targets hit → \+2\.5% of total load, up to the top of the range$/);
-  has({ daysSincePrevious: 60 }, /^layoff decay → 15% more assistance \(60 days since this session type\)$/);
+  has({ daysSincePrevious: 60 }, /^60 days without this lift → −10% of total load \(ADR-0031\)$/);
   has({ readinessMultiplier: 0.85 }, /^readiness ×0\.85 → 15% more assistance$/);
   has({ previousAvgRpe: 5, readinessMultiplier: 1.05 }, /^capped at 5% less assistance per session$/);
   has({}, /^prev -20kg × auto-adj 1\.000 \(RPE 8\.5\)$/);
@@ -231,12 +231,12 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
 
 test('[IB-084] positive control: added-weight loads and their trail are unchanged', () => {
   const layoff = resolveFrom(12, { daysSincePrevious: 60 }, 20);
-  assertEq(layoff.suggestedKg, 10);
-  assertEq(layoff.reason.slice(-2), ['prev 12kg × auto-adj 1.000 (RPE 8.5)', 'layoff decay ×0.85 (60 days since this session type)']);
+  assertEq(layoff.suggestedKg, 4);
+  assertEq(layoff.reason.slice(-2), ['prev 12kg × auto-adj 1.000 (RPE 8.5)', '60 days without this lift → −10% of total load (ADR-0031)']);
   const stacked = resolveFrom(12, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, 20);
   assertEq(stacked.suggestedKg, 12.5);
   assertEq(stacked.reason.slice(-3), ['prev 12kg × auto-adj 1.050 (RPE 5)', 'readiness ×1.05', 'capped at +5% of the added kg per session']);
-  assertEq(resolveFrom(0, { daysSincePrevious: 60, readinessMultiplier: 0.85 }, 20).suggestedKg, 0, 'bodyweight exactly: nothing to scale either way');
+  assertEq(resolveFrom(0, { daysSincePrevious: 60, readinessMultiplier: 0.85 }, 20).suggestedKg, -8.5, 'bodyweight exactly: both cuts count (they used to take nothing)');
 });
 
 // ─── IB-086 (ADR-0023): one step is 2.5% of the load HELD ─────────────────
@@ -327,8 +327,8 @@ test('[IB-086] a step that turns out too hard is taken back in full the next wee
   assertEq(stepFrom(-30, TOO_HARD).suggestedKg, -31.5, 'with a lot of help, 5% more help is the bigger back-off, so it stays');
 });
 
-test('[IB-086] a break holds the step, so it cannot refund the layoff cut', () => {
-  assertEq(stepFrom(12, { daysSincePrevious: 60 }).suggestedKg, 10, '12 × 0.85 = 10.2; a step on top would suggest 12 again');
+test('[IB-086] a break holds the step, so it cannot refund the cut', () => {
+  assertEq(stepFrom(12, { daysSincePrevious: 60 }).suggestedKg, 4, '12 kg less 10% of the 82 kg held, and no step on top');
   assertEq(stepFrom(12, { daysSincePrevious: 14 }).suggestedKg, 12, 'one missed week repeats the load');
   assertEq(stepFrom(12, { daysSincePrevious: 10 }).suggestedKg, 14, 'inside the 10-day grace window the step is earned as usual');
   for (const daysSincePrevious of [11, 14, 21, 60, 200]) eachLoad(kg => {
@@ -336,15 +336,15 @@ test('[IB-086] a break holds the step, so it cannot refund the layoff cut', () =
     assert(back.suggestedKg <= kg, `${kg} after ${daysSincePrevious} days off came back heavier: ${back.suggestedKg}`);
     assert(back.reason.some(r => /first time back at this session — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
   });
-  assertEq(buildFrom(13, { ...TOO_HARD, daysSincePrevious: 60 }).suggestedKg, 9, 'too hard, then a break: both cuts count (13 × 0.85 = 11, less a step), not just the bigger');
+  assertEq(buildFrom(13, { ...TOO_HARD, daysSincePrevious: 60 }).suggestedKg, 3, 'too hard, then a break: both cuts count (four steps and one more), not just the bigger');
 });
 
-test('[IB-086] after a break, steps lead back to the load from before it, and only then past it', () => {
+test('[ADR-0031] after a break, steps lead back to the load from before it, and only then past it', () => {
   // Same session every time, on target every time. `off`: days away after the first one.
   const loadsAfter = (off, first, back = null) => {
-    const log = kg => ({ sessionId: 's', exercises: [{ actual: { kg, rpe: 8.5, sets: 2, reps: 4 } }] });
+    const log = kg => ({ sessionId: 's', exercises: [{ kind: 'hangboard', actual: { kg, rpe: 8.5, sets: 2, reps: 4 } }] });
     const days = [['2026-01-05', log(first)]], out = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const dateISO = addIsoDays('2026-01-05', off + 7 * i);
       const r = Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, exerciseIndex: 0, sessionId: 's', dateISO, days, benchmarks: { maxHang20mm: 20, bodyweight: 70 } });
       out.push({ kg: r.suggestedKg, why: r.reason });
@@ -353,13 +353,115 @@ test('[IB-086] after a break, steps lead back to the load from before it, and on
     return out;
   };
   const kgs = (...a) => loadsAfter(...a).map(x => x.kg);
-  assertEq(kgs(56, 4.5), [4, 4.5, 6.5, 6.5], 'eight weeks off: a plain step would make the second session back 6 kg, heavier than before the break');
-  assertEq(kgs(14, 4.5), [4.5, 6.5, 6.5, 6.5], 'one missed week costs one repeat, not two');
-  assertEq(kgs(7, 4.5, 4), [6.5, 6, 6.5, 6.5], 'no break: a lighter week is followed by a plain step, past the load before it');
-  assertEq(kgs(56, 4.5, 5), [4, 6.5, 6.5, 6.5], 'the athlete went past the old load on day one, so it no longer limits anything');
-  assertEq(kgs(56, 7), [6, 6.5, 6.5, 6.5], 'the top of the range still comes first');
-  assert(loadsAfter(56, 4.5)[1].why.includes('targets hit → +2.5% of total load, up to the load before your break'), 'the trail names the limit');
-  assert(loadsAfter(56, 4.5)[2].why.includes('targets hit → +2.5% of total load'), 'and stops naming it once it is passed');
+  assertEq(kgs(14, 4.5), [4.5, 6.5, 6.5, 6.5, 6.5, 6.5], 'one missed week costs one repeat');
+  assertEq(kgs(21, 4.5), [2.5, 4.5, 6.5, 6.5, 6.5, 6.5], 'three weeks: a step down, a step back');
+  assertEq(kgs(56, 4.5), [-1, 0.5, 2.5, 4.5, 6.5, 6.5], 'eight weeks: three steps down, and three weeks back');
+  assertEq(kgs(56, 7), [1, 3, 5, 6.5, 6.5, 6.5], 'the top of the range still comes first');
+  assertEq(kgs(56, 4.5, 4), [-1, 4.5, 6.5, 6.5, 6.5, 6.5], 'more than suggested on day one: still no further than the old load the week after');
+  assertEq(kgs(56, 4.5, 5), [-1, 6.5, 6.5, 6.5, 6.5, 6.5], 'the athlete went past the old load on day one, so it no longer limits anything');
+  assertEq(kgs(7, 4.5, 4), [6.5, 6, 6.5, 6.5, 6.5, 6.5], 'no break: a lighter week is followed by a plain step, past the load before it');
+  const why = loadsAfter(56, 4.5, 4)[1].why;
+  assert(why.includes('on the way back from a break: one step a week, up to the load from before it (ADR-0031)'), `the trail names the limit: ${JSON.stringify(why)}`);
+  assert(!loadsAfter(56, 4.5, 4)[2].why.some(r => /way back/.test(r)), 'and stops naming it once it is passed');
+});
+
+// The way back does not start over with a new phase, whose sessions have no load of their own yet.
+const BUILD_RANGE = [0.87, 0.92], PEAK_RANGE = [0.93, 0.97]; // at +20 kg and 70 kg: 8.5–13 and 13.5–17.5 kg
+const hangDay = (kg, { sessionId = 'base', rpe = 8.5, readiness } = {}) => ({ sessionId, readiness, exercises: [{ kind: 'hangboard', actual: { kg, rpe, sets: 2, reps: 4 } }] });
+const hangOn = (dateISO, sessionId, loadPctRange, days, { history = [], ...over } = {}) => Loads.resolveForDay({
+  exercise: { ...STEP_HANG, loadPctRange }, exerciseIndex: 0, sessionId, dateISO, days: Object.entries(days).sort(),
+  benchmarks: { maxHang20mm: 20, bodyweight: 70, history }, ...over
+});
+
+test('[IB-127] the first session back is no heavier than the last one before the break, in whatever phase', () => {
+  const back = (dateISO, kg, more) => hangOn(dateISO, 'build', BUILD_RANGE, { '2026-02-05': hangDay(kg) }, more);
+  assertEq(back('2026-02-12', 6.5).suggestedKg, 11, 'fixture: no break, so Build starts mid-range');
+  assertEq(back('2026-02-19', 6.5).suggestedKg, 11, 'nor is two weeks one');
+  const first = back('2026-02-26', 6.5);
+  assertEq(first.suggestedKg, 6.5, 'three weeks: it was 10.5, harder than before the break');
+  assert(first.reason.some(r => /^first time back after a break: no more than your last load before it, 6\.5kg/.test(r)), JSON.stringify(first.reason));
+  assertEq(back('2026-02-26', 12).suggestedKg, 8.5, 'a heavier last load changes nothing: mid-range less a step');
+  assertEq([0.85, 1.05].map(readinessMultiplier => back('2026-02-26', 6.5, { readinessMultiplier }).suggestedKg), [4.5, 6.5], 'a Lighter day is lighter here too, and a Push adds nothing');
+  assertEq(hangOn('2026-03-05', 'build', BUILD_RANGE, { '2026-02-05': hangDay(6.5), '2026-02-26': hangDay(6.5, { sessionId: 'build' }) }).suggestedKg, 8.5, 'and the week after goes a step past it');
+  assertEq(hangOn('2026-03-05', 'build', BUILD_RANGE, { '2026-02-05': hangDay(12, { sessionId: 'build' }), '2026-02-26': hangDay(6.5, { sessionId: 'build', readiness: TIRED }) }).suggestedKg, 10, 'a first session back on a Lighter day sets no limit for the next one');
+  assertEq(back('2026-02-26', 6.5, { history: [{ date: '2026-02-07', maxHang20mm: 20 }] }).suggestedKg, 8.5, 'a max tested after that load was the harder hang');
+});
+
+test('[ADR-0031] on the way back a new phase starts one step above the week before, not mid-range', () => {
+  const days = { '2026-01-05': hangDay(11, { sessionId: 'build' }), '2026-02-09': hangDay(7, { sessionId: 'build' }) };
+  const peak = (iso, more = {}, opts) => hangOn(iso, 'peak', PEAK_RANGE, { ...days, ...more }, opts);
+  assertEq(hangOn('2026-02-09', 'build', BUILD_RANGE, { '2026-01-05': days['2026-01-05'] }).suggestedKg, 7, 'fixture: four weeks off cost two steps');
+  const next = peak('2026-02-16');
+  assertEq(next.suggestedKg, 9, 'mid-range is 15.5');
+  assert(next.reason.some(r => /way back from a break/.test(r)), JSON.stringify(next.reason));
+  // One step a week, not one per session.
+  assertEq(peak('2026-02-12').suggestedKg, 7, 'three days after the first one: the same load');
+  assertEq(peak('2026-02-19', { '2026-02-12': hangDay(7), '2026-02-16': hangDay(9) }).suggestedKg, 9, 'the second hang day of week two goes by the week before as well');
+  // It ends at the old load, at a new max, or when it has taken as long as the break.
+  assertEq(peak('2026-02-23', { '2026-02-16': hangDay(11) }).suggestedKg, 15.5, 'back at the old load');
+  assertEq(peak('2026-02-16', {}, { history: [{ date: '2026-02-12', maxHang20mm: 20 }] }).suggestedKg, 15.5, 'a new max says more');
+  const slow = { '2026-02-16': hangDay(7), '2026-02-23': hangDay(7), '2026-03-02': hangDay(7), '2026-03-09': hangDay(7) };
+  assertEq(peak('2026-03-16', slow).suggestedKg, 9, 'five weeks back');
+  assertEq(peak('2026-03-23', { ...slow, '2026-03-16': hangDay(7) }).suggestedKg, 15.5, 'six');
+  // A plan that starts after the break can't show it.
+  assertEq(hangOn('2026-02-16', 'peak', PEAK_RANGE, { '2026-02-09': days['2026-02-09'] }).suggestedKg, 15.5);
+});
+
+test('[ADR-0031] a phase that starts months after its last run has no break in it, so it costs nothing', () => {
+  // Last cycle's Build ended at 11 kg. Hangs every week since, in Base.
+  const days = { '2026-01-05': hangDay(11, { sessionId: 'build' }) };
+  for (let i = 1; i <= 8; i++) days[addIsoDays('2026-01-05', 7 * i)] = hangDay(6.5);
+  const start = hangOn('2026-03-09', 'build', BUILD_RANGE, days);
+  assertEq(start.suggestedKg, 11, 'it used to come back 15% lighter');
+  assert(start.reason.some(r => /first time back at this session — progression held/.test(r)), JSON.stringify(start.reason));
+  // Two of those weeks missed: the longest stretch counts, although the last hang was a week ago.
+  delete days['2026-02-09']; delete days['2026-02-16'];
+  assertEq(hangOn('2026-03-09', 'build', BUILD_RANGE, days).suggestedKg, 9);
+});
+
+// ─── IB-129: a Lighter day changes that day and no other ──────────────────
+const TIRED = { sleep: 3, soreness: 3, fatigue: 3 }, WORN_OUT = { sleep: 1, soreness: 1, fatigue: 1 };
+// One session a week, logged as suggested. N: a normal day, L: a Lighter check-in, R: a
+// rest-level one that was trained anyway, H: a Lighter day that felt too hard.
+const weeksOf = (first, pattern, loadPctRange = [0.5, 0.99], maxHang20mm = 60) => {
+  const days = first == null ? {} : { '2026-01-05': hangDay(first, { sessionId: 's' }) };
+  return [...pattern].map((type, i) => {
+    const iso = addIsoDays('2026-01-12', 7 * i), isLight = type !== 'N';
+    const r = Loads.resolveForDay({
+      exercise: { ...STEP_HANG, loadPctRange }, exerciseIndex: 0, sessionId: 's', dateISO: iso, days: Object.entries(days),
+      benchmarks: { maxHang20mm, bodyweight: 70, history: [] }, readinessMultiplier: isLight ? 0.85 : 1
+    });
+    days[iso] = hangDay(r.suggestedKg, { sessionId: 's', rpe: type === 'H' ? 9.5 : 8.5, readiness: isLight ? (type === 'R' ? WORN_OUT : TIRED) : undefined });
+    if (isLight) days[iso].exercises[0].actual.sets = 1; // its sets are cut as well (ADR-0015)
+    return { kg: r.suggestedKg, why: r.reason };
+  });
+};
+const kgOf = (...a) => weeksOf(...a).map(w => w.kg);
+
+test('[IB-129] REGRESSION: Lighter days in a row don\'t add up, and the next normal day is where the last one was', () => {
+  assertEq(kgOf(25, 'LLLNN'), [21.5, 21.5, 21.5, 25, 27.5], 'it was 21.5, 18.5, 15.5, 15.5, 17.5');
+  assertEq(kgOf(25, 'LNLNLN'), [21.5, 25, 21.5, 25, 21.5, 25], 'every other week');
+  assertEq(kgOf(25, 'RRN'), [21.5, 21.5, 25], 'the same for a day with a rest-level check-in that was trained anyway');
+  assertEq(kgOf(-20, 'LLN'), [-23, -23, -20], 'assisted');
+  const why = weeksOf(25, 'LN')[1].why;
+  assert(why.includes('prev 25kg × auto-adj 1.000 (RPE 8.5)') && why.includes('your last session like this was on a Lighter day — progression held (ADR-0031)'), JSON.stringify(why));
+});
+
+test('[IB-090] a Lighter day takes at least one step, so a light load gets lighter too', () => {
+  assertEq([25, 11, 5, 0].map(kg => kgOf(kg, 'L')[0]), [21.5, 9, 3, -1.5], '5 kg used to become 4.5, and bodyweight stayed bodyweight');
+  assertEq(kgOf(5, 'LLNN'), [3, 3, 5, 7]);
+});
+
+test('[IB-129] a Lighter day that was still too hard does count', () => {
+  assertEq(kgOf(25, 'HN'), [21.5, 19], 'a step down from the lighter load, not back to 25');
+  assertEq(kgOf(25, 'HNN'), [21.5, 19, 21], 'and from there step by step');
+  assertEq(kgOf(25, 'HLN'), [21.5, 16.5, 19], 'the Lighter day in between changes nothing');
+});
+
+test('[IB-129] a phase that begins on Lighter days starts on the first normal one', () => {
+  const weeks = weeksOf(null, 'LLN', BUILD_RANGE, 20);
+  assertEq(weeks.map(w => w.kg), [8.5, 8.5, 11], 'mid-range is 10.75');
+  assert(weeks[2].why.some(r => /last session like this was on a Lighter day, so its load doesn't count/.test(r)), JSON.stringify(weeks[2].why));
 });
 
 test('[IB-086] REGRESSION: a Monday that was opened but not logged does not wipe the last load', () => {

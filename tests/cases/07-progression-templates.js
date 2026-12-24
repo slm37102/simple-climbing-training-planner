@@ -577,16 +577,16 @@ test('[IB-056] REGRESSION: the last Monday before a trip HOLDS both weighted lif
 });
 
 // A comp taper is one week, so nothing in the same cycle matches it, but the
-// scan crosses cycles and finds last cycle's taper Monday. Even the shortest
-// cycle puts that far enough back for layoff decay to be at its ×0.85 floor.
+// scan crosses cycles and finds last cycle's taper Monday. Nothing is logged in
+// between here, so that is also a twelve-week break, with the most a break can cost.
 test('[IB-056] REGRESSION: a comp taper matched to LAST CYCLE\'s taper Monday holds as well', () => {
   const { kg, trails } = ib056Today({
     prev: { iso: '2026-04-27', settings: { startDate: '2026-02-09', peakType: 'comp' }, actual: { hangboard: { kg: 22, rpe: 8.5, sets: 1, reps: 3 } } },
     settings: { startDate: '2026-05-04', peakType: 'comp' },
     iso: '2026-07-20'
   });
-  assertEq(kg[0], 18.5, '22 × 0.85 = 18.7, held; the +2.5% step made it 19');
-  assert(/layoff decay ×0\.85/.test(trails[0]), `fixture: last cycle's Monday must be the match (trail: ${trails[0]})`);
+  assertEq(kg[0], 13, '22 kg less 10% of the 92 kg held, and no step on top');
+  assert(/84 days without this lift → −10% of total load/.test(trails[0]), `fixture: last cycle's Monday must be the match (trail: ${trails[0]})`);
   assert(IB056_HELD.test(trails[0]), `the trail must name the taper (trail: ${trails[0]})`);
 });
 

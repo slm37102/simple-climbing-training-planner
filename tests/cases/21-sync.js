@@ -918,12 +918,14 @@ test('[IB-106] hangs logged at the gym without signal, and at home a light day w
   const phone = useOn(MON, start, '18:00', enter(1, { kg: 6, sets: 2, reps: 3, rpe: 8 }));
   const suggested = state => { let kg; useOn('2026-12-21', state, '08:00', root => { kg = root.querySelector('#ex-1-kg').value; }); return kg; };
   assert(shownOn(MON)(laptop)[0] !== shownOn(MON)(phone)[0], 'fixture');
+  // The check-in makes that a Lighter day, whose load says nothing about the next one (ADR-0031).
+  const onOnePhone = suggested(useOn(MON, phone, '19:00', checkIn(1, 2, 2)));
   // Also if the light day was entered, or marked as completed, after the hangs. It has no numbers to lose.
   for (const later of [laptop, useOn(MON, laptop, '20:00', page.tap('#markCompleted')), useOn(MON, laptop, '20:00', page.set('[data-ex-notes="0"]', 'hips'))]) {
     const merged = both(phone, later, shownOn(MON));
     assertEq(shownOn(MON)(merged), shownOn(MON)(phone));
     assert(onlyPlan(merged).days[MON].exercises.some(ex => ex.actual.drill === 'silent-feet'), 'the drill is kept');
-    assertEq(suggested(merged), suggested(phone));
+    assertEq(suggested(merged), onOnePhone);
   }
 });
 

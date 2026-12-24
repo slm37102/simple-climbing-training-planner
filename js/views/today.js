@@ -238,16 +238,19 @@ function headerHtml(date, ctx, session) {
 }
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
-function gapBannerHtml(gap, hasLoads) {
+function gapBannerHtml(gap) {
   if (!gap) return '';
   if (gap.severity === 'soft') {
-    return `<div class="gap-note">⏸ ${gap.gapDays} days since your last main session — ${hasLoads ? 'easing back in; suggested loads below account for the time off' : 'ease back in'}.</div>`;
+    return `<div class="gap-note">⏸ ${gap.gapDays} days since your last main session — ease back in.</div>`;
   }
   const weeks = gap.shiftDays / 7;
+  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged.
+  const fewerSets = `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets checked> Fewer sets for the first week back</label>`;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   if (gap.canShift) {
     return `<div class="gap-note major">
       <p>⏸ It's been ${gap.gapDays} days (${missedTxt}). Extend the plan to resume where you left off, or keep the original schedule.</p>
+      ${fewerSets}
       <div class="row" style="gap:8px;margin-top:8px">
         <button type="button" class="primary" data-gap-extend>Extend plan by ${weeks} week${weeks === 1 ? '' : 's'}</button>
         <button type="button" class="ghost" data-gap-ack>Keep original schedule</button>
@@ -256,6 +259,7 @@ function gapBannerHtml(gap, hasLoads) {
   }
   return `<div class="gap-note major">
     <p>⏸ It's been ${gap.gapDays} days (${missedTxt}). Your goal date is fixed, so the schedule can't shift — consider adjusting your cycle or peak settings.</p>
+    ${fewerSets}
     <div class="row" style="gap:8px;margin-top:8px">
       <button type="button" class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button>
       <button type="button" class="ghost" data-gap-ack>Got it</button>
@@ -362,19 +366,13 @@ function wireSignalsBanner(root, activePlan, date, signals) {
 }
 
 function wireGapBanner(root, activePlan, gap) {
-  if (!gap) return;
-  root.querySelectorAll('[data-gap-extend]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      Storage.setPlanSettings(activePlan.id, Replan.extendPatch(activePlan, gap, todayIso()));
-      renderToday(root);
-    });
+  const answer = (selector, patch) => root.querySelector(selector)?.addEventListener('click', () => {
+    const cut = root.querySelector('[data-gap-fewer-sets]').checked && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
+    Storage.setPlanSettings(activePlan.id, { ...patch(), ...cut });
+    renderToday(root);
   });
-  root.querySelectorAll('[data-gap-ack]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      Storage.setPlanSettings(activePlan.id, { gapAcknowledgedThrough: todayIso() });
-      renderToday(root);
-    });
-  });
+  answer('[data-gap-extend]', () => Replan.extendPatch(activePlan, gap, todayIso()));
+  answer('[data-gap-ack]', () => ({ gapAcknowledgedThrough: todayIso() }));
 }
 
 // ADR-0014: pain check-in — distinct from generic soreness (0-10 finger/
@@ -525,7 +523,7 @@ const TOP_BANNERS = [
   {
     key: 'gap',
     model: env => env.gap,
-    html: (gap, env) => gapBannerHtml(gap, env.hasLoads),
+    html: gap => gapBannerHtml(gap),
     wire: (root, gap, env) => wireGapBanner(root, env.activePlan, gap)
   },
   {
@@ -746,7 +744,6 @@ export function renderToday(root) {
 
   const env = bannerEnv({
     activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
-    hasLoads: content.loads.some(load => load?.suggestedKg != null),
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
