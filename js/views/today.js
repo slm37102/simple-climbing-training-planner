@@ -1041,12 +1041,10 @@ function exerciseInputs(i, ex, actual, suggestion) {
   return suggestionBtn + row;
 }
 
-// Stepper label for the "count" input: capitalized unit from prescribedTarget
-// (e.g. 'problems' → 'Problems'), 'min' → 'Minutes', else the generic 'Reps'.
+// Stepper label for the "count" input: the capitalized unit from prescribedTarget
+// ('problems' → 'Problems', 'min per set' → 'Minutes per set'), else the generic 'Reps'.
 function stepperCountLabel(ex) {
-  const label = repsLabel(ex);
-  if (label === 'min') return 'Minutes';
-  if (label === 'reps') return 'Reps';
+  const label = repsLabel(ex).replace(/^min\b/, 'minutes');
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 

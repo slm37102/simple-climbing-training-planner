@@ -35,18 +35,32 @@ test('[ADR-0009] hardPhasePos: counts hard weeks per phase run, null on deload/r
   assertEq(hardPhasePos(pattern, 9), 3);
 });
 
+// The rounded targets are 10 to 33% up, so the note gives no percentage (IB-173).
+const RAMP_NOTE = week => `Base hard week ${week} — more aerobic volume than in the first.`;
+
+test('[IB-173] every session with the note of a ramped week does have more than in the first one', () => {
+  const seen = new Set();
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (const cycleWeeks of [8, 12, 16, 24]) for (let day = 0; day < cycleWeeks * 7; day++) {
+    const date = addIsoDays(CUT_START, day), { rampNote, exercises } = Program.build(rampPlan(focus, { cycleWeeks }), date);
+    if (!rampNote) continue;
+    assert(exercises.some(ex => ex.rampedFrom && ex.prescribedTarget.value > ex.rampedFrom.value), `${focus}, ${cycleWeeks} weeks, ${date}: ${rampNote}`);
+    seen.add(rampNote);
+  }
+  assert(seen.size > 3 && [...seen].every(rampNote => rampNote === RAMP_NOTE(rampNote.match(/\d+/)[0])), [...seen].join(' '));
+});
+
 test('[ADR-0009] Base aerobic ramp: wk2 pyramid 10 → 11 routes, ARC 30 → 35 min, rampNote set', () => {
   const thu = Program.prescribeForContext(Program.resolveDate('2026-05-14', '2026-05-04', 12), 'hybrid');
   assertEq(thu.sessionId, 'thu-route-pyramid');
   const pyramid = thu.exercises.find(e => e.kind === 'route');
   assertEq(pyramid.prescribedTarget, { value: 11, unit: 'routes' }, 'wk2 (hard week 2) ramps ×1.1');
   assertEq(pyramid.rampedFrom, { value: 10, unit: 'routes' });
-  assert(thu.rampNote && /\+10%/.test(thu.rampNote), `rampNote should state +10%, got "${thu.rampNote}"`);
+  assertEq(thu.rampNote, RAMP_NOTE(2));
 
   const sat = Program.prescribeForContext(Program.resolveDate('2026-05-16', '2026-05-04', 12), 'hybrid');
   assertEq(sat.sessionId, 'sat-arc');
   const arc = sat.exercises.find(e => e.kind === 'arc');
-  assertEq(arc.prescribedTarget, { value: 35, unit: 'min' }, 'round(30 × 1.1 / 5) × 5 = 35 min');
+  assertEq(arc.prescribedTarget, { value: 35, unit: 'min per set' }, 'round(30 × 1.1 / 5) × 5 = 35 min');
 });
 
 test('[ADR-0009] ramp caps at ×1.3 (hard week 4 = wk5) and is absent in hard week 1', () => {
@@ -65,7 +79,7 @@ test('[ADR-0009] deload weeks stay exempt: cut applies to the unramped template,
   assert(ctx.deload, 'fixture: wk4 must be a deload week');
   const sess = Program.prescribeForContext(ctx, 'sport');
   const arc = sess.exercises.find(e => e.kind === 'arc');
-  assertEq(arc.prescribedTarget, { value: 20, unit: 'min' }, 'deload cuts 30 → 20, never a ramped value');
+  assertEq(arc.prescribedTarget, { value: 20, unit: 'min per set' }, 'deload cuts 30 → 20, never a ramped value');
   assert(!sess.rampNote, 'deload week must not carry a rampNote');
   assert(!arc.rampedFrom, 'deload week exercises must not be ramped');
 });
@@ -120,7 +134,7 @@ test('[IB-085] an accepted early cut scales the authored template, to the depth 
   // wk6 is hard week 5: the ramp sits at its +30% cap, the widest gap between
   // the authored number and the ramped one the cut used to scale (ARC 40 → 25).
   for (const [focus, dow, authored, cut] of [
-    ['sport',   SAT, { value: 30, unit: 'min' },      20],
+    ['sport',   SAT, { value: 30, unit: 'min per set' }, 20],
     ['boulder', SAT, { value: 18, unit: 'problems' }, 10],
     ['sport',   THU, { value: 10, unit: 'routes' },    6]
   ]) {
@@ -169,7 +183,7 @@ test('[IB-085] a mid-week acceptance drops ONE week from the ramp, and its spill
   // is dropped, so Saturday — past the range — takes the step wk2 never got.
   const after = Program.build(plan, cutDay(3, SAT));
   assert(!after.deloadNote, 'a day past the accepted range is not cut');
-  assert(/hard week 2 .*\+10%/.test(after.rampNote), `expected wk3 to ramp as hard week 2, got "${after.rampNote}"`);
+  assertEq(after.rampNote, RAMP_NOTE(2), 'wk3 ramps as hard week 2');
   assertEq(saturdayTargets(plan, [1, 2, 3, 5, 6]), [30, 20, 35, 35, 40], 'same sequence as a cut accepted on the Monday');
 });
 
@@ -214,7 +228,7 @@ test('[IB-085] Today strikes through the authored target on a cut week and shows
     renderToday(root);
     const callout = root.querySelector('.callout.deload-target');
     assert(callout && /20 min/.test(callout.textContent), `expected a 20 min cut target, got "${callout?.textContent}"`);
-    assertEq(callout.querySelector('s').textContent, '30 min', 'the struck-through original is the authored template, not a ramped 40');
+    assertEq(callout.querySelector('s').textContent, '30 min per set', 'the struck-through original is the authored template, not a ramped 40');
     assert(/Early volume cut/.test(root.textContent), 'the early-cut note must render');
     assert(!/Base hard week/.test(root.textContent), 'the contradictory ramp note must be gone');
   } finally { root.remove(); }
@@ -256,7 +270,7 @@ test('[KG-B12] flash pyramid ramps across hard Base weeks (ADR-0009): wk2 hard w
   assertEq(wk2.sessionId, 'sat-flash-pyramid');
   assertEq(wk2.exercises[0].prescribedTarget, { value: 20, unit: 'problems' }, 'round(18 × 1.1) = 19.8 → 20');
   assertEq(wk2.exercises[0].rampedFrom, { value: 18, unit: 'problems' });
-  assert(wk2.rampNote && /\+10%/.test(wk2.rampNote), `rampNote should state +10%, got "${wk2.rampNote}"`);
+  assertEq(wk2.rampNote, RAMP_NOTE(2));
 });
 
 test('[KG-B12] flash pyramid cuts correctly on deload weeks: floor(18 × 0.6) = 10 problems, from the unramped template', () => {
@@ -769,6 +783,17 @@ test('[Gym-ready] Core is phase-shaped: Base = plank/HKR/L-sit, Build+ = tension
   const buildCore = build.exercises.find(e => e.kind === 'core');
   assert(/front lever/i.test(buildCore.prescribed), `Build core should include a front-lever progression, got "${buildCore.prescribed}"`);
   assert(!/plank/i.test(buildCore.prescribed), `Build core should not still be the Base plank/HKR/L-sit template, got "${buildCore.prescribed}"`);
+});
+
+test('[IB-173] Core asks for more from week to week, but not in a week that cuts the volume', () => {
+  const core = (iso, settings, gate) => Program.build(rampPlan('hybrid', { cycleWeeks: 12, ...settings }), iso, null, gate).exercises.find(ex => ex.kind === 'core').prescribed;
+  const CLAUSE = ' · increase hold time or reps week to week as each becomes controlled', CUT = ' · Deload: drop ~40% volume';
+  const usual = core('2026-06-15'), without = usual.replace(CLAUSE, '');
+  assert(usual.endsWith(CLAUSE), usual);
+  assertEq(core('2026-06-15', {}, { label: 'lighter' }), usual, 'a Lighter check-in leaves core alone');
+  assertEq(core('2026-07-20'), without, 'taper');
+  assertEq(core('2026-07-13', { cycleWeeks: 14 }), without + CUT, 'recovery week');
+  assertEq(core('2026-06-15', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] }), without + CUT, 'accepted early cut');
 });
 
 test('[KG-A7] Tuesday light day carries a short antagonist/shoulder block (2x/week dosing)', () => {

@@ -292,7 +292,9 @@ const ANTAGONIST_BLOCK = [
 // advanced tuck → straddle) that builds the hollow-body tension steep
 // climbing actually uses, unlike a flat plank.
 const CORE_BASE = { kind: 'core', name: 'Core', prescribed: 'choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets' };
-const CORE_TENSION = { kind: 'core', name: 'Core', prescribed: 'choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled' };
+// A week that cuts the volume leaves this out.
+const CORE_PROGRESS = ' · increase hold time or reps week to week as each becomes controlled';
+const CORE_TENSION = { kind: 'core', name: 'Core', prescribed: `choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets${CORE_PROGRESS}` };
 
 // ~10-minute Tuesday version — a subset sized for the light day, distinct from
 // Monday's full block so a skipped/short session is visible in the logs.
@@ -765,7 +767,7 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
         // KG-B8: "@ 60–70% effort" dropped — it contradicted both published ARC
         // intensity (10–40% of max) and this line's own RPE 4–6. RPE + "just
         // below pump" already carry ARC's easy-sustained-pump intent precisely.
-        { kind:'arc', name: 'ARC (continuous easy climbing)', prescribed: '2 × 30 min, just below pump · 10 min rest between sets · OR 90 min easy laps', rpeRange: [4, 6], prescribedTarget: { value: 30, unit: 'min' } }
+        { kind:'arc', name: 'ARC (continuous easy climbing)', prescribed: '2 sets, just below pump · 10 min rest between sets · OR 90 min easy laps', rpeRange: [4, 6], prescribedTarget: { value: 30, unit: 'min per set' } }
       ]
     };
   }
@@ -926,13 +928,13 @@ const DELOAD_VOLUME_MULTIPLIER = 0.6; // keep 60% of sets
 // Gym-ready spec (docs/specs/gym-ready-prescription-format-spec.md §5): scale a
 // climbing-kind exercise's concrete prescribedTarget the same way prescribedSets
 // is cut, producing a real integer instead of a vague "drop ~40%" note. Count
-// units floor to a whole number (min 1); the 'min' duration unit rounds to the
-// nearest 5. mult defaults to the deload cut but is parameterized so ADR-0015's
+// units floor to a whole number (min 1); minutes ('min', 'min per set') round to
+// the nearest 5. mult defaults to the deload cut but is parameterized so ADR-0015's
 // readiness "Lighter" scaling (×0.85) can reuse the same downward rounding
 // convention.
 function scaleTarget(target, mult = DELOAD_VOLUME_MULTIPLIER) {
   if (!target) return target;
-  if (target.unit === 'min') {
+  if (target.unit.startsWith('min')) {
     const scaled = Math.max(5, Math.round((target.value * mult) / 5) * 5);
     return { value: scaled, unit: target.unit };
   }
@@ -962,7 +964,7 @@ function applyDeloadToExercise(ex) {
   // Climbing-kind exercises now show the concrete scaled prescribedTarget
   // instead — appending the vague "drop ~40% volume" suffix to their text
   // would restate the same information less precisely.
-  if (typeof next.prescribed === 'string' && !next.prescribedTarget) next.prescribed = appendDeloadNote(next.prescribed);
+  if (typeof next.prescribed === 'string' && !next.prescribedTarget) next.prescribed = appendDeloadNote(next.prescribed.replace(CORE_PROGRESS, ''));
   if (typeof next.sets === 'string')       next.sets       = appendDeloadNote(next.sets);
   return next;
 }
@@ -1012,10 +1014,10 @@ export function hardPhasePos(pattern, weekIdx, cutWeeks = new Set()) {
 }
 
 // Upward counterpart of scaleTarget: counts round to nearest whole (min 1),
-// 'min' durations round to the nearest 5.
+// minutes round to the nearest 5.
 function scaleTargetUp(target, mult) {
   if (!target) return target;
-  if (target.unit === 'min') {
+  if (target.unit.startsWith('min')) {
     return { value: Math.max(5, Math.round((target.value * mult) / 5) * 5), unit: target.unit };
   }
   return { value: Math.max(1, Math.round(target.value * mult)), unit: target.unit };
@@ -1039,7 +1041,8 @@ function applyBaseVolumeRamp(session, pos) {
       return { ...ex, rampedFrom: ex.prescribedTarget, prescribedTarget: scaleTargetUp(ex.prescribedTarget, mult) };
     })
   };
-  out.rampNote = `Base hard week ${pos} — aerobic volume +${Math.round((mult - 1) * 100)}%.`;
+  // No percentage: the rounded targets don't have the same one.
+  out.rampNote = `Base hard week ${pos} — more aerobic volume than in the first.`;
   return out;
 }
 
@@ -1047,8 +1050,8 @@ function applyBaseVolumeRamp(session, pos) {
 // mechanics as a deload week, but labelled as the taper so the athlete knows
 // this is sharpening, not recovery. Loads stay near peak (see HANGBOARD.taper).
 // The "cut volume, hold intensity" lever, shared by the taper cut (ADR-0007)
-// and the finger-density guard (ADR-0016). Unlike applyDeloadToExercise it
-// leaves prescription TEXT alone — both callers scale concrete numbers only.
+// and the finger-density guard (ADR-0016). Unlike applyDeloadToExercise it adds
+// nothing to the prescription TEXT — both callers scale concrete numbers only.
 function cutExerciseVolume(ex) {
   if (!ex) return ex;
   const next = { ...ex };
@@ -1059,6 +1062,7 @@ function cutExerciseVolume(ex) {
     next.originalTarget = next.prescribedTarget;
     next.prescribedTarget = scaleTarget(next.prescribedTarget);
   }
+  if (next.prescribed) next.prescribed = next.prescribed.replace(CORE_PROGRESS, '');
   return next;
 }
 

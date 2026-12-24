@@ -19,8 +19,8 @@ prescribedTarget: { value: Number, unit: String }   // e.g. { value: 4, unit: 'p
 ```
 
 - `value` is the **single volume number** the athlete aims for (see §3 for which number, per kind).
-- `unit` is a short plural noun: `'problems'`, `'sequences'`, `'routes'`, `'sets'`, `'attempts'`, `'ladders'`, `'min'`.
-- Duration kinds that keep a set structure (ARC) use `unit: 'min'` with `value` = minutes-per-set, plus an existing structural note ("2 ×") carried in text — see §3.
+- `unit` is a short plural noun: `'problems'`, `'sequences'`, `'routes'`, `'sets'`, `'attempts'`, `'ladders'`, `'min'`, `'min per set'`.
+- Duration kinds that keep a set structure (ARC) use `unit: 'min per set'`, plus a structural note ("2 sets") carried in text — see §3.
 - The secondary numbers (rest, attempts-per-problem, grade-below-max, "stop when power drops") stay in the free-text `prescribed` string, which becomes the **secondary line** (§2).
 
 Rationale (Q2, confirmed): a machine-readable target is the single thing that makes the crisp headline, the deload scaling, and the stepper pre-fill all work; parsing a number out of prose is the brittle regex the codebase already forbids for `actual` strings.
@@ -60,7 +60,7 @@ Mirror in `js/views/log.js`'s edit form for parity.
 | circuit — 60/60 threshold (Thu build) | 20 | min | 60s on / 60s off · never above the deep pump | 7–8.5 |
 | circuit — 30/30 lactic (Thu peak) | 2 | sets | 30s all-out / 30s × 6 = 1 set · density rest · deep pump expected | 9.5–10 |
 | route — project/redpoint (Thu taper) | 2 | goes | quality goes on a project | 9–9.5 |
-| arc — base (Sat base) | 30 | min | **2 ×** 30 min · just below pump · OR 90 min easy laps *(«60–70% effort» dropped — KG-B8)* | 4–6 |
+| arc — base (Sat base) | 30 | min per set | **2 sets** · just below pump · OR 90 min easy laps *(«60–70% effort» dropped — KG-B8)* | 4–6 |
 | circuit — 4×4 (Sat build) | 3 | sets | 4 routes/links back-to-back · at 50–60% redpoint · density rest | 8.5–9.5 |
 | route — redpoint (Sat peak) | 3 | attempts | quality redpoint goes · 20+ min rest between | 9–9.5 |
 | route — mileage (Sat taper/other) | 8 | routes | 1–2 grades below redpoint · walking rest | 7–8.5 |
@@ -81,7 +81,7 @@ The existing volume-cut machinery (`applyDeloadVolume`, `applyTaperVolume` in `j
 
 **Rounding rule (confirmed):**
 - **Count units** (problems, sequences, routes, sets, attempts, ladders): `Math.max(1, Math.floor(value * 0.6))`. E.g. `4 sets → 2`, `3 problems → 1`, pyramid `4-3-2-1 (10) → 3-2-1 (6)`.
-- **Duration unit** (`min`): round to nearest 5: `round((value * 0.6)/5)*5`. E.g. `30 → 20`, `45 → 25`.
+- **Duration units** (`min`, `min per set`): round to nearest 5: `round((value * 0.6)/5)*5`. E.g. `30 → 20`, `45 → 25`.
 
 **Deload display (Q1 refinement, confirmed):** the deload card keeps the **full exercise detail** — the How line and secondary line render exactly as a normal week. Only the target scales, shown as a struck-through original + new value (`4 sets → 2 sets`) with a small deload banner ("volume cut ~40%, intensity held — same exercise, fewer sets"). The deload framing must **not** replace the exercise instructions. Intensity (RPE / any kg) is unchanged — consistent with ADR-0003/0007.
 
