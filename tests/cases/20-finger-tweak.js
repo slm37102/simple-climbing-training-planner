@@ -785,6 +785,27 @@ test('[IB-014] Today: a missed day from before the return says what applies if i
   for (const iso of ['2026-06-09', '2026-06-12', '2026-06-14']) assertEq(noteOn(iso), null, `${iso}: a light, rest or optional day`);
   assertEq(noteOn('2026-06-18', { now: '2026-06-19' }), null, 'a day the return covers is capped already');
   assertEq(noteOn(BUILD_MON, { benchmarks: BM }), null, 'no return running');
+  assertEq(noteOn('2026-06-22', { benchmarks: armedBm({ armedAt: '2026-06-01', stoppedAt: '2026-06-17' }) }), null, 'a day after one that was stopped where it was tomorrow already');
+});
+
+test('[IB-156] a return that was started on a phone where it was tomorrow already counts from today', () => {
+  const benchmarks = armedBm({ armedAt: '2026-06-16', lastRampIso: '2026-06-16', redFlagsAckAt: '2026-06-16' });
+  onDay(BUILD_MON, { benchmarks }, root => {
+    assertEq(root.querySelector('#ex-0-kg').value, '6.5', 'capped');
+    assert(root.querySelector('[data-tweak-card]') && !root.querySelector('[data-before-tweak], [data-tweak-start]'), 'and the page says why');
+    root.querySelector('[data-pain-pill][data-val="1"]').click();
+    assertEq(tweakState(), benchmarks.fingerTweak, 'the first step is still a week away');
+    assertEq(TweakReturn.armedOn(benchmarks, '2026-06-14'), null, 'yesterday keeps its session');
+    root.querySelector('[data-tweak-stop]').click();
+    root.querySelector('[data-tweak-stop-yes]').click();
+    assertEq([TweakReturn.armedOn(Storage.get().benchmarks, BUILD_MON), TweakReturn.armedOn(Storage.get().benchmarks, '2026-06-16')], [null, null], 'stopped, tomorrow as well');
+  });
+  // So does its end.
+  for (const armedAt of ['2026-06-01', '2026-06-16']) {
+    const stopped = armedBm({ armedAt, stoppedAt: '2026-06-16' });
+    onDay(BUILD_MON, { benchmarks: stopped }, root => assert(root.querySelector('[data-tweak-start]') && !root.querySelector('[data-tweak-card]'), `from ${armedAt}, stopped there`));
+    withToday(BUILD_MON, () => assertEq(['2026-06-08', BUILD_MON, '2026-06-16'].map(iso => !!TweakReturn.armedOn(stopped, iso)), [armedAt < '2026-06-08', false, false]));
+  }
 });
 
 test('[IB-014] Today: a clear check-in steps the ceiling and the suggested load with it', () => {

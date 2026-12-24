@@ -128,7 +128,7 @@ export function wireTweakStart(root, onArmed) {
 export function beforeTweakHtml(date) {
   const { benchmarks } = Storage.get();
   const state = TweakReturn.armedOn(benchmarks, today());
-  if (!state || date >= state.armedAt) return '';
+  if (!state || date >= state.armedAt || tweakArmed(date)) return '';
   const kg = TweakReturn.ceilingKg(benchmarks, state.ceilingPct);
   return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? Hang open-handed, capped at ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests, Thursday's hangs and hard crimps.</div>`;
 }

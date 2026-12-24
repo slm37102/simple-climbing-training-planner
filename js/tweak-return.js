@@ -18,7 +18,7 @@
 // The starting ceiling and where it ends are hang bands, so program.js owns them
 // (TWEAK_START_PCT / tweakExitPct) and callers pass them in. This module must not
 // import program.js: program.js imports it.
-import { addDays } from './dates.js';
+import { addDays, today } from './dates.js';
 import { painCheckInSignal } from './monitoring.js';
 
 // APP CONVENTION, UNVALIDATED (KG-C7 posture): +1 percentage point of TOTAL load, at
@@ -35,12 +35,12 @@ export function arm(dateISO, startPct) {
 }
 
 // The armed state on a date, or null. Days outside the return keep the session that was
-// really prescribed then.
+// really prescribed then. But today is in it, even if it began "tomorrow", on another device in
+// another time zone (IB-156).
 export function armedOn(benchmarks, dateISO) {
   const state = benchmarks?.fingerTweak;
-  if (!state?.armedAt || dateISO < state.armedAt) return null;
-  const over = state.endedAt ?? state.stoppedAt;
-  return over && dateISO >= over ? null : state;
+  const hasBegun = from => !!from && (dateISO >= from || dateISO >= today());
+  return hasBegun(state?.armedAt) && !hasBegun(state.endedAt ?? state.stoppedAt) ? state : null;
 }
 
 // A share of total system load → added kg on the 20 mm edge (ADR-0013), rounded DOWN
@@ -88,8 +88,8 @@ export function progress(state, { days, asOfIso, exitPct }) {
 // The state after today's check-in: one step up, finished (`endedAt`), or unchanged.
 // Silence never moves it up — missing data must not argue for more load.
 export function advance(state, { days, asOfIso, exitPct }) {
-  const today = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => checkIn(day));
-  if (today.includes('flare')) {
+  const answers = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => checkIn(day));
+  if (answers.includes('flare')) {
     // A corrected mis-tap: this day's "clear" check-in earned a step it should not have.
     // If that step finished the return, it is running again. The day the return starts
     // carries the same date but has no step to undo.
@@ -97,7 +97,7 @@ export function advance(state, { days, asOfIso, exitPct }) {
     const { endedAt, ...running } = state;
     return { ...running, ceilingPct: roundPct(state.ceilingPct - RAMP_PCT), lastRampIso: addDays(asOfIso, -RAMP_DAYS) };
   }
-  if (state.endedAt || !today.includes('clear')) return state;
+  if (state.endedAt || !answers.includes('clear')) return state;
   const { status, nextPct } = progress(state, { days, asOfIso, exitPct });
   if (status !== 'log-pain') return state;
   const stepped = { ...state, ceilingPct: roundPct(state.ceilingPct + RAMP_PCT), lastRampIso: asOfIso };
