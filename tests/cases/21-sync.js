@@ -225,7 +225,8 @@ test('[IB-106] an imported backup wins over the synced copy where both have some
     log('2026-12-14', 'messed up');
     log('2026-12-17', 'logged since');
     Storage.setGlobalBenchmarks({ maxHang20mm: 99 });
-    Storage.addPlan({ name: 'New since' });
+    Storage.setPlanSettings(Storage.activeId(), { cycleWeeks: 16 });
+    Storage.setActivePlan(Storage.addPlan({ name: 'New since' }));
     await it.synced();
     await sleep(2);
     Storage.importJson(backup);
@@ -234,6 +235,7 @@ test('[IB-106] an imported backup wins over the synced copy where both have some
     for (const state of [server.read('me'), Storage.raw()]) {
       assertEq(daysOf(state), ['2026-12-14 as it was', '2026-12-17 logged since']);
       assertEq([plansOf(state), state.globalBenchmarks.maxHang20mm], [['As it was *', 'New since'], 10]);
+      assertEq(state.plans[state.activePlanId].settings.cycleWeeks, 12);
     }
   });
 });
@@ -471,6 +473,30 @@ test('[IB-106] two months after its last change a day drops the dates of its ent
   assert(!mergeState(clone(state), later(61)) && !mergeState(later(61), clone(state)), 'the two copies are the same day');
 });
 
+// A device that is opened again after two months, when its days have dropped their dates.
+const monthsLater = state => withToday(addIsoDays(THU, 61), () => elsewhere(state, () => {}));
+
+test('[IB-106] the laptop is opened after two months: it still gets what the phone had logged that day', () => {
+  const start = base(), day = state => seen(onlyPlan(state).days[THU]);
+  const phone = use(start, '18:00', page.set('#ex-0-rpe', '8'), page.set('#ex-1-reps', '6'), page.tap('#markCompleted')), laptop = use(start, '21:00', page.set('#sessionNotes', 'tired'));
+  const all = both(phone, laptop, day), [old, copy] = [laptop, all].map(monthsLater);
+  assertEq([day(all).results, day(all).note, day(all).status], ['8|6', 'tired', 'completed'], 'fixture');
+  assertEq(day(both(old, copy, day)), day(all));
+  assert(mergeState(clone(old), clone(copy)), 'and that is news for a synced copy without it');
+});
+
+test('[IB-106] what was taken back stays away after two months as well', () => {
+  const entered = use(base(), '17:00', page.set('#ex-0-kg', '55'), page.set('#ex-0-rpe', '8'), page.set('#sessionNotes', 'wrong day'), page.tap('[data-pill="sessionFeel"][data-val="5"]'), page.tap('#markCompleted'));
+  const back = use(entered, '18:00', page.set('#ex-0-kg', ''), page.set('#sessionNotes', ''), page.tap('[data-pill="sessionFeel"][data-val="3"]'), page.tap('#markPartial'));
+  const day = state => { const { exercises: [hang], sessionNotes, sessionFeel, status } = onlyPlan(state).days[THU]; return [hang.actual.kg ?? '', hang.actual.rpe, sessionNotes, sessionFeel, status]; };
+  assertEq([day(entered), day(back)], [[55, 8, 'wrong day', 5, 'completed'], ['', 8, '', 3, 'partial']], 'fixture');
+  assertEq(day(both(monthsLater(entered), monthsLater(back), day)), day(back));
+  // The phone's clock was wrong for one start of the app.
+  assertEq(day(both(entered, monthsLater(back), day)), day(back));
+  const { at } = onlyPlan(monthsLater(back)).days[THU];
+  assertEq(Object.keys(at).sort(), ['*', 'exercises/Thursday max hangs (intro)/kg', 'sessionFeel', 'sessionNotes', 'status', 'updatedAt'], 'only the dates that are needed for that');
+});
+
 test('[IB-106] one device: the copy it wrote before does not undo a note that was cleared, or a number corrected with it', () => {
   const note = text => page.set('textarea[data-ex-notes="1"]', text), rpe = v => page.set('#ex-0-rpe', v);
   const written = use(base(), '17:00', rpe('8'), note('partner is sick'));
@@ -637,6 +663,11 @@ test('[IB-106] a form that was open while the other device\'s change came in sav
   const save = page.tap('#pf-save'), open = '[data-action="edit"]';
   assertEq(plan(both(moved, inProfile(start, '19:00', moved, open, page.set('#pf-name', 'Winter'), save), plan)), ['Winter', 'sport', '2026-12-14', 12, 1]);
   assertEq(plan(both(moved, inProfile(start, '19:00', moved, open, page.set('#pf-cycleWeeks', '14'), save), plan)), ['Plan 1', 'sport', '2026-12-14', 14, 1]);
+  // How the dates are set belongs to a date that is chosen in the form.
+  const comp = at(start, '18:00', () => Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'compDate', compDate: '2027-03-20', startDate: null }));
+  const dates = state => { const { anchorMode, startDate, compDate } = onlyPlan(state).settings; return [anchorMode, startDate, compDate]; };
+  const chosen = page.tap('[data-anchor-pane="startDate"] [data-date="2026-12-14"]'), later = page.tap('[data-anchor-pane="startDate"] [data-dp-nav="1"]');
+  assertEq(dates(both(comp, inProfile(start, '19:00', comp, open, later, chosen, save), dates)), ['startDate', '2026-12-14', null]);
   // The first plan's own colour is none of those in the form.
   const color = state => onlyPlan(state).color, painted = inProfile(start, '18:00', null, open, root => root.querySelectorAll('.color-swatch')[3].click(), save);
   assert(color(painted) !== color(start), 'fixture');
@@ -646,6 +677,18 @@ test('[IB-106] a form that was open while the other device\'s change came in sav
   const added = inProfile(start, '19:00', tested, '#new-plan-btn', step, step, pull, step, page.tap('[data-cal-date]'), step, step);
   assertEq(Object.keys(added.plans).length, 2, 'fixture: a second plan was made');
   assertEq(maxes(added), [70, 27, 33], 'the dialog for a new plan');
+});
+
+test('[IB-107] a plan that is deleted while its form is open: the form closes, and nothing is saved', () => {
+  const start = at(base(), '10:00', () => Storage.addPlan({ name: 'Second' })), id = Object.values(start.plans).find(({ name }) => name === 'Second').id;
+  const edit = `[data-action="edit"][data-pid="${id}"]`, rename = page.set('#pf-name', 'Spring'), forms = [], look = root => forms.push(!!root.querySelector('#pf-save')), confirmed = stubConfirm(true);
+  try {
+    const gone = at(start, '18:00', () => Storage.deletePlan(id));
+    const there = inProfile(start, '19:00', gone, edit, rename, look, page.tap('#pf-save'), look, () => assertEq([...document.querySelectorAll('.toast')].at(-1).textContent, 'This plan was deleted on another device.'));
+    const here = inProfile(start, '19:00', start, edit, rename, page.tap(`[data-action="delete"][data-pid="${id}"]`), look);
+    assertEq([there, here].map(plansOf), [['Plan 1 *'], ['Plan 1 *']]);
+  } finally { confirmed.restore(); }
+  assertEq(forms, [true, false, false]);
 });
 
 test('[IB-107] a new length on one device leaves the name and the focus set on the other one alone', () => {
@@ -663,6 +706,15 @@ test('[IB-106] a max that was tested counts from the test, also if it is the one
   const tested = at(start, '18:00', () => Storage.saveRetestBenchmarks({ maxHang20mm: 20, pullup1RM: 30 }, THU));
   const { globalBenchmarks } = both(typed, tested, state => [state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]);
   assertEq([globalBenchmarks.maxHang20mm, globalBenchmarks.bodyweight], [20, 71]);
+});
+
+test('[IB-106] a strength test saved without signal reaches the other device, also when that one has a later test', () => {
+  const start = base(), tests = state => state.globalBenchmarks.history.map(({ date, maxHang20mm }) => `${date} ${maxHang20mm}`);
+  const save = (iso, hang) => withToday(iso, () => elsewhere(start, () => Storage.saveRetestBenchmarks({ maxHang20mm: hang, pullup1RM: 30 }, iso)));
+  const laptop = save('2026-11-30', 22), phone = save('2027-01-04', 27), all = both(laptop, phone, tests);
+  assertEq(tests(all), ['2026-11-30 22', '2027-01-04 27']);
+  assert(mergeState(clone(phone), clone(all)), 'the first test is news for the synced copy');
+  assertEq(tests(both(phone, all, tests)), tests(all));
 });
 
 test('[IB-106] of "Swap for a light day" and "Keep planned session" the later one counts', () => {
@@ -758,6 +810,12 @@ test('[IB-106] a cleared note or number leaves nothing behind that changes the s
   useOn('2026-11-30', start, '18:00', enter(0, { kg: 60 }), enter(1, { kg: 34 }), enter(0, { kg: '' }), root => assert(!root.querySelector('[data-retest-benchmark]'), 'nothing to save as a max hang'));
 });
 
+test('[IB-106] a notice that was dismissed on one device does not show another one again', () => {
+  const start = base(), dismiss = (time, key) => at(start, time, () => Storage.setDay(THU, { dismissedSignals: { [key]: true } }));
+  const dismissed = state => Object.keys(onlyPlan(state).days[THU].dismissedSignals).sort();
+  assertEq(dismissed(both(dismiss('10:00', 'grip'), dismiss('12:00', 'sleep'), dismissed)), ['grip', 'sleep']);
+});
+
 test('[IB-106] the same answer on two devices counts from the later one', () => {
   const start = base(), says = (time, status) => at(start, time, () => Storage.setDay(THU, { status }));
   const phone = says('10:00', 'completed'), laptop = says('12:00', 'completed'), tablet = says('11:00', 'missed');
@@ -781,13 +839,36 @@ test('[IB-106] only a check-in so far, and the plan was changed on one device: b
   assertEq(named(both(laptop, at(rest, '10:00', () => Storage.setDay(THU, { recovery: { 0: false } })), named)), ['rest', 'rest', []]);
 });
 
+const withPlans = (activePlanId, activePlanAt, ids, deletedPlans = {}) => {
+  const s = base(), plan = onlyPlan(s);
+  return { ...s, activePlanId, activePlanAt, deletedPlans, plans: Object.fromEntries(ids.map(id => [id, { ...clone(plan), id, name: id }])) };
+};
+
+test('[IB-107] a deleted plan comes back when it was used on another device after that', () => {
+  const start = withPlans('a', '2026-12-01T10:00:00.000Z', ['a', 'b']), used = state => [plansOf(state), daysOf(state)];
+  const phone = at(start, '10:00', () => Storage.deletePlan('b')), laptop = at(start, '12:00', () => Storage.setDay('b', THU, { sessionNotes: 'x' }));
+  assertEq([phone, both(phone, laptop, used)].map(used), [[['a *'], []], [['a *', 'b'], [`${THU} x`]]]);
+  // The tablet has the plan from before. It hears of the day first, and then that the plan was deleted.
+  const tablet = clone(start);
+  for (const copy of [laptop, phone]) mergeState(tablet, clone(copy));
+  assertEq(used(tablet), [['a *', 'b'], [`${THU} x`]]);
+});
+
+test('[IB-107] each device deleted the plan that the other one kept: both plans stay', () => {
+  const start = withPlans('a', '2026-12-01T10:00:00.000Z', ['a', 'b']), names = state => plansOf(state).map(name => name[0]);
+  const phone = at(start, '10:00', () => Storage.deletePlan('b')), laptop = at(start, '12:00', () => { Storage.setActivePlan('b'); Storage.deletePlan('a'); });
+  assertEq([phone, laptop, both(phone, laptop, plansOf)].map(names), [['a'], ['b'], ['a', 'b']]);
+});
+
+test('[IB-107] a device that has not chosen a plan since the choice has a date goes along with the synced copy', () => {
+  const inUse = (mine, theirs) => { mergeState(mine, theirs); return mine.activePlanId; };
+  const phone = date => withPlans('a', date, ['a', 'b']), server = date => withPlans('b', date, ['a', 'b']), early = '2026-12-01T10:00:00.000Z', late = '2026-12-10T10:00:00.000Z';
+  assertEq([inUse(phone(), server()), inUse(phone(), server(early)), inUse(phone(early), server()), inUse(phone(late), server(early))], ['b', 'b', 'a', 'a']);
+});
+
 test('[IB-107] the plan in use was deleted on the other device: the one in use there takes over', () => {
-  const state = (activePlanId, activePlanAt, ids, deletedPlans = {}) => {
-    const s = base(), plan = onlyPlan(s);
-    return { ...s, activePlanId, activePlanAt, deletedPlans, plans: Object.fromEntries(ids.map(id => [id, { ...clone(plan), id, name: id }])) };
-  };
-  const phone = state('c', '2026-12-10T10:00:00.000Z', ['a', 'b', 'c']);
-  const laptop = state('b', '2026-12-01T10:00:00.000Z', ['a', 'b'], { c: '2026-12-10T12:00:00.000Z' });
+  const phone = withPlans('c', '2026-12-10T10:00:00.000Z', ['a', 'b', 'c']);
+  const laptop = withPlans('b', '2026-12-01T10:00:00.000Z', ['a', 'b'], { c: '2026-12-10T12:00:00.000Z' });
   assertEq(both(phone, laptop, plansOf).activePlanId, 'b');
 });
 
@@ -899,7 +980,7 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
     globalThis.Date = class extends RealDate { constructor(...args) { if (args.length) super(...args); else super(now); } static now() { return now; } };
     for (let history = 1; history <= 400; history++) {
       seed = history * 7919; now = RealDate.parse('2026-12-10T08:00:00Z'); entries = new Map();
-      const devices = [clone(start), clone(start), clone(start)];
+      let devices = [clone(start), clone(start), clone(start)];
       let copy = clone(start);
       const sync = i => { mergeState(devices[i], clone(copy)); copy = sorted(clone(devices[i])); }; // Firestore sorts the keys
       for (let step = 5 + random(25); step > 0; step--) {
@@ -907,6 +988,9 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
         now += 60000;
         if (random(3)) devices[i] = elsewhere(devices[i], () => oneOf(oneOf([acts.day, acts.day, acts.day, acts.state]))(oneOf(DAYS))); else sync(i);
       }
+      // Every other time one of them is not opened for two months. By then a day has one date for all its entries.
+      const isLate = history % 2 === 0;
+      if (isLate) { now += 70 * 864e5; [copy, ...devices] = [copy, ...devices].map(state => sorted(elsewhere(state, () => {}))); }
       for (const i of [0, 1, 2, 0, 1, 2]) sync(i);
       // Without the dates, and the difference between no entry and one that was taken back.
       const [one, ...others] = devices.map(d => JSON.stringify(sorted(d), (key, value) => (['at', 'detailsAt', 'updatedAt'].includes(key) || EMPTY.includes(value) ? undefined : value)));
@@ -916,7 +1000,11 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
         assert(day.sessionId === session(day) || (!day.sessionId && !underWay(day)), `history ${history}: ${day.sessionId} does not go with the answer ${day.belayer}`);
         assert(NAMES(day).every((name, i) => !hasEntry(day.exercises?.[i]) || day.exercises[i].name === name), `history ${history}: the page shows a result under another name`);
       }
-      for (const [path, value] of entries) assertEq(found(devices[0], path) || '', value || '', `history ${history}: the last entry of ${path} is gone`);
+      for (const [path, value] of entries) {
+        // With one date per day, a number can lose to an older one from a device that never heard of it.
+        if (isLate) assert(found(devices[0], path) || !value, `history ${history}: ${path} is gone`);
+        else assertEq(found(devices[0], path) || '', value || '', `history ${history}: the last entry of ${path} is gone`);
+      }
     }
   } finally { globalThis.Date = RealDate; }
 });

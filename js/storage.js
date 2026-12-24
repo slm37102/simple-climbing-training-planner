@@ -220,7 +220,7 @@ function migrate(s) {
     if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
     plan.days = plan.days || {};
     for (const day of Object.values(plan.days)) {
-      if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) delete day.at;
+      if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) dropDates(day);
     }
   }
 
@@ -265,12 +265,14 @@ const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery
 // What older versions stored with any tap. There it does not tell whether somebody chose it.
 const PREFILLED = { status: 'partial', sessionFeel: 3 };
 
-// After this many days without a change a day drops the dates of its entries (migrate). They take
-// more room than the entries, and a synced document has a limit. Then the day has one date again.
+// After this many days without a change a day drops the dates of its entries (dropDates). They take
+// more room than the entries, and a synced document has a limit.
 const DATED_DAYS = 60;
 
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+// Firestore sorts the keys, so for both of these their order means nothing.
+const same = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Object.keys({ ...a, ...b }).every(key => same(a[key], b[key])));
+const textOf = value => JSON.stringify(value, (key, v) => (isObject(v) ? Object.fromEntries(Object.entries(v).sort()) : v)) ?? '';
 const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
 // When the value at this path was entered, or '' if it was not.
 const dateOf = (record, path, value) => datesOf(record)[path]
@@ -281,15 +283,26 @@ const dateOf = (record, path, value) => datesOf(record)[path]
 const nameAt = (list, i) => list[i].name + "'".repeat(list.slice(0, i).filter(ex => ex.name === list[i].name).length);
 const resultsOf = (list = []) => Object.fromEntries(list.map(({ actual, notes }, i) => [nameAt(list, i), { ...actual, notes }]));
 
+// The entries under one key of a record, by their paths.
+const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
+const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, key === 'exercises' ? resultsOf(value) : value));
+
+// Leaves a day with one date for everything that is entered in it. What was taken back keeps its
+// own, or an older copy would bring it back.
+function dropDates(day) {
+  const one = { '*': day.updatedAt, updatedAt: day.updatedAt }, values = Object.assign({}, ...Object.entries(day).map(entry => entriesOf(...entry)));
+  const back = Object.entries(datesOf(day)).filter(([path]) => !(path in one) && path !== 'session' && !dateOf({ ...day, at: one }, path, values[path]));
+  if (back.length) day.at = { ...Object.fromEntries(back), ...one }; else delete day.at;
+}
+
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
 // without anybody having entered it. A result also says which session the day has.
 function enter(record, entry, filledIn = {}) {
   const now = stamp(record.updatedAt);
-  const all = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => all(`${path}/${key}`, v)) : [[path, value ?? '']]);
   const entered = Object.entries(entry).flatMap(([key, value]) => {
     if (!HOLDS_ENTRIES.includes(key)) return PART[key] ?? key;
     // The page saves all it has there. Only what differs is new, or was taken back.
-    const [before, after] = [record[key], value].map(v => Object.fromEntries(all(key, key === 'exercises' ? resultsOf(v) : v)));
+    const [before, after] = [record[key], value].map(v => entriesOf(key, v));
     const paths = Object.keys({ ...before, ...after }).filter(path => !same(before[path] ?? '', after[path] ?? ''));
     return key === 'exercises' && paths.length ? ['session', ...paths] : paths;
   });
@@ -302,14 +315,16 @@ const changesIn = (record, form) => Object.fromEntries(Object.entries(form).filt
 
 // Merges `theirs` into `own` and returns whether that changed anything.
 function mergeRecord(own, theirs) {
+  // Like most days of a year. The dates alone don't tell: a day that was merged has the date of one of the two.
+  if (same(own, theirs)) return false;
   const [ownDates, theirDates] = [own, theirs].map(datesOf);
-  if (own.updatedAt && Object.keys({ ...ownDates, ...theirDates }).every(path => ownDates[path] === theirDates[path])) return false; // the same version, like most days of a year
   const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
-  // The one with the newer version of an entry. If neither is newer, only what the pages filled in can
-  // differ: then the one that was saved last, so that both devices call a day by the same name.
+  // The one with the newer version of an entry. If neither is newer, the one that was saved last. If
+  // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
   const newest = (path, mine, other) => {
-    const [date, theirDate] = [dateOf(own, path, mine), dateOf(theirs, path, other)];
-    return newer(theirDate, date) || (theirDate === date && newer(theirs.updatedAt, own.updatedAt)) ? theirs : own;
+    const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
+    const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
+    return b > a ? theirs : own;
   };
 
   const pick = (path, mine, other) => {
@@ -335,7 +350,8 @@ function mergeRecord(own, theirs) {
     return logged.length || (completed && day.status === 'completed') ? 1 : 0;
   };
   const lead = weigh(own, theirs.exercises) - weigh(theirs, own.exercises);
-  const holder = part => (part === 'session' && lead ? (lead > 0 ? own : theirs) : newest(part, true, true));
+  const wholeOf = (record, part) => Object.keys(PART).filter(key => PART[key] === part).map(key => record[key]);
+  const holder = part => (part === 'session' && lead ? (lead > 0 ? own : theirs) : newest(part, wholeOf(own, part), wholeOf(theirs, part)));
 
   const next = {};
   for (const key of Object.keys({ ...own, ...theirs })) {

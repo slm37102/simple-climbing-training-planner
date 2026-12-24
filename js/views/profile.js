@@ -456,17 +456,22 @@ export function renderProfile(root) {
 
   // The plan's settings as saving the form would leave them, with this way to set its dates.
   function formSettings(anchorMode) {
-    const changes = changesSince(formOpened, formSchedule(anchorMode));
-    return { ...Storage.getPlan(formState.editId)?.settings, ...changes, ...('startDate' in changes && Program.NEW_START) };
+    const schedule = formSchedule(anchorMode), changes = changesSince(formOpened, schedule);
+    // A date only counts together with how the dates are set, which the other device may have changed.
+    const dates = ['anchorMode', 'startDate', 'compDate'].map(key => [key, schedule[key]]);
+    const isNewDate = dates.some(([key]) => key in changes);
+    return { ...Storage.getPlan(formState.editId)?.settings, ...changes, ...(isNewDate && Object.fromEntries(dates)), ...('startDate' in changes && Program.NEW_START) };
   }
 
   function saveForm() {
     const details = formDetails();
     if (!details.name) { flash('Please enter a plan name.'); return; }
     if (formState.mode === 'edit' && formState.editId) {
-      Storage.updatePlan(formState.editId, changesSince(formOpened, details));
-      Storage.setPlanSettings(formState.editId, formSettings());
-      flash('Plan updated.');
+      if (Storage.getPlan(formState.editId)) {
+        Storage.updatePlan(formState.editId, changesSince(formOpened, details));
+        Storage.setPlanSettings(formState.editId, formSettings());
+        flash('Plan updated.');
+      } else flash('This plan was deleted on another device.');
     }
     formState = { mode: null, editId: null };
     render();
@@ -697,6 +702,7 @@ export function renderProfile(root) {
       benchDraft = { bodyweight: bm.bodyweight, maxHang20mm: bm.maxHang20mm, pullup1RM: bm.pullup1RM, dominantStyle: bm.dominantStyle, dominantAngle: bm.dominantAngle };
       benchOpened = { ...benchDraft };
     }
+    if (!Storage.getPlan(formState.editId)) formState = { mode: null, editId: null };
     let html = headHtml() + benchmarksCardHtml() + limiterCardHtml() + plansCardHtml() + settingsCardHtml();
     root.innerHTML = html;
     if (formState.mode === 'edit' && formState.editId) {
