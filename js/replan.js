@@ -18,7 +18,9 @@ function isMainDow(iso) {
 
 export const Replan = {
   // Returns null when there is no actionable gap, else
-  // { gapDays, missedCount, anchor, severity: 'soft'|'major', canShift, shiftDays }.
+  // { gapDays, missedCount, anchor, daysOff, severity: 'soft'|'major', canShift, shiftDays }.
+  // gapDays runs from the anchor. daysOff is the time since the last main session of the plan, however
+  // often the banner was answered in between; null if there is none.
   // Pure function of (plan, todayISO) — reads plan.days directly, no Storage access.
   detectGap(plan, todayISO) {
     const settings = plan?.settings;
@@ -39,9 +41,8 @@ export const Replan = {
     const days = plan.days || {};
     // Marked "Missed" is the athlete saying it was not done, unless results say otherwise.
     const touched = d => !!days[d] && !isAnswerOnly(days[d]) && (days[d].status !== 'missed' || wasTrained(days[d]));
-    for (const d of Object.keys(days)) {
-      if (d < todayISO && d > anchor && isMainDow(d) && touched(d)) anchor = d;
-    }
+    const lastMain = Object.keys(days).filter(d => d < todayISO && isMainDow(d) && touched(d)).sort().pop();
+    if (lastMain > anchor) anchor = lastMain;
 
     const gapDays = daysBetween(anchor, todayISO);
     if (gapDays < SOFT_GAP_DAYS) return null;
@@ -56,6 +57,7 @@ export const Replan = {
       gapDays,
       missedCount,
       anchor,
+      daysOff: lastMain ? daysBetween(lastMain, todayISO) : null,
       severity: gapDays >= MAJOR_GAP_DAYS ? 'major' : 'soft',
       canShift: settings.anchorMode !== 'compDate',
       // Whole weeks, rounded DOWN. Must never exceed gapDays: shiftDays is added

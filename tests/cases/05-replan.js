@@ -497,6 +497,42 @@ test('[IB-125] the time-off note speaks of loads only on a page that suggests so
   note('2026-05-16', '2026-05-25', { '2026-05-25': { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } });
 });
 
+test('[IB-164] after "Keep original schedule" the time off is still counted from the last session', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 16, peakType: 'comp' };
+  const day = { sessionId: 'sat-arc', status: 'completed', exercises: [{ name: 'ARC', kind: 'arc', actual: { done: true } }] };
+  const note = (now, { kept, days = { '2026-06-06': day } } = {}) => {
+    let text;
+    onExtendedPlan({ focus: 'hybrid', settings: { ...settings, gapAcknowledgedThrough: kept ?? null }, days, createdAt: EXT_START }, now, root => {
+      renderToday(root);
+      text = flat(root.querySelector('.gap-note')).split(/ — |\. /)[0];
+    });
+    return text;
+  };
+  assertEq(note('2026-06-29'), "⏸ It's been 23 days since your last main session (9 main sessions missed)");
+  assertEq(note('2026-07-09', { kept: '2026-06-29' }), '⏸ 33 days since your last main session', 'the loads on that page go by those 33 days as well');
+  // What a new offer is about is the time since the tap, because the plan has gone on until then.
+  assertEq(note('2026-07-13', { kept: '2026-06-29' }), "⏸ It's been 14 days since Mon · 29 Jun (5 main sessions missed)");
+  assertEq(note('2026-05-12', { days: {} }), '⏸ No main session logged for 8 days');
+});
+
+test('[IB-166] "Start New Cycle" with a comp that is less than a cycle away opens today, and nothing was missed before it', () => {
+  // [comp, today]: the first Monday was four weeks ago, was yesterday, is today, is to come.
+  for (const [comp, now, start] of [['2026-08-09', '2026-06-15', '2026-05-18'], ['2026-09-06', '2026-06-16', '2026-06-15'], ['2026-09-06', '2026-06-15', '2026-06-15'], ['2026-09-20', '2026-06-16', '2026-06-29']]) {
+    const plan = { focus: 'hybrid', createdAt: '2026-02-01', days: {}, settings: { anchorMode: 'startDate', startDate: '2026-03-02', cycleWeeks: 12, peakType: 'comp', gapAcknowledgedThrough: null } };
+    onExtendedPlan(plan, now, root => {
+      renderToday(root);
+      root.querySelector('[data-cycle-open]').click();
+      root.querySelector('input[name="cycleAnchorMode"][value="compDate"]').click();
+      root.querySelector('#newCycleCompDate').value = comp;
+      root.querySelector('[data-cycle-start]').click();
+      assertEq([Program.effectiveStart(Storage.getActivePlan().settings), sessionStorage.getItem('todaySelectedDate')?.split(' ')[0] ?? now], [start, start > now ? start : now], comp);
+    });
+    const { settings } = Storage.getActivePlan(), after = days => Replan.detectGap({ ...plan, settings, days: {} }, addIsoDays(now, days));
+    assertEq([after(1), after(7)], [null, null], `${comp}: the weeks before it began are no missed ones`);
+    if (start < now) assertEq([after(8).gapDays, after(8).missedCount], [8, 3], 'from the day it was started');
+  }
+});
+
 test('[IB-124] "Start New Cycle" proposes the next Monday, never one that is already over', () => {
   // [comp, today, proposed]. "Tomorrow" was in the week of the comp for the first two, and the plan went back to its Monday.
   for (const [compDate, now, monday] of [['2026-07-24', '2026-07-25', '2026-07-27'], ['2026-07-22', '2026-07-23', '2026-07-27'], ['2026-07-26', '2026-07-27', '2026-07-27'], ['2026-07-26', '2026-07-28', '2026-08-03']]) {
