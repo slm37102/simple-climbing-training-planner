@@ -9,7 +9,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
-import { actualHasResult, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
+import { actualHasResult, hasEntry, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 
@@ -835,6 +835,10 @@ const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.pre
 
 const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, optional: true });
 
+// ADR-0014: every test page also asks for the hardest climbs since the last test, because the goal is a
+// grade and no lift says that. It comes last, because results are matched by position.
+const CLIMBS = { kind: 'climbs', name: 'Hardest climbs', prescribed: 'enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too' };
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
@@ -847,7 +851,7 @@ function buildPostGoalRetestSession() {
     label: 'Post-goal retest',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
+    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST), { ...CLIMBS }]
   };
 }
 
@@ -861,8 +865,9 @@ function buildRetestSession() {
     exercises: [
       { ...HANG_TEST_WITH_MARGIN },
       { ...PULLUP_TEST_WITH_MARGIN },
-      { kind:'test', name: 'Max boulder grade today', prescribed: 'hardest send in 60 min · RPE + grade in note' },
-      { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
+      { kind:'test', name: 'Max boulder grade today', prescribed: 'hardest send in 60 min · RPE · grade below' },
+      { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true },
+      { ...CLIMBS }
     ]
   };
 }
@@ -1378,7 +1383,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
     return {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
-      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
+      exercises: [...session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex), { ...CLIMBS }],
       testNote: `Strength test: pull-ups only, because you tested your max hang in the last two weeks. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
@@ -1389,7 +1394,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex)), { ...CLIMBS }],
     testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up in the last two weeks. ' : ''}Check your bodyweight in Profile first.`
   };
 }

@@ -310,6 +310,67 @@ test('[IB-132] the Log and Today offer to cut the week only while a cycle runs: 
   } finally { root.remove(); resetStorage(); }
 });
 
+test('[IB-044] two flat tests are no plateau for who climbed harder since, and the warning says when they did not', () => {
+  const [FIRST, SECOND] = ['2026-05-01', '2026-06-08'], flat = [FIRST, SECOND].map(date => ({ date, maxHang20mm: 20, pullup1RM: 30 }));
+  const says = (climbs, history = flat) => Monitoring.retestTrajectorySignal(history, climbs)?.message ?? null;
+  const tests = (first, second, more) => ({ [SECOND]: second, [FIRST]: first, ...more });
+  const plain = says(undefined);
+  assertEq(plain, 'Your last two retests show no improvement.');
+
+  for (const [what, ...entries] of [
+    ['a harder boulder', { boulder: 'V5' }, { boulder: 'V6' }], ['a harder route', { route: '7a' }, { route: '7a+' }],
+    ['V10 is harder than V9', { boulder: 'V9' }, { boulder: 'V10' }], ['6a+ is harder than 6a', { route: '6a' }, { route: '6a+' }],
+    ['harder in one of the two', { boulder: 'V6', route: '7a' }, { boulder: 'V5', route: '7b' }],
+    ['entered at the test in between', { boulder: 'V5' }, { boulder: 'V5' }, { '2026-05-20': { boulder: 'V6' } }]
+  ]) assertEq(says(tests(...entries)), null, what);
+
+  for (const [what, ...entries] of [
+    ['the same', { boulder: 'V6' }, { boulder: 'V6' }], ['an easier one', { route: '7a' }, { route: '6c+' }],
+    ['harder than at the last test, but not than ever', { boulder: 'V5' }, { boulder: 'V6' }, { '2026-02-01': { boulder: 'V7' } }]
+  ]) assertEq(says(tests(...entries)), 'Your last two retests show no improvement, and neither do your hardest climbs.', what);
+
+  for (const [what, ...entries] of [
+    ['none before', undefined, { boulder: 'V6' }], ['none since', { boulder: 'V6' }, undefined], ['one taken back', { boulder: 'V6' }, { boulder: null }], ['another discipline', { boulder: 'V6' }, { route: '7a' }]
+  ]) assertEq(says(tests(...entries)), plain, `nothing to compare: ${what}`);
+
+  // They only take a warning away. The same grade twice is no plateau: a new one can take months.
+  const same = tests({ boulder: 'V6' }, { boulder: 'V6' });
+  assertEq([says(same, [flat[0], { ...flat[1], pullup1RM: 31 }]), says(same, [flat[1]]), says(same, [])], [null, null, null]);
+});
+
+test('[IB-044] climbs entered in the two weeks after a test belong to it, like a lift that is tested then', () => {
+  const says = (tests, climbs) => {
+    const history = tests.map(([date, maxHang20mm, pullup1RM, cycleStart]) => ({ date, maxHang20mm, pullup1RM, ...(cycleStart && { cycleStart }) }));
+    return /improvement(.*)\./.exec(Monitoring.retestTrajectorySignal(history, climbs)?.message)?.[1] ?? null;
+  };
+  // V7 was the hardest boulder at the test after the goal, and V5 at the next one.
+  const afterGoal = entered => says([['2026-06-08', 22, 32], ['2026-07-28', 24, 34], ['2026-09-07', 24, 34]], { '2026-06-08': { boulder: 'V6' }, [entered]: { boulder: 'V7' }, '2026-09-07': { boulder: 'V5' } });
+  assertEq(['2026-07-28', '2026-07-30', '2026-08-10'].map(afterGoal), Array(3).fill(', and neither do your hardest climbs'));
+  // In an 8-week cycle the retest can come exactly two weeks after the first test. Its climbs are its own.
+  assertEq(says([['2026-05-04', 22, 32, true], ['2026-07-06', 22, 32, true]], { '2026-05-04': { boulder: 'V6' }, '2026-05-18': { boulder: 'V7' }, '2026-07-06': { boulder: 'V6' } }), null);
+});
+
+test('[IB-044] Today and the Log give the plateau warning the climbs', () => {
+  const today = '2026-06-11', history = ['2026-05-01', '2026-06-08'].map(date => ({ date, maxHang20mm: 20, pullup1RM: 30 }));
+  const warnings = climbs => withToday(today, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04' });
+    Storage.setGlobalBenchmarks({ history, ...climbs });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      return [[renderToday, '[data-signal-banner="retestPlateau"]'], [renderLog, '[data-log-signal="retestPlateau"]']].map(([render, sel]) => {
+        render(root);
+        return /show no improvement(.*?)\./.exec(root.querySelector(sel)?.textContent ?? '')?.[1] ?? null;
+      });
+    } finally { root.remove(); }
+  });
+  const at = (...grades) => Object.fromEntries(grades.map((grade, i) => [`climbs/${history[i].date}/boulder`, grade]));
+  assertEq(warnings({}), ['', '']);
+  assertEq(warnings(at('V6', 'V6')), [', and neither do your hardest climbs', ', and neither do your hardest climbs']);
+  assertEq(warnings(at('V6', 'V7')), [null, null]);
+});
+
 test('[ADR-0014] painCheckInSignal: green/amber/red per the Silbernagel gate, including the worse-next-morning red trigger', () => {
   assertEq(Monitoring.painCheckInSignal(null), null);
   assertEq(Monitoring.painCheckInSignal({ value: 2 }), null, 'green (<3) must not flag');

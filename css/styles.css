@@ -164,8 +164,9 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .acc{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:0 var(--pad);margin:0}
 .acc>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;padding:15px 0;user-select:none}
 .acc>summary::-webkit-details-marker{display:none}
+.acc>summary>div{flex:1}
 .acc-title{font:800 15px 'Archivo';text-transform:uppercase;letter-spacing:.01em}
-.acc-sub{font:400 12px 'Archivo';color:var(--muted);margin-top:3px}
+.acc-sub{font:400 12px 'Archivo';color:var(--muted);margin-top:3px;text-transform:none;letter-spacing:0}
 .acc-cv{font:300 24px 'Archivo';color:var(--accent);line-height:1;flex-shrink:0;margin-left:10px;transition:transform .15s ease;display:inline-block}
 .acc[open] .acc-cv{transform:rotate(45deg)}
 .acc-body{border-top:1px solid var(--line2);padding:14px 0 16px}

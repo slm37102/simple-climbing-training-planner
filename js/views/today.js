@@ -9,6 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
+import { GRADES, climbEntry, climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKgRange, addStep, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
@@ -136,7 +137,7 @@ function postGoalRetestCardHtml(session, routine, date, dayLog) {
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
-    ${session.exercises.every(isOff) ? '' : warmupFoldHtml(routine, dayLog)}
+    ${session.exercises.every(ex => isOff(ex) || ex.kind === 'climbs') ? '' : warmupFoldHtml(routine, dayLog)}
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
       ${exercisesHtml(session, dayLog, [], date)}
     </div>
@@ -1067,6 +1068,19 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   return suggestionBtn + row;
 }
 
+// The hardest climbs since the last test (ADR-0014). They go by the date of the test and not into the
+// day's log: entering them is no training, so it must not hold the session.
+const climbsOn = date => climbsIn(Storage.get().benchmarks)[date];
+const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+function climbFieldsHtml(date) {
+  const list = (discipline, name) => {
+    const options = GRADES[discipline].map(g => `<option${g === climbsOn(date)?.[discipline] ? ' selected' : ''}>${g}</option>`).join('');
+    return `<div><label class="stepper-label" for="climb-${discipline}">${name}</label>
+      <select id="climb-${discipline}" data-climb="${discipline}"><option value="">—</option>${options}</select></div>`;
+  };
+  return `<div class="stepper-row two">${list('boulder', 'Boulder')}${list('route', 'Route')}</div>`;
+}
+
 // Stepper label for the "count" input: the capitalized unit from prescribedTarget
 // ('problems' → 'Problems', 'min per set' → 'Minutes per set'), else the generic 'Reps'.
 function stepperCountLabel(ex) {
@@ -1331,14 +1345,14 @@ function renderExercise(ex, i, stored, suggestion, date) {
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
-        <div class="acc-sub">${esc(accSub(ex, actual, suggestion))}</div>
+        <div class="acc-sub">${esc(ex.kind === 'climbs' ? climbsSub(date) : accSub(ex, actual, suggestion))}</div>
       </div>
       <span class="acc-cv">＋</span>
     </summary>
     <div class="acc-body">
       ${prescribeBlock}
       ${loadReasonHtml(ex, suggestion)}
-      ${exerciseInputs(i, ex, actual, suggestion, date)}
+      ${ex.kind === 'climbs' ? climbFieldsHtml(date) : exerciseInputs(i, ex, actual, suggestion, date)}
       ${notesField(i, notes, !!notes)}
     </div>
   </details>`;
@@ -1645,6 +1659,15 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       inp.addEventListener('blur', () => { if (typed) save(); });
     });
   }
+
+  // ===== Hardest climbs (ADR-0014) =====
+  // All they can change on the page is a warning. A refresh() would take the focus off the list, and
+  // after midnight it would leave the page before the second one is set.
+  root.querySelectorAll('[data-climb]').forEach(select => select.addEventListener('change', () => {
+    Storage.setGlobalBenchmarks(climbEntry(date, select.dataset.climb, select.value || null));
+    select.closest('[data-ex]').querySelector('.acc-sub').textContent = climbsSub(date);
+    keepUnderThumb(root, `#${select.id}`, () => redrawBanners(root, page));
+  }));
 
   // An entry can change more than its field: the first one brings the loads of a check-in that
   // suggested rest, and answers the offer of a light day. Without its only entry, the day follows
