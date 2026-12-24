@@ -883,9 +883,9 @@ test('[IB-084] REGRESSION: one tap on Save as Benchmark saves once and asks once
 // ─── IB-013 / ADR-0025: the start-of-cycle test, from page to next loads ──
 // 2026-05-04 is a Monday. "tested" = days from the cycle start, max hang, pull-up.
 
-function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], days = {} } = {}) {
+function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], days = {}, settings = {} } = {}) {
   resetStorage();
-  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: start, cycleWeeks: 12, peakType: 'comp' });
+  Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: start, cycleWeeks: 12, peakType: 'comp', ...settings });
   Storage.setGlobalBenchmarks({
     bodyweight: 70, maxHang20mm: 15, pullup1RM: 25, ...benchmarks,
     history: tested.map(([day, maxHang20mm, pullup1RM]) => ({ date: addIsoDays(start, day), maxHang20mm, pullup1RM }))
@@ -1137,6 +1137,31 @@ test('[IB-196] Today: a retest and the short hang test wait for the pain questio
       assertEq([asks(), (pill(p, 0), asks())], [false, true]);
     } finally { p.root.remove(); }
   });
+});
+
+test('[IB-131] Today: a sore finger on the test Monday of an 8-week trip gives the light Monday, from the middle of Base\'s range', () => {
+  const lift = (name, kg) => ({ kind: /pull/i.test(name) ? 'pullup' : 'hangboard', name, actual: kg == null ? { rpe: 8 } : { kg }, notes: '' });
+  const day = (phase, ...exercises) => ({ sessionId: `mon-hangboard-${phase}`, phase, status: 'partial', exercises });
+  const p = mountDay('2026-06-01', { settings: { cycleWeeks: 8, peakType: 'trip' }, benchmarks: { maxHang20mm: 20, pullup1RM: 30 }, tested: [[-3, 20, 30]], days: {
+    '2026-05-11': day('base', lift('7/3 Repeaters'), lift('Max hangs (intro)', 6.5), lift('Weighted pull-ups', 10.5)),
+    '2026-05-25': day('build', lift('Max-Weight 10s', 13), lift('Weighted pull-ups', 18.5))
+  } });
+  const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  const rows = () => [...p.root.querySelectorAll('[data-ex]')].slice(0, 3).map(el => [el.querySelector('.acc-title').textContent.trim(), Number(el.querySelector('input[id$="-kg"]')?.value) || null]);
+  try {
+    assert(/Re-test/.test(p.title()), p.title());
+    pain(4);
+    assertEq(rows(), [['7/3 Repeaters', null], ['Max hangs (intro)', 4.5], ['Weighted pull-ups', 8.5]]);
+    assert(/Hangboard/.test(p.title()) && p.badges().includes('Deload') && /No strength test today/.test(p.root.textContent), p.title());
+    pain(1);
+    assert(/Re-test/.test(p.title()), 'a corrected check-in');
+    pain(4);
+    p.log(1, 5); p.log(2, 9);
+    pain(1);
+    assertEq(rows(), [['7/3 Repeaters', null], ['Max hangs (intro)', 5], ['Weighted pull-ups', 9]], 'the sets were logged here, so the page stays');
+    p.open('2026-06-08');
+    assertEq(rows().slice(0, 2), [['7-53 protocol', 11.5], ['Weighted pull-ups', 19]], 'a week later, without pain, the hangs go up from there by three and a half steps at most (ADR-0031), and the pull-ups are back');
+  } finally { p.root.remove(); }
 });
 
 test('[IB-092] on the Monday that opens Build, pain takes the short hang test out of the warm-up at once', () => {

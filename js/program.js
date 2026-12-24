@@ -1347,6 +1347,16 @@ function retestOff({ plan, ctx, dateISO, benchmarks, todayISO }) {
   return sorenessOn(dateISO, { plan, benchmarks, todayISO }) || (trained ? 'logged' : null);
 }
 
+// Is it the light Base Monday then, whatever phase the week is in? With pain it is: the retest of an
+// 8-week trip or project plan is in Peak (ADR-0024), whose own Monday goes close to the limit
+// (ADR-0025). Hangs that were done decide first, and a light page with something logged stays.
+function isLightRetestMonday(ctx, overrides) {
+  if (!ctx.retest) return false;
+  const hang = doneOf(overrides, 'hangboard');
+  return hang ? hang.name !== HANGBOARD.peak.name
+    : !!overrides?.sore || overrides?.logged?.[0]?.name === BASE_REPEATERS.name;
+}
+
 // A plan worked back from a comp date can have moved a week since its last test Monday
 // (ADR-0028), and then that Monday comes round again. Was this test done the Monday before?
 // Read off the logged day: a result counts even if it was never saved as a benchmark.
@@ -1995,7 +2005,7 @@ export const Program = {
     let session;
     if (slot === 'mon-main') {
       if (deload && retest) session = buildRetestSession();
-      else session = buildMonHangboard(phase, deload, focus);
+      else session = buildMonHangboard(isLightRetestMonday(ctx, overrides) ? 'base' : phase, deload, focus);
     } else if (slot === 'thu-main') {
       const climbing = buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
       session = withThursdayHang(climbing === TECHNIQUE_THURSDAY && wasProjecting(overrides) ? PROJECTING_THURSDAY : climbing, env);
