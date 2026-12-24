@@ -33,6 +33,10 @@ A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — s
 
 A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads. With a sore finger or elbow that day it is left out: the Monday is the usual one, and the saved maxes stay in use.
 
+## Hardest climbs
+
+The **grades of the hardest boulder and the hardest route since the last test**. Every test page asks for them and none needs them: the first Monday, the *retest* and the one in the week after the goal (`docs/adr/0014-monitoring-model.md`). They are what was climbed, not the target grades from the wizard, and they set no loads. The Log lists them, and the "no improvement" signal goes by them too.
+
 ## Start-of-cycle strength test
 
 The **first Monday of a cycle**, which tests the max hang and the 1RM weighted pull-up instead of training them (`docs/adr/0025-cycle-start-strength-test.md`). The saved results set the cycle's loads. A lift tested in the two weeks before is not tested again, and a test that did not happen moves to the second Monday, once. It is kept apart from a *retest*: the history marks it, and it is only ever compared with the start test of another cycle.
