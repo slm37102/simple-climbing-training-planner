@@ -300,7 +300,7 @@ export function renderProfile(root) {
         </div>
       </div>
       <div class="setting-row">
-        <div><div class="s-name">Data</div><div class="s-sub">Backup of your plans and training, as text${canGo ? '. Without sync they are only in this browser, and Safari can delete them after a week without a visit, unless the app is on your home screen.' : ''}</div></div>
+        <div><div class="s-name">Data</div><div class="s-sub">Backup of your plans and training, as text${canGo ? '. Without sync they are only in this browser, and Safari can delete them after a week without a visit. The app on an iPhone\'s home screen is safe from that, but it starts empty: Export here, then Import there.' : ''}</div></div>
         <div class="setting-actions">
           <button class="mini-btn ghost-mini" id="exportBtn">Export</button>
           <button class="mini-btn ghost-mini" id="importBtn">Import</button>

@@ -1095,7 +1095,9 @@ test('[IB-148] "Local only": Profile says that the training is only in this brow
     let text;
     await openApp({ at: '2026-12-10T19:00', ...options }, async it => { await it.drawn(); await it.tab('profile'); text = it.text(); });
     assert(/Backup of your plans and training/.test(text), text);
-    return /only in this browser, and Safari can delete them/.test(text);
+    // On the home screen of an iPhone the app does not see what Safari has stored.
+    assertEq(/starts empty: Export here, then Import there/.test(text), /only in this browser, and Safari can delete them/.test(text), text);
+    return /only in this browser/.test(text);
   };
   assert(await warns({ localOnly: true }), 'in a tab');
   assert(!await warns({ localOnly: true, script: `window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });` }), 'on the home screen');
