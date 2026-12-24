@@ -49,7 +49,8 @@ test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and s
       renderToday(root);
       const fields = i => [...root.querySelectorAll(`[data-ex="${i}"] input`)].map(f => f.id.replace(`ex-${i}-`, ''));
       assertEq([0, 1, 2].map(fields), [['kg', 'rpe', 'reps'], ['kg', 'rpe', 'reps'], ['rpe']]);
-      assert(/Max boulder grade today[^]*grade in the note/.test(root.querySelector('[data-ex="2"]').textContent), root.querySelector('[data-ex="2"]').textContent);
+      // The effort counts as the result, so the card asks for it too. All of it shows while the card is closed.
+      assertEq(root.querySelector('[data-ex="2"] .acc-sub').textContent, 'hardest send in 60 min · RPE + grade in note');
     } finally { root.remove(); }
   });
 });

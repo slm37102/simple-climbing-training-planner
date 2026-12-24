@@ -855,7 +855,7 @@ function buildRetestSession() {
     exercises: [
       { ...HANG_TEST_WITH_MARGIN },
       { ...PULLUP_TEST_WITH_MARGIN },
-      { kind:'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min · write its grade in the note' },
+      { kind:'test', name: 'Max boulder grade today', prescribed: 'hardest send in 60 min · RPE + grade in note' },
       { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
     ]
   };
