@@ -196,7 +196,7 @@ test('[IB-014] every armed hangboard exercise is open-hand, in every phase, with
         assert(!/crimp/i.test(JSON.stringify(ex)), `${focus} ${iso}: "${ex.name}" still asks for a crimp: ${ex.sets}`);
         assert(!ex.betweenSets && !/[+±]\s*\d/.test(ex.sets), `${focus} ${iso}: "${ex.name}" invites adding kg past the cap: ${ex.sets}`);
         assertEq(totalSets(ex), totalSets(free.exercises[i]), 'volume is not a lever here (ADR-0017 §2)');
-        if (/^\d+ sets/.test(ex.sets) && !armed.deload) assertEq(parseInt(ex.sets, 10), ex.prescribedSets, 'the text and the set count agree');
+        if (/^\d+ sets/.test(ex.sets)) assertEq(parseInt(ex.sets, 10), ex.prescribedSets, 'the text and the set count agree');
         assertEq(ex.prescribedReps, free.exercises[i].prescribedReps);
         assertEq(ex.loadPctRange, free.exercises[i].loadPctRange, 'the band is untouched: the ceiling does the lowering');
       });
@@ -989,8 +989,9 @@ test('[IB-014] Today: bodyweight repeaters say how much to take off when bodywei
     assert(/repeaters/i.test(root.querySelector('[data-ex="0"] .acc-title').textContent), 'fixture');
     assert(/6\.5 kg off/.test(loadRow(root)?.textContent || ''), '70 kg is 93% of a 75 kg max: over an 85% cap');
   });
-  onDay(baseMon, { benchmarks: armedBm() }, root => assert(!loadRow(root), '70 of 90 kg is already under the cap'));
-  onDay(baseMon, { benchmarks: { ...BM, maxHang20mm: 5 } }, root => assert(!loadRow(root), 'and unarmed nothing changes'));
+  const isPlain = root => /^load\s*bodyweight$/i.test(loadRow(root).textContent.trim());
+  onDay(baseMon, { benchmarks: armedBm() }, root => assert(isPlain(root), '70 of 90 kg is already under the cap'));
+  onDay(baseMon, { benchmarks: { ...BM, maxHang20mm: 5 } }, root => assert(isPlain(root), 'and unarmed nothing comes off'));
 });
 
 test('[IB-014] Today: a retest Monday saves the pull-up on its own and leaves the max hang alone', () => {

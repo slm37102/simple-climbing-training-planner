@@ -279,7 +279,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)*
@@ -290,8 +290,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 2 — Base · sport-flavor week
 
 - **Mon** — Hangboard (base) + S&C *(Strength / alactic)*
-  - **7/3 Repeaters** — 7s × 6 reps, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
-  - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **7/3 Repeaters** — 7s × 6 reps, 20mm edge, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
+  - **Max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -301,7 +301,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 11 routes (ramped up from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _Base hard week 2 — aerobic volume +10% (ADR-0009)_
@@ -312,8 +312,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 3 — Base · boulder-flavor week
 
 - **Mon** — Hangboard (base) + S&C *(Strength / alactic)*
-  - **7/3 Repeaters** — 7s × 6 reps, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
-  - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **7/3 Repeaters** — 7s × 6 reps, 20mm edge, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
+  - **Max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -323,7 +323,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 3 — aerobic volume +20% (ADR-0009)_
@@ -334,8 +334,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 4 — Base (deload) · sport-flavor week
 
 - **Mon** — Hangboard (base) + S&C *(Strength / alactic)* — _deload: volume −40%, intensity held_
-  - **7/3 Repeaters** — 7s × 6 reps, 2 sets per grip (half-crimp + open-crimp) · Deload: drop ~40% volume · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
-  - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **7/3 Repeaters** — 7s × 6 reps, 20mm edge, 2 sets per grip (half-crimp + open-crimp) · Deload: 1 instead of 2 · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
+  - **Max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, crisp form · Deload: 1 instead of 2 · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · (sets today: 3 × 5) · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets · Deload: drop ~40% volume
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Deload: drop ~40% volume; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled · Deload: drop ~40% volume; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets · Deload: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Deload: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Deload: drop ~40% volume
@@ -345,7 +345,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · Deload: 1 instead of 2 · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 6 routes (cut from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
@@ -356,8 +356,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 5 — Base · boulder-flavor week
 
 - **Mon** — Hangboard (base) + S&C *(Strength / alactic)*
-  - **7/3 Repeaters** — 7s × 6 reps, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
-  - **Max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **7/3 Repeaters** — 7s × 6 reps, 20mm edge, 2 sets per grip (half-crimp + open-crimp) · rest 3s within / 3 min between sets · bodyweight · RPE 7.5–8.5
+  - **Max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, crisp form · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 5 · 2 min between sets · 75–82% of 1RM total load · RPE 7–8.5
   - **Core** — choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -367,7 +367,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 4 — aerobic volume +30% (ADR-0009)_
@@ -388,7 +388,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
-  - **Thursday max hangs (intro)** — 10s weighted, 3 hangs × 2 sets — low-end load, before you climb · Deload: drop ~40% volume · rest 3 min · 80–85% of max-hang total load · RPE 8–9
+  - **Thursday max hangs (intro)** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · Deload: 1 instead of 2 · rest 3 min · 80–85% of max-hang total load · RPE 8–9
   - **Route pyramid** — pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint · RPE 7–8 · target today: 6 routes (cut from 10)
 - **Fri** — Rest day
 - **Sat** — ARC — aerobic base *(Aerobic base)* — _deload: volume −40%, intensity held_
@@ -399,7 +399,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 7 — Build · boulder-flavor week
 
 - **Mon** — Hangboard (build) + S&C *(Strength / alactic)*
-  - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Max-Weight 10s** — 10s weighted, 20mm edge, 4 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -409,7 +409,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
-  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Thursday max hangs** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
@@ -421,7 +421,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 8 — Build · sport-flavor week
 
 - **Mon** — Hangboard (build) + S&C *(Strength / alactic)*
-  - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Max-Weight 10s** — 10s weighted, 20mm edge, 4 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -431,7 +431,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
-  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Thursday max hangs** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — 60/60 threshold intervals (Build, Sat) *(Aerobic power)*
@@ -442,7 +442,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 9 — Build · boulder-flavor week
 
 - **Mon** — Hangboard (build) + S&C *(Strength / alactic)*
-  - **Max-Weight 10s** — 10s weighted, 4 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Max-Weight 10s** — 10s weighted, 20mm edge, 4 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Weighted pull-ups** — 5 × 3 · 3 min between sets · 84–89% of 1RM total load · RPE 8.5–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -452,7 +452,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Tuesday antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
-  - **Thursday max hangs** — 10s weighted, 3 hangs × 2 sets — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
+  - **Thursday max hangs** — 10s weighted, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
   - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
@@ -464,7 +464,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 10 — Peak · sport-flavor week
 
 - **Mon** — Hangboard (peak) + S&C *(Strength / alactic)*
-  - **7-53 protocol** — 7s weighted, 3 hangs × 3–4 sets · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
+  - **7-53 protocol** — 7s weighted, 20mm edge, 3 hangs × 3–4 sets in all · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
   - **Weighted pull-ups** — 5 × 2 · 3 min between sets · 88–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -484,7 +484,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 11 — Peak · boulder-flavor week
 
 - **Mon** — Hangboard (peak) + S&C *(Strength / alactic)*
-  - **7-53 protocol** — 7s weighted, 3 hangs × 3–4 sets · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
+  - **7-53 protocol** — 7s weighted, 20mm edge, 3 hangs × 3–4 sets in all · rest 53s within set, 3 min between sets · 92–96% of max-hang total load · RPE 9–9.5
   - **Weighted pull-ups** — 5 × 2 · 3 min between sets · 88–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
@@ -505,7 +505,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ### Week 12 — Taper · sport-flavor week
 
 - **Mon** — Hangboard (taper) + S&C *(Strength / alactic)* — _taper: volume cut, intensity held_
-  - **Near-max hangs (taper touch)** — 10s weighted, 2–3 hangs × 1 set — short & crisp, stop fresh · rest 3 min · 90–94% of max-hang total load · RPE 8.5–9
+  - **Near-max hangs (taper touch)** — 10s weighted, 20mm edge, 2–3 hangs × 1 set in all — short & crisp, stop fresh · rest 3 min · 90–94% of max-hang total load · RPE 8.5–9
   - **Weighted pull-ups** — 2 × 2 · 3 min between sets · 87–90% of 1RM total load · RPE 9–9.5
   - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · increase hold time or reps week to week as each becomes controlled
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets

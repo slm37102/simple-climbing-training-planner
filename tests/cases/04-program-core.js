@@ -384,7 +384,7 @@ test('[IB-009] a Base or Build Thursday opens with 2 × 3 max hangs in the same 
       const mon = Program.build(fbPlan({ focus }), fbDay(Math.max(week, 2), 0)).exercises.find(e => e.name === monday);
       const [hang, ...climbing] = thu.exercises;
       const at = `${focus} wk${week}`;
-      assertEq([hang.kind, hang.hang, hang.prescribedSets, hang.prescribedReps], ['hangboard', '10s weighted', 2, 3], at);
+      assertEq([hang.kind, hang.hang, hang.prescribedSets, hang.prescribedReps], ['hangboard', '10s weighted, 20mm edge', 2, 3], at);
       assertEq([hang.loadPctRange, hang.rpeRange, hang.rest], [mon.loadPctRange, mon.rpeRange, mon.rest], `${at}: same band and effort`);
       assert(/^3 hangs × 2 sets/.test(hang.sets), `${at}: the text must match the numbers: ${hang.sets}`);
       assert(hang.name !== monday && /thursday/i.test(hang.name), `${at}: its own name, its own history: ${hang.name}`);

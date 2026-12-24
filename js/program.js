@@ -167,28 +167,25 @@ const DOW_TO_SLOT = {
 // protocol was deleted — no source provenance, and RPE-10 hangs on the smallest
 // holdable edge were the plan's largest unvetted injury exposure.
 const REPEATER_SETS_TWO_GRIPS = '2 sets per grip (half-crimp + open-crimp)';
-const REPEATER_SETS_OPEN_HAND = '4 sets, all open-hand'; // finger-tweak return: same volume, one grip
 // ADR-0005 changes the load between sets by the seconds left. Shown only on a day whose load may
 // rise, because it would lift the load on a sore finger, a Lighter day or a recovery week as well.
 const BETWEEN_SETS = "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.";
 const BASE_REPEATERS = {
   name: '7/3 Repeaters',
-  hang: '7s × 6 reps',
+  hang: '7s × 6 reps, 20mm edge',
   rest: '3s within / 3 min between sets',
   sets: REPEATER_SETS_TWO_GRIPS,
   prescribedSets: 2, prescribedReps: 6,
   rpeRange: [7.5, 8.5],
-  edge: '20mm',
   loadPctRange: null
 };
 const BASE_MAX_INTRO = {
   name: 'Max hangs (intro)',
-  hang: '10s weighted',
+  hang: '10s weighted, 20mm edge',
   rest: '3 min',
-  sets: '3 hangs × 2 sets — low-end load, crisp form',
+  sets: '3 hangs × 2 sets in all — low-end load, crisp form',
   prescribedSets: 2, prescribedReps: 3,
   rpeRange: [8, 9],
-  edge: '20mm',
   // ADR-0013: total-system-load convention — this is the Lattice band's
   // lower end ("first trying max hangs"), a real intro at last (true
   // intensity was ~90–93% under the old added-only math).
@@ -198,25 +195,23 @@ const BASE_MAX_INTRO = {
 const HANGBOARD = {
   build: {
     name: 'Max-Weight 10s',
-    hang: '10s weighted',
+    hang: '10s weighted, 20mm edge',
     rest: '3 min',
-    sets: '4 hangs × 2 sets — leave 1–2s in reserve',
+    sets: '4 hangs × 2 sets in all — leave 1–2s in reserve',
     betweenSets: BETWEEN_SETS,
     prescribedSets: 2, prescribedReps: 4,
     rpeRange: [8, 9],
-    edge: '20mm',
     // ADR-0013: total-system-load convention — Lattice band mid, consistent
     // with the existing RPE 8–9 / "1–2s in reserve" cue.
     loadPctRange: [0.87, 0.92]
   },
   peak: {
     name: '7-53 protocol',
-    hang: '7s weighted',
+    hang: '7s weighted, 20mm edge',
     rest: '53s within set, 3 min between sets',
-    sets: '3 hangs × 3–4 sets',
+    sets: '3 hangs × 3–4 sets in all',
     prescribedSets: 3, prescribedReps: 3,
     rpeRange: [9, 9.5],
-    edge: '20mm',
     // ADR-0013: total-system-load convention — published 7-53 load is
     // near-limit (~97–100% of the 10s max), softened one notch per
     // ADR-0001's standing Peak posture.
@@ -227,12 +222,11 @@ const HANGBOARD = {
   // (cutting intensity 30–60% costs 20–30% performance — verified taper research).
   taper: {
     name: 'Near-max hangs (taper touch)',
-    hang: '10s weighted',
+    hang: '10s weighted, 20mm edge',
     rest: '3 min',
-    sets: '2–3 hangs × 1 set — short & crisp, stop fresh',
+    sets: '2–3 hangs × 1 set in all — short & crisp, stop fresh',
     prescribedSets: 1, prescribedReps: 3,
     rpeRange: [8.5, 9],
-    edge: '20mm',
     // ADR-0013: total-system-load convention — one notch under Peak, matching
     // "near-peak intensity held" (ADR-0007).
     loadPctRange: [0.90, 0.94]
@@ -246,8 +240,8 @@ const HANGBOARD = {
 // alternates two Thursday sessions and a session id would find only every second week.
 const THURSDAY_HANG = 'Thursday max hangs';
 const THURSDAY_HANGS = {
-  base:  { ...BASE_MAX_INTRO, name: `${THURSDAY_HANG} (intro)`, sets: '3 hangs × 2 sets — low-end load, before you climb' },
-  build: { ...HANGBOARD.build, name: THURSDAY_HANG, sets: '3 hangs × 2 sets — leave 1–2s in reserve', prescribedReps: 3 }
+  base:  { ...BASE_MAX_INTRO, name: `${THURSDAY_HANG} (intro)`, sets: '3 hangs × 2 sets in all — low-end load, before you climb' },
+  build: { ...HANGBOARD.build, name: THURSDAY_HANG, sets: '3 hangs × 2 sets in all — leave 1–2s in reserve', prescribedReps: 3 }
 };
 const THURSDAY_HANG_LABEL = 'Max hangs + ';
 // By name, so that it also knows a stored exercise, and one a finger-tweak return turned off.
@@ -964,7 +958,7 @@ function applyDeloadToExercise(ex) {
   // instead — appending the vague "drop ~40% volume" suffix to their text
   // would restate the same information less precisely.
   if (typeof next.prescribed === 'string' && !next.prescribedTarget) next.prescribed = appendDeloadNote(next.prescribed);
-  if (typeof next.sets === 'string')       next.sets       = appendDeloadNote(next.sets);
+  if (next.sets) next.sets += ` · Deload: ${next.prescribedSets} instead of ${ex.prescribedSets}`;
   return next;
 }
 
@@ -1365,11 +1359,11 @@ function applyTweakReturn(session, { logged, sore, completed }) {
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
-      // The text must not contradict the note: no crimping, and no adding kg past the cap.
-      const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND);
       // Repeaters count their sets per grip, and one grip now does both grips' sets.
-      const perGrip = ex.sets.includes(REPEATER_SETS_TWO_GRIPS) ? 2 : 1;
-      return { ...ex, grip: TWEAK_RETURN_GRIP, sets, betweenSets: null, prescribedSets: ex.prescribedSets * perGrip };
+      const isPerGrip = ex.sets.startsWith(REPEATER_SETS_TWO_GRIPS), prescribedSets = ex.prescribedSets * (isPerGrip ? 2 : 1);
+      // The text must not contradict the note: no crimping, no adding kg past the cap, and no going back
+      // to 20mm from the big holds that the guide begins with.
+      return { ...ex, grip: TWEAK_RETURN_GRIP, hang: `${ex.hang} or bigger`, sets: isPerGrip ? `${prescribedSets} sets, all open-hand` : ex.sets, betweenSets: null, prescribedSets };
     }
     if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');
