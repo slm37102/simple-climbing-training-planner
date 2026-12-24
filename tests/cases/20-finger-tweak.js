@@ -1061,6 +1061,18 @@ test('[IB-092] a return switches off only what has no result yet, and its note a
   assert(!/boulder/.test(build('2026-07-29', [{}, { kg: 37 }]).tweakNote), 'there is no boulder test after the goal');
 });
 
+test('[IB-145] the note of a return speaks of the boulder test only while that one is still to come', () => {
+  const speaks = (results, day) => {
+    const exercises = Program.build(planOf(), RETEST_MON, BM).exercises.map(({ name, kind }, i) => ({ name, kind, actual: results[i] || {} }));
+    const { tweakNote } = Program.build({ ...planOf(), days: { [RETEST_MON]: { sessionId: 'mon-retest', status: 'partial', exercises, ...day } } }, RETEST_MON, armedBm());
+    assert(/hang tests are off/.test(tweakNote), tweakNote);
+    return /boulder test/.test(tweakNote);
+  };
+  const pullup = [{}, { kg: 32 }], boulder = [{}, {}, { reps: 1 }];
+  assertEq([speaks([]), speaks(pullup), speaks(pullup, pain(2))], [true, true, true]);
+  assertEq([speaks(pullup, pain(4)), speaks(boulder), speaks(boulder, pain(4)), speaks(pullup, { status: 'completed' })], [false, false, false, false], 'off, or done');
+});
+
 test('[IB-013] Profile suggests no working pull-up load on the day the pull-up is tested', () => {
   const suggests = (iso, days) => {
     let text;

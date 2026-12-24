@@ -79,7 +79,8 @@ function testResults(session, date) {
 
 function retestBenchmarkBtn(session, date, saved = false) {
   if (saved) {
-    return '<div class="muted" style="margin-top:6px;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>';
+    // As tall as the button it takes the place of, or the end of the page would move.
+    return '<div class="muted" style="padding:13px 0;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>';
   }
   const { kg, missing } = testResults(session, date);
   if (kg.maxHang20mm == null && kg.pullup1RM == null) return '';
@@ -514,10 +515,14 @@ function refresh(root, page, control, isOld = false) {
     // End an edit first, as renderToday does. What was being typed can change the page too.
     if (root.contains(document.activeElement)) document.activeElement.blur();
     if (isOld || isOutdated(page)) return renderToday(root);
-    const env = bannerEnv(page);
-    root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
-    wireTopBanners(root, env);
+    redrawBanners(root, page);
   });
+}
+
+function redrawBanners(root, page) {
+  const env = bannerEnv(page);
+  root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
+  wireTopBanners(root, env);
 }
 
 // Pain raises or clears a warning. It can also hold a load's step up (ADR-0014, IB-100), take a
@@ -1686,6 +1691,9 @@ function wire(root, date, session, ctx, readinessMult, page) {
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
     }, date, { cycleStart: !!session.cycleStart });
-    refreshRetestBenchmarkBox(true);
+    keepUnderThumb(root, '#retestBenchmarkBox', () => {
+      refreshRetestBenchmarkBox(true);
+      redrawBanners(root, page); // flat results raise a warning, and better ones take it away
+    });
   });
 }

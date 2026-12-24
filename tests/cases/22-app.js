@@ -847,6 +847,31 @@ test('[IB-144] a second message does not cover the first, and a screen reader he
   });
 });
 
+test('[IB-145] "Save as Benchmark" with flat results brings the warning at once, and nothing on the screen moves', async () => {
+  const prepare = () => Storage.setGlobalBenchmarks({ ...MAXES, history: [{ date: '2026-10-05', maxHang20mm: 20, pullup1RM: 30 }] });
+  await openApp({ at: '2027-01-04T19:00', prepare }, async it => { // the retest that ends Base
+    await it.drawn();
+    const box = () => it.$('#retestBenchmarkBox'), warning = () => it.$('[data-signal-banner="retestPlateau"]');
+    it.set('#ex-0-kg', '20');
+    it.set('#ex-1-kg', '30');
+    it.type('#sessionNotes', 'Tired');
+    it.doc.documentElement.style.overflowAnchor = 'none'; // Safari does not keep the place by itself
+    it.win.scrollTo(0, 99999); // the end of the page, where what is above moves if the page gets shorter
+    const { top } = box().getBoundingClientRect();
+    assert(top > 0 && top < 700 && !warning(), 'fixture');
+    it.$('[data-retest-benchmark]').click();
+    assert(/no improvement/.test(warning()?.textContent) && /Benchmarks updated/.test(box().textContent), it.text());
+    assert(Math.abs(box().getBoundingClientRect().top - top) <= 1, `the page moved by ${box().getBoundingClientRect().top - top}`);
+    assertEq(it.$('#sessionNotes').value, 'Tired');
+    warning().querySelector('[data-guide]').click();
+    assert(it.$('[data-guide-screen]'), 'its button works');
+    it.$('[data-guide-screen] [data-close]').click();
+    it.set('#ex-0-kg', '21');
+    it.$('[data-retest-benchmark]').click();
+    assertEq(warning(), null, 'corrected to a better result');
+  });
+});
+
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();

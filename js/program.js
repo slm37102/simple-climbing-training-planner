@@ -1355,7 +1355,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
 // only for this pass, because a deload or a Lighter day may have cut the same session.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-function applyTweakReturn(session, logged) {
+function applyTweakReturn(session, { logged, sore, completed }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
@@ -1377,8 +1377,11 @@ function applyTweakReturn(session, logged) {
   if (has('hangboard')) {
     tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
+    // The boulder test is off with pain, and done with a result or a day marked as completed.
+    const isBoulderToCome = !sore && !completed
+      && exercises.some((ex, i) => ex.kind === 'test' && !ex.edgeTest && !liftOf(ex) && !actualHasResult(logged?.[i]?.actual));
     tweakNote = 'Finger-tweak return — hang tests are off.'
-      + (session.sessionId === 'mon-retest' ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
+      + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
   }
@@ -1514,7 +1517,7 @@ const PRESCRIPTION_PASSES = [
     // would hand Saturday back its full volume for being injured.
     name: 'tweak-return-guard',
     when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
-    apply: (s, env) => applyTweakReturn(s, env.overrides.logged)
+    apply: (s, env) => applyTweakReturn(s, env.overrides)
   },
   {
     // ADR-0025: pain on a test page that has to stay. After the return, whose reason for
@@ -1788,7 +1791,7 @@ export const Program = {
         const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
         if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
           let retest = buildPostGoalRetestSession();
-          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides.logged);
+          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
           if (overrides?.sore) retest = applySoreDay(retest, overrides);
           return finishSession(retest, null);
         }
