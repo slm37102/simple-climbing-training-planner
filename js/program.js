@@ -16,7 +16,10 @@ import {
   buildSat6060Threshold, buildSatMain, buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY,
   PRE_GOAL_REST_DAY, LAST_REST_DAY, GOAL_DAY, LAST_LIGHT_DAY
 } from './sessions.js';
-import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applySoreDay, hadPainLately, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
+import {
+  wasLightDay, sorenessOn, cycleTestFor, retestOff, isLightRetestMonday, applyRetested,
+  applySoreDay, hadPainLately, applyTweakReturn, PRESCRIPTION_PASSES, finishSession
+} from './session-rules.js';
 
 export const Program = {
   ...Cycle,
@@ -146,7 +149,7 @@ export const Program = {
     let session;
     if (slot === 'mon-main') {
       if (retest) session = applyRetested(buildRetestSession(), overrides ?? {});
-      else session = buildMonHangboard(phase, focus);
+      else session = buildMonHangboard(isLightRetestMonday(ctx, overrides) ? 'base' : phase, focus);
     } else if (slot === 'thu-main') {
       const climbing = buildThuMain(phase, styleFlavor, weeksLeft, ctx.peakType);
       session = withThursdayHang(climbing === TECHNIQUE_THURSDAY && wasProjecting(overrides) ? PROJECTING_THURSDAY : climbing, env);
