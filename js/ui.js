@@ -62,7 +62,10 @@ export function checkBodyweight(kg) {
 }
 
 // Loads are weight added to the body, so one below zero is help.
-export const addedKg = kg => (kg < 0 ? `${kg} kg (assisted)` : `+${kg} kg`);
+export const kgText = kg => (kg < 0 ? `${-kg} kg of assistance` : `${kg} kg`);
+export const addedKg = kg => (kg < 0 ? '' : '+') + kgText(kg);
+export const addedKgRange = ([low, high]) => (high <= 0 ? `${-high}–${kgText(low)}`
+  : low < 0 ? `${kgText(low)} to ${addedKg(high)}` : `+${low}–${kgText(high)}`);
 
 // Escapes & < > " — enough for text nodes and DOUBLE-quoted attributes, which
 // is every interpolation site in this app. It deliberately does NOT escape `'`,

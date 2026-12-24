@@ -19,6 +19,7 @@ import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
 import { openOnboarding } from '../../js/views/onboarding.js';
+import { addedKg } from '../../js/ui.js';
 
 // ─── IB-060: the new-plan wizard (onboarding.js) was the one view with zero
 // coverage — every other view is mounted somewhere in the suite. These smoke
@@ -245,7 +246,7 @@ function onReview({ today = '2026-05-01', startDate = '2026-05-04', peakType = '
 
 test('[IB-099] the review page shows the loads Today will suggest, not a share of the added weight', () => {
   for (const [benchmarks, loads] of [
-    [{ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 }, ['-4 kg (assisted)', '+1 kg']],
+    [{ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 }, ['4 kg of assistance', '+1 kg']],
     [{ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }, ['+4.5 kg', '+8.5 kg']]
   ]) onReview({ benchmarks }, r => {
     assertEq(r.loads, loads);
@@ -257,7 +258,7 @@ test('[IB-099] the review page shows the loads Today will suggest, not a share o
         if (kg != null) return kg;
       }
     };
-    assertEq([parseFloat(loads[0]), parseFloat(loads[1])], [first('hangboard'), first('pullup')], 'the same numbers the new plan opens with');
+    assertEq(loads, [first('hangboard'), first('pullup')].map(addedKg), 'the same numbers the new plan opens with');
   });
 });
 
@@ -311,7 +312,7 @@ test('[IB-099] a plan that is already under way when it is made: the review page
   // The maxes typed here count, not the stored ones. A finger-tweak return that is running does too.
   review('2026-06-24', { end: '2026-07-30', typed: { hangAddKg: 30, pullMaxKg: 40 } });
   const back = { armedAt: '2026-06-20', ceilingPct: 0.7, lastRampIso: '2026-06-20', redFlagsAckAt: '2026-06-20' };
-  assertEq(review('2026-06-24', { end: '2026-07-30', stored: { ...maxes, fingerTweak: back } })[0], '-14 kg (assisted)', 'the cap');
+  assertEq(review('2026-06-24', { end: '2026-07-30', stored: { ...maxes, fingerTweak: back } })[0], '14 kg of assistance', 'the cap');
 });
 
 test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
@@ -334,7 +335,7 @@ test('[IB-099] Profile writes a suggested load below zero as help, too', () => {
       Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
       Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 0, pullup1RM: 5, history: [{ date: '2026-05-04', maxHang20mm: 0, pullup1RM: 5 }] });
       renderProfile(root);
-      assertEq(root.querySelector('.callout .v').textContent, '-11 kg (assisted)');
+      assertEq(root.querySelector('.callout .v').textContent, '11 kg of assistance');
     } finally { root.remove(); }
   });
 });

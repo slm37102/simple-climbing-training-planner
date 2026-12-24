@@ -6,7 +6,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { TweakReturn, withEveryPain } from '../tweak-return.js';
 import { today } from '../dates.js';
-import { flash, openScreen, screenHtml } from '../ui.js';
+import { flash, openScreen, screenHtml, kgText } from '../ui.js';
 import { RED_FLAGS, guideButton } from './guides.js';
 
 const guideLink = () => guideButton('finger-tweak', 'Read the guide', 'text-link');
@@ -18,7 +18,7 @@ function prettyDate(iso) {
   return `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
 }
 const pctText = pct => `${Math.round(pct * 100)}%`;
-export const capText = kg => kg < 0 ? `at least ${-kg} kg of assistance` : `up to ${kg} kg added`;
+export const capText = kg => (kg < 0 ? `at least ${kgText(kg)}` : `up to ${kgText(kg)} added`);
 
 const save = fingerTweak => Storage.setGlobalBenchmarks({ fingerTweak });
 

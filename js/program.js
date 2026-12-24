@@ -181,7 +181,7 @@ const BASE_REPEATERS = {
 };
 const BASE_MAX_INTRO = {
   name: 'Max hangs (intro)',
-  hang: '10s weighted, 20mm edge',
+  hang: '10s, 20mm edge',
   rest: '3 min',
   sets: '3 hangs × 2 sets in all — low-end load, crisp form',
   prescribedSets: 2, prescribedReps: 3,
@@ -195,7 +195,7 @@ const BASE_MAX_INTRO = {
 const HANGBOARD = {
   build: {
     name: 'Max-Weight 10s',
-    hang: '10s weighted, 20mm edge',
+    hang: '10s, 20mm edge',
     rest: '3 min',
     sets: '4 hangs × 2 sets in all — leave 1–2s in reserve',
     betweenSets: BETWEEN_SETS,
@@ -207,7 +207,7 @@ const HANGBOARD = {
   },
   peak: {
     name: '7-53 protocol',
-    hang: '7s weighted, 20mm edge',
+    hang: '7s, 20mm edge',
     rest: '53s within set, 3 min between sets',
     sets: '3 hangs × 3–4 sets in all',
     prescribedSets: 3, prescribedReps: 3,
@@ -222,7 +222,7 @@ const HANGBOARD = {
   // (cutting intensity 30–60% costs 20–30% performance — verified taper research).
   taper: {
     name: 'Near-max hangs (taper touch)',
-    hang: '10s weighted, 20mm edge',
+    hang: '10s, 20mm edge',
     rest: '3 min',
     sets: '2–3 hangs × 1 set in all — short & crisp, stop fresh',
     prescribedSets: 1, prescribedReps: 3,
