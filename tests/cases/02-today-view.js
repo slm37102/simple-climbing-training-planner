@@ -128,6 +128,8 @@ test('[IB-041][IB-102] Today: why a load is suggested opens on a tap in its card
       assert(seen() && card.open, 'a tap shows the reasons and leaves the card open');
       // Its steps, not just a label: the readiness step is there because the fixture checks in Lighter.
       assert(/readiness ×/.test(lines.textContent), lines.textContent);
+      // IB-039: the pull-up percentages come from general strength training, the hang ones don't.
+      assertEq(/rule of thumb\. If it feels wrong, trust your effort score/.test(lines.textContent), /pull-up/i.test(card.querySelector('.acc-title').textContent), card.querySelector('.acc-title').textContent);
     }
     assert(root.querySelectorAll('[data-load-reason]').length >= 2, 'fixture: hangs and pull-ups');
     assert(!root.querySelector('.info-badge'), 'nothing is left that only a mouse can open');
