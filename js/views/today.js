@@ -168,7 +168,7 @@ function cycleCompleteHtml(plan) {
   const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
   const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
 
-  return `<div class="card" data-cycle-complete="${planId}" style="text-align:center;padding:24px 16px">
+  return `<div class="card" data-cycle-complete="${esc(planId)}" style="text-align:center;padding:24px 16px">
     <div style="font-size:2rem;margin-bottom:8px">🎉</div>
     <h2 style="margin:0 0 4px">Cycle Complete!</h2>
     <p class="muted" style="margin:0 0 8px">${weeks} weeks done. Here's how you got on:</p>
@@ -237,7 +237,7 @@ function headerHtml(date, ctx, session) {
   // ctx.flavor (e.g. the post-goal retest card, which carries no session flavor).
   // Comp day names none: the plan can't know which kind of comp it is.
   const dayFlavor = ctx.slot === 'goal' ? null : session?.styleFlavor ?? ctx.flavor;
-  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'hybrid' ? 'hybrid' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${dayFlavor}</span>` : '';
+  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'hybrid' ? 'hybrid' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${esc(dayFlavor)}</span>` : '';
   return `<div>
     <div class="eyebrow">
       <span>${prettyDate(date)}</span>
@@ -707,7 +707,7 @@ export function renderToday(root) {
   let planSwitcherHtml = '';
   if (allPlans.length >= 2) {
     const tabs = allPlans.map(p =>
-      `<button class="plan-tab ${p.id === activePlan.id ? 'active' : ''}" data-plan-id="${p.id}" style="--plan-color:${safeColor(p.color)}">
+      `<button class="plan-tab ${p.id === activePlan.id ? 'active' : ''}" data-plan-id="${esc(p.id)}" style="--plan-color:${safeColor(p.color)}">
         ${esc(p.name)}
       </button>`
     ).join('');

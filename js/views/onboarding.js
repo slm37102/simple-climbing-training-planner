@@ -187,7 +187,7 @@ export function openOnboarding({ onDone } = {}) {
       <div><div style="font:600 13px 'Archivo'">${label}</div><div style="font:400 10px 'Archivo';color:var(--muted)">${sub}</div></div>
       <div class="stepper" style="width:auto">
         <button type="button" data-max-step="-" data-field="${field}" data-step-amount="${step}">−</button>
-        <input type="number" data-max-input="${field}" aria-label="${label}" value="${state.draft[field]}" step="${step}" style="width:56px">
+        <input type="number" data-max-input="${field}" aria-label="${label}" value="${escHtml(state.draft[field])}" step="${step}" style="width:56px">
         <button type="button" data-max-step="+" data-field="${field}" data-step-amount="${step}">＋</button>
       </div>
     </div>`;

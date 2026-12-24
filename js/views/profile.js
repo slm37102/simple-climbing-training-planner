@@ -95,14 +95,14 @@ export function renderProfile(root) {
     if (!benchEditing) {
       return `<div class="bench-row">
         <div><div class="b-name">${name}</div><div class="b-unit">${unitLabel}</div></div>
-        <div class="b-val">${v ?? '—'}<small> kg</small></div>
+        <div class="b-val">${escHtml(v ?? '—')}<small> kg</small></div>
       </div>`;
     }
     return `<div class="bench-row">
       <div><div class="b-name">${name}</div><div class="b-unit">${unitLabel}</div></div>
       <div class="stepper" style="width:auto">
         <button type="button" data-bench-step="-" data-bench-field="${field}" data-step-amount="${step}">−</button>
-        <input type="number" data-bench-input="${field}" aria-label="${name}" value="${v ?? ''}" step="${step}" style="width:56px">
+        <input type="number" data-bench-input="${field}" aria-label="${name}" value="${escHtml(v)}" step="${step}" style="width:56px">
         <button type="button" data-bench-step="+" data-bench-field="${field}" data-step-amount="${step}">＋</button>
       </div>
     </div>`;
@@ -181,23 +181,23 @@ export function renderProfile(root) {
       const isActive = plan.id === activePlanId;
       const daysLogged = Object.values(plan.days || {}).filter(day => !isAnswerOnly(day)).length;
       const pct = planProgressPct(plan);
-      return `<div class="plan-card ${isActive ? 'active-plan' : ''} ${plan.archived ? 'archived-plan' : ''}" data-plan-open="${plan.id}">
+      return `<div class="plan-card ${isActive ? 'active-plan' : ''} ${plan.archived ? 'archived-plan' : ''}" data-plan-open="${escHtml(plan.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <div style="min-width:0">
             <div class="pl-name"><span class="plan-dot" style="background:${safeColor(plan.color)}"></span> ${escHtml(plan.name)}</div>
-            <div class="pl-sub">${planDateRange(plan)} · ${plan.focus} · ${daysLogged} day${daysLogged !== 1 ? 's' : ''} logged</div>
+            <div class="pl-sub">${planDateRange(plan)} · ${escHtml(plan.focus)} · ${daysLogged} day${daysLogged !== 1 ? 's' : ''} logged</div>
           </div>
           ${isActive ? '<span class="active-chip">Active</span>' : ''}
         </div>
         <div class="pl-track"><div class="pl-bar" style="width:${pct}%;background:${safeColor(plan.color)}"></div></div>
         <div class="row" style="margin-top:10px;gap:6px">
-          ${!isActive ? `<button class="mini-btn ghost-mini" data-action="set-active" data-pid="${plan.id}">Set active</button>` : ''}
-          <button class="mini-btn ghost-mini" data-action="edit" data-pid="${plan.id}">Edit</button>
-          <button class="mini-btn ghost-mini" data-action="duplicate" data-pid="${plan.id}">Duplicate</button>
+          ${!isActive ? `<button class="mini-btn ghost-mini" data-action="set-active" data-pid="${escHtml(plan.id)}">Set active</button>` : ''}
+          <button class="mini-btn ghost-mini" data-action="edit" data-pid="${escHtml(plan.id)}">Edit</button>
+          <button class="mini-btn ghost-mini" data-action="duplicate" data-pid="${escHtml(plan.id)}">Duplicate</button>
           ${plan.archived
-            ? `<button class="mini-btn ghost-mini" data-action="unarchive" data-pid="${plan.id}">Unarchive</button>`
-            : canArchive ? `<button class="mini-btn ghost-mini" data-action="archive" data-pid="${plan.id}">Archive</button>` : ''}
-          ${canDelete ? `<button class="mini-btn ghost-mini" style="color:var(--bad)" data-action="delete" data-pid="${plan.id}">Delete</button>` : ''}
+            ? `<button class="mini-btn ghost-mini" data-action="unarchive" data-pid="${escHtml(plan.id)}">Unarchive</button>`
+            : canArchive ? `<button class="mini-btn ghost-mini" data-action="archive" data-pid="${escHtml(plan.id)}">Archive</button>` : ''}
+          ${canDelete ? `<button class="mini-btn ghost-mini" style="color:var(--bad)" data-action="delete" data-pid="${escHtml(plan.id)}">Delete</button>` : ''}
         </div>
       </div>`;
     }).join('');

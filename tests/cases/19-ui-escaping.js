@@ -10,6 +10,8 @@ import { escHtml, safeColor } from '../../js/ui.js';
 import { renderProfile } from '../../js/views/profile.js';
 import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog } from '../../js/views/log.js';
+import { renderCalendar } from '../../js/views/calendar.js';
+import { openOnboarding } from '../../js/views/onboarding.js';
 
 // ─── IB-068: escHtml contract ─────────────────────────────────────────────
 
@@ -144,5 +146,43 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
     const why = root.querySelector('[data-load-reason]');
     assert(why.textContent.includes(date), why.textContent);
     assert(!root.querySelector('img'), 'no element came out of it');
+  } finally { root.remove(); }
+});
+
+test('[IB-146] what a backup or another device brings is text on every page, whatever is in it', () => {
+  const bad = '"><img src=x>', date = '2026-05-18';
+  const root = document.body.appendChild(document.createElement('div'));
+  const pages = { renderToday, 'Today after the plan': at => { setSelectedDate('2026-08-03'); renderToday(at); }, renderCalendar, renderLog, renderProfile };
+  const looksRight = (what, change) => assert(root.textContent.trim() && !document.querySelector('img'), `${what}: an element came out of ${change}`);
+  try {
+    for (const change of [
+      state => { const [[id, plan]] = Object.entries(state.plans); state.plans = { [id + bad]: { ...plan, id: id + bad }, other: { ...plan, id: 'other' } }; state.activePlanId = id + bad; },
+      state => { Object.values(state.plans)[0].focus = bad; Object.values(state.plans)[0].settings.focus = bad; },
+      state => { Object.values(state.plans)[0].days[date].phase = bad; },
+      state => { const { days } = Object.values(state.plans)[0]; days[date + bad] = days[date]; },
+      state => { Object.assign(state.globalBenchmarks, { bodyweight: bad, maxHang20mm: bad, pullup1RM: bad }); }
+    ]) {
+      resetStorage();
+      Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+      Storage.setDay(date, { sessionId: 'mon-hangboard-base', status: 'completed', phase: 'base', exercises: [] });
+      const state = JSON.parse(Storage.exportJson());
+      change(state);
+      Storage.importJson(JSON.stringify(state));
+      setSelectedDate(date);
+      for (const [name, draw] of Object.entries(pages)) {
+        root.innerHTML = '';
+        draw(root);
+        looksRight(name, change);
+      }
+      root.querySelector('[data-bench-toggle]').click();
+      root.querySelector('[data-action="edit"]').click();
+      looksRight('the forms in Profile', change);
+      openOnboarding();
+      for (const step of ['choice', 'maxes', 'schedule', 'name']) {
+        document.querySelector('[data-ob="next"]').click();
+        looksRight(`the new-plan wizard, ${step}`, change);
+      }
+      document.querySelector('[data-ob="cancel"]').click();
+    }
   } finally { root.remove(); }
 });

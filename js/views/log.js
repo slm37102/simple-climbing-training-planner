@@ -216,9 +216,9 @@ export function renderLog(root) {
                       : '';
 
       // Collapsed one-liner header (always shown)
-      const header = `<button type="button" class="log-row-header" data-log-toggle="${key}" aria-expanded="${isExpanded}">
+      const header = `<button type="button" class="log-row-header" data-log-toggle="${esc(key)}" aria-expanded="${isExpanded}">
         <b style="flex-shrink:0">${esc(fmtDateHuman(date))}</b>
-        ${phase ? `<span class="badge ${phase}" style="flex-shrink:0">${esc(phase)}</span>` : ''}
+        ${phase ? `<span class="badge ${esc(phase)}" style="flex-shrink:0">${esc(phase)}</span>` : ''}
         ${e.isDeload ? `<span class="badge deload" style="flex-shrink:0">Deload</span>` : ''}
         ${statusDot ? `<span style="flex-shrink:0">${statusDot}</span>` : ''}
         <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${metric || esc(e.label || e.sessionId || '')}</span>
