@@ -104,6 +104,7 @@ export const Sync = {
       );
       if (!ok) { await this._auth.signOut(auth); return; }
       Storage.clearLocal();
+      onRemoteCb();
     }
     localStorage.setItem(LAST_UID_KEY, u.uid);
     if (!Storage.localOnly()) this._follow();

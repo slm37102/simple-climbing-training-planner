@@ -1,6 +1,7 @@
 // Entry point: registers SW, wires nav, mounts views, gates on auth.
 import { Storage } from './storage.js';
 import { Sync } from './sync.js';
+import { today } from './dates.js';
 import { renderToday } from './views/today.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderLog } from './views/log.js';
@@ -17,6 +18,7 @@ const views = {
 };
 
 const TAB_FOR = { calendar: 'cycle', settings: 'profile', plans: 'profile' };
+const currentView = () => (location.hash || '#today').slice(1);
 
 // Views take just (root) and import their own domain modules — the old `ctx`
 // bundle was a seam with zero receivers (no view ever read it, no test ever
@@ -35,10 +37,28 @@ function navigate(name) {
 // form is open, because typed text is only saved when the field is left: then it waits for that.
 let redrawDue = false;
 function redraw() {
-  const name = (location.hash || '#today').slice(1);
+  const name = currentView();
   const typing = document.activeElement?.matches('#view input:not([type="checkbox"]), #view textarea, #view select');
   redrawDue = typing || ((TAB_FOR[name] || name) === 'profile' && profileInUse());
   if (!redrawDue) navigate(name);
+}
+
+// What is being typed is only saved when the field is left.
+const leaveField = () => document.activeElement?.blur();
+
+// A phone keeps this page open for days. It would still say "Today", and log Saturday's session over
+// Thursday's. So the app starts over when it is opened again on another day. Not before 4 a.m.,
+// because a session that runs past midnight belongs to the evening it began on.
+let openedOn = today();
+function onOpened() {
+  if (document.hidden) { leaveField(); return; } // from now on the phone may stop the app
+  if (today() === openedOn || new Date().getHours() < 4) return;
+  openedOn = today();
+  sessionStorage.removeItem('todaySelectedDate');
+  leaveField();
+  redraw();
+  // The browser looks for a new version only when the app starts.
+  navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(console.warn);
 }
 
 function init() {
@@ -48,8 +68,13 @@ function init() {
   );
   // Later, so the tap that ended the typing still finds its button.
   document.getElementById('view').addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
-  window.addEventListener('hashchange', () => navigate((location.hash || '#today').slice(1)));
+  window.addEventListener('hashchange', () => navigate(currentView()));
+  // Before Sync.init, so that what leaving the field saves is uploaded before the phone sleeps.
+  document.addEventListener('visibilitychange', onOpened);
+  window.addEventListener('focus', onOpened); // a laptop that woke up with the page in view
 
+  // The page comes first: with a weak signal, Google's library can take half a minute.
+  navigate(currentView());
   // Auth gate: show if first run and sync available
   Sync.init({
     onStatus: s => {
@@ -61,7 +86,6 @@ function init() {
     onRemoteUpdate: redraw
   }).then(({ needsAuthGate }) => {
     if (needsAuthGate) showAuthGate();
-    else navigate((location.hash || '#today').slice(1));
   });
 
   if ('serviceWorker' in navigator) {
@@ -75,6 +99,7 @@ function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshing) return;
       refreshing = true;
+      leaveField();
       location.reload();
     });
   }

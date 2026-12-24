@@ -1,5 +1,5 @@
-// Service worker: cache-first shell, network-first for index.html, bypass Firestore/Auth.
-const CACHE = 'climb-planner-d1cd74e59d1c';
+// Service worker: the app's files come from the cache, Firestore and Auth from the network.
+const CACHE = 'climb-planner-61cf66ed7fac';
 const SHELL = [
   './',
   './index.html',
@@ -36,7 +36,10 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // `reload`, because the browser's own cache may still have the files of the last version (Firebase
+  // Hosting lets it keep them for an hour), and with files of two versions the app may not start.
+  const files = SHELL.map(url => new Request(url, { cache: 'reload' }));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(files)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -52,24 +55,13 @@ self.addEventListener('fetch', e => {
   if (/firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|googleapis\.com\/identitytoolkit|gstatic\.com|googleapis\.com\/oauth2/.test(url.href)) {
     return; // default network handling
   }
-  if (e.request.mode === 'navigate' || e.request.destination === 'document') {
-    e.respondWith(
-      fetch(e.request).then(r => {
-        // P1: only cache a valid, same-origin, non-redirected response to avoid poisoning
-        // the offline shell with error pages, captive-portal redirects, or 5xx responses.
-        if (r.ok && r.type === 'basic' && !r.redirected) {
-          caches.open(CACHE).then(c => c.put(e.request, r.clone()));
-        }
-        return r;
-      }).catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-  e.respondWith(caches.match(e.request).then(c => {
-    if (c) return c;
-    return fetch(e.request).then(r => {
-      if (r.ok && r.type === 'basic') caches.open(CACHE).then(cache => cache.put(e.request, r.clone()));
-      return r;
-    });
+  // The page itself comes from the cache too. Asking the network for it first left the screen empty
+  // in a gym with a weak signal. A new version arrives as a new sw.js, and then js/app.js reloads.
+  const page = e.request.mode === 'navigate';
+  e.respondWith(caches.open(CACHE).then(async cache => {
+    const file = await cache.match(e.request, { ignoreSearch: page });
+    if (file) return file;
+    try { return await fetch(e.request); }
+    catch (err) { return (page && await cache.match('./index.html')) || Promise.reject(err); }
   }));
 });

@@ -60,7 +60,7 @@ The load-bearing rules of this repo's training logic, storage layer, and change-
 ### When you add a field or file
 
 - New `settings` field → add to `defaultSettings()` AND rely on `migrate()`'s shallow-merge to backfill loaded state (keep the existing pattern — `peakType` shipped this way with no schema bump).
-- **`sw.js` is derived, not hand-maintained: run `node tools/generate-sw.mjs` after changing anything under `js/`** (and after a `SCHEMA_VERSION` bump in `js/storage.js`). It regenerates the `SHELL` array from the files on disk — a new/renamed `js/` file is picked up automatically — and sets the `CACHE` key to a content hash of the shell assets, so PWA clients fetch the new payload whenever it changes. There is no `--bump`: the key is derived, not counted (IB-055), which makes regeneration idempotent (re-running with no source change is a no-op) and collision-free (two branches editing different files get different keys, never a silently-colliding version).
+- **`sw.js` is derived, not hand-maintained: run `node tools/generate-sw.mjs` after changing anything under `js/`** (and after a `SCHEMA_VERSION` bump in `js/storage.js`). It regenerates the `SHELL` array from the files on disk — a new/renamed `js/` file is picked up automatically, and a file that is not in `SHELL` is not there offline — and sets the `CACHE` key to a content hash of the shell assets, so PWA clients fetch the new payload whenever it changes. There is no `--bump`: the key is derived, not counted (IB-055), which makes regeneration idempotent (re-running with no source change is a no-op) and collision-free (two branches editing different files get different keys, never a silently-colliding version).
 
 ## Common entry points for changes
 
