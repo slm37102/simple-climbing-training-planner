@@ -437,9 +437,9 @@ function wirePainRow(root, save) {
   });
 }
 
-// A day's check-in with a pain answer changed. The rest of that answer is as the page shows it, and
-// that can be from another plan.
-const withPain = (day, date, patch) => ({ ...day.readiness, pain: { ...planToRead(Storage.getPlan(planId))?.days[date]?.readiness?.pain, ...patch } });
+// A day's check-in with a pain answer changed. The page can show the pain of another plan as well.
+// That stays where it was entered (withEveryPain).
+const withPain = (day, patch) => ({ ...day.readiness, pain: { ...day.readiness?.pain, ...patch } });
 
 // The check-in of a page without a session to log: a rest day, or one outside the cycle.
 function wirePainOnly(root, env) {
@@ -447,7 +447,7 @@ function wirePainOnly(root, env) {
   wirePainRow(root, (patch, control) => {
     if (movedToNewDay()) return;
     const day = getDay(env.date) || {};
-    setDay(env.date, { readiness: withPain(day, env.date, patch) }, { ...env.painOnly, ...day });
+    setDay(env.date, { readiness: withPain(day, patch) }, { ...env.painOnly, ...day });
     afterPainCheckIn(root, env, control);
   });
 }
@@ -1459,7 +1459,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // ===== Pain check-in (ADR-0014, distinct from generic soreness) =====
   function persistPain(patch, control) {
     if (movedToNewDay()) return;
-    persist({ readiness: withPain(saved(), date, patch) });
+    persist({ readiness: withPain(saved(), patch) });
     afterPainCheckIn(root, page, control);
   }
   wirePainRow(root, persistPain);

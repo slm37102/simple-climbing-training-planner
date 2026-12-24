@@ -70,11 +70,11 @@ export function renderLog(root) {
   // accepted light day can have changed it since its name was stored. A trained one from before names
   // were stored gets it from the plan, if that still has the same session there, or else goes by its
   // exercises.
-  function nameOf({ date, entry, plan }) {
+  function nameOf({ date, entry, withPain }) {
     const trained = wasTrained(entry);
     if (trained && entry.label) return entry.label;
     const checkIn = Program.readinessGateLabel(Loads.computeReadinessMultiplier(entry.readiness).key);
-    const { sessionId, label } = Program.build(plan, date, Storage.get().benchmarks, { label: checkIn, acceptRestSwap: entry.acceptedReadinessSwap === true }, today());
+    const { sessionId, label } = Program.build(withPain, date, Storage.get().benchmarks, { label: checkIn, acceptRestSwap: entry.acceptedReadinessSwap === true }, today());
     if (entry.sessionId === sessionId || (trained ? !entry.sessionId : sessionId !== 'out-of-cycle')) return label;
     return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId || label;
   }
@@ -200,8 +200,9 @@ export function renderLog(root) {
     const plans = getFilteredPlans();
     let allDays = [];
     for (const plan of plans) {
+      const withPain = planToRead(plan);
       for (const [date, entry] of Storage.listDays(plan.id)) {
-        if (!isAnswerOnly(entry)) allDays.push({ date, entry, plan });
+        if (!isAnswerOnly(entry)) allDays.push({ date, entry, plan, withPain });
       }
     }
     allDays.sort((a, b) => b.date.localeCompare(a.date));

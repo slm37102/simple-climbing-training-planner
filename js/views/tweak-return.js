@@ -41,7 +41,7 @@ function rampInputs(date) {
   const running = plans.filter(p => !p.archived)
     .map(p => Program.resolveForSettings(p.settings, date)).filter(ctx => ctx && !ctx.outOfCycle);
   return {
-    days: plans.flatMap(p => Storage.listDays(p.id)),
+    days: daysOf(planToRead()),
     asOfIso: date,
     exitPct: Math.max(...(running.length ? running : [null]).map(ctx => Program.tweakExitPct(ctx)))
   };

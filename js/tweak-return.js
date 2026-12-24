@@ -20,6 +20,7 @@
 // import program.js: program.js imports it.
 import { addDays, today } from './dates.js';
 import { painCheckInSignal } from './monitoring.js';
+import { dateOf } from './storage.js';
 
 // APP CONVENTION, UNVALIDATED (KG-C7 posture): +1 percentage point of TOTAL load, at
 // most weekly. No finger-specific reload rate exists; return-from-tweak.md §3 only
@@ -61,17 +62,20 @@ export function checkIn(day) {
   return pain?.value != null ? 'clear' : null;
 }
 
-// The plan with the pain check-ins of every plan in its days, because it is the same finger. Its own
-// answer for a day comes first, then one with pain. To read from only: what is saved goes to one plan.
+// The plan with the pain of every plan in its days, because it is the same finger. A day has one pain
+// row for all of them, and what was entered last counts: the number and the tick each go by their own
+// date. To read from only, because what is saved goes to one plan.
 // isElsewhere: this plan has no entry of its own for the day, so its log doesn't go back that far.
 export function withEveryPain(plan, plans) {
-  const days = { ...plan.days };
-  for (const other of plans.filter(({ id }) => id !== plan.id)) {
-    for (const [iso, day] of Object.entries(other.days || {})) {
-      if (checkIn(plan.days?.[iso]) || !checkIn(day) || (checkIn(days[iso]) && checkIn(day) === 'clear')) continue;
-      const own = days[iso] ?? { isElsewhere: true };
-      days[iso] = { ...own, readiness: { ...own.readiness, pain: day.readiness.pain } };
-    }
+  const days = { ...plan.days }, others = plans.filter(({ id }) => id !== plan.id);
+  const isos = others.flatMap(({ days }) => Object.keys(days || {}).filter(iso => days[iso]?.readiness?.pain));
+  for (const iso of new Set(isos)) {
+    const own = days[iso] ?? { isElsewhere: true };
+    const answers = [own, ...others.map(({ days }) => days?.[iso])].filter(day => day?.readiness?.pain);
+    const enteredAt = (day, key) => dateOf(day, `readiness/pain/${key}`, day.readiness.pain[key]);
+    const last = key => answers.reduce((a, b) => (enteredAt(b, key) > enteredAt(a, key) ? b : a)).readiness.pain[key];
+    const keys = Object.keys(Object.assign({}, ...answers.map(day => day.readiness.pain)));
+    days[iso] = { ...own, readiness: { ...own.readiness, pain: Object.fromEntries(keys.map(key => [key, last(key)])) } };
   }
   return { ...plan, days };
 }
@@ -81,7 +85,7 @@ export function withEveryPain(plan, plans) {
 //   'held'     — pain since the last step pushed the next one out to a week after it
 //   'log-pain' — nothing but a clear check-in today
 // nextPct is where that step takes the ceiling, or null if it ends the return.
-// days: Storage.listDays()-shaped entries. Pass every plan's: it is the same finger.
+// days: Storage.listDays()-shaped entries, with the pain of every plan: it is the same finger.
 export function progress(state, { days, asOfIso, exitPct }) {
   const since = state.lastRampIso || state.armedAt;
   let flareIso = null;
