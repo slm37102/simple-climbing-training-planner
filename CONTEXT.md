@@ -43,7 +43,7 @@ The **first Monday of a cycle**, which tests the max hang and the 1RM weighted p
 
 ## Finger-tweak return
 
-A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus, max-hang tests and Thursday's hangs are switched off, and the sets that stay are left alone. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
+A **declared, pain-gated state** for a finger that is sore but not injured (`docs/adr/0017-finger-tweak-return-state.md`). The athlete starts it from the red-pain banner or by hand, after a **red-flag screen** that refuses to start it if anything points to an injury. While it runs, hangs are open-hand and capped by the tweak ceiling, campus, dynamic problems, max-hang tests and Thursday's hangs are switched off, and the sets that stay are left alone. It ends in two steps: **half-crimp comes back first**, under the same cap, and the rest after two hang Mondays in a row without pain. Red pain offers to start it again, once the cap has gone up. It belongs to the athlete, not to a plan, so it carries over into a new cycle.
 
 ## Open red flag
 
@@ -51,7 +51,7 @@ A sign of more than a tweak that was ticked on that screen, until the athlete ta
 
 ## Tweak ceiling
 
-The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. It ends at the top of the phase's hang band (in Base: of Build's; with several plans: the heaviest one's). It can only ever lower a suggested load.
+The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. Instead of the step that would reach the top of the phase's hang band (in Base: of Build's; with several plans: the heaviest one's), half-crimp comes back, and the ceiling stays where it is until the return ends. It can only ever lower a suggested load.
 
 ## Load percentage (hangboard / pull-up)
 
