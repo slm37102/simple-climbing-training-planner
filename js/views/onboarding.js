@@ -7,7 +7,7 @@
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
-import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, MIN_BODYWEIGHT, escHtml, addedKg } from '../ui.js';
+import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
@@ -133,7 +133,9 @@ export function openOnboarding({ onDone } = {}) {
   function maxesConfirmed() {
     let ok = true;
     const check = (key, isRight) => {
-      if (isRight(state.draft[key])) checkedMax[key] = state.draft[key];
+      const kg = state.draft[key], isNumber = Number.isFinite(kg);
+      if (!isNumber) flash('That is not a number. The one from before is back.');
+      if (isNumber && isRight(kg)) checkedMax[key] = kg;
       else { state.draft[key] = checkedMax[key]; ok = false; }
     };
     check('hangAddKg', kg => confirmBelowZero('maxHang20mm', checkedMax.hangAddKg, kg));
@@ -383,14 +385,12 @@ export function openOnboarding({ onDone } = {}) {
       const f = btn.dataset.field;
       const amount = parseFloat(btn.dataset.stepAmount);
       const dir = btn.dataset.maxStep === '+' ? 1 : -1;
-      const next = (Number(state.draft[f]) || 0) + dir * amount;
-      state.draft[f] = f === 'bodyKg' ? Math.max(MIN_BODYWEIGHT, next) : next;
+      state.draft[f] = (state.draft[f] ?? checkedMax[f]) + dir * amount;
       const inp = overlay.querySelector(`[data-max-input="${f}"]`);
       if (inp) inp.value = state.draft[f];
     }));
     overlay.querySelectorAll('[data-max-input]').forEach(inp => inp.addEventListener('change', () => {
-      const v = parseFloat(inp.value);
-      if (Number.isFinite(v)) state.draft[inp.dataset.maxInput] = v;
+      state.draft[inp.dataset.maxInput] = inp.value === '' ? null : Number(inp.value);
     }));
 
     // s3

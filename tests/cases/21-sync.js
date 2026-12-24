@@ -1159,7 +1159,7 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
       iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: oneOf([true, false, null]) }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) }); }
     ],
     state: [
-      () => { const key = oneOf(['bodyweight', 'maxHang20mm']); Storage.setGlobalBenchmarks({ ...Storage.get().benchmarks, [key]: now }); entries.set(key, now); },
+      () => { const key = oneOf(['bodyweight', 'maxHang20mm']); Storage.setGlobalBenchmarks({ ...Storage.get().globalBenchmarks, [key]: now }); entries.set(key, now); },
       () => { const key = oneOf(['cycleWeeks', 'gapAcknowledgedThrough']); Storage.setPlanSettings(Storage.activeId(), { [key]: now }); entries.set(key, now); },
       () => { const key = oneOf(['name', 'color']); Storage.updatePlan(Storage.activeId(), { name: Storage.getActivePlan().name, color: Storage.getActivePlan().color, [key]: now }); entries.set(key, now); }
     ]
