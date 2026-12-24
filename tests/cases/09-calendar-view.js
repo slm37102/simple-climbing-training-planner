@@ -213,6 +213,11 @@ test('[IB-091] Cycle: the grid runs from the first Monday to the comp, whatever 
       assert(/Wk 12 · 🏆 Comp/.test(root.querySelector('.detail-head').textContent));
     });
   }
+  // IB-177: a trip or a project has a goal day, and no comp.
+  for (const peakType of ['trip', 'project']) onCycleTab('2026-07-25', '2026-06-01', root => {
+    [...root.querySelectorAll('.cyc-cell')].at(-1).click();
+    assert(/Wk 12 · 🏆 Goal day/.test(root.querySelector('.detail-head').textContent), root.querySelector('.detail-head').textContent);
+  }, {}, { peakType });
 });
 
 test('[IB-091] Cycle: the last week runs on until the comp, and the day after it the cycle is complete', () => {

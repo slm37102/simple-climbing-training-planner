@@ -186,7 +186,7 @@ export function tweakCardHtml(model, painRow = '') {
     ${painRow}
     <p>Hangs are open-hand and capped at <b>${pctText(ceilingPct)} of your max</b>${
       kg == null ? '. Set your bodyweight and max hang in Profile to see that in kg' : ` (${capText(kg)})`
-    }. Campus, max-hang tests and Thursday's hangs are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}.` : ''}</p>
+    }. Campus, max-hang tests and Thursday's hangs are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}, which a new phase can change.` : ''}</p>
     <details class="muted" data-fold="tweak return">
       <summary>About these numbers</summary>
       The ${pctText(Program.TWEAK_START_PCT)} start and the one-point weekly step are this app's convention, not a tested

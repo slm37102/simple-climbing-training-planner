@@ -1187,7 +1187,7 @@ function weekNearMaxDays(env, satSession) {
 function applyDensityGuard(session) {
   if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(cutExerciseVolume) };
-  out.densityNote = 'Third hard finger day this week — volume cut, intensity held, so only Mon/Thu (72h apart) carry full-volume maximal work (ADR-0016).';
+  out.densityNote = 'The plan\'s third hard finger day this week — volume cut, intensity held, so only Mon/Thu (72h apart) carry full-volume maximal work (ADR-0016).';
   return out;
 }
 

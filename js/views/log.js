@@ -331,7 +331,7 @@ export function renderLog(root) {
       if (!canvas('chartRpe')) return; // another tab was opened before this frame
       const plans = getFilteredPlans();
       const hbSeries = [], puSeries = [], rpeSeries = [];
-      let inCycle = false, before = false; // is there anything to draw in the current cycle, and in earlier ones?
+      let inCycle = false, before = false, isAnyDone = false; // is there anything to draw in the current cycle, and in earlier ones? Was anything trained at all?
 
       // Range window: keep only the most recent N weeks (relative to each plan's current week).
       const rangeWeeks = chartRange === 'all' ? null : parseInt(chartRange, 10);
@@ -359,6 +359,7 @@ export function renderLog(root) {
           const isHere = !!ctx && !ctx.outOfCycle;
           const hasPoint = !!entry.exercises?.some(({ kind, actual }) => (/^(hangboard|pullup)$/.test(kind) && actual?.kg != null) || isEffort(actual?.rpe));
           if (isHere) inCycle = inCycle || hasPoint; else before = before || hasPoint;
+          isAnyDone = isAnyDone || isSessionDone(entry);
           if (!isHere) continue;
           const w = ctx.weekIdx;
           if (w < minWeek) continue;
@@ -395,6 +396,7 @@ export function renderLog(root) {
       if (allEmpty) {
         const note = inCycle && chartRange !== 'all' ? `No data in the last ${chartRange}. Try a wider range.`
           : before ? 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.'
+          : isAnyDone ? 'No loads or efforts logged yet. Enter kilos or RPE to see charts.'
           : 'No data logged yet. Complete sessions to see charts.';
         document.querySelectorAll('#logContent .card').forEach(c => { c.remove(); });
         document.getElementById('logContent').insertAdjacentHTML('beforeend',
