@@ -114,7 +114,7 @@ export function renderProfile(root) {
     const pills = choices.map(([val, label]) =>
       `<button type="button" class="pill ${current === val ? 'active' : ''}" data-${kind}-pill="${val}">${label}</button>`
     ).join('');
-    return `<div class="pill-group" data-${kind}-group>${pills}</div>`;
+    return `<div class="pill-group word-pills" data-${kind}-group>${pills}</div>`;
   }
   function styleBlockHtml() {
     const { dominantStyle: s, dominantAngle: a } = Storage.get().benchmarks;
@@ -486,7 +486,9 @@ export function renderProfile(root) {
     if (Storage.getPlan(editId)) {
       Storage.updatePlan(editId, changesSince(formOpened, details));
       Storage.setPlanSettings(editId, formSettings());
-      flash('Plan updated.');
+      const weeks = currentCycleWeeks();
+      if (document.getElementById('pf-cycleWeeks').value === String(weeks)) flash('Plan updated.');
+      else flash(`Plan updated. It is ${weeks} weeks long now: ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} are possible.`, 4000);
     } else flash('Not saved: this plan was deleted in the meantime.');
     planForm = null;
     render();

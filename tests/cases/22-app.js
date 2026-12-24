@@ -765,6 +765,88 @@ test('[IB-143] the page follows an entry made with "+" or typed, and quick taps 
   });
 });
 
+// How many pixels down the middle of an element does a finger reach it on? And from edge to edge?
+function reachOf(el) {
+  const { left, top, width, height } = el.getBoundingClientRect(), [x, y] = [left + width / 2, top + height / 2];
+  const isOn = (dx, dy) => el.contains(el.ownerDocument.elementFromPoint(x + dx, y + dy));
+  const span = at => { let from = 0, to = 0; while (isOn(...at(from - 1))) from--; while (isOn(...at(to + 1))) to++; return to - from + 1; };
+  return { wide: span(d => [d, 0]), high: span(d => [0, d]) };
+}
+
+test('[IB-144] a row of the Log reacts to a tap wherever it is touched, and "Cancel" is 44 pixels high to a finger', async () => {
+  const prepare = () => Storage.setDay('2026-12-07', { sessionNotes: 'Short on time', readiness: { pain: { value: 6 } } }, { status: 'partial' });
+  await openApp({ at: '2026-12-08T19:00', prepare }, async it => {
+    await it.drawn();
+    await it.tab('log');
+    const row = () => it.$('.log-row-header'), card = () => row().closest('.card').getBoundingClientRect(), isOpen = () => row().getAttribute('aria-expanded') === 'true';
+    const { wide, high } = reachOf(row());
+    assert(wide >= card().width - 3 && high >= card().height - 3, `${wide} x ${high} of ${card().width} x ${card().height}`);
+    it.doc.elementFromPoint(card().left + 4, card().bottom - 4).click();
+    assert(isOpen());
+    const note = it.$('#feedList p').getBoundingClientRect();
+    it.doc.elementFromPoint(note.left + 9, note.top + 9).click();
+    assert(isOpen(), 'what is below the row does not close it');
+
+    await it.tab('profile');
+    it.$('#new-plan-btn').click();
+    for (const step of [1, 2, 3]) { assert(reachOf(it.$('.wizard .cancel')).high >= 44, `step ${step}`); it.$('[data-ob="next"]').click(); }
+    it.$('.wizard .cancel').click();
+  });
+});
+
+test('[IB-144] on a narrow phone no word on a button is cut in two', async () => {
+  await openApp({ at: '2026-12-07T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.$('[data-bench-toggle]').click();
+    for (const width of [320, 375, 402, 430]) {
+      it.win.frameElement.style.width = `${width}px`;
+      const pills = [...it.doc.querySelectorAll('[data-style-pill], [data-angle-pill]')];
+      assertEq(pills.length, 9, 'fixture');
+      for (const pill of pills) {
+        const range = it.doc.createRange();
+        range.selectNodeContents(pill);
+        const lines = new Set([...range.getClientRects()].map(line => Math.round(line.top))).size;
+        assert(lines <= pill.textContent.split(' ').length, `${width}: ${pill.textContent} on ${lines} lines`);
+        assert(pill.scrollWidth <= pill.clientWidth, `${width}: ${pill.textContent} sticks out`);
+      }
+      const rows = new Set(pills.slice(4).map(pill => pill.getBoundingClientRect().top));
+      assertEq(rows.size, 1, `${width}: the angles side by side`);
+    }
+  });
+});
+
+test('[IB-144] the box for "worse this morning" looks like those of the checklists', async () => {
+  await openApp({ at: '2026-12-07T19:00' }, async it => {
+    await it.drawn();
+    const look = sel => { const { accentColor, width, height } = it.win.getComputedStyle(it.$(sel)); return { accentColor, width, height }; };
+    assert(look('[data-warmup]').accentColor !== 'auto', 'fixture');
+    assertEq(look('[data-pain-worse]'), look('[data-warmup]'));
+  });
+});
+
+test('[IB-144] a second message does not cover the first, and a screen reader hears each once', async () => {
+  const prepare = () => Storage.setGlobalBenchmarks(MAXES);
+  await openApp({ at: '2026-12-10T19:00', prepare }, async it => {
+    await it.drawn();
+    const messages = () => [...it.doc.querySelectorAll('.toast')], spoken = it.$('.toasts');
+    assert(spoken?.getAttribute('aria-live') === 'polite' && !spoken.hasAttribute('aria-atomic'), 'it is there before there is something to say');
+    it.$('[data-ex="0"]').open = true;
+    it.set('#ex-0-rpe', '12');
+    it.$('[data-pain-pill][data-val="6"]').scrollIntoView({ block: 'center' });
+    it.win.scrollBy(0, 400);
+    it.$('[data-pain-pill][data-val="6"]').click();
+    assertEq(messages().map(el => el.textContent.slice(0, 11)), ['RPE goes fr', 'Pain logged']);
+    const [first, second] = messages().map(el => el.getBoundingClientRect());
+    assert(first.bottom < second.top && second.bottom <= it.$('#tabs').getBoundingClientRect().top && first.left >= 0 && first.right <= 390, JSON.stringify([first, second]));
+    assert(messages().every(el => el.parentElement === spoken));
+    // Tapped again and again, "−" at zero says the same each time.
+    for (let i = 0; i < 9; i++) it.$('[data-step="-"][data-target="ex-0-sets"]').click();
+    assertEq(messages().filter(el => /below zero/.test(el.textContent)).length, 1);
+    assert(!it.doc.elementFromPoint(195, messages()[0].getBoundingClientRect().top + 5).closest('.toasts'), 'a tap goes through to the page');
+  });
+});
+
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();

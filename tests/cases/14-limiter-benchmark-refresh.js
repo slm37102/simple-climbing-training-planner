@@ -512,18 +512,38 @@ test('[IB-135] Profile: text that is no number leaves the benchmark as it is, an
   } finally { p.root.remove(); }
 });
 
-test('[IB-139] Profile: a bodyweight below 30 kg is half a number, so the old one stays', () => {
+test('[IB-139] Profile: a bodyweight that no climber has is mistyped, so the old one stays', () => {
   const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
   const field = () => p.root.querySelector('[data-bench-input="bodyweight"]');
-  const enter = value => { field().value = value; field().dispatchEvent(new Event('change', { bubbles: true })); return [field().value, Storage.get().benchmarks.bodyweight]; };
-  const toasts = () => [...document.querySelectorAll('.toast')].map(el => el.textContent), before = toasts().length;
+  const enter = value => {
+    document.querySelectorAll('.toast').forEach(el => el.remove());
+    field().value = value; field().dispatchEvent(new Event('change', { bubbles: true }));
+    return [field().value, Storage.get().benchmarks.bodyweight, document.querySelector('.toast')?.textContent];
+  };
   try {
     p.toggle();
-    assertEq([enter('7'), enter('29.5')], [['70', 70], ['70', 70]]);
-    assertEq(toasts().slice(before), ['Not saved: check your bodyweight.', 'Not saved: check your bodyweight.']);
-    assertEq([enter('30'), enter('')], [['30', 30], ['', null]]);
+    // Half a number, and (IB-144) "71,5" in a browser that leaves out the comma.
+    for (const value of ['7', '29.5', '715', '200.5']) assertEq(enter(value), ['70', 70, 'Not saved: check your bodyweight.'], value);
+    for (const value of ['200', '30']) assertEq(enter(value), [value, Number(value), undefined]);
+    assertEq(enter(''), ['', null, undefined]);
     p.root.querySelector('[data-bench-step="+"][data-bench-field="bodyweight"]').click();
     assertEq(field().value, '30', 'from an empty field "+" gave 0.5 kg');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-144] Profile: a plan length that is not possible is saved as the nearest one, and the page says which', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  const save = weeks => {
+    document.querySelectorAll('.toast').forEach(el => el.remove());
+    p.root.querySelector('[data-action="edit"]').click();
+    if (weeks != null) document.getElementById('pf-cycleWeeks').value = weeks;
+    document.getElementById('pf-save').click();
+    return [Storage.getActivePlan().settings.cycleWeeks, document.querySelector('.toast').textContent];
+  };
+  try {
+    assertEq([save('3'), save('50'), save(''), save('10'), save(null)], [
+      [8, 'Plan updated. It is 8 weeks long now: 8 to 40 are possible.'], [40, 'Plan updated. It is 40 weeks long now: 8 to 40 are possible.'],
+      [12, 'Plan updated. It is 12 weeks long now: 8 to 40 are possible.'], [10, 'Plan updated.'], [10, 'Plan updated.']]);
   } finally { p.root.remove(); }
 });
 

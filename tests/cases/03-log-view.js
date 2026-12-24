@@ -14,7 +14,7 @@ import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday } from '../../js/views/today.js';
+import { renderToday, setSelectedDate } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -226,7 +226,7 @@ test('[IB-008] a day that only has a belayer answer is planned, not logged: Log 
     renderLog(root);
     const rows = [...root.querySelectorAll('[data-log-toggle]')];
     assertEq(rows.map(r => r.dataset.logToggle.split(':')[1]), ['2026-06-18']);
-    assert(/thu-lead-redpoint/.test(rows[0].textContent), 'the logged day is listed under its lead session');
+    assert(/Redpoint attempts/.test(rows[0].textContent), 'the logged day is listed under its lead session');
     renderProfile(root);
     assert(/· 1 day logged/.test(root.querySelector('.pl-sub').textContent), 'Profile: ' + root.querySelector('.pl-sub').textContent);
   } finally { root.remove(); }
@@ -309,10 +309,39 @@ test('[IB-091] Log: comp day is listed by its name and has no offer to cut the w
   });
 });
 
+test('[IB-144] Log: a day without a load or an effort is listed by the name of its session', () => {
+  const nameOn = (root, iso) => { renderLog(root); return root.querySelector(`[data-log-toggle$=":${iso}"] .muted`).textContent; };
+  const open = (root, iso) => { setSelectedDate(iso); renderToday(root); };
+  const note = root => { const el = root.querySelector('#sessionNotes'); el.value = 'Short on time'; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const names = { '2026-05-18': 'Hangboard (base) + S&C', '2026-05-16': 'ARC — aerobic base', '2026-05-19': 'Light: mobility or skill drills' };
+  onLogTab(null, '2026-05-23', {}, root => {
+    for (const iso of Object.keys(names)) { open(root, iso); note(root); }
+    open(root, '2026-05-20');
+    root.querySelector('[data-rest-check="0"]').click();
+    for (const [iso, name] of Object.entries({ ...names, '2026-05-20': 'Rest day' })) assertEq(nameOn(root, iso), name, iso);
+    // The bouldering version of that Saturday, before anything else is saved and after.
+    open(root, '2026-05-16');
+    root.querySelector('[data-belayer="no"]').click();
+    assertEq(nameOn(root, '2026-05-16'), 'Flash pyramid (Base)');
+    open(root, '2026-05-16');
+    note(root);
+    // A new cycle in the same plan: the days of the last one keep their names.
+    Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-09-07' });
+    assertEq(['2026-05-18', '2026-05-16', '2026-05-20'].map(iso => nameOn(root, iso)), [names['2026-05-18'], 'Flash pyramid (Base)', 'Rest day']);
+  });
+  // Days from before they were stored with a name.
+  const old = (sessionId, day) => ({ sessionId, status: 'partial', sessionNotes: 'Short on time', exercises: [], ...day });
+  const days = { '2026-05-18': old('mon-hangboard-base'), '2026-05-16': old('sat-arc'), '2026-05-20': { sessionId: 'rest', status: 'rest', recovery: { 0: true } },
+    '2026-05-21': old('readiness-rest-swap', { readiness: { sleep: 1, soreness: 1, fatigue: 1 }, acceptedReadinessSwap: true }), '2026-05-09': old('sat-4x4-build', { exercises: [{ name: '4×4s' }, { name: 'Core' }] }) };
+  onLogTab(null, '2026-05-23', days, root => assertEq(Object.keys(days).map(iso => nameOn(root, iso)),
+    [names['2026-05-18'], names['2026-05-16'], 'Rest day', 'Light: mobility or skill drills', '4×4s, Core']));
+});
+
 test('[IB-093] Log: a stored day whose key is no date breaks no page, with a comp or without', () => {
   const done = { week: 1, sessionId: 'mon-hangboard-base', status: 'completed', exercises: [{ kind: 'hangboard', name: 'Max hangs', actual: { kg: 5, sets: 2, rpe: 8 } }] };
-  for (const comp of ['2026-07-25', null]) for (const key of ['NaN-NaN-NaN', '20266-05-04']) {
-    onLogTab(comp, '2026-06-01', { '2026-05-11': done, [key]: done }, root => {
+  const noted = { ...done, status: 'partial', exercises: [], sessionNotes: 'Short on time' };
+  for (const comp of ['2026-07-25', null]) for (const key of ['NaN-NaN-NaN', '20266-05-04']) for (const day of [done, noted]) {
+    onLogTab(comp, '2026-06-01', { '2026-05-11': done, [key]: day }, root => {
       // What only that tab shows. A tab that breaks keeps the content of the one before.
       for (const [tab, own] of [['phases', '.badge.taper'], ['feed', '[data-log-toggle]']]) {
         renderLog(root);

@@ -416,7 +416,7 @@ function painRowHtml(pain) {
         ).join('')}
       </div>
       <div class="scale-anchors"><span>0 · no pain</span><span>10 · severe</span></div>
-      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)">
+      <label class="pain-worse" style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)">
         <input type="checkbox" data-pain-worse ${pain?.settledByMorning === false ? 'checked' : ''}> Worse this morning than after yesterday's session
       </label>
     </div>`;
@@ -782,7 +782,7 @@ export function renderToday(root) {
   const env = bannerEnv({
     activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
     hasLoads: content.loads.some(load => load?.suggestedKg != null),
-    painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
+    painOnly: session.isRest ? { sessionId: 'rest', label: session.label, status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
   // Nothing above the buttons depends on the answer, which keeps them under the thumb.
@@ -799,7 +799,7 @@ export function renderToday(root) {
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
         const recovery = { ...getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked };
-        setDay(date, { recovery }, { sessionId: 'rest', status: 'rest' });
+        setDay(date, { recovery }, { sessionId: 'rest', label: session.label, status: 'rest' });
       });
     });
     wireDateNav(root, date);
@@ -1339,8 +1339,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
       ...cur,
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
-      // The Log lists a day without results by its id. Comp day gets its name instead.
-      ...(ctx.slot === 'goal' && { label: session.label }),
+      label: session.label, // the Log's name for a day without a load or an effort
       // Carry kind/optional/prescribedTarget onto the persisted exercise so
       // js/views/log.js's edit form (which reads only the stored day, never the
       // live Program session) can pick the right inputVisibility/repsLabel/drill
@@ -1393,7 +1392,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
         // An earlier save (a check-in, a hang) stored the name of the session being left.
         // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
         setDay(date, { belayer: day.belayer === answer ? null : answer },
-          day.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) });
+          day.exercises && { sessionId: null, label: null, exercises: day.exercises.filter(hasEntry) });
       }
       renderToday(root);
       root.querySelector(`[data-belayer="${btn.dataset.belayer}"]`).focus({ preventScroll: true });

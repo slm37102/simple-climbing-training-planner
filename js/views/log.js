@@ -65,6 +65,15 @@ export function renderLog(root) {
     return d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${d.getFullYear()}`;
   }
 
+  // The session of a day. One from before its name was stored gets it from the plan, if that still
+  // has the same session there, or else goes by its exercises.
+  function nameOf({ date, entry, plan }) {
+    if (entry.label) return entry.label;
+    const swap = entry.acceptedReadinessSwap ? { label: 'suggestRest', acceptRestSwap: true } : null;
+    const session = Program.build(plan, date, Storage.get().benchmarks, swap, today());
+    return !entry.sessionId || entry.sessionId === session.sessionId ? session.label : (entry.exercises || []).map(ex => ex.name).join(', ');
+  }
+
   // One-line summary of all kg-bearing exercises in the session, as HTML
   function keyMetric(entry) {
     const parts = [];
@@ -203,7 +212,8 @@ export function renderLog(root) {
       return;
     }
 
-    el.innerHTML = allDays.map(({ date, entry: e, plan }) => {
+    el.innerHTML = allDays.map(row => {
+      const { date, entry: e, plan } = row;
       const phase      = e.phase  || '';
       const status     = e.status || '';
       const key        = plan.id + ':' + date;
@@ -221,7 +231,7 @@ export function renderLog(root) {
         ${phase ? `<span class="badge ${esc(phase)}" style="flex-shrink:0">${esc(phase)}</span>` : ''}
         ${e.isDeload ? `<span class="badge deload" style="flex-shrink:0">Deload</span>` : ''}
         ${statusDot ? `<span style="flex-shrink:0">${statusDot}</span>` : ''}
-        <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${metric || esc(e.label || e.sessionId || '')}</span>
+        <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${metric || esc(nameOf(row))}</span>
         <span style="flex-shrink:0;color:var(--muted);font-size:.8rem" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
       </button>`;
 

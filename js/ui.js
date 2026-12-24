@@ -1,10 +1,19 @@
 // Shared UI helpers used across multiple views.
 
+// Messages stand one above the other. Their place is there from the start, because a screen reader
+// only says what is added to one that it knows.
+const toasts = document.createElement('div');
+toasts.className = 'toasts';
+toasts.setAttribute('aria-live', 'polite');
+document.body.appendChild(toasts);
+
 export function flash(msg, ms = 1600) {
+  // The same again, from a button that was tapped twice, takes the place of the last one.
+  if (toasts.lastChild?.textContent === msg) toasts.lastChild.remove();
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
-  document.body.appendChild(el);
+  toasts.appendChild(el);
   setTimeout(() => el.remove(), ms);
 }
 
@@ -39,10 +48,11 @@ export function confirmBelowZero(field, before, after) {
 }
 
 // The loads are shares of bodyweight plus added kilos. Half a number, like the 7 of 70, would take
-// about 17 kg of help away from the hangs. False means it is not a bodyweight: don't save it.
-export const MIN_BODYWEIGHT = 30;
+// about 17 kg of help away from the hangs. And a browser in English leaves out the comma of 71,5,
+// which makes it 715. False means it is not a climber's bodyweight: don't save it.
+export const MIN_BODYWEIGHT = 30, MAX_BODYWEIGHT = 200;
 export function checkBodyweight(kg) {
-  if (kg == null || kg >= MIN_BODYWEIGHT) return true;
+  if (kg == null || (kg >= MIN_BODYWEIGHT && kg <= MAX_BODYWEIGHT)) return true;
   flash('Not saved: check your bodyweight.');
   return false;
 }
