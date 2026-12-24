@@ -649,7 +649,7 @@ function buildPage(activePlan, date) {
   // session as on a Lighter day. That goes for its loads too.
   const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }));
-  const routine = Warmup.forSession(session, { microRetest });
+  const routine = Warmup.forSession(session, { microRetest, benchmarks, loads });
   return { readiness, readinessGateLabel, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
 

@@ -1246,7 +1246,7 @@ test('[IB-102] a fold stays open when a check-in changes its title, or when anot
   // The fold that is open, and what the check-in changes: its title, or its place. Or the other fold with that title.
   for (const [iso, page, fold, pain, before, { after = before, moved = fold, twin }] of [
     ['2026-05-25', { start: '2026-04-13', benchmarks: { maxHang20mm: 20 }, days: { '2026-05-18': hang } }, why(0), 4, 'Why 12 kg?', { after: 'Why 10 kg?' }],
-    ['2026-06-15', { tested: [[-14, 15, 25]], days: { '2026-06-08': { sessionId: 'mon-retest', status: 'missed' } } }, warmup, 4, 'Warm-up 0/9', { after: 'Warm-up 0/8' }],
+    ['2026-06-15', { tested: [[-14, 15, 25]], days: { '2026-06-08': { sessionId: 'mon-retest', status: 'missed' } } }, warmup, 4, 'Warm-up 0/10', { after: 'Warm-up 0/9' }],
     ['2026-05-04', {}, '[data-ex="2"]', 4, 'Core', { moved: '[data-ex="3"]' }],
     ['2026-05-11', { benchmarks: { maxHang20mm: 25, pullup1RM: 30 }, tested: [[-3, 25, 30]] }, why(1), 0, 'Why 8.5 kg?', { twin: why(2) }],
     ['2026-05-14', { benchmarks: tweaked }, readiness, 1, 'About these numbers', { twin: tweak }],
