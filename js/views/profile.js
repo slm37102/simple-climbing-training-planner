@@ -272,16 +272,8 @@ export function renderProfile(root) {
 
   // ── Settings rows ───────────────────────────────────────────────────────
   function settingsCardHtml() {
-    const { settings } = Storage.get();
     const user = Sync.user();
     return `<div class="card" style="padding-top:2px;padding-bottom:2px">
-      <div class="setting-row">
-        <div><div class="s-name">Units</div><div class="s-sub">Weights shown in</div></div>
-        <select id="setUnits" aria-label="Units" style="width:auto">
-          <option value="kg" ${settings.units==='kg'?'selected':''}>kg</option>
-          <option value="lb" ${settings.units==='lb'?'selected':''}>lb</option>
-        </select>
-      </div>
       <div class="setting-row">
         <div><div class="s-name">Sync</div><div class="s-sub" id="signedAs">${user?.email || 'Not signed in'}</div></div>
         <div class="setting-actions">
@@ -642,10 +634,6 @@ export function renderProfile(root) {
     }
 
     // Settings
-    document.getElementById('setUnits')?.addEventListener('change', e => {
-      Storage.setSettings({ units: e.target.value });
-      flash('Saved');
-    });
     document.getElementById('signInBtn2')?.addEventListener('click', async () => {
       try { await Sync.signIn(); render(); }
       catch (e) { flash('Sign-in failed: ' + e.message); }
