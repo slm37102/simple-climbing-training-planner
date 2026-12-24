@@ -61,6 +61,13 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
     type(sel, value) { it.win.focus(); it.$(sel).focus(); assert(it.doc.execCommand('insertText', false, value), 'fixture: typing'); },
     screen(on) { Object.defineProperty(it.doc, 'hidden', { value: !on, configurable: true }); it.doc.dispatchEvent(new it.win.Event('visibilitychange')); },
     storage: async () => (await it.win.eval(`import('${HOME}js/storage.js')`)).Storage, // the frame's own
+    // Signs in as "me" and waits until all is synced. Resolves to the server.
+    async signIn() {
+      await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question about signing in');
+      it.$('#signInBtn').click();
+      await until(() => /^synced/.test(it.$('#syncStatus').textContent), 'synced');
+      return (await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`)).server;
+    },
     leaveUntil(at) { it.screen(false); it.win.now = Date.parse(at); it.screen(true); },
     // Another version of the app has taken over. Resolves to whether the page was loaded again.
     async newVersion() {
@@ -304,6 +311,26 @@ test('[IB-116] Profile says who is signed in as soon as that is known, but not o
     assert(it.$('#signOutBtn'), 'signed in');
     server.signIn(null);
     await until(() => it.$('#signInBtn2'), 'signed out, in another tab for example');
+  });
+});
+
+test('[IB-106] the phone is locked while a note is typed: the note goes up at once too', async () => {
+  await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
+    const server = await it.signIn();
+    it.type('#sessionNotes', 'good session');
+    it.screen(false);
+    await sleep(100);
+    assert(JSON.stringify(server.read('me')).includes('good session'), 'the phone may stop the app now');
+  });
+});
+
+test('[IB-106] another account signs in: the page no longer shows the plan of the first one', async () => {
+  await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
+    const server = await it.signIn();
+    assert(it.$('#sessionNotes'), 'fixture: a session');
+    it.win.confirm = () => true;
+    server.signIn('you');
+    await until(() => /Set up your cycle/.test(it.text()), 'a page without a plan, because this account has none');
   });
 });
 
