@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan, reopenRetests } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, doneAs, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
 import { GRADES, climbEntry, climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKgRange, addStep, rpeText } from '../ui.js';
@@ -166,7 +166,7 @@ export function bestLifts(plan) {
   for (const [iso, day] of Object.entries(plan?.days || {})) {
     if (iso < start || (iso > end && day.sessionId !== 'post-goal-retest')) continue;
     for (const ex of day.exercises || []) {
-      const lift = liftOf(ex), kg = parseFloat(asActualObj(ex?.actual).kg);
+      const lift = liftOf(ex), kg = parseFloat(asActualObj(doneAs(ex)).kg);
       if (lift && Number.isFinite(kg)) best[lift] = Math.max(best[lift] ?? kg, kg);
     }
   }
@@ -724,8 +724,9 @@ function buildPage(activePlan, date) {
     return kg == null || kg === now?.suggestedKg ? now : { ...now, suggestedKg: kg, reason: ['what this page showed when you completed the day'] };
   });
   const routine = Warmup.forSession(session, { microRetest, benchmarks, loads });
+  const isShownDone = stored.map(ex => doneAs(ex) !== ex?.actual); // an effort beside grey numbers
   const status = session.sessionId === 'post-goal-retest' ? null : dayLog.status || 'partial';
-  return { readiness, gap, content: { session, routine, loads, status } };
+  return { readiness, gap, content: { session, routine, loads, isShownDone, status } };
 }
 
 export function renderToday(root) {
@@ -1267,7 +1268,7 @@ function exercisesHtml(session, dayLog, suggestions, date) {
 }
 
 function renderExercise(ex, i, stored, suggestion, date) {
-  const actual = asActualObj(stored.actual);
+  const actual = asActualObj(doneAs(stored));
   const notes = stored.notes || '';
   let prescribedStr = '';
 
@@ -1381,7 +1382,8 @@ function notesField(i, value, openByDefault) {
 // What a day keeps of the plan for an exercise, for the Log, the load chain and the warnings: the target
 // of that day can't be worked out again once the phase has moved on. A drill is found by its key, so a
 // later change of the list reaches every day (KG-A9 addendum).
-const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {} });
+const planned = ({ name, kind, optional, prescribedTarget, prescribedSets, prescribedReps, rpeRange }) =>
+  ({ name, kind, optional, prescribedTarget, prescribedSets, prescribedReps, rpeRange, prescribed: '', actual: {} });
 
 // What is stored on a day for each exercise of a session. After a change of the plan, or from another
 // device, that can be another session, or this one with other exercises. So it goes by name. A test
@@ -1404,8 +1406,14 @@ function otherSessionHtml(session, day) {
 // page: what the banners and refresh() go by. The retest after a goal has none, and no loads either.
 function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   const saved = () => getDay(date) || {};
-  // The kilos on the page go with it, for whoever does them without a note (ADR-0031).
-  const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loads[i]?.suggestedKg });
+  // The numbers on the page go with it, for whoever does them without a note (ADR-0031, ADR-0023). After
+  // a check-in that suggests rest, that is the load that comes with the entry.
+  const loadOf = i => {
+    if (!loads[i]?.restSuggested) return loads[i];
+    const plan = planToRead();
+    return suggestionFor(session.exercises[i], i, { session, ctx, date, days: daysOf(plan), dayLog: plan.days[date] || {}, multiplier: Loads.LIGHTER });
+  };
+  const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loadOf(i)?.suggestedKg });
 
   // What is stored along with an entry: the session on this page, with what was logged in it so far.
   function pageAsDay() {
@@ -1424,7 +1432,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       // What was logged in another session comes after the exercises of this page.
       exercises: [...session.exercises.map((ex, i) => {
         const was = stored[i];
-        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
+        return actualHasResult(was?.actual) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }
@@ -1610,7 +1618,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuse(i, field, inp, why) {
     flash(`${why}, so ${inp.value} was not saved.`, 3000);
-    const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual)[field];
+    const stored = asActualObj(doneAs(storedOn(session, getDay(date))[i]))[field];
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
@@ -1642,11 +1650,12 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   }
 
   // Only this field: another device may have changed the others since the page was drawn. An empty
-  // one takes the number back.
+  // one takes the number back. Beside an effort the one that the page had there counts again.
   function saveNumber(i, field, inp) {
     if (inp.validity.badInput) return;
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
     saveActual(i, { [field]: inp.value === '' ? undefined : value });
+    if (inp.value === '') inp.value = asActualObj(doneAs(storedOn(session, saved())[i]))[field] ?? '';
     markRetestDay();
     refreshRetestBenchmarkBox();
   }

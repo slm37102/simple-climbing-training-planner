@@ -741,3 +741,23 @@ test('[IB-143] Log Phases: a number of sets below zero, from an older version, t
   const sets = (iso, n) => ({ [iso]: { status: 'completed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { sets: n, reps: 5 } }] } });
   assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], '2/18 sessions · Avg RPE: — · Vol: 5 sets');
 });
+
+test('[IB-149] an effort beside grey numbers: the Log, its charts and the Cycle tab show the load of that day', async () => {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+  const ex = (name, kind, suggestedKg, actual) => ({ name, kind, suggestedKg, prescribedSets: 2, prescribedReps: 4, actual });
+  Storage.setDay('2026-06-15', { sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', exercises: [ex('Max-Weight 10s', 'hangboard', 11, { rpe: 8.5 }), ex('Weighted pull-ups', 'pullup', 15, {})] });
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    renderLog(root);
+    root.querySelector('[data-log-toggle]').click();
+    const card = root.querySelector('#feedList .card');
+    assertEq([...card.querySelectorAll('li')].map(li => li.textContent), ['Max-Weight 10s: 2×4 @ 11kg RPE 8.5', 'Weighted pull-ups']);
+    assert(/Max-Weight 10s 11kg @8\.5/.test(card.textContent), card.textContent);
+    withToday('2026-06-16', () => renderCalendar(root));
+    assert(/11 kg/.test(root.querySelector('[data-cycle-summary]').textContent), root.querySelector('[data-cycle-summary]').textContent);
+  } finally { root.remove(); }
+  assertEq(readOff((await drawnCharts()).chartHangboard).values, [11]);
+});

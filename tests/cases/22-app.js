@@ -1367,3 +1367,38 @@ test('[IB-045] a finger-tweak return that waits for two hang Mondays: its card f
     }
   });
 });
+
+test('[IB-149] beside an effort, a field that is emptied shows the number that counts then', async () => {
+  const at = '2026-12-07', prepare = () => Storage.setGlobalBenchmarks({ ...MAXES, history: [{ date: '2026-11-30', maxHang20mm: 20, pullup1RM: 30, cycleStart: true }] });
+  await openApp({ at: `${at}T19:00`, prepare }, async it => {
+    await it.drawn();
+    const kg = () => it.$('#ex-1-kg'), shown = kg().value, type = (field, text) => { it.typeOver(`#ex-1-${field}`, text); it.$(`#ex-1-${field}`).blur(); };
+    it.$('[data-ex="1"]').open = true;
+    type('rpe', '8.5');
+    await until(() => !kg().closest('.stepper-default'), 'the effort stands for the grey load');
+    type('kg', '30');
+    type('kg', '');
+    await until(() => kg().value === shown, `the load that counts, ${shown}`);
+    assert(!kg().closest('.stepper-default'), 'and it counts');
+  });
+});
+
+test('[IB-149] an effort that is typed in makes the grey numbers beside it count, and taking it back undoes that', async () => {
+  const at = '2026-12-07';
+  const prepare = () => Storage.setGlobalBenchmarks({ ...MAXES, history: [{ date: '2026-11-30', maxHang20mm: 20, pullup1RM: 30, cycleStart: true }] });
+  await openApp({ at: `${at}T19:00`, prepare }, async it => {
+    await it.drawn();
+    const i = 1, card = `[data-ex="${i}"]`;
+    const isGrey = () => ['kg', 'sets', 'reps'].map(k => !!it.$(`#ex-${i}-${k}`).closest('.stepper-default'));
+    const kg = it.$(`#ex-${i}-kg`).value;
+    it.$(card).open = true;
+    for (const [typed, grey] of [['8.5', false], ['', true]]) {
+      it.typeOver(`#ex-${i}-rpe`, typed);
+      it.$(`#ex-${i}-rpe`).blur();
+      await until(() => isGrey()[0] === grey, `grey numbers after typing "${typed}": ${grey}`);
+      assertEq([isGrey(), it.$(`#ex-${i}-kg`).value, it.$(card).open], [[grey, grey, grey], kg, true]);
+    }
+    Storage.init();
+    assertEq(Storage.getDay(at).exercises[i].actual.rpe ?? null, null);
+  });
+});

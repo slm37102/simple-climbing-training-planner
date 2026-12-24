@@ -12,7 +12,7 @@
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
 import { daysBetween, addDays, dayOf, mondayDow } from './dates.js';
-import { isEffort } from './exercise-inputs.js';
+import { doneAs, isEffort } from './exercise-inputs.js';
 import { TEST_FRESH_DAYS, lastTested, liftOf, isRetestWeek } from './max-tests.js';
 import { climbedHarderSince, climbsIn } from './climbs.js';
 import { dateOf } from './storage.js';
@@ -69,7 +69,7 @@ function lastTwoOccurrences(days, kind, asOfIso) {
     if (iso > asOfIso) continue;
     for (const ex of (day?.exercises || [])) {
       if (ex.kind !== kind) continue;
-      const a = ex.actual;
+      const a = doneAs(ex);
       if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, phase: day.phase, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
     }
   }

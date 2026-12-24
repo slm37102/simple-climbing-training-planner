@@ -445,7 +445,7 @@ test('[ADR-0031] hangs that were done without a note of their kilos count with t
   const next = (first, second) => hangOn('2026-02-23', 'build', BUILD_RANGE, { '2026-01-05': hangDay(11, { sessionId: 'build' }), '2026-02-09': first, '2026-02-16': second }).suggestedKg;
   assertEq(next(hangDay(7, { sessionId: 'build' }), hangDay(9, { sessionId: 'build' })), 11, 'fixture: a step a week');
   assertEq(next(grey(7), grey(9)), 11, 'it was 7 on every day, and mid-range at once when the five weeks were over');
-  assertEq(next(grey(7), { ...grey(9, { actual: { rpe: 8.5 } }), status: 'partial' }), 11, 'an effort score says that they were done');
+  assertEq(next(grey(7), { ...grey(9, { actual: { rpe: 8.5 }, prescribedSets: 2, prescribedReps: 4 }), status: 'partial' }), 11, 'an effort score says that they were done');
   assertEq(next(grey(7), { ...grey(9), status: 'partial' }), 9, 'nothing says so');
   assertEq(next(grey(7), grey(undefined)), 9, 'a day from an older version');
   assertEq(next(grey(7), { ...grey(9, { actual: { kg: 5 } }), sessionId: 'base' }), 7, 'the kilos that were noted come first');
@@ -662,4 +662,20 @@ test('[KG-B13] REGRESSION: Today tab renders a singular cut target grammatically
     assert(!/\b1 ladders\b/.test(root.textContent), `must not render "1 ladders", got page text: "${root.textContent.slice(0, 500)}"`);
     assert(/\b1 ladder\b/.test(root.textContent), `expected "1 ladder" (singular) on the page, got: "${root.textContent.slice(0, 500)}"`);
   } finally { root.remove(); }
+});
+
+// ─── IB-149: an effort score also stands for the grey numbers beside it ─────
+
+test('[IB-149] an effort beside grey numbers counts as the load, sets and reps that the page showed', () => {
+  const shown = { kind: 'hangboard', rpeRange: [8, 9], suggestedKg: 8, prescribedSets: 2, prescribedReps: 4 };
+  const next = (actual, was = shown) => Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.87, 0.92] }, exerciseIndex: 0, sessionId: 's', dateISO: '2026-06-22',
+    days: [['2026-06-15', { sessionId: 's', phase: 'build', status: 'completed', exercises: [{ ...was, actual }] }]], benchmarks: { maxHang20mm: 20, bodyweight: 70 } }).suggestedKg;
+  const typed = actual => next({ kg: 8, sets: 2, reps: 4, ...actual }, { kind: 'hangboard', rpeRange: [8, 9] });
+  for (const rpe of [6, 8.5, 9.5]) assertEq(next({ rpe }), typed({ rpe }), `effort ${rpe}`);
+  assertEq([next({ rpe: 9.5 }), next({ rpe: 8.5 })], [6, 10], 'fixture: a step down, a step up');
+  // What was typed counts, and only the rest is as shown.
+  assertEq([next({ rpe: 8.5, reps: 3 }), next({ rpe: 8.5, kg: 5 })], [typed({ rpe: 8.5, reps: 3 }), typed({ rpe: 8.5, kg: 5 })]);
+  // Without an effort they say nothing new, and a day from before this rule has no such numbers.
+  const { suggestedKg, prescribedSets, prescribedReps, ...older } = shown;
+  assertEq([next({}), next({ sets: 2, reps: 4 }), next({ rpe: 85 }), next({ rpe: 9.5 }, older)], [next({}, older), next({}, older), next({}, older), next({}, older)]);
 });

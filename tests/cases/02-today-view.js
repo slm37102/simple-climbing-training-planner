@@ -263,6 +263,88 @@ test('[IB-102] Today: a number typed over the same pre-filled one is saved, howe
   });
 });
 
+test('[IB-149] Today: with an effort, the grey numbers beside it count, and without it they are only a suggestion', () => {
+  const MON = '2026-06-15', NEXT = '2026-06-22', bm = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+  onDay(MON, {}, root => {
+    Storage.setGlobalBenchmarks(bm);
+    const field = k => root.querySelector(`#ex-0-${k}`), stored = () => Storage.getDay(MON)?.exercises?.[0].actual;
+    const isGrey = () => ['kg', 'sets', 'reps'].map(k => !!field(k).closest('.stepper-default'));
+    const tap = (k, sign) => root.querySelector(`[data-step="${sign}"][data-target="ex-0-${k}"]`).click();
+    const next = iso => { setSelectedDate(iso); renderToday(root); return field('kg').value; };
+    renderToday(root);
+    const kg = field('kg').value;
+    assertEq([kg > 0, isGrey()], [true, [true, true, true]], 'fixture: a pre-filled load in grey');
+    tap('rpe', '-');
+    assertEq([isGrey(), field('kg').value, stored()], [[false, false, false], kg, { rpe: 8 }], 'they show that they count, and only the effort was entered');
+    assertEq([next(NEXT), next(MON)], [String(+kg + 2), kg], 'on target, so a step up');
+    // A load that was different.
+    tap('kg', '-');
+    assertEq([stored(), isGrey(), next(NEXT)], [{ rpe: 8, kg: kg - 0.5 }, [false, false, false], String(+kg + 1.5)]);
+  });
+});
+
+test('[IB-149] Today: a check-in that suggests rest shows no load, so the first effort counts for the one that comes with it', () => {
+  const MON = '2026-06-15';
+  onDay(MON, {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const kg = () => root.querySelector('#ex-0-kg');
+    for (const key of ['sleep', 'soreness', 'fatigue']) root.querySelector(`[data-pill="${key}"][data-val="1"]`).click();
+    assertEq(kg().value, '', 'fixture');
+    root.querySelector('[data-step="-"][data-target="ex-0-rpe"]').click();
+    assert(kg().value > 0 && !kg().closest('.stepper-default'), `it counts: ${kg().value}`);
+    assertEq(Storage.getDay(MON).exercises[0].suggestedKg, +kg().value);
+  });
+  // With earlier sessions it goes on from them, as on the page of whoever says that they train anyway.
+  const NEXT = '2026-06-22', hung = { phase: 'build', sessionId: 'mon-hangboard-build', status: 'completed', exercises: [{ name: 'Weighted max hangs', kind: 'hangboard', suggestedKg: 6.5, actual: { kg: 6.5, sets: 5, reps: 1, rpe: 9 } }] };
+  const load = act => {
+    let kg;
+    onDay(NEXT, { days: { [MON]: hung } }, root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+      renderToday(root);
+      assertEq(root.querySelector('#ex-0-kg').value, '6.5', 'fixture: goes on from Monday');
+      for (const key of ['sleep', 'soreness', 'fatigue']) root.querySelector(`[data-pill="${key}"][data-val="1"]`).click();
+      act(root);
+      kg = root.querySelector('#ex-0-kg').value;
+    });
+    return kg;
+  };
+  assertEq(load(root => root.querySelector('[data-step="-"][data-target="ex-0-rpe"]').click()), load(root => root.querySelector('[data-readiness-swap-decline]').click()));
+});
+
+test('[IB-149] the end of a cycle shows the best hang, also if only its effort was entered', () => {
+  const ex = { name: 'Max-Weight 10s', kind: 'hangboard', suggestedKg: 11, prescribedSets: 2, prescribedReps: 4, actual: { rpe: 8.5 } };
+  onDay('2026-08-20', { days: { '2026-06-15': { sessionId: 'mon-hangboard-build', status: 'completed', exercises: [ex] } } }, root => {
+    const card = root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
+    assert(/11 kg/.test(card), card);
+  });
+});
+
+test('[IB-149] Today: what counts is the load that was on the page when the effort was entered', () => {
+  const MON = '2026-06-15', bm = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+  const last = { sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', exercises: [{ name: 'Max-Weight 10s', kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 9, sets: 2, reps: 4, rpe: 8.5 } }] };
+  onDay('2026-06-22', { days: { [MON]: last } }, root => {
+    Storage.setGlobalBenchmarks(bm);
+    renderToday(root);
+    const field = () => root.querySelector('#ex-0-kg'), pain = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    const effort = text => { typeInto(root.querySelector('#ex-0-rpe'), text); root.querySelector('#ex-0-rpe').blur(); };
+    const free = field().value;
+    // A note comes first, then a sore finger lowers the load.
+    const note = root.querySelector('[data-ex-notes="0"]');
+    note.value = 'cold gym'; note.dispatchEvent(new Event('change', { bubbles: true }));
+    pain(4);
+    const sore = field().value;
+    assert(+sore < +free, `fixture: pain holds the step, ${free} → ${sore}`);
+    effort('8');
+    assertEq([Storage.getDay('2026-06-22').exercises[0].suggestedKg, Storage.getDay('2026-06-22').exercises[0].notes], [+sore, 'cold gym']);
+    // From then on that load stands, also when the check-in changes.
+    pain(0);
+    assertEq(field().value, sore);
+    renderToday(root);
+    assertEq(field().value, sore);
+  });
+});
+
 test('[IB-094] Today: an effort outside 1–10 is not saved, and the field goes back to what was there', () => {
   const effort = (root, iso) => {
     const field = root.querySelector('#ex-0-rpe');

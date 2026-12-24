@@ -359,10 +359,10 @@ function mergeRecord(own, theirs) {
   const results = pick('exercises', resultsOf(own.exercises), resultsOf(theirs.exercises));
   const withResults = (list = []) => list.map((ex, i) => {
     const name = nameAt(list, i), { notes, ...actual } = results[name];
-    // The kilos that a page showed stay with the effort that was entered beside them (ADR-0031).
+    // The numbers that a page showed stay with the effort that was entered beside them (ADR-0031, ADR-0023).
     const [mine, other] = [own, theirs].map(({ exercises = [] }) => exercises.find((_, j) => nameAt(exercises, j) === name));
-    const { suggestedKg } = (actual.rpe == null ? null : newest(`exercises/${name}/rpe`, mine?.actual?.rpe, other?.actual?.rpe) === own ? mine : other) ?? ex;
-    return { ...ex, suggestedKg, actual, notes };
+    const { suggestedKg, prescribedSets, prescribedReps } = (actual.rpe == null ? null : newest(`exercises/${name}/rpe`, mine?.actual?.rpe, other?.actual?.rpe) === own ? mine : other) ?? ex;
+    return { ...ex, suggestedKg, prescribedSets, prescribedReps, actual, notes };
   });
   const completed = pick('status', own.status, theirs.status) === 'completed';
   const weigh = (day, others) => {
