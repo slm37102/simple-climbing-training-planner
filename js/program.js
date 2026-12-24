@@ -13,9 +13,9 @@ import { Loads } from './loads.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
 import {
   BASE_MAX_INTRO, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
-  BELAYER_FLAVOR, buildThuMain, withThursdayHang, buildSat6060Threshold, buildSatMain,
-  buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY, PRE_GOAL_REST_DAY, LAST_REST_DAY,
-  GOAL_DAY, LAST_LIGHT_DAY
+  BELAYER_FLAVOR, TECHNIQUE_THURSDAY, PROJECTING_THURSDAY, wasProjecting, buildThuMain, withThursdayHang,
+  buildSat6060Threshold, buildSatMain, buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY,
+  PRE_GOAL_REST_DAY, LAST_REST_DAY, GOAL_DAY, LAST_LIGHT_DAY
 } from './sessions.js';
 import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applySoreDay, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
 
@@ -145,7 +145,8 @@ export const Program = {
       if (deload && retest) session = buildRetestSession();
       else session = buildMonHangboard(phase, deload, focus);
     } else if (slot === 'thu-main') {
-      session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
+      const climbing = buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
+      session = withThursdayHang(climbing === TECHNIQUE_THURSDAY && wasProjecting(overrides) ? PROJECTING_THURSDAY : climbing, env);
     } else if (slot === 'sat-main') {
       session = (hybridBuildMix && styleFlavor === 'sport')
         ? buildSat6060Threshold()

@@ -92,6 +92,136 @@ test('[IB-092] a drill picker shows what is stored: nothing until a tap, and a s
   } finally { root.remove(); }
 });
 
+// ─── IB-010, IB-022: Base bouldering is about technique, with a drill the app sets (ADR-0030) ──
+
+const START = '2026-05-04', inWeek = (week, day) => addIsoDays(START, (week - 1) * 7 + day); // 0 = Mon, 3 = Thu
+const planOf = (days = {}, { focus = 'hybrid', ...settings } = {}) => ({ focus, days, settings: { anchorMode: 'startDate', startDate: START, cycleWeeks: 12, peakType: 'comp', ...settings } });
+const climbingOf = s => s.exercises.filter(ex => ex.kind !== 'hangboard');
+const TECHNIQUE = 'Technique boulders', PROJECTING = 'Projecting (mid-grade)';
+
+test('[IB-010] every bouldering Thursday in Base is technique: about 8 problems below the limit, each one twice, and nothing that says otherwise', () => {
+  let found = 0;
+  for (const focus of ['boulder', 'sport', 'hybrid']) for (const cycleWeeks of [8, 12, 24]) for (const belayer of [undefined, true, false]) {
+    buildPhasePattern(cycleWeeks, 'comp').forEach(({ phase }, i) => {
+      const thu = inWeek(i + 1, 3), s = Program.build(planOf({ [thu]: { belayer } }, { focus, cycleWeeks }), thu), at = `${focus} ${cycleWeeks} wk${i + 1}, belayer ${belayer}`;
+      assertEq(s.sessionId === 'thu-technique-base', phase === 'base' && s.styleFlavor === 'boulder', at);
+      if (s.sessionId !== 'thu-technique-base') return;
+      const [ex, ...more] = climbingOf(s), text = `${s.label} ${ex.name} ${ex.prescribed} ${howto(ex)}`;
+      assertEq([ex.kind, ex.name, ex.originalTarget ?? ex.prescribedTarget, ex.rpeRange, more], ['boulder', TECHNIQUE, { value: 8, unit: 'problems' }, [6, 8], []], at);
+      assert(/about 8 problems below your limit/.test(text) && /each one twice, better the second time/.test(text), text);
+      assert(!/projecting|target grade|4×4/i.test(text), text);
+      assertEq(s.exercises.map(e => e.kind), ['hangboard', 'boulder'], `${at}: after the hangs`);
+      found++;
+    });
+  }
+  assert(found > 40, `fixture: ${found}`);
+});
+
+test('[IB-010] a Thursday that was logged as projecting keeps its page, with the minutes in their place', () => {
+  const ex = (name, actual = {}, notes = '') => ({ kind: /hangs/.test(name) ? 'hangboard' : 'boulder', name, actual, notes });
+  const HANG = Program.build(planOf(), inWeek(1, 3)).exercises[0].name;
+  const page = (week, day, focus) => {
+    const thu = inWeek(week, 3), s = Program.build(planOf({ [thu]: { week, status: 'partial', sessionId: 'thu-projecting-base', ...day } }, { focus }), thu, null, null, thu);
+    return [s.sessionId, ...s.exercises.map(e => e.name)];
+  };
+  const before = ['thu-projecting-base', HANG, PROJECTING], now = ['thu-technique-base', HANG, TECHNIQUE];
+  for (const [what, ...exercises] of [['minutes', ex(HANG), ex(PROJECTING, { reps: 60 })], ['a note', ex(HANG), ex(PROJECTING, {}, 'slabs')]]) {
+    assertEq([page(1, { exercises }), page(3, { exercises }, 'boulder')], [before, before], what);
+  }
+  assertEq(page(1, { status: 'completed', exercises: [ex(HANG), ex(PROJECTING)] }), before, 'completed without numbers');
+  assertEq(page(2, { belayer: false, exercises: [ex(HANG), ex(PROJECTING, { reps: 60 })] }), before, 'a route week without a belayer');
+  assertEq(page(1, { exercises: [ex(PROJECTING, { reps: 60 })] }), [before[0], PROJECTING], 'from before Thursday had hangs');
+  assertEq(page(1, { exercises: [ex(HANG), ex(PROJECTING)] }), now, 'opened, but nothing entered');
+  assertEq(page(1, { exercises: [ex(HANG, { kg: 6 }), ex(PROJECTING)] }), now, 'only the hangs were done, and the climbing can still be technique');
+  assertEq(page(1, { sessionId: now[0], exercises: [ex(HANG), ex(TECHNIQUE, { reps: 8 })] }), now, 'logged since');
+  assertEq(page(1, { sessionId: now[0], exercises: [ex(HANG), ex(TECHNIQUE, { reps: 8 }), ex(PROJECTING, { reps: 60 })] }), now, 'what an older version logged on another device stays at the end');
+  for (const status of ['partial', 'completed']) assertEq(page(1, { status, exercises: [ex(HANG), ex(PROJECTING), ex(TECHNIQUE, { reps: 8 })] }), now, `saved again by an older version, ${status}`);
+  const lead = Program.build(planOf({ [inWeek(1, 3)]: { belayer: true } }), inWeek(1, 3)), [, pyramid] = lead.exercises;
+  assertEq(page(1, { belayer: true, sessionId: lead.sessionId, exercises: [ex(HANG), { ...pyramid, actual: { reps: 9 } }, ex(PROJECTING, { reps: 60 })] }), [lead.sessionId, HANG, pyramid.name], 'on a lead day too');
+
+  const thu = inWeek(4, 3), old = Program.build(planOf({ [thu]: { exercises: [ex(HANG), ex(PROJECTING, { reps: 45 })] } }, { focus: 'boulder' }), thu).exercises[1];
+  assertEq([old.originalTarget, old.prescribedTarget, old.rpeRange], [{ value: 75, unit: 'min' }, { value: 45, unit: 'min' }, [7.5, 9]], 'and the recovery week still cuts it');
+});
+
+test('[IB-022] the app sets one drill for two weeks, on every day of them, and uses all eight before the first comes back', () => {
+  const plan = planOf({}, { cycleWeeks: 24, peakType: 'trip' }), set = [];
+  for (let week = 1; week <= 24; week++) {
+    const [drill, ...others] = [0, 1, 2, 3, 4, 5, 6].map(day => Program.build(plan, inWeek(week, day)).drill);
+    assert(others.every(d => d.key === drill.key), `week ${week}`);
+    set.push(drill.key);
+  }
+  const pairs = set.filter((_, i) => i % 2 === 0);
+  assertEq(set.filter((_, i) => i % 2 === 1), pairs, 'the second week has the drill of the first');
+  assertEq(pairs.slice(0, 8).sort(), WARMUP_DRILLS.map(d => d.key).sort());
+  assertEq(pairs.slice(8), pairs.slice(0, 4), 'then from the top');
+  // The default plan has six of them: as much footwork as body positioning.
+  const categories = pairs.slice(0, 6).map(key => SKILL_DRILLS.find(d => d.key === key).category);
+  assertEq(categories, ['footwork', 'positioning', 'footwork', 'positioning', 'footwork', 'positioning']);
+  assertEq(Program.build(plan, inWeek(30, 1)).drill, undefined, 'none outside the plan');
+  for (const day of [3, 5]) assert(!/focus/i.test(Warmup.forSession(Program.build(plan, inWeek(1, day))).warmup.join()), 'the warm-up names no other focus');
+});
+
+test('[IB-022] the exercises that are about the drill know it: technique, the light Tuesday, and a day swapped for a light one', () => {
+  const light = { label: 'suggestRest', acceptRestSwap: true };
+  for (const week of [1, 3, 6]) {
+    for (const [what, day, focus, readiness] of [['Tuesday', 1], ['technique', 3, 'boulder'], ['a swapped Monday', 0, 'hybrid', light], ['a swapped Saturday', 5, 'hybrid', light]]) {
+      const s = Program.build(planOf({}, { focus }), inWeek(week, day), null, readiness), about = s.exercises.filter(ex => ex.drill);
+      assertEq(about.map(ex => ex.drill), [s.drill], `${what}, week ${week}`);
+      assertEq(about[0].name, what === 'technique' ? TECHNIQUE : 'Skill drill (optional, no fingers)');
+    }
+  }
+  // Two days before a comp on a Wednesday the light day has no strength block, but still its drill.
+  const lastLight = Program.build(planOf({}, { anchorMode: 'compDate', compDate: '2026-07-22' }), '2026-07-20');
+  assertEq([lastLight.exercises.length, lastLight.exercises[1].drill], [2, lastLight.drill]);
+  assertEq(Program.build(planOf(), inWeek(7, 3)).exercises.filter(ex => ex.drill), [], 'limit bouldering is about something else');
+});
+
+// One day of the plan on the real page.
+const onPage = (iso, fn, days = {}) => {
+  resetStorage();
+  Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: START, cycleWeeks: 12, peakType: 'comp' });
+  for (const [date, day] of Object.entries(days)) Storage.setDay(date, day);
+  setSelectedDate(iso);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try { renderToday(root); return fn(root); } finally { root.remove(); }
+};
+
+test('[IB-022] a drill picker opens on the drill of these two weeks, without storing it, and goes back to it', () => {
+  for (const [iso, slug] of [[inWeek(3, 1), '1'], [inWeek(4, 1), '1'], [inWeek(3, 3), 'warmup'], [inWeek(4, 5), 'warmup']]) onPage(iso, root => {
+    const $ = sel => [...root.querySelectorAll(`${sel}[data-drill-slug="${slug}"]`)], text = () => root.querySelector(`#drill-focus-${slug}`).textContent;
+    const open = () => $('[data-drill-cat-group]').filter(g => g.style.display !== 'none').map(g => g.dataset.drillCatGroup);
+    const setDrill = SKILL_DRILLS.find(d => d.key === 'quiet-hands'), before = text(); // weeks 3 and 4
+    assert(before.startsWith(`These two weeks: ${setDrill.name}`) && before.includes(setDrill.focus), `${iso}: ${before}`);
+    assertEq([open(), $('.chip.active').map(c => c.dataset.drillChip), $('.pill.active').length], [['positioning'], ['positioning'], 0], iso);
+    if (slug === '1') assertEq(root.querySelector('[data-ex="1"] .acc-sub').textContent, 'these two weeks: Quiet hands, easy on the fingers');
+    assertEq(Storage.getDay(iso), null, `${iso}: nothing was done yet`);
+
+    const tap = key => $('[data-drill-pill]').find(b => b.dataset.drillPill === key).click();
+    tap('flagging');
+    assert(text().startsWith('Focus') && !text().includes(setDrill.name), text());
+    renderToday(root);
+    assertEq(open(), ['footwork'], `${iso}: opened again, it shows the group of the one that was tapped`);
+    tap('flagging');
+    assertEq(text(), before, `${iso}: taken back`);
+  });
+});
+
+test('[IB-022] a technique Thursday names its drill and says what to do, in the card and in the warm-up', () => {
+  const read = root => root.querySelector('[data-ex="1"]').textContent.replace(/\s+/g, ' ');
+  onPage(inWeek(5, 3), root => {
+    const text = read(root), drill = SKILL_DRILLS.find(d => d.key === 'flagging');
+    for (const part of [TECHNIQUE, '8 problems · RPE 6–8', 'These two weeks: Flagging', drill.focus]) assert(text.includes(part), `${part}: ${text}`);
+    assert(!/near the target grade/.test(text), text);
+    assert(root.querySelector('#drill-focus-warmup').textContent.includes(drill.focus));
+    assertEq(root.querySelector('#ex-1-reps').value, '8');
+  });
+  // The page from before, with something logged on it.
+  const HANG = Program.build(planOf(), inWeek(1, 3)).exercises[0].name;
+  onPage(inWeek(1, 3), root => assert(/75 min|60 min/.test(read(root)) && !/These two weeks/.test(read(root)), read(root)), { [inWeek(1, 3)]: { sessionId: 'thu-projecting-base', week: 1,
+    exercises: [{ kind: 'hangboard', name: HANG, actual: { kg: 6 } }, { kind: 'boulder', name: PROJECTING, prescribedTarget: { value: 75, unit: 'min' }, actual: { reps: 60 } }] } });
+});
+
 // ─── Warm-up CONTENT routing by real session type (IB-066) ──────────────────
 // The skillDrills test above pins the Thu/Sat drill *picker*, but nothing pins
 // the WARM-UP content: forSession appends HANGBOARD_PROGRESSION (the
@@ -351,7 +481,7 @@ test('[IB-170] the How line fits the prescription under it, in every climbing se
     assert(!/target grade/i.test(text), `${name}: "${text}"`);
   }
   const fits = (name, says, not) => assert(says.test(how[name]) && !not.test(how[name]), `${name}: "${how[name]}"`);
-  fits('Projecting (mid-grade)', /below your limit/, /near/);                      // on submaximal problems
+  fits('Technique boulders', /before the second go/, /near/);                      // below the limit, each one twice
   fits('Flash/onsight attempts', /not tried before.*Rest until fresh/, /near/);    // 1 grade below max, full rest
   fits('Route mileage', /below your limit.*walk around/, /full/i);                 // 1–2 grades below redpoint, walking rest
   fits('Route pyramid', /walk around to rest.*isn’t 10.*the first 4/, /back-to-back/); // IB-202: walking rest, and 6 to 13 routes instead of 10

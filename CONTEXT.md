@@ -75,6 +75,14 @@ The last days of a plan with a comp date are the exception (`docs/adr/0028`): th
 
 A day with near-maximal hangs (RPE 8–9 or more): Monday and Thursday in Base and Build, Monday only in Peak and Taper (`docs/adr/0026-light-no-hangs-daily-second-hard-hang-day.md`). Two a week is the limit. Thursday's hangs keep their own loads, separate from Monday's. Not the same thing as a *near-maximal finger day* (`docs/adr/0016-weekly-finger-density-guard.md`), which also counts hard climbing.
 
+## Technique boulders
+
+What Thursday climbs in Base when it is a bouldering day: problems below the limit, each one twice, with the *set drill* (`docs/adr/0030-base-technique-thursday-and-set-drill.md`). Days logged before that were called **projecting** and are counted in minutes.
+
+## Set drill
+
+The technique drill **the app picks for two weeks of the plan** ("These two weeks: Flagging"). It is a suggestion: the drill that was done is the one the athlete tapped, which can be another one.
+
 ## Light no-hangs
 
 The daily finger warm-up: repeaters at 20–30% effort with the feet on the floor. On every training day and rest day, never on the day before the goal. They are a checklist line, not an exercise: no load, no log, and they don't count as a hard fingerboard day.

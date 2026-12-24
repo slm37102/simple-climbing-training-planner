@@ -557,7 +557,7 @@ test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" o
     assertEq(after(tuesday, flagging).entered[1], `${skill}: ✓ Flagging`);
     assertEq(after(thursday, '[data-pain-pill][data-val="1"]').line, 'Check-in only · pain 1');
     const chosen = after(thursday, flagging);
-    assertEq([chosen.line, facts(chosen)], ['Max hangs + Projecting / technique boulders · pain 1', 'pain 1 · Warm-up drill: Flagging'], 'more than a check-in, but no session yet');
+    assertEq([chosen.line, facts(chosen)], ['Max hangs + Technique boulders (Base) · pain 1', 'pain 1 · Warm-up drill: Flagging'], 'more than a check-in, but no session yet');
     assertEq(facts(after(thursday, '[data-pill="sessionFeel"][data-val="3"]')), 'Feel ★★★☆☆ · pain 1 · Warm-up drill: Flagging');
     // A drill that the app no longer has.
     const gone = '<i>gone</i>', { exercises } = Storage.getDay(tuesday);

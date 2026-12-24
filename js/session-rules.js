@@ -3,6 +3,7 @@
 // order they run, and finishSession is the one way out.
 
 import { addDays } from './dates.js';
+import { drillOfWeek } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
@@ -679,6 +680,9 @@ export function finishSession(session, env) {
     out.retest = env.retest;
     out.weekIdx = env.ctx.weekIdx;
     out.cycleWeeks = env.weeks;
+    // ADR-0030: the drill for the warm-up of any day, and for the exercises that are about it.
+    out.drill = drillOfWeek(env.ctx.weekIdx);
+    out.exercises = session.exercises?.map(ex => (ex.usesDrill ? { ...ex, drill: out.drill } : ex));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
   return structuredClone(out);

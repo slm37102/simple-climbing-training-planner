@@ -124,7 +124,7 @@ test('[Coach-§8] end-to-end via Program.build with a plan object', () => {
 // ─── KG-A10: anti-style prescription text from dominantStyle/dominantAngle ─
 // Fixed anchor 2026-05-04 (Mon), 12-wk comp cycle (base wks1-6, build wks7-9,
 // peak wks10-11, taper wk12 — same fixture geometry as the ADR-0009 block
-// above). Base boulder Thu = 2026-05-21 (wk3, thu-projecting-base); Base
+// above). Base boulder Thu = 2026-05-21 (wk3, thu-technique-base); Base
 // boulder Sat = 2026-05-09 (wk1, currently sat-boulder-triples — not pinned
 // below since a parallel change may split Base Saturday onto its own
 // sessionId; the cue is gated on phase/flavor/slot in prescribeForContext,
@@ -137,7 +137,7 @@ test('[KG-A10] default profile (crimp/slight-overhang) gets the anti-style cue o
   const expected = 'include 2 anti-style problems — slopers/pinches, slab or vertical';
 
   const thu = Program.prescribeForContext(Program.resolveDate('2026-05-21', '2026-05-04', 12), 'boulder', benchmarks);
-  assertEq(thu.sessionId, 'thu-projecting-base');
+  assertEq(thu.sessionId, 'thu-technique-base');
   assertEq(thu.styleNote, expected);
 
   const sat = Program.prescribeForContext(Program.resolveDate('2026-05-09', '2026-05-04', 12), 'boulder', benchmarks);
@@ -225,7 +225,7 @@ test('[KG-A10] threads end-to-end through Program.build(plan, dateISO, benchmark
   const benchmarks = { dominantStyle: 'crimp', dominantAngle: 'slight-overhang' };
 
   const withBenchmarks = Program.build(plan, '2026-05-21', benchmarks);
-  assertEq(withBenchmarks.sessionId, 'thu-projecting-base');
+  assertEq(withBenchmarks.sessionId, 'thu-technique-base');
   assertEq(withBenchmarks.styleNote, 'include 2 anti-style problems — slopers/pinches, slab or vertical');
 
   // Back-compat: existing callers that don't pass a 3rd arg get no cue.

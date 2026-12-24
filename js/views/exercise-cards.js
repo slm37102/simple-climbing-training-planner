@@ -147,7 +147,7 @@ export function accSub(ex, actual, suggestion) {
   const parts = [], { kg, rpe } = actual;
   if (ex.drills) {
     const chosen = ex.drills.find(d => d.key === actual.drill);
-    parts.push(chosen ? `✓ ${chosen.name}` : 'pick a drill to focus on, easy on the fingers');
+    parts.push(chosen ? `✓ ${chosen.name}` : `these two weeks: ${ex.drill.name}, easy on the fingers`);
     return parts.join(' · ');
   } else if (ex.prescribedTarget) {
     const val = actual.reps ?? ex.prescribedTarget.value;
@@ -212,22 +212,26 @@ function targetCalloutHtml(ex) {
   return `<div class="callout"><span class="k">Today's target</span><span class="v">${value} ${label}</span></div>`;
 }
 
-// Glanceable execution cues (gym-ready spec §4 — hybrid how-to).
+// Glanceable execution cues (gym-ready spec §4 — hybrid how-to), after the drill if the exercise is about one.
 function howtoHtml(ex) {
   const text = howto(ex);
-  if (!text) return '';
-  return `<div class="howto"><b>How</b>${text}</div>`;
+  return (ex.drill ? `<div class="howto">${setDrillHtml(ex.drill)}</div>` : '')
+    + (text ? `<div class="howto"><b>How</b>${text}</div>` : '');
 }
+
+// The drill that the app sets (ADR-0030).
+const setDrillHtml = drill => `<b>These two weeks: ${drill.name}</b>${drill.focus}`;
 
 // Technique-drill picker (KG-A9 + addendum): a category-chip filter narrows a
 // (possibly long) drill list to one category at a time, with a pill per drill
 // in the active category and a "Focus" detail panel for whichever drill is
-// selected. `slug` disambiguates DOM ids/data-attrs between the Tuesday
-// exercise picker (slug = exercise index) and the warm-up embed (slug = 'warmup').
-function categoryPillsHtml(drills, selectedKey, slug) {
+// selected. It opens on the drill that the app sets, until one is selected. `slug` disambiguates
+// DOM ids/data-attrs between the Tuesday exercise picker (slug = exercise index) and the
+// warm-up embed (slug = 'warmup').
+function categoryPillsHtml(drills, selectedKey, slug, setDrill) {
   const selected = drills.find(d => d.key === selectedKey);
   const cats = DRILL_CATEGORIES.filter(c => drills.some(d => d.category === c.key));
-  const activeCat = selected ? selected.category : cats[0]?.key;
+  const activeCat = (selected ?? setDrill).category;
   const chips = cats.map(c =>
     `<button type="button" class="chip ${c.key === activeCat ? 'active' : ''}" data-drill-chip="${c.key}" data-drill-slug="${slug}" aria-pressed="${c.key === activeCat}">${c.name}</button>`
   ).join('');
@@ -238,24 +242,25 @@ function categoryPillsHtml(drills, selectedKey, slug) {
     return `<div class="pill-group drill-pills" role="group" aria-label="${c.name} drills" data-drill-cat-group="${c.key}" data-drill-slug="${slug}"${c.key === activeCat ? '' : ' style="display:none"'}>${pills}</div>`;
   }).join('');
   return `<div class="chip-row" role="group" aria-label="Drill category">${chips}</div>${groups}
-    <div class="howto" id="drill-focus-${slug}">${drillFocusHtml(selected)}</div>`;
+    <div class="howto" id="drill-focus-${slug}">${drillFocusHtml(selected, setDrill)}</div>`;
 }
 
-export function drillFocusHtml(drill) {
-  return drill ? `<b>Focus</b>${drill.focus}` : 'Tap a drill to see what to focus on. Tap it again to take it back.';
+export function drillFocusHtml(selected, setDrill) {
+  return selected ? `<b>Focus</b>${selected.focus}`
+    : `${setDrillHtml(setDrill)}<p style="margin:8px 0 0">Tap the drill you do, this one or another. Tap it again to take it back.</p>`;
 }
 
 function drillPickerHtml(i, ex, actual) {
-  return categoryPillsHtml(ex.drills, actual.drill, String(i));
+  return categoryPillsHtml(ex.drills, actual.drill, String(i), ex.drill);
 }
 
 // Thu/Sat warm-up embed — same category-chip/pill mechanism, but day-level
 // (dayLog.warmupDrill) rather than tied to an exercise index.
-export function warmupDrillPickerHtml(drills, selectedKey) {
+export function warmupDrillPickerHtml(drills, selectedKey, setDrill) {
   if (!drills || !drills.length) return '';
   return `<div class="warmup-drill-embed">
-    <div class="section-label" style="margin-bottom:8px">Optional: focus on a drill</div>
-    ${categoryPillsHtml(drills, selectedKey, 'warmup')}
+    <div class="section-label" style="margin-bottom:8px">Climb the warm-up with a drill</div>
+    ${categoryPillsHtml(drills, selectedKey, 'warmup', setDrill)}
   </div>`;
 }
 
