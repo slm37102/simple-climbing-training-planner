@@ -299,13 +299,13 @@ export const Loads = {
         }
       }
       const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
-      reason.push(`prev ${previousActualKg}kg${autoText} (RPE ${previousAvgRpe ?? '—'})`);
+      reason.push(`prev ${kgText(previousActualKg)}${autoText} (RPE ${previousAvgRpe ?? '—'})`);
       if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
       if (soreStart === 'unanswered') reason.push('that session was after a check-in with pain. One without pain starts this phase\'s loads');
     } else {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
-      reason.push(`midpoint of range ${range[0]}–${range[1]}kg`);
+      reason.push(`midpoint of range ${rangeText(range)}`);
       if (testedOn) reason.push(`you tested your max on ${testedOn}, after your last session like this (ADR-0025)`);
       if (soreStart === 'over') reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
       const cut = this.layoffDecay(daysSincePrevious);
@@ -318,7 +318,7 @@ export const Loads = {
     // The last session was only marked completed (IB-154). Nobody says how its load went, so at most one step on from it.
     if (lastTick) {
       const most = lastTick.kg + LOAD_STEP * (base.bodyweight + lastTick.kg), canStep = !tweakCeiling && kg < range[1];
-      if (!cap || most < cap.kg) cap = { kg: most, text: `one step above the ${lastTick.kg}kg shown on ${lastTick.date}` };
+      if (!cap || most < cap.kg) cap = { kg: most, text: `one step above the ${kgText(lastTick.kg)} shown on ${lastTick.date}` };
       if (!holdProgression) reason.push(`you marked your last session like this completed without numbers${canStep ? '. Log them to step up' : ''}`);
     }
 
@@ -327,7 +327,7 @@ export const Loads = {
       const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut), isSore = isPain(holdProgression);
       if (most < kg) {
         kg = most;
-        reason.push(`${isSore ? holdProgressionReason(holdProgression) : 'your last check-in was with pain'}: no more than your last load, ${lastLoad.kg}kg${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}${isSore || tweakCeiling ? '' : '. One without pain starts this phase\'s loads'}`);
+        reason.push(`${isSore ? holdProgressionReason(holdProgression) : 'your last check-in was with pain'}: no more than your last load, ${kgText(lastLoad.kg)}${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}${isSore || tweakCeiling ? '' : '. One without pain starts this phase\'s loads'}`);
       }
     }
 
@@ -366,7 +366,7 @@ export const Loads = {
     const clampedKg = clampToBenchmark(kg, base.baseMax);
     if (clampedKg !== kg) {
       kg = clampedKg;
-      reason.push(`clamped to benchmark ${base.baseMax}kg (negative-benchmark safety cap)`);
+      reason.push(`clamped to your max, ${kgText(base.baseMax)}`);
     }
 
     // ADR-0017: last, and only ever downward, so everything above can take the load
@@ -462,12 +462,6 @@ export const Loads = {
       wasSore,
       soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
     });
-  },
-
-  // Format helper
-  fmtRange(range, unit = 'kg') {
-    if (!range) return '—';
-    return `${range[0]}–${range[1]} ${unit}`;
   }
 };
 
@@ -485,6 +479,10 @@ function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
 }
 
 function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
+
+// For the reasons: a load below zero is help.
+const kgText = kg => (kg < 0 ? `${-kg}kg of assistance` : `${kg}kg`);
+const rangeText = ([low, high]) => (high <= 0 ? `${-high}–${kgText(low)}` : low < 0 ? `${kgText(low)} to ${high}kg` : `${low}–${high}kg`);
 
 const isPain = cause => /^pain/.test(cause);
 

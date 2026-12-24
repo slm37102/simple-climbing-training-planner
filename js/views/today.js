@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero } from '../ui.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import {
@@ -1033,7 +1033,7 @@ function exerciseInputs(i, ex, actual, suggestion) {
   const count = [vis.sets, vis.kg, vis.reps, vis.rpe].filter(Boolean).length;
   const rowCls = count >= 4 ? 'stepper-row four' : count === 2 ? 'stepper-row two' : count === 1 ? 'stepper-row one' : 'stepper-row';
   let row = `<div class="${rowCls}">`;
-  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  'Added load · kg', 0.5, kgIsDefault, '—');
+  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  kgValue < 0 || kgDefault < 0 ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
   if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : 'RPE', 0.5, rpeIsDefault);
   if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
@@ -1043,7 +1043,7 @@ function exerciseInputs(i, ex, actual, suggestion) {
   // Hide the "tap to use" button when kg is already pre-filled with the suggestion —
   // it would be a no-op. Show it only when the user has a logged kg that differs.
   if (suggestion && suggestion.suggestedKg != null && !kgIsDefault && actual.kg != null && actual.kg !== suggestion.suggestedKg) {
-    suggestionBtn = `<button class="suggest-btn" data-suggest-btn="${i}" data-suggest-kg="${suggestion.suggestedKg}">Suggested: ${suggestion.suggestedKg} kg → tap to use</button>`;
+    suggestionBtn = `<button class="suggest-btn" data-suggest-btn="${i}" data-suggest-kg="${suggestion.suggestedKg}">Suggested: ${kgText(suggestion.suggestedKg)} → tap to use</button>`;
   }
   return suggestionBtn + row;
 }
@@ -1098,7 +1098,7 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
 // rest, the athlete gets no load, so there is nothing to explain.
 function loadReasonHtml(ex, suggestion) {
   if (suggestion?.suggestedKg == null) return '';
-  return `<details class="muted why-load" data-load-reason data-fold="why ${esc(ex.name)}"><summary>Why ${suggestion.suggestedKg} kg?</summary>
+  return `<details class="muted why-load" data-load-reason data-fold="why ${esc(ex.name)}"><summary>Why ${kgText(suggestion.suggestedKg)}?</summary>
     <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
 }
 
@@ -1120,7 +1120,7 @@ function accSub(ex, actual, suggestion) {
     else if (ex.sets) parts.push(ex.sets);
   }
   if (suggestion?.suggestedKg != null) {
-    parts.push(`${suggestion.suggestedKg} kg suggested`);
+    parts.push(`${kgText(suggestion.suggestedKg)} suggested`);
   } else if (suggestion?.restSuggested) {
     parts.push('rest suggested');
   } else if (ex.hang) {
@@ -1249,7 +1249,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
     const { suggestedKg = null, range: [lo, hi] = [], isMost, tweakCeiling } = suggestion || {};
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range. So does a day
     // whose load may not rise, and asked to rest, there is no load at all.
-    let loadStr = suggestedKg == null ? '' : isMost ? capText(suggestedKg) : tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;
+    let loadStr = suggestedKg == null ? '' : isMost ? capText(suggestedKg) : tweakCeiling && lo === hi ? capText(hi) : addedKgRange([lo, hi]);
     // ADR-0013: a kg range needs bodyweight AND the kind's benchmark — resolve
     // returns null (never a silent added-only fallback) when either is unset.
     // Name exactly what's missing so the empty load field isn't a mystery
@@ -1272,7 +1272,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
     // finger-tweak ceiling (ADR-0017).
     if (!hasLoadPct) {
       const cap = Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
-      loadStr = cap?.kg < 0 ? `bodyweight with ${-cap.kg} kg off` : 'bodyweight';
+      loadStr = cap?.kg < 0 ? `bodyweight with ${-cap.kg} kg off` : Storage.get().benchmarks.maxHang20mm < 0 ? 'with assistance' : 'bodyweight';
     }
     const sets = ex.sets || ex.reps || '';
     const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';

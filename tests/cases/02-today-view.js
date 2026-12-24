@@ -981,9 +981,9 @@ test('[IB-167] a hang card invites more load only on a day whose load may rise',
     return [rows.Load ?? null, /2–5 kg/.test(Object.values(rows).join(' '))];
   });
   const MONDAY = '2026-06-29', days = { '2026-06-22': hung(11) }, pain = value => ({ readiness: { pain: { value } } });
-  assertEq(load(MONDAY, { days }), ['8.5–13 kg', true], 'an ordinary Monday');
-  assertEq(load('2026-07-02', {}), ['8.5–13 kg', true], 'and a Thursday');
-  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 5, soreness: 5, fatigue: 5 } } }), ['8.5–13 kg', true], 'Push');
+  assertEq(load(MONDAY, { days }), ['+8.5–13 kg', true], 'an ordinary Monday');
+  assertEq(load('2026-07-02', {}), ['+8.5–13 kg', true], 'and a Thursday');
+  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 5, soreness: 5, fatigue: 5 } } }), ['+8.5–13 kg', true], 'Push');
   const most = kg => [`up to ${kg} kg added`, false];
   for (const value of [4, 7]) assertEq(load(MONDAY, { days, today: pain(value) }), most(11), `pain ${value}`);
   assertEq(load('2026-07-02', { today: pain(4) }), most(11), 'a sore Thursday without a load to go on from');
@@ -1003,7 +1003,7 @@ test('[IB-168] a hang card names the edge, the sets in all, and bodyweight where
   const [repeaters, intro] = [0, 1].map(i => rows('2026-05-18', i));
   assertEq([repeaters.Work, repeaters.Sets, repeaters.Load], ['7s × 6 reps, 20mm edge', '2 sets per grip (half-crimp + open-crimp)', 'bodyweight']);
   // Read like the repeaters above it, "2 sets" was twice as many near-max hangs.
-  assertEq([intro.Work, intro.Sets], ['10s weighted, 20mm edge', '3 hangs × 2 sets in all — low-end load, crisp form']);
+  assertEq([intro.Work, intro.Sets], ['10s, 20mm edge', '3 hangs × 2 sets in all — low-end load, crisp form']);
   assertEq(rows('2026-06-22')['Between sets'], "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.");
   assertEq(rows('2026-05-25').Sets, '2 sets per grip (half-crimp + open-crimp) · Deload: 1 instead of 2');
   assertEq(rows('2026-07-13').Sets, '4 hangs × 2 sets in all — leave 1–2s in reserve · Deload: 1 instead of 2');
@@ -1025,6 +1025,27 @@ test('[IB-168] every hang of the plan names its edge, and its text counts what i
     }
   }
   assertEq(seen.size, 7, [...seen].join(', '));
+});
+
+test('[IB-169] a load below zero reads as assistance wherever a card names it', () => {
+  const card = (bodyweight, maxHang20mm, more = {}) => firstCard('2026-06-22', { ...more, benchmarks: { bodyweight, maxHang20mm } }, root => {
+    const el = root.querySelector('[data-ex="0"]'), [title, why, reasons, label] = ['.acc-sub', '[data-load-reason] summary', '[data-load-reason] ul', '[for="ex-0-kg"]'].map(what => el.querySelector(what).textContent);
+    assert(!/-\d/.test(reasons.replace(/ADR-\d+/g, '')), reasons);
+    return [title.split(' · ')[1], cardRows(root).Load, why, label, el.querySelector('#ex-0-kg').value];
+  });
+  // 87–92% of 90 kg with 70 kg of bodyweight, and of 82 kg with 80 kg.
+  assertEq(card(70, 20), ['11 kg suggested', '+8.5–13 kg', 'Why 11 kg?', 'Added load · kg', '11']);
+  assertEq(card(80, 2), ['6.5 kg of assistance suggested', '4.5–8.5 kg of assistance', 'Why 6.5 kg of assistance?', 'Load · kg (− = assistance)', '-6.5']);
+  assertEq(card(80, 2, { today: { readiness: { pain: { value: 4 } } } })[1], 'at least 6.5 kg of assistance', 'sore');
+  assertEq(card(80, 10)[1], '1.5 kg of assistance to +3 kg');
+  assertEq(card(80, 2, { days: { '2026-06-15': hung(-9) } })[0], '7 kg of assistance suggested', 'a step up from 9');
+  // Hangs without a load of their own can't be done at bodyweight either.
+  const repeaters = maxHang20mm => firstCard('2026-05-18', { benchmarks: { maxHang20mm } }, root => cardRows(root).Load);
+  assertEq([20, 0, null, -2].map(repeaters), ['bodyweight', 'bodyweight', 'bodyweight', 'with assistance']);
+  // The field takes a minus where help is suggested, and where it is what was logged.
+  const logged = (maxHang20mm, kg) => firstCard('2026-06-22', { today: hung(kg), benchmarks: { bodyweight: 80, maxHang20mm } }, root => ['[for="ex-0-kg"]', '[data-suggest-btn]'].map(what => root.querySelector(what).textContent));
+  assertEq(logged(2, 1), ['Load · kg (− = assistance)', 'Suggested: 6.5 kg of assistance → tap to use']);
+  assertEq(logged(10, -3), ['Load · kg (− = assistance)', 'Suggested: 1 kg → tap to use']);
 });
 
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────

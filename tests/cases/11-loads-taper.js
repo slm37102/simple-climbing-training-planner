@@ -68,14 +68,14 @@ test('[KG-B11a] resolveEffective clamps a previousActualKg-progression path that
     exercise, previousActualKg: -10, previousAvgRpe: 8.5, daysSincePrevious: 5, readinessMultiplier: 1.05, benchmarks
   });
   assertEq(res.suggestedKg, -10, 'progression math must never suggest a load harder than the tested -10kg max');
-  assert(res.reason.some(r => /clamped to benchmark/i.test(r) && /negative-benchmark safety cap/i.test(r)),
+  assert(res.reason.some(r => /^clamped to your max, [\d.]+kg of assistance$/.test(r)),
     `reason trail must record the clamp engaging, got: ${JSON.stringify(res.reason)}`);
 
   const layoff = Loads.resolveEffective({
     exercise, previousActualKg: -10, previousAvgRpe: 8.5, daysSincePrevious: 60, benchmarks
   });
   assertEq(layoff.suggestedKg, -11.5, '60 days off from the tested max must come back with MORE help, not be held at the max');
-  assert(!layoff.reason.some(r => /clamped to benchmark/i.test(r)), 'a move to more assistance has nothing to clamp');
+  assert(!layoff.reason.some(r => /clamped to your max/.test(r)), 'a move to more assistance has nothing to clamp');
 });
 
 test('[KG-B11a] clamp holds across real program.js phase tables (Base intro, Build, Peak, taper) for a negative benchmark', () => {
@@ -123,7 +123,7 @@ test('[KG-B11a] positive benchmarks are completely unaffected by the clamp, incl
     exercise, previousActualKg: 25, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks
   });
   assertEq(pr.suggestedKg, 25, 'a PR exceeding a stale positive benchmark must progress untouched');
-  assert(!pr.reason.some(r => /clamped to benchmark/i.test(r)), 'positive-benchmark path must never mention the clamp');
+  assert(!pr.reason.some(r => /clamped to your max/.test(r)), 'positive-benchmark path must never mention the clamp');
 });
 
 // ─── IB-084 (ADR-0021): the adjustment chain on a SIGNED load ────────────
@@ -216,12 +216,12 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
   const trail = over => resolveFrom(-20, over).reason;
   const has = (over, re) => assert(trail(over).some(r => re.test(r)), `expected ${re} in ${JSON.stringify(trail(over))}`);
   has({ previousAvgRpe: 9.8 }, /^RPE above target → −2\.5% of total load$/);
-  has({ previousAvgRpe: 5 }, /^prev -20kg, auto-adj → 5% less assistance \(RPE 5\)$/);
+  has({ previousAvgRpe: 5 }, /^prev 20kg of assistance, auto-adj → 5% less assistance \(RPE 5\)$/);
   has(TARGETS_HIT, /^targets hit → \+2\.5% of total load, up to the top of the range$/);
   has({ daysSincePrevious: 60 }, /^layoff decay → 15% more assistance \(60 days since this session type\)$/);
   has({ readinessMultiplier: 0.85 }, /^readiness ×0\.85 → 15% more assistance$/);
   has({ previousAvgRpe: 5, readinessMultiplier: 1.05 }, /^capped at 5% less assistance per session$/);
-  has({}, /^prev -20kg × auto-adj 1\.000 \(RPE 8\.5\)$/);
+  has({}, /^prev 20kg of assistance × auto-adj 1\.000 \(RPE 8\.5\)$/);
   // A bare "+5%" describes added load; on an assisted load it is false. A share of
   // total load (IB-086) reads the same on both signs.
   for (const over of [{ previousAvgRpe: 9.8 }, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, TARGETS_HIT, { daysSincePrevious: 60 }]) {
