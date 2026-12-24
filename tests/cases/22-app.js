@@ -14,8 +14,8 @@ async function until(what, why) {
 
 // The plan starts on Monday 30 November 2026. `worker` is the service worker that the page finds: the
 // one it was loaded through, and the one that is installed. `script` runs before the app does. `synced`
-// is the copy that the account "me" has on the server.
-async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
+// is the copy that the account "me" has on the server. Exported for tests/index.html.
+export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
   withToday('2026-11-30', () => {
     resetStorage();
     Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' });

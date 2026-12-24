@@ -61,11 +61,23 @@ import './cases/18-onboarding-view.js';
 import './cases/19-ui-escaping.js';
 import './cases/20-finger-tweak.js';
 import './cases/21-sync.js';
-import './cases/22-app.js';
+import * as inFrames from './cases/22-app.js';
 import './cases/23-service-worker.js';
 
-document.getElementById('run').addEventListener('click', runAll);
-runAll();
+const button = document.getElementById('run');
+async function start() {
+  // Right after a release the browser can still have one of these files from the version before. Up to
+  // IB-150 they worked on the storage of the app, so then nothing runs: it would delete the training log.
+  if (!window.useTestStorage || !inFrames.openApp) {
+    document.getElementById('summary').textContent = 'Not run: this browser still has files of the last version. Open the page again in an hour.';
+    return;
+  }
+  button.disabled = true; // two runs at once would disturb each other
+  await runAll();
+  button.disabled = false;
+}
+button.addEventListener('click', start);
+start();
 </script>
 </body>
 </html>

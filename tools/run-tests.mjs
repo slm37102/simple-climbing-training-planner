@@ -68,6 +68,22 @@ async function launchChromium(chromium) {
   }
 }
 
+// Runs in the page: how far the suite is.
+const progress = () => {
+  const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
+  return { summary: texts('#summary')[0] || '', failures: texts('.case.fail .name'), last: texts('.case .name').at(-1) };
+};
+// Waits for the end of it. `read` asks the page, and `seen` hears of each answer.
+async function untilDone(read, seconds, seen = () => {}) {
+  for (const end = Date.now() + seconds * 1000; ;) {
+    const now = await read();
+    if (/passed,.*failed/.test(now.summary)) return now;
+    seen(now);
+    if (Date.now() > end) throw new Error(`"${now.summary}", and the last one was "${now.last ?? 'none'}"`);
+    await sleep(500);
+  }
+}
+
 // The suite in WebKit, the engine of Safari, as Linux has it: WebKitGTK, on a screen that nobody sees.
 // It shows what WebKit does differently, not what only an iPhone does. Playwright's own WebKit would
 // be another download. Resolves to the exit code.
@@ -93,17 +109,9 @@ async function runInWebKit(url) {
     const browser = { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] };
     id = (await ask('POST', '', { capabilities: { alwaysMatch: { pageLoadStrategy: 'none', 'webkitgtk:browserOptions': browser } } })).sessionId;
     await ask('POST', `/${id}/url`, { url });
-    const script = `const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
-      return { summary: texts('#summary')[0], failures: texts('.case.fail .name'), last: texts('.case .name').at(-1) };`;
-    for (const end = Date.now() + 180000; ;) {
-      await sleep(1000);
-      const { summary, failures, last } = await ask('POST', `/${id}/execute/sync`, { script, args: [] });
-      if (/passed,.*failed/.test(summary)) {
-        console.log([`WebKit: ${summary}`, ...failures.map(name => '  ' + name)].join('\n'));
-        return failures.length ? 1 : 0;
-      }
-      if (Date.now() > end) throw new Error(`it stopped after "${last}"`);
-    }
+    const { summary, failures } = await untilDone(() => ask('POST', `/${id}/execute/sync`, { script: `return (${progress})()`, args: [] }), 180);
+    console.log([`WebKit: ${summary}`, ...failures.map(name => '  ' + name)].join('\n'));
+    return failures.length ? 1 : 0;
   } catch (err) {
     console.error(`The suite did not finish in WebKit: ${err.message}\nIt needs Linux and: apt-get install webkit2gtk-driver xvfb`);
     return 1;
@@ -141,8 +149,9 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 if (inWebKit) process.exit(await runInWebKit(`http://127.0.0.1:${port}/tests/`));
 
-// Once in some hundred runs Chromium itself hangs. Playwright's own time limit needs the page, and never ends then.
-sleep(120000).then(() => fail('The browser no longer answers. That is not a failure of a test: run it again.'));
+// Once in some hundred runs Chromium itself hangs, and then no call to the page ever ends.
+let last = 'the start';
+sleep(180000).then(() => fail(`The page no longer answers, after "${last}". Now and then that is Chromium itself, so run it again. If it stops there again, the next test never ends.`));
 
 let browser;
 try {
@@ -161,17 +170,8 @@ try {
   const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
-  await page.goto(`http://127.0.0.1:${port}/tests/`, { waitUntil: 'load' });
-  await page.waitForFunction(() => {
-    const s = document.getElementById('summary');
-    return s && /passed,.*failed/.test(s.textContent || '');
-  }, undefined, { timeout: 60000 });
-
-  const summary = await page.$eval('#summary', el => el.textContent);
-  const passed = await page.$eval('#summary', el => el.className.includes('allpass'));
-  const failures = await page.$$eval('#results .name', els =>
-    els.filter(e => e.textContent.startsWith('✗')).map(e => e.textContent));
-
+  await page.goto(`http://127.0.0.1:${port}/tests/`, { waitUntil: 'commit' });
+  const { summary, failures } = await untilDone(() => page.evaluate(progress), 150, now => { last = now.last ?? last; });
   console.log(summary);
   if (failures.length) {
     console.log('\nFailures:');
@@ -181,9 +181,9 @@ try {
     console.log('\nPage errors:');
     for (const e of pageErrors.slice(0, 10)) console.log('  ' + e);
   }
-  exitCode = passed ? 0 : 1;
+  exitCode = failures.length ? 1 : 0;
 } catch (err) {
-  console.error('Runner failed before the suite reported: ' + err.message);
+  console.error('The suite did not finish: ' + err.message);
   exitCode = 1;
 } finally {
   await browser.close();
