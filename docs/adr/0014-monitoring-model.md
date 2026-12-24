@@ -62,3 +62,9 @@ Base and Build weeks now hold two hang sessions, each with its own load ([ADR-00
 
 - **"No improvement" goes lift by lift.** Pain can spread a start-of-cycle test over two Mondays ([ADR-0025](0025-cycle-start-strength-test.md)). The second one was compared with the first, so a cycle that had begun far stronger got the warning. Results within the two weeks in which a test counts as fresh are one test now, and each lift is compared with its last result before that.
 - **After the goal and before the start, the Log shows only the pain advice, like Today** ([ADR-0028](0028-plan-ends-on-the-comp.md)). It still offered to cut "this week's volume", and the cut landed in the first week of the next cycle.
+
+## Addendum (2026-12-24) — when the RPE and the readiness warning may ask for something (IB-158, IB-163)
+
+- **RPE drift is about now.** It took the last two Mondays with hangs, however long ago they were. So it came up on the first day back after three weeks off, and it set the last Monday of a taper against the first of the next cycle, with a max test in between. The two now have to be ten days apart at most, in the same phase and without a new max of that lift since, saved as a test or typed into Profile, and the latest ten days old at most. For that long a pause costs no load ([ADR-0008](0008-missed-session-replanning.md)).
+- **Its advice is a max test, so it names the day: a Monday, when fresh.** The banner also shows on rest days. When the next Monday is in the taper, and as long as the finger or elbow counts as sore, it says "go lighter" instead, as it does in a finger-tweak return. A check-in without pain or a saved test ends the soreness.
+- **The early cut is offered once.** The offer came back the day after it was accepted, and every tap stored seven more days, which reached into the week after. In a recovery or taper week a tap changed nothing but that next week. Now there is no offer while a cut runs, nor in a week that is cut anyway.

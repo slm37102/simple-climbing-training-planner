@@ -135,11 +135,12 @@ export function renderLog(root) {
     const dayLog = Storage.getDay(activePlan.id, asOfIso) || {};
     const signals = Monitoring.activeSignals({
       days: Storage.listDays(activePlan.id),
-      benchmarkHistory: Storage.get().benchmarks?.history,
+      benchmarks: Storage.get().benchmarks,
       dayLog,
       asOfIso,
       tweakArmed: tweakArmed(asOfIso),
-      painOnly: Monitoring.isPainOnly(Program.resolveForSettings(activePlan.settings, asOfIso))
+      ctx: Program.resolveForSettings(activePlan.settings, asOfIso),
+      settings: activePlan.settings
     });
     const active = Object.entries(signals).filter(([, sig]) => sig);
     if (!active.length) { el.innerHTML = ''; return; }

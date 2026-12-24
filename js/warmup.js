@@ -6,7 +6,7 @@ import { WARMUP_DRILLS } from './drills.js';
 // Program ever needs a warm-up, import it from a third module rather than
 // reaching back here and closing a cycle.
 import { buildPhasePattern, isBuildRunStart } from './program.js';
-import { daysBetween, localIso } from './dates.js';
+import { daysBetween, dayOf } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { liftOf } from './max-tests.js';
 import { dateOf } from './storage.js';
@@ -128,7 +128,7 @@ export const Warmup = {
     // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
     const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();
     const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
-    const anchor = lastRetest || (entered ? localIso(new Date(entered)) : null);
+    const anchor = lastRetest || (entered ? dayOf(new Date(entered)) : null);
     if (!anchor) return true;
     return daysBetween(anchor, dateISO) > MICRO_RETEST_STALE_DAYS;
   },

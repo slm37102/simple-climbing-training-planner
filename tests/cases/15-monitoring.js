@@ -110,7 +110,7 @@ test('[IB-092] RPE drift asks for no max test on a day with pain', () => {
     for (const pain of [undefined, { value: 0 }, { value: 2, settledByMorning: true }]) assertEq(drift(pain).actionKey, 'confirm-retest', JSON.stringify(pain));
     for (const pain of [{ value: 3 }, { value: 7 }, { settledByMorning: false }]) {
       assertEq(drift(pain).actionKey, 'go-lighter', JSON.stringify(pain));
-      assert(/^No max test while/.test(drift(pain).action), drift(pain).action);
+      assert(/^No max test while it hurts/.test(drift(pain).action), drift(pain).action);
     }
     assertEq(drift({ value: 0 }, true).actionKey, list === days ? 'go-lighter' : 'confirm-retest', 'a finger-tweak return only rules out the hang');
   }
@@ -132,6 +132,81 @@ test('[IB-009] RPE drift compares Monday with Monday and Thursday with Thursday'
   const twoLines = (iso, kg, rpe) => [iso, { exercises: [day(iso, 0, 9.5)[1].exercises[0], day(iso, kg, rpe)[1].exercises[0]] }];
   assertEq(drift(twoLines(mon1, -8, 9.5)), null, 'one Monday is one session');
   assert(drift(twoLines(mon1, 6, 9.5), twoLines(mon2, 6, 9.5)), 'two are two');
+});
+
+// Two Mondays above target, a week apart.
+const hardDay = (iso, { kind = 'hangboard', phase = 'build', kg = 12, ...day } = {}) => [iso, { phase, ...day, exercises: [{ kind, rpeRange: [8, 9], actual: { kg, rpe: 9.5 } }] }];
+const hardMondays = more => ['2026-06-15', '2026-06-22'].map(iso => hardDay(iso, more));
+
+test('[IB-158] RPE drift is about now: two weeks in a row, of one phase, with no break and no test since', () => {
+  const on = (asOf, days = hardMondays(), history) => Monitoring.activeSignals({ days, benchmarks: { history }, asOfIso: asOf }).rpeDrift;
+  assertEq(['2026-06-22', '2026-07-02', '2026-07-03'].map(iso => !!on(iso)), [true, true, false], 'after a break of more than ten days the loads start lower (ADR-0008)');
+  assertEq(on('2026-06-30', [hardDay('2026-06-15'), hardDay('2026-06-29')]), null, 'two weeks apart is not two Mondays in a row');
+  assertEq(on('2026-06-23', [hardDay('2026-06-15', { phase: 'build', kg: 17.5 }), hardDay('2026-06-22', { phase: 'base', kg: 8.5 })]), null, 'nor are two phases, which have a load each');
+  for (const [kind, lift, other] of [['hangboard', 'maxHang20mm', 'pullup1RM'], ['pullup', 'pullup1RM', 'maxHang20mm']]) {
+    const tested = (date, which) => !!on('2026-06-24', hardMondays({ kind }), [{ date, [which]: 24, [which === lift ? other : lift]: null }]);
+    assertEq([tested('2026-06-23', lift), tested('2026-06-18', lift), tested('2026-06-14', lift), tested('2026-06-23', other)], [false, false, true, true], `${kind}: a test of it since the first of the two`);
+    // The result of a micro-retest can only be typed in Profile, which adds no test to the history.
+    const typed = (day, which, time = '18:00', asOfIso = '2026-06-24') => {
+      const [updatedAt, entered] = [`${asOfIso}T18:00`, `${day}T${time}`].map(at => new Date(at).toISOString());
+      return !!Monitoring.activeSignals({ days: hardMondays({ kind }), benchmarks: { maxHang20mm: 24, pullup1RM: 40, history: [], updatedAt, at: { updatedAt, '*': '', [which]: entered } }, asOfIso }).rpeDrift;
+    };
+    assertEq([typed('2026-06-23', lift), typed('2026-06-14', lift), typed('2026-06-23', other), typed('2026-06-23', 'bodyweight')], [false, true, true, true], `${kind}: typed`);
+    assertEq([typed('2026-06-23', lift, '00:30', '2026-06-22'), typed('2026-06-23', lift, '05:00', '2026-06-22')], [false, true], `${kind}: the evening lasts until 4 a.m.`);
+  }
+});
+
+test('[IB-158] the advice to test the max is for a Monday without pain, and not for the taper', () => {
+  const ctx = { phase: 'build', slot: 'rest' }, advice = (asOf, days, more) => Monitoring.activeSignals({ days, asOfIso: asOf, ctx, ...more }).rpeDrift;
+  assert(/micro-retest on a Monday/.test(advice('2026-06-24', hardMondays()).action), 'it also shows on rest days, and is no work for one');
+  // The finger counts as sore until a check-in without pain, for the loads and for this (ADR-0014).
+  const sore = [hardDay('2026-06-15'), hardDay('2026-06-22', { readiness: { pain: { value: 6 } } })], next = pain => ['2026-06-23', { exercises: [], readiness: { pain } }];
+  for (const [what, days, key] of [
+    ['no answer since', sore, 'go-lighter'],
+    ['only "not worse this morning"', [...sore, next({ settledByMorning: true })], 'go-lighter'],
+    ['no pain the day after', [...sore, next({ value: 1 })], 'confirm-retest']
+  ]) assertEq(advice('2026-06-24', days).actionKey, key, what);
+  // A max that was tested since then ends it too, for that lift.
+  const testedOn = lift => ({ benchmarks: { history: [{ date: '2026-06-14', maxHang20mm: null, pullup1RM: null, [lift]: 24 }] } }), before = [['2026-06-11', { exercises: [], readiness: { pain: { value: 4 } } }], ...hardMondays()];
+  assertEq([undefined, testedOn('pullup1RM'), testedOn('maxHang20mm')].map(more => advice('2026-06-24', before, more).actionKey), ['go-lighter', 'go-lighter', 'confirm-retest']);
+  const thatDay = [['2026-06-14', { exercises: [], readiness: { pain: { value: 4 } } }], ...hardMondays()];
+  assertEq(advice('2026-06-24', thatDay, testedOn('maxHang20mm')).actionKey, 'go-lighter', 'pain on the day of the test');
+
+  // In the last week before the taper, no Monday for a test is left once this one is over.
+  const plan = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, near = 'No max test this close to the goal — go lighter until the RPE is back on target';
+  const inWeek = (iso, days = [hardDay(addIsoDays(iso, -9)), hardDay(addIsoDays(iso, -2))]) => advice(iso, days, { ctx: Program.resolveForSettings(plan, iso) }).action;
+  const [taperStart] = Program.planDays(plan).filter(iso => Program.resolveForSettings(plan, iso).phase === 'taper'), lastPeak = [-7, -6, -1].map(n => addIsoDays(taperStart, n));
+  assertEq([addIsoDays(taperStart, -8), ...lastPeak, taperStart, addIsoDays(taperStart, 2)].map(iso => inWeek(iso) === near), [false, false, true, true, true, true]);
+  assertEq(inWeek(lastPeak[0], [hardDay(addIsoDays(lastPeak[0], -7)), hardDay(lastPeak[0])]), near, 'the hangs of that Monday are done');
+  // Pain says more than the calendar, because it can end sooner.
+  assert(/while it hurts/.test(advice('2026-06-24', sore, { ctx: { phase: 'taper', slot: 'rest' } }).action));
+});
+
+test('[IB-158] Today and Log: a max typed into Profile since the hard Mondays ends the warning', () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    for (const render of [renderToday, renderLog]) {
+      resetStorage();
+      Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+      withToday('2026-06-01', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 24, pullup1RM: 30 }));
+      for (const [iso, day] of hardMondays()) Storage.setDay(iso, { ...day, sessionId: 'mon-hangboard-build', status: 'completed' });
+      const isWarned = () => { withToday('2026-06-24', () => render(root)); return !!root.querySelector('[data-signal-banner="rpeDrift"], [data-log-signal="rpeDrift"]'); };
+      const before = isWarned();
+      withToday('2026-06-23', () => Storage.setGlobalBenchmarks({ maxHang20mm: 22 }));
+      assertEq([before, isWarned()], [true, false], render.name);
+    }
+  } finally { root.remove(); resetStorage(); }
+});
+
+test('[IB-158] Today, the day before a comp: no advice to test a max', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'compDate', startDate: null, compDate: '2026-08-23', cycleWeeks: 12, peakType: 'comp' });
+    for (const iso of ['2026-08-10', '2026-08-17']) Storage.setDay(iso, { ...hardDay(iso, { phase: 'taper' })[1], sessionId: 'mon-hangboard-taper', status: 'completed' });
+    withToday('2026-08-22', () => renderToday(root));
+    assert(/No max test this close to the goal/.test(root.querySelector('[data-signal-banner="rpeDrift"]').textContent) && !/micro-retest/.test(root.textContent));
+  } finally { root.remove(); resetStorage(); }
 });
 
 test('[ADR-0014] retestTrajectorySignal fires on 2 flat-or-down retests, not on a mixed or improving result', () => {
@@ -622,7 +697,7 @@ test('[Standards] computeReadinessMultiplier exposes a stable key tier alongside
 });
 
 test('[ADR-0014] computeSignals aggregates all four independently', () => {
-  const result = Monitoring.computeSignals({ days: [], benchmarkHistory: [], todayPain: { value: 6 }, asOfIso: '2026-07-01' });
+  const result = Monitoring.computeSignals({ days: [], benchmarks: null, todayPain: { value: 6 }, asOfIso: '2026-07-01' });
   assertEq(result.readinessTrend, null);
   assertEq(result.rpeDrift, null);
   assertEq(result.retestPlateau, null);
@@ -856,11 +931,11 @@ test('[IB-070] activeSignals dismissal is SELECTIVE — hiding one signal must n
   const asOf = '2026-07-01';
   const days = trendDays(asOf);
   const dayLog = { readiness: { pain: { value: 7 } } };   // pain-red + readinessTrend both fire
-  const both = Monitoring.activeSignals({ days, benchmarkHistory: [], dayLog, asOfIso: asOf });
+  const both = Monitoring.activeSignals({ days, benchmarks: null, dayLog, asOfIso: asOf });
   assert(both.readinessTrend && both.painCheckIn, 'fixture must fire both signals');
 
   const dismissed = Monitoring.activeSignals({
-    days, benchmarkHistory: [], asOfIso: asOf,
+    days, benchmarks: null, asOfIso: asOf,
     dayLog: { ...dayLog, dismissedSignals: { readinessTrend: true } }
   });
   assertEq(dismissed.readinessTrend, null, 'the dismissed signal is suppressed');
@@ -870,13 +945,13 @@ test('[IB-070] activeSignals dismissal is SELECTIVE — hiding one signal must n
 test('[IB-070] a dismissed signal is nulled, not deleted — the key stays so renderers can rely on the shape', () => {
   const asOf = '2026-07-01';
   const out = Monitoring.activeSignals({
-    days: trendDays(asOf), benchmarkHistory: [], asOfIso: asOf,
+    days: trendDays(asOf), benchmarks: null, asOfIso: asOf,
     dayLog: { dismissedSignals: { readinessTrend: true } }
   });
   assert('readinessTrend' in out, 'key must remain present');
   assertEq(out.readinessTrend, null);
   // Every computeSignals key round-trips through the filter.
-  const raw = Monitoring.computeSignals({ days: trendDays(asOf), benchmarkHistory: [], todayPain: null, asOfIso: asOf });
+  const raw = Monitoring.computeSignals({ days: trendDays(asOf), benchmarks: null, todayPain: null, asOfIso: asOf });
   assertEq(Object.keys(out).sort(), Object.keys(raw).sort(), 'activeSignals must not add or drop keys');
 });
 
@@ -887,13 +962,13 @@ test('[IB-070] dismissal is scoped to the day it was made — tomorrow re-surfac
   const asOf = '2026-07-01';
   const days = trendDays(asOf);
   const todayHidden = Monitoring.activeSignals({
-    days, benchmarkHistory: [], asOfIso: asOf,
+    days, benchmarks: null, asOfIso: asOf,
     dayLog: { dismissedSignals: { readinessTrend: true } }
   });
   assertEq(todayHidden.readinessTrend, null, 'dismissed on the day it was dismissed');
 
   const tomorrow = Monitoring.activeSignals({
-    days, benchmarkHistory: [], asOfIso: asOf,
+    days, benchmarks: null, asOfIso: asOf,
     dayLog: {}                                  // the NEXT day's log carries no dismissals
   });
   assert(tomorrow.readinessTrend, 'a fresh day must re-surface the signal');
@@ -902,10 +977,35 @@ test('[IB-070] dismissal is scoped to the day it was made — tomorrow re-surfac
 test('[IB-070] activeSignals tolerates a missing/!empty dayLog without throwing', () => {
   const asOf = '2026-07-01';
   for (const dayLog of [null, undefined, {}, { readiness: {} }, { dismissedSignals: {} }]) {
-    const out = Monitoring.activeSignals({ days: trendDays(asOf), benchmarkHistory: [], dayLog, asOfIso: asOf });
+    const out = Monitoring.activeSignals({ days: trendDays(asOf), benchmarks: null, dayLog, asOfIso: asOf });
     assert(out && typeof out === 'object', `dayLog ${JSON.stringify(dayLog)} should still yield a signal map`);
     assert(out.readinessTrend, 'the trend signal still fires with no dismissals recorded');
   }
+});
+
+test('[IB-163] the early volume cut is offered once: not while one runs, nor in a week that is cut anyway', () => {
+  const asOf = '2026-07-01', offered = (ctx, ...cuts) => !!Monitoring.activeSignals({ days: trendDays(asOf), asOfIso: asOf, ctx, settings: { earlyVolumeCuts: cuts } }).readinessTrend;
+  const week = from => ({ from, to: addIsoDays(from, 7) }), build = { phase: 'build' };
+  assertEq([offered(build), offered(build, week('2026-06-24')), offered(build, week('2026-06-25')), offered(build, week(asOf))], [true, true, false, false], 'the seven days from the tap');
+  assertEq([{ ...build, deload: true }, { phase: 'base', retest: true }, { phase: 'taper' }, { phase: 'peak' }].map(ctx => offered(ctx)), [false, false, false, true]);
+  assert(offered({ phase: 'base' }, null, {}), 'a broken entry hides nothing');
+});
+
+test('[IB-163] Today and the Log: a cut that was accepted is not offered again the next day', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), tired = { sleep: 2, soreness: 2, fatigue: 2 };
+  Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+  const offered = (render, iso, row) => withToday(iso, () => { render(root); return !!root.querySelector(row); });
+  try {
+    for (const [iso, day] of trendDays('2026-05-06')) Storage.setDay(iso, day);
+    withToday('2026-05-06', () => { renderToday(root); root.querySelector('[data-signal-accept="readinessTrend"]').click(); });
+    for (let iso = '2026-05-07'; iso <= '2026-05-13'; iso = addIsoDays(iso, 1)) {
+      Storage.setDay(iso, { readiness: tired });
+      const runs = iso < '2026-05-13';
+      assertEq([offered(renderToday, iso, '[data-signal-banner="readinessTrend"]'), offered(renderLog, iso, '[data-log-signal="readinessTrend"]')], [!runs, !runs], iso);
+    }
+    assertEq(Storage.getActivePlan().settings.earlyVolumeCuts, [{ from: '2026-05-06', to: '2026-05-13' }]);
+  } finally { root.remove(); resetStorage(); }
 });
 
 // ─── IB-064 + IB-056: the taper hold stops the Push as well ───────────────

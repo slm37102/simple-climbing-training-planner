@@ -1747,6 +1747,7 @@ export const Program = {
       diffDays,
       preGoalRest: daysLeft === 1,
       phase: ph.phase,
+      nextPhase: pattern[weekIdx]?.phase ?? null, // of next Monday, or null in the last week
       deload: !!ph.deload,
       retest: !!ph.retest,
       flavor: weekFlavor(weekIdx),

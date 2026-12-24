@@ -489,7 +489,7 @@ test('[IB-014] pain-red finally offers an action, behind the red-flag screen; am
   const early = { actionKey: 'early-deload' };
   assert(Monitoring.signalHasAccept(early) && !Monitoring.acceptNeedsRedFlagScreen(early), 'the early deload is still one tap');
 
-  const signals = tweakArmed => Monitoring.activeSignals({ days: [], benchmarkHistory: [], dayLog: pain(7), asOfIso: A, tweakArmed });
+  const signals = tweakArmed => Monitoring.activeSignals({ days: [], benchmarks: null, dayLog: pain(7), asOfIso: A, tweakArmed });
   assertEq(signals(false).painCheckIn.actionKey, 'start-tweak-return');
   const whileArmed = signals(true).painCheckIn;
   assert(!Monitoring.signalHasAccept(whileArmed), 'already running: nothing to start');
@@ -497,7 +497,7 @@ test('[IB-014] pain-red finally offers an action, behind the red-flag screen; am
 });
 
 test('[IB-014] dismissing an amber warning does not hide a red one later that day', () => {
-  const active = dayLog => Monitoring.activeSignals({ days: [], benchmarkHistory: [], dayLog, asOfIso: A }).painCheckIn;
+  const active = dayLog => Monitoring.activeSignals({ days: [], benchmarks: null, dayLog, asOfIso: A }).painCheckIn;
   const amberDay = Monitoring.dismissPatch(pain(4), 'painCheckIn', active(pain(4)));
   assertEq(active(amberDay), null, 'the amber one stays dismissed');
   const redDay = { ...amberDay, ...pain(8) };
@@ -511,7 +511,7 @@ test('[IB-014] RPE drift does not send an armed athlete to a micro-retest', () =
     ['2026-06-01', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 6, rpe: 9.5 } }] }],
     ['2026-06-08', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 6, rpe: 9.5 } }] }],
   ];
-  const drift = tweakArmed => Monitoring.activeSignals({ days, benchmarkHistory: [], dayLog: {}, asOfIso: A, tweakArmed }).rpeDrift;
+  const drift = tweakArmed => Monitoring.activeSignals({ days, benchmarks: null, dayLog: {}, asOfIso: A, tweakArmed }).rpeDrift;
   assert(/with a micro-retest/i.test(drift(false).action), 'unarmed wording unchanged');
   assert(drift(true), 'the drift itself is still worth knowing');
   assert(/no max test/i.test(drift(true).action), drift(true).action);

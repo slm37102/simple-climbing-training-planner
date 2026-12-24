@@ -7,12 +7,13 @@ export function localIso(d) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-// Today in YYYY-MM-DD, by the local clock (not UTC). A session that runs past midnight belongs to
-// the evening it began on, so a day lasts until 4 a.m.
-export function today() {
-  const now = new Date();
-  return now.getHours() < 4 ? addDays(localIso(now), -1) : localIso(now);
+// The day in YYYY-MM-DD that a moment belongs to, by the local clock (not UTC). A session that runs
+// past midnight belongs to the evening it began on, so a day lasts until 4 a.m.
+export function dayOf(moment) {
+  return moment.getHours() < 4 ? addDays(localIso(moment), -1) : localIso(moment);
 }
+
+export function today() { return dayOf(new Date()); }
 
 export function addDays(iso, n) {
   const d = new Date(iso + 'T00:00:00');

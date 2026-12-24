@@ -11,13 +11,15 @@
 // globalBenchmarks.history) -> flags. Nothing here mutates anything — the
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
-import { daysBetween, addDays, mondayDow } from './dates.js';
+import { daysBetween, addDays, dayOf, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
-import { TEST_FRESH_DAYS } from './max-tests.js';
+import { TEST_FRESH_DAYS, lastTested, liftOf } from './max-tests.js';
+import { dateOf } from './storage.js';
 
 const READINESS_SHORT_WINDOW = 7;
 const READINESS_LONG_WINDOW = 28;
 const READINESS_DROP_THRESHOLD = 0.5; // 1-5 scale points, app convention
+const DRIFT_DAYS = 10; // a pause of that many days still costs no load (ADR-0008)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function readinessScore(r) {
@@ -67,7 +69,7 @@ function lastTwoOccurrences(days, kind, asOfIso) {
     for (const ex of (day?.exercises || [])) {
       if (ex.kind !== kind) continue;
       const a = ex.actual;
-      if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
+      if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, phase: day.phase, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
     }
   }
   occ.sort((a, b) => a.iso.localeCompare(b.iso));
@@ -83,23 +85,33 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // carry its own rpeRange (persisted alongside the actual — see
 // `planned` in today.js) since a historical day's target range isn't
 // otherwise reconstructible (phases change which range applied).
-// A micro-retest is a max, so the advice becomes "go lighter" while there is pain today
-// (sore), and on the hangboard while a finger-tweak return is running (tweakArmed, ADR-0017).
-export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, sore = false } = {}) {
+// Both have to be from now (IB-158): a pause, another phase or a new max starts the loads anew.
+// A micro-retest is a max, so the advice becomes "go lighter" while the finger or elbow is sore,
+// when the next Monday is in the taper, and on the hangboard while a finger-tweak return is running
+// (tweakArmed, ADR-0017). It shows on every day of the week, so it names the day for it.
+export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = null, ctx = null, benchmarks = null } = {}) {
   for (const kind of ['hangboard', 'pullup']) {
     const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
     if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
+    if (daysBetween(prev.iso, latest.iso) > DRIFT_DAYS || daysBetween(latest.iso, asOfIso) > DRIFT_DAYS) continue;
+    // The history has the saved tests. The result of a micro-retest is typed into Profile.
+    const lift = liftOf({ kind }), tested = lastTested(benchmarks, lift, asOfIso), entered = dateOf(benchmarks ?? {}, lift, benchmarks?.[lift]);
+    const typed = entered && dayOf(new Date(entered));
+    if (prev.phase !== latest.phase || tested > prev.iso || (typed > prev.iso && typed <= asOfIso)) continue;
     const prevAbove = prev.rpe > prev.rpeRange[1];
     const latestAbove = latest.rpe > latest.rpeRange[1];
     const kgNotIncreased = latest.kg <= prev.kg;
     if (prevAbove && latestAbove && kgNotIncreased) {
-      const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return' : sore ? 'while your finger or elbow hurts' : null;
+      const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
+      const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
+      const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
+        : isSore(days, asOfIso, todayPain, tested) ? 'while it hurts' : isTooLate ? 'this close to the goal' : null;
       return {
         key: 'rpe-drift',
-        message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row at the same load.`,
+        message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
         ...(noMaxTest
           ? { action: `No max test ${noMaxTest} — go lighter until the RPE is back on target`, actionKey: 'go-lighter' }
-          : { action: 'Confirm with a micro-retest before adjusting anything', actionKey: 'confirm-retest' })
+          : { action: 'Confirm with a micro-retest on a Monday, when you are fresh, before adjusting anything', actionKey: 'confirm-retest' })
       };
     }
   }
@@ -166,12 +178,19 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   return null; // green — no flag
 }
 
+// Sore from a check-in with pain until one without, or until a test that was saved since. That is how
+// the loads read it, too. A day without an answer says nothing (ADR-0014).
+function isSore(days, asOfIso, todayPain, tested) {
+  const pains = (days || []).filter(([iso]) => iso <= asOfIso && !(tested > iso)).map(([, day]) => day?.readiness?.pain);
+  return !!painCheckInSignal([...pains, todayPain].findLast(pain => painCheckInSignal(pain) || pain?.value != null));
+}
+
 // Aggregate entry point: everything a caller needs in one call.
-export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, tweakArmed = false }) {
+export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArmed = false, ctx = null }) {
   return {
     readinessTrend: readinessTrendSignal(days, asOfIso),
-    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, sore: !!painCheckInSignal(todayPain) }),
-    retestPlateau: retestTrajectorySignal(benchmarkHistory),
+    rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
+    retestPlateau: retestTrajectorySignal(benchmarks?.history),
     painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
   };
 }
@@ -186,17 +205,24 @@ export function computeSignals({ days, benchmarkHistory, todayPain, asOfIso, twe
 // day's stored entry (dismissals + the pain check-in both live there). A
 // dismissal covers the signal it was given for: red pain after a dismissed
 // amber still shows. `true` is the shape stored before that, and covers any.
-// painOnly: see isPainOnly.
-export function activeSignals({ days, benchmarkHistory, dayLog, asOfIso, tweakArmed = false, painOnly = false }) {
-  const dismissed = dayLog?.dismissedSignals || {};
-  const raw = computeSignals({ days, benchmarkHistory, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed });
-  const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || dismissed[k] === true || dismissed[k] === v?.key;
+// ctx: the day in the plan (Program.resolveForSettings), settings: the plan's.
+export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = false, ctx = {}, settings = null }) {
+  const dismissed = dayLog?.dismissedSignals || {}, painOnly = isPainOnly(ctx), isCut = isCutAnyway(ctx, settings, asOfIso);
+  const raw = computeSignals({ days, benchmarks, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, ctx });
+  const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || (isCut && k === 'readinessTrend') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
 }
 
 // Only the pain advice still counts on the goal day and outside the cycle (ADR-0028). The others cut the
 // coming week, which would be the next cycle's, or ask for a max hang. ctx: Program.resolveForSettings.
 export const isPainOnly = ctx => !ctx || !!ctx.outOfCycle || ctx.slot === 'goal';
+
+// The offer to cut the volume early has nothing to add in a week that is cut already: a recovery or taper
+// week, or while an accepted cut runs. What it stored would only reach into the week after (IB-163).
+function isCutAnyway(ctx, settings, iso) {
+  const cuts = Array.isArray(settings?.earlyVolumeCuts) ? settings.earlyVolumeCuts : [];
+  return !!ctx?.deload || !!ctx?.retest || ctx?.phase === 'taper' || cuts.some(cut => iso >= cut?.from && iso < cut?.to);
+}
 
 // Day-log patch recording a dismissal (persist with Storage.setDay). sig: the
 // signal on screen, whose key says which level was dismissed.

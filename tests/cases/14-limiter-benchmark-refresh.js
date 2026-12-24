@@ -346,6 +346,8 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
     'exactly MICRO_RETEST_STALE_DAYS old is NOT yet stale (> not >=)');
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: addIsoDays(onBoundary, -1) }] }, dateISO: buildMon }),
     'one day past the threshold is stale');
+  const typedAt = time => Warmup.isMicroRetestDue({ ctx, benchmarks: { maxHang20mm: 20, updatedAt: new Date(`${onBoundary}T${time}:00`).toISOString() }, dateISO: buildMon });
+  assertEq([typedAt('00:30'), typedAt('05:00')], [true, false], 'what is typed after midnight belongs to the day before');
 });
 
 test('[IB-032] REGRESSION: Warmup.isMicroRetestDue gates on slot and Build-run start, not staleness alone', () => {
