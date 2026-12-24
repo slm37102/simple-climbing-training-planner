@@ -28,17 +28,15 @@ export const Loads = {
   // at the bottom of this file.
   LIGHTER: 0.85,
   computeReadinessMultiplier(readiness) {
-    // ADR-0015 addendum (2026-08-06) / IB-058: no check-in reads Normal, not Lighter. "No check-in" =
-    // NONE of the three tapped, which includes a pain-only day: read as the straight 3 that a missing
-    // answer counts as below, it would be Lighter (pain has its own gates, ADR-0014). Deliberately looser
-    // than monitoring.js's readinessScore, which needs all three; don't align them. That suits a 28-day
-    // baseline, but here it would turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
-    if (!['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null)) return { multiplier: 1.0, label: 'Normal', key: 'normal' };
-    const { sleep = 3, soreness = 3, fatigue = 3 } = readiness;
-    const avg = (sleep + soreness + fatigue) / 3;
-    if (avg >= 4.5) return { multiplier: 1.05, label: 'Push', key: 'push', avg };
-    if (avg >= 3.5) return { multiplier: 1.00, label: 'Normal', key: 'normal', avg };
-    if (avg >= 2.5) return { multiplier: this.LIGHTER, label: 'Lighter', key: 'lighter', avg };
+    // A missing answer counts as 4, "fine", so that silence means the same for one answer as for the
+    // whole check-in (ADR-0015, IB-058 and IB-087). Harder than normal takes all three.
+    const answers = ['sleep', 'soreness', 'fatigue'].map(k => readiness?.[k]);
+    const isWhole = answers.every(v => v != null);
+    const score = answers.reduce((sum, v) => sum + (v ?? 4), 0) / 3;
+    const avg = isWhole ? score : undefined; // what the page shows
+    if (score >= 4.5 && isWhole) return { multiplier: 1.05, label: 'Push', key: 'push', avg };
+    if (score >= 3.5) return { multiplier: 1.00, label: 'Normal', key: 'normal', avg };
+    if (score >= 2.5) return { multiplier: this.LIGHTER, label: 'Lighter', key: 'lighter', avg };
     return { multiplier: 0,  label: 'Suggest rest / mobility only', key: 'rest', avg };
   },
 
