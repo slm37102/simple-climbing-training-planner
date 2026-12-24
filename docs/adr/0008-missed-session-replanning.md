@@ -138,3 +138,12 @@ The time in the banner ran from the anchor, but the text always spoke of the las
 - **The short note gives the real time** since the last main session, however often the banner was answered in between.
 - **The offer to extend still counts from the last answer**, because the plan has gone on until then and that is the time it gives back. It now names the date if that wasn't the last session: "It's been 14 days since Mon · 29 Jun".
 - **"Start New Cycle" counts as an answer too.** With a comp less than a cycle away, the new cycle began weeks ago. The app opened that first Monday, a day of the old cycle, and the next day it said "11 main sessions missed". It now opens today, and the gap is counted from there. That is the same floor as `createdAt` for a new plan.
+
+## Addendum (2026-12-24) — what the note on a break may promise (IB-175)
+
+The short note always said "easing back in; suggested loads below account for the time off". Within the ten days of grace nothing is cut, and a load that starts a new phase is even higher than the last one: after ten days off a Thursday said this above 11 kg, with 6.5 kg as the last load. And a check-in counted as "your last main session".
+
+- **The note says that the loads account for the time off only if one on the page is lower for it.** `Loads.resolveForDay` compares the load with the same one without the break (`isEased`). Otherwise the note asks for it: "ease back in: start below the suggested loads".
+- **The days count from the last main session that was done**: marked completed, or with a result. A check-in still ends a gap, as decided above, so after check-ins the short note can name more days than the gap has.
+- **The offer to extend names the week the plan goes on in.** After "Keep original schedule" that is not the week the training stopped in, so "resume where you left off" was wrong.
+- **With more than one plan the note says "in this plan"**, because each plan counts its own gap.

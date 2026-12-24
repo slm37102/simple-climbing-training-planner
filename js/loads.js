@@ -444,7 +444,7 @@ export const Loads = {
     // no answer since the pain is no reason to start a phase.
     const last = lastLoad(list, lift, dateISO);
     const isCapped = last && (isSore ? startsPhase || isSoreOn(last.date) : startsPhase && wasSore);
-    return this.resolveEffective({
+    const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,
       previousAvgRpe: effortOf(prevActual),
@@ -461,7 +461,11 @@ export const Loads = {
       lastLoad: isCapped ? { kg: last.kg, daysOff } : null,
       wasSore,
       soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
-    });
+    };
+    const load = this.resolveEffective(options);
+    // Is the load lower because of the time off? Today's note on a break may only say so if it is.
+    const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, lastLoad: options.lastLoad && { ...options.lastLoad, daysOff: null } }) ?? {};
+    return load && { ...load, isEased: load.suggestedKg < suggestedKg };
   }
 };
 
