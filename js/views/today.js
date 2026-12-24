@@ -25,12 +25,15 @@ function prettyDate(iso) {
   return `${DOW[d.getDay()]} · ${d.getDate()} ${MON[d.getMonth()]}`;
 }
 
+// The date of the page: today, or the one that was chosen. A choice only counts on the day it was
+// made, because the phone may stop this page and load it again two days later.
 function getSelectedDate() {
-  return sessionStorage.getItem(SELECTED_DATE_KEY) || todayIso();
+  const [iso, chosenOn = todayIso()] = (sessionStorage.getItem(SELECTED_DATE_KEY) || todayIso()).split(' ');
+  return chosenOn === todayIso() ? iso : todayIso();
 }
 
-function setSelectedDate(iso) {
-  sessionStorage.setItem(SELECTED_DATE_KEY, iso);
+export function setSelectedDate(iso) {
+  sessionStorage.setItem(SELECTED_DATE_KEY, `${iso} ${todayIso()}`);
 }
 
 function asActualObj(a) {
@@ -48,7 +51,7 @@ function n(v) { return v == null || v === '' ? '' : v; }
 // be saved. That takes every lift the page tests, except one it calls optional, like the
 // pull-up after the goal (ADR-0012). What it tests varies: a finger-tweak return switches
 // the hang off (ADR-0017), and a cycle can open with the pull-up alone (ADR-0025).
-function testResults(session, date = getSelectedDate()) {
+function testResults(session, date) {
   const logged = Storage.get().days?.[date]?.exercises || [];
   const kg = { maxHang20mm: null, pullup1RM: null }, missing = [];
   session.exercises.forEach((ex, i) => {
@@ -469,7 +472,6 @@ function newDayGuard(root, date) {
   const drawnToday = date === todayIso();
   return () => {
     if (!drawnToday || date === todayIso()) return false;
-    sessionStorage.removeItem(SELECTED_DATE_KEY);
     renderToday(root);
     window.scrollTo(0, 0); // the date is at the top; a rest day may have no check-in to show
     flash("It's a new day, so that tap wasn't saved. This is today's page.", 4500);
@@ -485,6 +487,14 @@ const isTyping = () => !!document.activeElement?.matches('input:not([type="check
 // page would be built differently now, it is drawn again. Otherwise only the banners are, so
 // that open cards are left alone.
 function refresh(root, page, control, isOld = false) {
+  // Left open overnight. The tap is saved on its own day, and the page moves on to today: to its
+  // top, because the control under the thumb would be today's.
+  if (page.date !== getSelectedDate()) {
+    renderToday(root);
+    window.scrollTo(0, 0);
+    flash(`Saved on ${prettyDate(page.date)}. This is today's page.`, 4500);
+    return;
+  }
   keepUnderThumb(root, control, () => {
     // End an edit first, as renderToday does. What was being typed can change the page too.
     if (root.contains(document.activeElement)) document.activeElement.blur();
@@ -690,7 +700,7 @@ export function renderToday(root) {
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Set up your cycle</h2>
       <p class="muted">Configure your active plan with a start date or comp date.</p>
       <button class="primary" onclick="location.hash='#profile'">Go to Profile</button></div>`;
-    wireDateNav(root);
+    wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root, activePlan);
     wirePlanSwitcher(root, root);
@@ -710,7 +720,7 @@ export function renderToday(root) {
     if (session.isRetest) {
       const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, date);
-      wireDateNav(root);
+      wireDateNav(root, date);
       wireTopBanners(root, env);
       wireCycleComplete(root, activePlan);
       wirePlanSwitcher(root, root);
@@ -720,7 +730,7 @@ export function renderToday(root) {
     }
     if (showCycleComplete) {
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml;
-      wireDateNav(root);
+      wireDateNav(root, date);
       wireTopBanners(root, noSessionEnv);
       wireCycleComplete(root, activePlan);
       wirePlanSwitcher(root, root);
@@ -733,7 +743,7 @@ export function renderToday(root) {
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>
       <p class="muted">${date} is outside the ${weeks}-week window. ${which}.</p>
       <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
-    wireDateNav(root);
+    wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root, activePlan);
     wirePlanSwitcher(root, root);
@@ -769,7 +779,7 @@ export function renderToday(root) {
         Storage.setDay(date, { recovery }, { sessionId: 'rest', status: 'rest' });
       });
     });
-    wireDateNav(root);
+    wireDateNav(root, date);
     wireCycleComplete(root, activePlan);
     wireTopBanners(root, env);
     wireTweakStart(root, () => renderToday(root));
@@ -861,7 +871,7 @@ export function renderToday(root) {
   }
 
   root.innerHTML = body;
-  wireDateNav(root);
+  wireDateNav(root, date);
   wireCycleComplete(root, activePlan);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
@@ -869,15 +879,14 @@ export function renderToday(root) {
   wirePlanSwitcher(root, root);
 }
 
-function wireDateNav(root) {
+function wireDateNav(root, date) {
   root.querySelectorAll('button[data-date-nav]').forEach(btn => {
     btn.addEventListener('click', () => {
       const action = btn.dataset.dateNav;
-      const cur = getSelectedDate();
       let next;
       if (action === 'today')      next = todayIso();
-      else if (action === '-1')    next = addDaysIso(cur, -1);
-      else if (action === '1')     next = addDaysIso(cur, 1);
+      else if (action === '-1')    next = addDaysIso(date, -1);
+      else if (action === '1')     next = addDaysIso(date, 1);
       else return;
       setSelectedDate(next);
       renderToday(root);
@@ -1491,7 +1500,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   let boxContent = retestBenchmarkBtn(session, date);
   function refreshRetestBenchmarkBox(saved = false) {
     const box = root.querySelector('#retestBenchmarkBox');
-    const content = retestBenchmarkBtn(session, getSelectedDate(), saved);
+    const content = retestBenchmarkBtn(session, date, saved);
     if (!box || content === boxContent) return;
     boxContent = content;
     box.style.display = content ? '' : 'none';
@@ -1536,7 +1545,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
     clearTimeout(later);
     later = setTimeout(() => {
       if (!field.isConnected || isTyping() || !isOutdated(page)) return;
-      keepUnderThumb(root, `[data-ex="${field.closest('[data-ex]').dataset.ex}"] summary`, () => renderToday(root));
+      refresh(root, page, `[data-ex="${field.closest('[data-ex]').dataset.ex}"] summary`);
     }, 400);
   }));
 
@@ -1616,7 +1625,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   root.querySelector('#retestBenchmarkBox')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-retest-benchmark]');
     if (!btn) return;
-    const { kg: values } = testResults(session, getSelectedDate());
+    const { kg: values } = testResults(session, date);
     const { benchmarks } = Storage.get();
     // ADR-0021 §4. Declining either one saves neither: a retest is a single
     // history entry, and saving half of it now would add a second one later.
@@ -1632,7 +1641,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // and the pull-up when it was skipped after the goal (ADR-0012).
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
-    }, getSelectedDate(), { cycleStart: !!session.cycleStart });
+    }, date, { cycleStart: !!session.cycleStart });
     refreshRetestBenchmarkBox(true);
   });
 }

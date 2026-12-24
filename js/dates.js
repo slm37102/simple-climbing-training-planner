@@ -7,9 +7,11 @@ export function localIso(d) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
-// Return today's date in YYYY-MM-DD using local clock (not UTC).
+// Today in YYYY-MM-DD, by the local clock (not UTC). A session that runs past midnight belongs to
+// the evening it began on, so a day lasts until 4 a.m.
 export function today() {
-  return localIso(new Date());
+  const now = new Date();
+  return now.getHours() < 4 ? addDays(localIso(now), -1) : localIso(now);
 }
 
 export function addDays(iso, n) {

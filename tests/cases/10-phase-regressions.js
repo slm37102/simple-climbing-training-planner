@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { uploadRetryDelay } from '../../js/sync.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
@@ -101,13 +101,11 @@ test('[Phase1 S4] mergeRemote keeps a user-created offline plan, prunes only the
 
 // ─── Phase 4: dates.js + exercise-inputs.js + Storage.activeId ───────────
 
-test('[Phase4 Q1] dates.js today() returns a local YYYY-MM-DD string', () => {
-  const t = datesToday();
-  assert(/^\d{4}-\d{2}-\d{2}$/.test(t), `today() should be YYYY-MM-DD, got ${t}`);
-  // Local date should match JS Date local parts
-  const d = new Date();
-  const expected = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  assertEq(t, expected, 'today() must use local time, not UTC');
+test('[Phase4 Q1][IB-113] dates.js today() is the local date, and a day lasts until 4 a.m.', () => {
+  const at = (iso, time) => withToday(iso, datesToday, time);
+  assertEq([at('2026-06-16', '04:00'), at('2026-06-16', '23:59'), at('2026-06-17', '00:00'), at('2026-06-17', '03:59')], Array(4).fill('2026-06-16'),
+    'local time, not UTC, and a session that runs past midnight stays on its day');
+  assertEq([at('2026-06-17', '04:00'), at('2027-01-01', '00:20')], ['2026-06-17', '2026-12-31']);
 });
 
 test('[Phase4 Q1] dates.js addDays and daysBetween round-trip', () => {

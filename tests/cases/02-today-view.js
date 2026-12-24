@@ -509,7 +509,7 @@ function onDay(iso, { focus = 'hybrid', days = {}, today = iso } = {}, fn) {
     Storage.updatePlan(plan.id, { focus });
     Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
     for (const [d, day] of Object.entries(days)) Storage.setDay(d, day);
-    sessionStorage.setItem('todaySelectedDate', iso);
+    if (iso !== today) sessionStorage.setItem('todaySelectedDate', iso);
     const root = document.createElement('div');
     document.body.appendChild(root);
     try { renderToday(root); fn(root); } finally {
@@ -834,4 +834,73 @@ test('[IB-091] Today: the cycle is complete from the day after the comp, counted
   for (const [iso, complete] of [['2026-07-25', false], ['2026-07-26', true], ['2026-07-27', true]]) {
     onDay(iso, {}, root => assertEq(!!root.querySelector('[data-cycle-complete]'), complete, iso));
   }
+});
+
+// ─── IB-113: a day lasts until 4 a.m. ─────────────────────────────────────
+
+const dateNav = root => root.querySelector('.date-nav-card').textContent.replace(/\s+/g, ' ').trim();
+const MAXES = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+
+test('[IB-113] past midnight every tab still shows the evening\'s day, until 4 a.m.', () => {
+  const draw = (render, iso, time) => withToday(iso, () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    try { render(root); return root.innerHTML; } finally { root.remove(); }
+  }, time);
+  const evenings = [
+    ['2026-05-04', {}, /Strength test/],
+    ['2026-06-14', { '2026-06-13': { status: 'completed' } }, /Week 6/],  // a Sunday, and Build starts on Monday
+    ['2026-06-15', { '2026-06-15': { readiness: { pain: { value: 8 } } } }, /Pain above the amber zone/],
+    [BUILD_THU, {}, /Belayer today\?.*Extend plan/]
+  ];
+  for (const [iso, days, shown] of evenings) onDay(iso, { days }, root => {
+    Storage.updatePlan(Storage.activeId(), { createdAt: '2026-05-04' });
+    Storage.setGlobalBenchmarks(MAXES);
+    renderToday(root);
+    assert(shown.test(root.textContent.replace(/\s+/g, ' ')), `fixture: ${shown} on ${iso}: ${root.textContent.replace(/\s+/g, ' ')}`);
+    for (const render of [renderToday, renderCalendar, renderLog, renderProfile]) {
+      const evening = draw(render, iso, '23:50');
+      assert(draw(render, addIsoDays(iso, 1), '03:59') === evening, `${render.name}, the night after ${iso}`);
+      if (render === renderToday) assert(draw(render, addIsoDays(iso, 1), '04:00') !== evening, 'then it is the next day');
+    }
+  });
+});
+
+test('[IB-113] a tap past midnight, or on a page left open overnight, counts for the day on that page', () => {
+  const retest = '2026-06-08', hang = { sessionId: 'mon-retest', exercises: [{ kind: 'test', actual: { kg: 25 } }] };
+  for (const time of ['00:20', '08:00']) onDay(retest, { days: { [retest]: hang } }, root => {
+    Storage.setGlobalBenchmarks(MAXES);
+    renderToday(root);
+    withToday('2026-06-09', () => {
+      const pullup = root.querySelector('#ex-1-kg');
+      pullup.value = '36';
+      pullup.dispatchEvent(new Event('change'));
+      root.querySelector('[data-retest-benchmark]').click();
+      const { maxHang20mm, pullup1RM, history } = Storage.get().benchmarks;
+      assertEq([maxHang20mm, pullup1RM, history.map(h => [h.date, h.maxHang20mm, h.pullup1RM])], [25, 36, [[retest, 25, 36]]], `the benchmarks at ${time}`);
+      root.querySelector('#markCompleted').scrollIntoView();
+      root.querySelector('#markCompleted').click();
+      assertEq([Storage.getDay(retest).status, Storage.getDay('2026-06-09')], ['completed', null], `the status at ${time}`);
+      assertEq(dateNav(root), time === '00:20' ? '‹ Mon · 8 Jun (Today) ›' : '‹ Tue · 9 Jun (Today) ›');
+      if (time === '00:20') return assertEq(root.querySelector('#markCompleted').textContent, '✓ Completed');
+      // In the morning the page moves on. The same button is Tuesday's now, so it must not be under the thumb.
+      assertEq([window.scrollY, document.activeElement], [0, document.body]);
+      assert(/Mon · 8 Jun/.test([...document.querySelectorAll('.toast')].pop()?.textContent), 'and it says where the tap went');
+    }, time);
+  });
+  onDay(retest, {}, root => {
+    withToday('2026-06-09', () => root.querySelector('[data-date-nav="-1"]').click());
+    assert(/Sun · 7 Jun/.test(dateNav(root)), `the arrows count from the day on the page: ${dateNav(root)}`);
+  });
+});
+
+test('[IB-113] a date that was chosen counts on that day only, also when the phone loads the page again', () => {
+  const go = to => root => root.querySelector(`[data-date-nav="${to}"]`).click();
+  const inCycle = iso => root => { renderCalendar(root); root.querySelector(`[data-date="${iso}"]`).click(); root.querySelector('[data-open-today]').click(); renderToday(root); };
+  const ways = { 'Thu · 18 Jun': [[go(1), go('today')], [inCycle(BUILD_THU)]], 'Fri · 19 Jun': [[go(1)], [inCycle('2026-06-19')]] };
+  for (const [shown, taps] of Object.entries(ways)) for (const way of taps) onDay(BUILD_THU, {}, root => {
+    way.forEach(tap => tap(root));
+    renderToday(root);
+    assert(dateNav(root).includes(shown), `still there after a look at another tab: ${dateNav(root)}`);
+    withToday(BUILD_SAT, () => { renderToday(root); assertEq(dateNav(root), '‹ Sat · 20 Jun (Today) ›', `${shown} was on Thursday`); });
+  });
 });

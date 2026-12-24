@@ -48,14 +48,12 @@ function redraw() {
 const leaveField = () => document.activeElement?.blur();
 
 // A phone keeps this page open for days. It would still say "Today", and log Saturday's session over
-// Thursday's. So the app starts over when it is opened again on another day. Not before 4 a.m.,
-// because a session that runs past midnight belongs to the evening it began on.
+// Thursday's. So the app starts over when it is opened again on another day.
 let openedOn = today();
 function onOpened() {
   if (document.hidden) { leaveField(); return; } // from now on the phone may stop the app
-  if (today() === openedOn || new Date().getHours() < 4) return;
+  if (today() === openedOn) return;
   openedOn = today();
-  sessionStorage.removeItem('todaySelectedDate');
   leaveField();
   redraw();
   // The browser looks for a new version only when the app starts.

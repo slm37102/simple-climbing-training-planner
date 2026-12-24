@@ -74,10 +74,52 @@ test('[IB-113] a session that runs past midnight stays on its day', async () => 
     await it.drawn();
     it.set('#sessionNotes', 'late');
     it.leaveUntil('2026-12-11T00:20');
+    // Whatever draws the page again: news from another tab, or a look at the Log.
+    const page = it.$('#view').firstElementChild;
+    Storage.setDay('2026-12-07', { sessionNotes: 'Monday' });
+    await until(() => it.$('#view').firstElementChild !== page, 'the news from the other tab');
+    await it.tab('log');
+    await it.tab('today');
     it.set('#sessionNotes', 'late, but good');
     it.leaveUntil('2026-12-11T07:00');
-    assertEq(stored(), { '2026-12-10': 'late, but good' });
+    assertEq(stored(), { '2026-12-10': 'late, but good', '2026-12-07': 'Monday' });
     assert(/11 Dec/.test(it.text()), `in the morning it is Friday: ${it.text().slice(0, 120)}`);
+  });
+});
+
+test('[IB-113] an entry emptied on a page left open overnight moves it on to today, from the top', async () => {
+  await openApp({ at: '2026-11-30T19:00' }, async it => {
+    await it.drawn();
+    it.$('[data-ex="3"]').open = true;
+    it.set('[data-ex-notes="3"]', 'press 3x8');
+    it.$('[data-pain-pill][data-val="4"]').click(); // no max test today, unless something is logged already
+    it.win.now = Date.parse('2026-12-01T08:00');
+    const note = it.$('[data-ex-notes="3"]');
+    note.style.display = '';
+    it.win.focus();
+    note.focus();
+    note.select();
+    it.doc.execCommand('delete');
+    note.blur();
+    await until(() => !note.isConnected, 'the usual Monday, but Monday is over');
+    assert(/1 Dec \(Today\)/.test(it.text()) && it.win.scrollY === 0, it.text().slice(0, 80));
+    assert(/Saved on Mon · 30 Nov/.test(it.$('.toast')?.textContent), 'it says where the change went');
+  });
+});
+
+test('[IB-113] a laptop that wakes up with the page in view moves on too, and what was being typed stays on its day', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    const wakeUp = at => { it.win.now = Date.parse(at); it.win.dispatchEvent(new it.win.Event('focus')); };
+    it.type('#sessionNotes', 'half a note');
+    wakeUp('2026-12-12T10:00');
+    assertEq([stored(), it.$('#sessionNotes').value], [{ '2026-12-10': 'half a note' }, '']);
+    assert(/12 Dec \(Today\)/.test(it.text()), it.text().slice(0, 120));
+    const page = it.$('#view').firstElementChild;
+    wakeUp('2026-12-12T19:00');
+    assert(it.$('#view').firstElementChild === page, 'once a day');
+    wakeUp('2026-12-14T19:00');
+    assert(/14 Dec \(Today\)/.test(it.text()), it.text().slice(0, 120));
   });
 });
 
