@@ -1,5 +1,5 @@
 // The app as a whole: the real index.html and js/app.js in a frame, on a date of its own. The frame
-// shares this page's LocalStorage, as a second tab would.
+// shares the storage of the tests, as a second tab would.
 import { test, assert, assertEq, resetStorage, withToday } from '../harness.js';
 import { Storage } from '../../js/storage.js';
 
@@ -24,6 +24,7 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
   prepare?.();
   const setup = `<base href="${HOME}">
     <script>
+      parent.useTestStorage(window);
       window.now = ${Date.parse(at)};
       Date = (Real => class extends Real { constructor(...a) { if (a.length) super(...a); else super(window.now); } static now() { return window.now; } })(Date);
       // A real service worker would take over the test page as well.
@@ -1071,20 +1072,22 @@ test('[IB-117] the only plan in use has no "Archive", and archiving the one in u
   });
 });
 
-test('[IB-147] the test page asks before it deletes the plans that this browser has here', async () => {
-  resetStorage();
-  Storage.setDay('2026-11-30', { status: 'completed', notes: 'mine' });
-  const stored = () => JSON.stringify({ ...localStorage }), before = stored();
-  const frame = document.body.appendChild(document.createElement('iframe'));
-  const summary = () => frame.contentDocument?.querySelector('#summary')?.textContent ?? '';
-  window.asked = '';
+test('[IB-150] the tests have a storage of their own, so what this browser has stored for the app stays as it is', async () => {
+  const frame = document.body.appendChild(document.createElement('iframe')); // an empty page has the browser's own storage
+  const stored = () => ['localStorage', 'sessionStorage'].map(name => JSON.stringify({ ...frame.contentWindow[name] })), before = stored();
   try {
-    frame.srcdoc = (await (await fetch(HOME + 'tests/index.html')).text())
-      .replace('<head>', `<head><base href="${HOME}tests/"><script>window.confirm = text => { parent.asked = text; return false; };</script>`);
-    await until(() => window.asked || /Running|passed/.test(summary()), 'the test page');
-    assert(/^The tests delete the plans and sessions/.test(window.asked), 'it did not ask');
-    assertEq([summary(), stored()], ['Not run', before], 'the answer was no');
-  } finally { frame.remove(); resetStorage(); }
+    resetStorage();
+    sessionStorage.setItem('a test', '1');
+    Storage.setDay('2026-11-30', { status: 'completed', sessionNotes: 'a test' });
+    assertEq(stored(), before, 'after what a case does');
+    await openApp({ at: '2026-12-10T19:00' }, async it => {
+      await it.drawn();
+      it.set('#sessionNotes', 'a test');
+      await it.tab('profile');
+      assert(/a test/.test(localStorage.getItem('climb-planner:state')), 'fixture: the app has saved it');
+      assertEq(stored(), before, 'after what the app in a frame does');
+    });
+  } finally { frame.remove(); }
 });
 
 test('[IB-148] "Local only": Profile says that the training is only in this browser, and when Safari can delete it', async () => {

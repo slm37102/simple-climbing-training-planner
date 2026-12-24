@@ -30,7 +30,7 @@
 </head>
 <body>
 <h1>Smoke Tests</h1>
-<p><a href="../index.html">← Back to app</a> The tests use the storage of the app, and leave it empty.</p>
+<p><a href="../index.html">← Back to app</a> The tests have a storage of their own. Your plans and sessions stay as they are.</p>
 <p><button id="run">Run tests</button></p>
 <div id="summary" class="summary">Not run</div>
 <div id="results"></div>
@@ -64,13 +64,8 @@ import './cases/21-sync.js';
 import './cases/22-app.js';
 import './cases/23-service-worker.js';
 
-// This page is online with the app too, and there the storage holds the training log.
-function start() {
-  if (localStorage.length && !confirm('The tests delete the plans and sessions that this browser has stored here. Delete them?')) return;
-  runAll();
-}
-document.getElementById('run').addEventListener('click', start);
-start();
+document.getElementById('run').addEventListener('click', runAll);
+runAll();
 </script>
 </body>
 </html>

@@ -4,6 +4,7 @@
 // tests/index.html imports the case files (import order = display order)
 // then calls runAll(). Still no framework, no CLI runner (see the `test`
 // skill) — this file is the whole harness.
+import './own-storage.js'; // before anything reads the storage
 import { Storage } from '../js/storage.js';
 
 export const tests = [];
@@ -60,9 +61,6 @@ export async function runAll() {
   summaryEl.className = 'summary';
   summaryEl.textContent = `Running ${tests.length} tests…`;
   let pass = 0, fail = 0;
-  // Nothing of the tests goes into the app, also when the page is closed halfway.
-  const emptyStorage = () => { localStorage.clear(); sessionStorage.clear(); };
-  addEventListener('pagehide', emptyStorage);
   for (const t of tests) {
     const row = document.createElement('div');
     row.className = 'case';
@@ -80,8 +78,6 @@ export async function runAll() {
     }
     results.appendChild(row);
   }
-  emptyStorage();
-  removeEventListener('pagehide', emptyStorage);
   summaryEl.className = 'summary ' + (fail === 0 ? 'allpass' : 'anyfail');
   summaryEl.textContent = `${pass} passed, ${fail} failed (${tests.length} total)`;
 }
