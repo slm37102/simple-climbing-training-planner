@@ -208,24 +208,20 @@ export const Loads = {
   // lastLoad (ADR-0014): the most today's load may be because of pain, or null. It is what this
   // lift was last trained with, in whatever session, as { kg, daysOff }.
   // lastTick: { kg, date } of the load that the last session showed, if that one was only marked completed.
+  // wasSore: pain at the last check-in, and no answer since (ADR-0014).
   // soreStart: because of pain, the loads of this phase have not started yet. 'over' if they start
   // today, 'unanswered' if they wait for a check-in without pain. For the trail.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, soreStart = null }) {
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, wasSore = false, soreStart = null }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
-    // ADR-0013: state the total-load convention in the trail every time (Today
-    // lists it under "Why … kg?"), plus a migration note — but only while the
-    // previous actual actually sits above the new range top, the exact
-    // situation the note explains (spec §3 scopes it to "the first sessions
-    // after the switch"; this bound makes it naturally transient — it clears
-    // as soon as the benchmark refreshes or the working load falls in range).
-    // Not during a finger-tweak return (ADR-0017): a refresh is a max-hang test, the
-    // one thing that state exists to prevent.
+    // ADR-0013: every trail begins with what the percentages are of (Today lists it under "Why … kg?"),
+    // and says so if the last load was above the range. The max is then the thing to look at, but with
+    // pain or during a finger-tweak return (ADR-0017) nothing may point at a max test.
     const reason = [base.conventionNote];
     const range = base.addedKgRange;
     if (!tweakCeiling && previousActualKg != null && previousActualKg > range[1]) {
-      reason.push('ADR-0013: ranges re-based to total-load convention — if RPE stays in-range at loads above the new range top, your benchmark may be due for a refresh (ADR-0012 micro-retest).');
+      reason.push(`your last load was above this phase's range${isPain(holdProgression) || wasSore ? '' : '. If it felt on target, your saved max may be out of date'}`);
     }
 
     // What the athlete sees. Under a finger-tweak ceiling the range is capped as well,
@@ -233,6 +229,10 @@ export const Loads = {
     const shown = tweakCeiling
       ? { range: range.map(v => Math.min(v, tweakCeiling.kg)), tweakCeiling }
       : { range };
+
+    // Nothing may lift today's load above the suggested one: with pain, on a Lighter day, in a recovery
+    // week or a taper, and on the first day back. So the card names it as the most, without the range.
+    const isMost = !!holdProgression || wasSore || readinessMultiplier < 1 || this.layoffDecay(daysSincePrevious) < 1;
 
     // C3: when readiness score says "rest", signal that to the UI rather than suggesting 0 kg.
     if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
@@ -290,7 +290,7 @@ export const Loads = {
           const stop = returning ? 'the load before your break' : 'the top of the range';
           reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? `, up to ${stop}` : ''}`);
         } else if (adj === 1) {
-          reason.push('targets hit, but steps stop at the top of this phase\'s range');
+          reason.push('targets hit, but no step goes above this phase\'s range');
         } else if (!tweakCeiling && previousActualKg <= range[1] && seed + step > range[1]) {
           // What is left of the easy-week lever here is 5% of the added kg, which rounds
           // to nothing on a light load. The max is the thing to fix. Not said during a
@@ -378,7 +378,7 @@ export const Loads = {
       reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
     }
 
-    return { suggestedKg: round(kg), ...shown, reason };
+    return { suggestedKg: round(kg), ...shown, isMost, reason };
   },
 
   // History-aware resolve: owns the "what did the athlete last do for this
@@ -459,6 +459,7 @@ export const Loads = {
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
       testedOn,
       lastLoad: isCapped ? { kg: last.kg, daysOff } : null,
+      wasSore,
       soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
     });
   },

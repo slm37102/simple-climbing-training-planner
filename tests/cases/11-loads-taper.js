@@ -277,7 +277,7 @@ test('[IB-086] steps climb to the top of the range and stop there', () => {
 
   const says = (r, line) => assert(r.reason.includes(line), `expected "${line}" in ${JSON.stringify(r.reason)}`);
   says(buildFrom(12), 'targets hit → +2.5% of total load, up to the top of the range');
-  says(buildFrom(13), 'targets hit, but steps stop at the top of this phase\'s range');
+  for (const kg of [13, 16]) says(buildFrom(kg), 'targets hit, but no step goes above this phase\'s range');
 
   // Easy at the top: the ×1.05 is all that is left, and on a light load it rounds to
   // nothing (Base with a +10 kg max tops out at −2 kg). The trail names the real cause.
@@ -286,7 +286,7 @@ test('[IB-086] steps climb to the top of the range and stop there', () => {
   assertEq([light.range[1], light.suggestedKg], [-2, -2], 'fixture: at the top of a light range an easy week adds nothing');
   assert(outOfDate(light) && outOfDate(buildFrom(13, TOO_EASY)), `an easy week at the top points at the max, got ${JSON.stringify(light.reason)}`);
   assert(!outOfDate(buildFrom(12, TOO_EASY)) && !outOfDate(buildFrom(13)), 'but not while the load can still rise, nor when the effort was on target');
-  assert(!outOfDate(buildFrom(16, TOO_EASY)), 'nor above the range, where the ADR-0013 line already says so');
+  assertEq(buildFrom(16, TOO_EASY).reason.filter(l => /saved max/.test(l)).length, 1, 'above the range it is said once');
   // With a lot of help the 5% is more than a step, all through the range and below it (IB-123).
   const helped = kg => stepFrom(kg, { ...TOO_EASY, exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, benchmarks: { maxHang20mm: -14, bodyweight: 64 } });
   assertEq(helped(-26).range, [-24, -21.5], 'fixture');

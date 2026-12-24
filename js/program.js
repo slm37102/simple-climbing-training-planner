@@ -168,7 +168,9 @@ const DOW_TO_SLOT = {
 // holdable edge were the plan's largest unvetted injury exposure.
 const REPEATER_SETS_TWO_GRIPS = '2 sets per grip (half-crimp + open-crimp)';
 const REPEATER_SETS_OPEN_HAND = '4 sets, all open-hand'; // finger-tweak return: same volume, one grip
-const ADD_BY_MARGIN = '; ±2–5 kg between sets by margin'; // dropped during a finger-tweak return
+// ADR-0005 changes the load between sets by the seconds left. Shown only on a day whose load may
+// rise, because it would lift the load on a sore finger, a Lighter day or a recovery week as well.
+const BETWEEN_SETS = "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.";
 const BASE_REPEATERS = {
   name: '7/3 Repeaters',
   hang: '7s × 6 reps',
@@ -198,7 +200,8 @@ const HANGBOARD = {
     name: 'Max-Weight 10s',
     hang: '10s weighted',
     rest: '3 min',
-    sets: `4 hangs × 2 sets — leave 1–2s in reserve${ADD_BY_MARGIN}`,
+    sets: '4 hangs × 2 sets — leave 1–2s in reserve',
+    betweenSets: BETWEEN_SETS,
     prescribedSets: 2, prescribedReps: 4,
     rpeRange: [8, 9],
     edge: '20mm',
@@ -244,7 +247,7 @@ const HANGBOARD = {
 const THURSDAY_HANG = 'Thursday max hangs';
 const THURSDAY_HANGS = {
   base:  { ...BASE_MAX_INTRO, name: `${THURSDAY_HANG} (intro)`, sets: '3 hangs × 2 sets — low-end load, before you climb' },
-  build: { ...HANGBOARD.build, name: THURSDAY_HANG, sets: `3 hangs × 2 sets — leave 1–2s in reserve${ADD_BY_MARGIN}`, prescribedReps: 3 }
+  build: { ...HANGBOARD.build, name: THURSDAY_HANG, sets: '3 hangs × 2 sets — leave 1–2s in reserve', prescribedReps: 3 }
 };
 const THURSDAY_HANG_LABEL = 'Max hangs + ';
 // By name, so that it also knows a stored exercise, and one a finger-tweak return turned off.
@@ -379,6 +382,7 @@ function hangboardExercise(proto) {
     hang: proto.hang,
     rest: proto.rest,
     sets: proto.sets,
+    betweenSets: proto.betweenSets,
     prescribedSets: proto.prescribedSets,
     prescribedReps: proto.prescribedReps,
     rpeRange: proto.rpeRange,
@@ -1362,10 +1366,10 @@ function applyTweakReturn(session, { logged, sore, completed }) {
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
       // The text must not contradict the note: no crimping, and no adding kg past the cap.
-      const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND).replace(ADD_BY_MARGIN, '');
+      const sets = ex.sets.replace(REPEATER_SETS_TWO_GRIPS, REPEATER_SETS_OPEN_HAND);
       // Repeaters count their sets per grip, and one grip now does both grips' sets.
       const perGrip = ex.sets.includes(REPEATER_SETS_TWO_GRIPS) ? 2 : 1;
-      return { ...ex, grip: TWEAK_RETURN_GRIP, sets, prescribedSets: ex.prescribedSets * perGrip };
+      return { ...ex, grip: TWEAK_RETURN_GRIP, sets, betweenSets: null, prescribedSets: ex.prescribedSets * perGrip };
     }
     if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');

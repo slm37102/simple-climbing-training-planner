@@ -212,7 +212,7 @@ test('[ADR-0013] assisted athlete: Base intro range lands at -22…-19kg added (
     'must never be harder (less assistance) than the -10kg tested max — the B11a clamp is a no-op here by construction');
 });
 
-test('[ADR-0013] previous-actual seeding is not clamped to the (now lower) range; migration note appears in the trail', () => {
+test('[ADR-0013] the load seeds from the last one, also from above the range, and then the trail says so', () => {
   const benchmarks = { maxHang20mm: 20, bodyweight: 70 };
   const ctx = Program.resolveDate('2026-06-15', '2026-05-04', 12); // wk7 Mon, build
   const sess = Program.prescribeForContext(ctx, 'boulder');
@@ -222,14 +222,17 @@ test('[ADR-0013] previous-actual seeding is not clamped to the (now lower) range
   // to what the athlete is actually lifting.
   const res = Loads.resolveEffective({ exercise: hang, previousActualKg: 16, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks });
   assertEq(res.suggestedKg, 16, 'suggestion must seed from the previous actual, not get clamped down to the displayed range');
-  assert(res.reason.some(r => /ADR-0013/.test(r)), 'migration note must appear while the previous actual sits above the new range top');
+  const above = 'your last load was above this phase\'s range';
+  assert(res.reason.includes(`${above}. If it felt on target, your saved max may be out of date`), JSON.stringify(res.reason));
+  // A sore finger is no day to test a max (IB-167).
+  for (const sore of [{ holdProgression: 'pain-amber' }, { wasSore: true }]) {
+    const { reason } = Loads.resolveEffective({ exercise: hang, previousActualKg: 16, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks, ...sore });
+    assert(reason.includes(above) && !reason.some(r => /saved max/.test(r)), JSON.stringify(reason));
+  }
   assert(res.reason.some(r => /total max/.test(r)), 'convention statement must appear in the reason trail');
 
-  // Spec §3 scopes the migration line to "the first sessions after the
-  // switch" — once the working load sits inside the new range, the note
-  // must stop appearing (it is bounded, not permanent).
   const inRange = Loads.resolveEffective({ exercise: hang, previousActualKg: 10, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks });
-  assert(!inRange.reason.some(r => /ADR-0013/.test(r)), 'migration note must NOT appear once the previous actual is inside the new range');
+  assert(!inRange.reason.some(r => r.startsWith(above)), 'not from inside the range');
   assert(inRange.reason.some(r => /total max/.test(r)), 'the convention statement itself stays permanent');
 });
 

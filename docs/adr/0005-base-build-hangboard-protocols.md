@@ -47,3 +47,9 @@ This un-swaps the philosophy table's Base/Build rows (its own "Base = Capacity b
 ## Addendum (2026-12-23) — the second weekly day is no longer held back (IB-009)
 
 The last consequence above, now marked, kept a second weekly finger stimulus for the case that retests stall. The athlete chose it outright: [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) puts max hangs in front of Base and Build Thursdays and light no-hangs on every day. The Monday protocols above are unchanged. Two hard days is the limit this ADR names, so if retests still stall, the next lever is the protocol.
+
+## Addendum (2026-12-24) — the change between sets has its days, and one set to log (IB-167)
+
+"±2–5 kg between sets by margin" stood on every Build hang card, so also under "progression held": with a sore finger, on a Lighter day and in a recovery week. With 6.5 kg suggested for a sore finger, that line allowed 11.5 kg, and the phase's range below it 13 kg. Now the card shows the rule only on a day whose load may rise. On the others it names the suggested load as the most, instead of the range. That goes for every day until the first check-in without pain, too.
+
+The rule itself stands, in words that say what a margin is: more than 3 s left, add 2–5 kg; nothing left, take 2–5 kg off. New is which set to log, the first. The app goes on from the one load that was logged, so logging the heaviest set raised every set of the next week by that much again, past the top of the range.

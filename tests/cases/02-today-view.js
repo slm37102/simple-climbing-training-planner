@@ -958,6 +958,46 @@ test('[IB-154] Today: a session that is only marked completed is no time off, un
   });
 });
 
+// ─── IB-167 to IB-169: what a hang card says about the load ───────────────
+
+// The rows of a card, such as { Rest: '3 min', Load: '8.5–13 kg' }.
+const cardRows = (root, i = 0) => Object.fromEntries([...root.querySelectorAll(`[data-ex="${i}"] .rx-row`)].map(row => [...row.children].map(el => el.textContent.trim())));
+// Today's first card in a 14-week plan, whose Build begins on 2026-06-22.
+function firstCard(iso, { days = {}, today = {}, benchmarks = {} }, read) {
+  let shown;
+  onDay(iso, { days: { ...days, [iso]: today } }, root => {
+    Storage.setPlanSettings(Storage.getActivePlan().id, { cycleWeeks: 14 });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 40, ...benchmarks });
+    renderToday(root);
+    shown = read(root);
+  });
+  return shown;
+}
+const hung = (kg, more = {}) => ({ sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', exercises: [{ name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg, sets: 2, reps: 4, rpe: 8.5 } }], ...more });
+
+test('[IB-167] a hang card invites more load only on a day whose load may rise', () => {
+  const load = (iso, more) => firstCard(iso, more, root => {
+    const rows = cardRows(root);
+    return [rows.Load ?? null, /2–5 kg/.test(Object.values(rows).join(' '))];
+  });
+  const MONDAY = '2026-06-29', days = { '2026-06-22': hung(11) }, pain = value => ({ readiness: { pain: { value } } });
+  assertEq(load(MONDAY, { days }), ['8.5–13 kg', true], 'an ordinary Monday');
+  assertEq(load('2026-07-02', {}), ['8.5–13 kg', true], 'and a Thursday');
+  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 5, soreness: 5, fatigue: 5 } } }), ['8.5–13 kg', true], 'Push');
+  const most = kg => [`up to ${kg} kg added`, false];
+  for (const value of [4, 7]) assertEq(load(MONDAY, { days, today: pain(value) }), most(11), `pain ${value}`);
+  assertEq(load('2026-07-02', { today: pain(4) }), most(11), 'a sore Thursday without a load to go on from');
+  assertEq(load('2026-06-22', { days: { '2026-06-15': hung(6, { sessionId: 'mon-hangboard-base', phase: 'base', ...pain(4) }) } }), most(6), 'no answer since the pain');
+  // Within a phase the load still takes its step without an answer, but nothing goes on top of it.
+  const flare = { ...days, '2026-06-25': pain(4) };
+  assertEq(load(MONDAY, { days: flare }), most(13), 'nor within a phase');
+  assertEq(load(MONDAY, { days: { ...flare, '2026-06-27': pain(1) } }), ['+8.5–13 kg', true], 'fine again');
+  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 2, soreness: 3, fatigue: 3 } } }), most(9.5), 'Lighter');
+  assertEq(load('2026-07-06', { days: { '2026-06-15': hung(11) } }), most(10.5), 'the first one after a break');
+  assertEq(load('2026-07-13', { days: { '2026-07-06': hung(11) } }), most(11), 'a recovery week');
+  assertEq(load(MONDAY, { days, today: { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } }), [null, false], 'asked to rest');
+});
+
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────
 
 // Opens Today on `iso` with a 12-week plan worked back from `compDate`.
