@@ -73,7 +73,7 @@ Standing hot spots: `js/program.js` and `js/views/today.js` are by far the large
 
 ## L6 · Coverage holes
 
-Which kinds, views, and invariants no test would catch a regression in. `node "$WT/tools/run-tests.mjs"` prints how many cases there are now. The suite is thinnest on sync (IB-071) and the service worker.
+Which kinds, views, and invariants no test would catch a regression in. `node "$WT/tools/run-tests.mjs"` prints how many cases there are now. What it can't cover: Safari, a real phone, and the real Firebase library, because sync runs against a stand-in (`tests/fakes/firebase.js`).
 
 **A finding looks like:** an `exercise.kind` whose input visibility is unasserted, a view that never gets mounted, or a migration step with no round-trip case.
 
