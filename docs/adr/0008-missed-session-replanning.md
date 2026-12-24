@@ -130,3 +130,11 @@ Some days say too little for that. They count as before, as if the day had only 
 - a day from before this change, which has no `suggestedKg`.
 
 Considered: taking the load that was shown for the last one. A Push then came on top of the last Push every week, a load that was low after a break stayed low, and a corrected max changed nothing.
+
+## Addendum (2026-12-24) — what the days in the banner are counted from (IB-164, IB-166)
+
+The time in the banner ran from the anchor, but the text always spoke of the last session. After "Keep original schedule" on day 23 of a break, day 33 read "10 days since your last main session", on the same page as loads that were lowered for 33 days.
+
+- **The short note gives the real time** since the last main session, however often the banner was answered in between.
+- **The offer to extend still counts from the last answer**, because the plan has gone on until then and that is the time it gives back. It now names the date if that wasn't the last session: "It's been 14 days since Mon · 29 Jun".
+- **"Start New Cycle" counts as an answer too.** With a comp less than a cycle away, the new cycle began weeks ago. The app opened that first Monday, a day of the old cycle, and the next day it said "11 main sessions missed". It now opens today, and the gap is counted from there. That is the same floor as `createdAt` for a new plan.

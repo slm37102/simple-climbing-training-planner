@@ -264,13 +264,14 @@ function headerHtml(date, ctx, session) {
 function gapBannerHtml(gap, hasLoads) {
   if (!gap) return '';
   if (gap.severity === 'soft') {
-    return `<div class="gap-note">⏸ ${gap.gapDays} days since your last main session — ${hasLoads ? 'easing back in; suggested loads below account for the time off' : 'ease back in'}.</div>`;
+    return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session`} — ${hasLoads ? 'easing back in; suggested loads below account for the time off' : 'ease back in'}.</div>`;
   }
   const weeks = gap.shiftDays / 7;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
+  const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? 'your last main session' : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
     return `<div class="gap-note major">
-      <p>⏸ It's been ${gap.gapDays} days (${missedTxt}). Extend the plan to resume where you left off, or keep the original schedule.</p>
+      <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to resume where you left off, or keep the original schedule.</p>
       <div class="row" style="gap:8px;margin-top:8px">
         <button type="button" class="primary" data-gap-extend>Extend plan by ${weeks} week${weeks === 1 ? '' : 's'}</button>
         <button type="button" class="ghost" data-gap-ack>Keep original schedule</button>
@@ -278,7 +279,7 @@ function gapBannerHtml(gap, hasLoads) {
     </div>`;
   }
   return `<div class="gap-note major">
-    <p>⏸ It's been ${gap.gapDays} days (${missedTxt}). Your goal date is fixed, so the schedule can't shift — consider adjusting your cycle or peak settings.</p>
+    <p>⏸ It's been ${time} (${missedTxt}). Your goal date is fixed, so the schedule can't shift — consider adjusting your cycle or peak settings.</p>
     <div class="row" style="gap:8px;margin-top:8px">
       <button type="button" class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button>
       <button type="button" class="ghost" data-gap-ack>Got it</button>
@@ -990,9 +991,12 @@ function wireCycleComplete(root) {
     }
 
     // It starts in the plan on the page, which another device may have put out of use.
-    if (setPlanSettings({ anchorMode, startDate, compDate, ...Program.NEW_START })) {
+    // With a comp less than a cycle away it began in the past. The weeks before today were not missed.
+    const now = todayIso();
+    if (setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.NEW_START })) {
       Storage.setActivePlan(planId);
-      setSelectedDate(Program.effectiveStart(Storage.getPlan(planId).settings));
+      const start = Program.effectiveStart(Storage.getPlan(planId).settings);
+      setSelectedDate(start > now ? start : now);
     }
     renderToday(root);
   });
