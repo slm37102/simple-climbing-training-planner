@@ -76,6 +76,11 @@ async function runInWebKit(url) {
   const env = { ...process.env, DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' };
   const started = [['Xvfb', display, '-screen', '0', '1280x1000x24'], ['WebKitWebDriver', `--port=${port}`]]
     .map(([command, ...args]) => spawn(command, args, { env, stdio: 'ignore', detached: true }).on('error', () => {}));
+  const stop = () => {
+    for (const { pid } of started) try { process.kill(-pid); } catch { /* it never ran, or has ended */ } // with all that they have started
+  };
+  // Each runs in a group of its own, which Ctrl-C does not reach. After that the signal ends the runner as usual.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => { stop(); process.kill(process.pid, signal); });
   const ask = async (method, path, body) => {
     const answer = await fetch(`http://127.0.0.1:${port}/session${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60000) });
     const { value } = await answer.json();
@@ -104,7 +109,7 @@ async function runInWebKit(url) {
     return 1;
   } finally {
     if (id) await ask('DELETE', `/${id}`).catch(() => {});
-    for (const { pid } of started) try { process.kill(-pid); } catch { /* it never ran, or has ended */ } // with all that they have started
+    stop();
   }
 }
 
