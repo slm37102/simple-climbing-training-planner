@@ -4,7 +4,7 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { reopenRetests } from '../replan.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { isSessionDone } from '../exercise-inputs.js';
+import { doneAs, isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { guideButton } from './guides.js';
@@ -32,7 +32,7 @@ export function bestLifts(plan) {
   for (const [iso, day] of Object.entries(plan?.days || {})) {
     if (iso < start || (iso > end && day.sessionId !== 'post-goal-retest')) continue;
     for (const ex of day.exercises || []) {
-      const lift = liftOf(ex), kg = parseFloat(asActualObj(ex?.actual).kg);
+      const lift = liftOf(ex), kg = parseFloat(asActualObj(doneAs(ex)).kg);
       if (lift && Number.isFinite(kg)) best[lift] = Math.max(best[lift] ?? kg, kg);
     }
   }

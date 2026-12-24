@@ -103,7 +103,7 @@ Old and new code also ran side by side on 31.5 million inputs. Nothing changed f
 - A Lighter day costs one week, not four: 10 kg is back at 12 kg after one on-target session.
 - During a finger-tweak return the load now follows the ceiling up instead of stalling under it ([ADR-0017](0017-finger-tweak-return-state.md) build note).
 - From the second cycle on, a phase's first Monday comes months after the last session of that type. The layoff cut already applied there, and the step is now held too, for that one week.
-- The step needs effort, sets and reps logged, as before. Today shows the planned sets and reps in grey until they are tapped, and grey numbers are not stored, so that week repeats its load. With a real step at stake this costs more than it used to.
+- The step needs effort, sets and reps logged, as before. Today shows the planned sets and reps in grey until they are tapped, and grey numbers are not stored, so that week repeats its load. With a real step at stake this costs more than it used to. Settled by the addendum below.
 - **Settled by [ADR-0031](0031-time-off-in-steps-of-total-load.md) (2026-12-24):** the cuts for a break and a Lighter day work on added kilos, so near bodyweight they hardly lighten anything. At 5 kg both take off 0.5 kg, 0.7% of what is held, and at 0 kg nothing. ADR-0021 had left that to this decision; it is now IB-090.
 
 Pinned by the `[IB-086]` cases in `tests/cases/11-loads-taper.js` and, end to end through Today, in `tests/cases/07-progression-templates.js`.
@@ -119,3 +119,20 @@ Pinned by the `[IB-181]` cases in `tests/cases/17-deepening-refactors.js` and, o
 ## Addendum (2026-12-25) — a session with fewer sets is named, too (IB-201)
 
 The first week after a recovery week repeats its load, because the step goes by today's sets and the week before had fewer ([ADR-0009](0009-intra-phase-progression.md)). Nothing said so. "Why 5.5 kg?" now adds "last time had 1 of today's 2 sets. Do them all to step up", and the same for reps. Whatever was not logged is named as well, because the step needs all of it: "…, and you logged no RPE. Do them all and log the RPE to step up". The rules are those of the line above: only where all of them on target would mean more kilos today. A session that was too easy goes up without them, so it says nothing there, except on a light load, where 5% of the added kilos rounds to nothing. No load changed.
+
+
+## Addendum (2026-12-24) — An effort score also counts for the grey numbers beside it (IB-149)
+
+Somebody who does exactly what Today shows, and only taps the effort, had logged too little. Without kilos the whole entry was skipped. Simulated for 70 kg bodyweight and a max of +20 kg: an effort of 9.5 at 11 kg gave 11 kg again on every Monday of Build, where typed kilos give 9 and then 7. An effort on target never earned a step.
+
+**An effort now stands for the grey kilos, sets and reps beside it too**, on every exercise with a load. The day stores what the page showed (`suggestedKg`, `prescribedSets`, `prescribedReps`). `doneAs` in `js/exercise-inputs.js` fills in what was not typed, for the loads, the drift signal, the Log with its charts, and the Cycle tab. On the page the numbers turn from grey to white, so it shows that they count.
+
+- **A typed number comes first.** Only the others are taken as shown.
+- **The entry itself stays as it was typed.** Taking the effort back undoes all of it.
+- **What counts is the load at the moment of the effort.** A check-in after it changes nothing. After a check-in that suggests rest the page has no load. There it is the lighter one that comes with the first entry.
+- **"Completed" without an effort is no effort.** The next week repeats its load, as before, and "Why … kg?" asks for the numbers (IB-181). It has nothing to ask for once there is an effort.
+- **Days from before this change** already have the suggested kilos, without the sets and reps. So an old effort beside grey kilos counts from now on, too: a 10 in week 7 brings the hangs of week 8 to 9 kg instead of 11.
+
+**Known limit.** Somebody who did less than the page shows, and only logs the effort, gets a step too early. The effort of the next session corrects it.
+
+Considered and not picked: storing the grey numbers as if they had been typed. Taking back a mis-tap would then mean emptying four fields.
