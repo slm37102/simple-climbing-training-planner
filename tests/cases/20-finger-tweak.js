@@ -166,8 +166,8 @@ test('[IB-014] only hangs are capped, and only from the day the return starts', 
 });
 
 test('[IB-014] while armed the trail never suggests refreshing the benchmark with a max test', () => {
-  assert(chain(BM).reason.some(r => /due for a refresh/.test(r)), 'sanity: 14 kg sits above the 13 kg band top, so the note normally shows');
-  assert(!chain(armedBm()).reason.some(r => /due for a refresh/.test(r)));
+  assert(chain(BM).reason.some(r => /saved max/.test(r)), 'sanity: 14 kg sits above the 13 kg band top, so the note normally shows');
+  assert(!chain(armedBm()).reason.some(r => /saved max/.test(r)));
 });
 
 test('[IB-014] an assisted hanger is capped toward MORE help', () => {
@@ -194,7 +194,7 @@ test('[IB-014] every armed hangboard exercise is open-hand, in every phase, with
         hangs++;
         assertEq(ex.grip, 'open-hand', `${focus} ${iso}`);
         assert(!/crimp/i.test(JSON.stringify(ex)), `${focus} ${iso}: "${ex.name}" still asks for a crimp: ${ex.sets}`);
-        assert(!/[+±]\s*\d/.test(ex.sets), `${focus} ${iso}: "${ex.name}" invites adding kg past the cap: ${ex.sets}`);
+        assert(!ex.betweenSets && !/[+±]\s*\d/.test(ex.sets), `${focus} ${iso}: "${ex.name}" invites adding kg past the cap: ${ex.sets}`);
         assertEq(totalSets(ex), totalSets(free.exercises[i]), 'volume is not a lever here (ADR-0017 §2)');
         if (/^\d+ sets/.test(ex.sets) && !armed.deload) assertEq(parseInt(ex.sets, 10), ex.prescribedSets, 'the text and the set count agree');
         assertEq(ex.prescribedReps, free.exercises[i].prescribedReps);
@@ -607,13 +607,13 @@ test('[IB-112] a moment after a screen has closed, the page takes taps again', a
 });
 
 test('[IB-014] Today: logging red pain shows the banner straight away, and open cards are left alone', () => {
-  onDay(BUILD_MON, {}, root => {
+  // On Monday the cards name the most for a sore finger (IB-167), so they are drawn again. Saturday's stay.
+  for (const [iso, isDrawnAgain] of [[BUILD_MON, true], [addIsoDays(BUILD_MON, 5), false]]) onDay(iso, {}, root => {
     assert(!root.querySelector('[data-signal-banner]'), 'fixture: a quiet day');
-    const card = root.querySelector('[data-ex="1"]');
-    card.open = true;
+    const card = root.querySelector('[data-ex="1"]'), isOpen = card.open = true;
     root.querySelector('button[data-pain-pill][data-val="7"]').click();
     assert(root.querySelector('[data-signal-accept="painCheckIn"]'), 'the banner must not wait for the next visit');
-    assert(root.contains(card) && card.open, 'the rest of the page is not rebuilt under the athlete');
+    assertEq([root.querySelector('[data-ex="1"]').open, !root.contains(card)], [isOpen, isDrawnAgain], iso);
     root.querySelector('button[data-pain-pill][data-val="1"]').click();
     assert(!root.querySelector('[data-signal-banner="painCheckIn"]'), 'correcting the value clears it again');
   });

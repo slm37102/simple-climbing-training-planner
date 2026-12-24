@@ -1246,9 +1246,10 @@ function renderExercise(ex, i, stored, suggestion, date) {
   }
 
   if (ex.kind === 'hangboard' || ex.kind === 'pullup') {
-    const [lo, hi] = suggestion?.range || [];
-    // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
-    let loadStr = hi == null ? '' : suggestion.tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;
+    const { suggestedKg = null, range: [lo, hi] = [], isMost, tweakCeiling } = suggestion || {};
+    // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range. So does a day
+    // whose load may not rise, and asked to rest, there is no load at all.
+    let loadStr = suggestedKg == null ? '' : isMost ? capText(suggestedKg) : tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;
     // ADR-0013: a kg range needs bodyweight AND the kind's benchmark — resolve
     // returns null (never a silent added-only fallback) when either is unset.
     // Name exactly what's missing so the empty load field isn't a mystery
@@ -1280,6 +1281,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
       ex.hang && ['Work', ex.hang],
       ex.grip && ['Grip', ex.grip],
       sets && ['Sets', sets],
+      ex.betweenSets && suggestedKg != null && !isMost && ['Between sets', ex.betweenSets],
       ex.rest && ['Rest', ex.rest],
       loadStr && ['Load', loadStr],
       rpe && ['Target', rpe]
