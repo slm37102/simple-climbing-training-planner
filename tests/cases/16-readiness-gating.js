@@ -44,8 +44,7 @@ test('[ADR-0015] Lighter day caps RPE-note on campus + limit-boulder (Peak Thurs
   assertEq(lighter.sessionId, 'thu-limit-campus');
   const limitBoulder = lighter.exercises.find(e => e.kind === 'limit-boulder');
   const campus = lighter.exercises.find(e => e.kind === 'campus');
-  assert(limitBoulder.rpeRange[1] > 8.5, 'fixture sanity: limit-boulder RPE tops above 8.5');
-  assert(campus.rpeRange[1] > 8.5, 'fixture sanity: campus RPE tops above 8.5');
+  assert(Program.build(plan, '2026-07-09').exercises.every(e => e.rpeRange[1] > 8.5), 'fixture sanity: limit-boulder and campus RPE top above 8.5');
   assertEq(limitBoulder.readinessCapNote, 'today: stay ≤8.5, stop at first quality drop');
   assertEq(campus.readinessCapNote, 'today: stay ≤8.5, stop at first quality drop');
 });
@@ -168,15 +167,16 @@ test('[ADR-0015] a deload day that is also Lighter keeps the deload target and b
 // only on those days.
 const lighterPlan = (focus, settings) => ({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp', ...settings } });
 const LIGHTER = { label: 'lighter' };
-const NOTE_SCALED = 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
-const NOTE_CAP_ONLY = 'Readiness: lighter — cap on higher-intensity work.';
+const LOADS = 'suggested loads ×0.85', TARGETS = 'climbing targets ×0.85', BOTH = 'suggested loads and climbing targets ×0.85', CAP = 'no climbing above RPE 8.5';
+const note = (...changes) => `Readiness: lighter — ${changes.join(', ')}.`;
+const NOTHING_MORE = note('the volume is cut already, so nothing more changes');
 
-for (const [cut, noteField, date, settings, from, to] of [
-  ['deload',               'deloadNote',  '2026-05-28', {}, { value: 75, unit: 'min' }, { value: 45, unit: 'min' }],          // wk4 Thu projecting
-  ['taper',                'taperNote',   '2026-07-23', {}, { value: 6, unit: 'problems' }, { value: 3, unit: 'problems' }],  // wk12 Thu comp touch
+for (const [cut, noteField, date, settings, from, to, says] of [
+  ['deload',               'deloadNote',  '2026-05-28', {}, { value: 75, unit: 'min' }, { value: 45, unit: 'min' }, note(LOADS, CAP)], // wk4 Thu hangs + projecting
+  ['taper',                'taperNote',   '2026-07-23', {}, { value: 6, unit: 'problems' }, { value: 3, unit: 'problems' }, note(CAP)], // wk12 Thu comp touch
   ['accepted early cut',   'deloadNote',  '2026-06-18', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] },
-    { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }],                                                          // wk7 Thu limit boulders
-  ['finger-density guard', 'densityNote', '2026-06-20', {}, { value: 4, unit: 'sets' }, { value: 2, unit: 'sets' }],          // wk7 Sat triples
+    { value: 4, unit: 'problems' }, { value: 2, unit: 'problems' }, note(LOADS, CAP)],                                                 // wk7 Thu hangs + limit boulders
+  ['finger-density guard', 'densityNote', '2026-06-20', {}, { value: 4, unit: 'sets' }, { value: 2, unit: 'sets' }, note(CAP)],         // wk7 Sat triples
 ]) {
   test(`[IB-030] ${cut} + Lighter: volume is cut once, the ≤8.5 cap still applies`, () => {
     const plan = lighterPlan('boulder', settings);
@@ -188,15 +188,15 @@ for (const [cut, noteField, date, settings, from, to] of [
     assertEq(climbing.prescribedTarget, to, 'the first cut stands as it is');
     assertEq(lighter.exercises.map(e => e.prescribedTarget), normal.exercises.map(e => e.prescribedTarget), 'every target matches the same day at Normal');
     assert(!lighter.exercises.some(e => e.readinessScaledFrom), 'readiness made no volume cut, so it must not record one');
-    assert(climbing.rpeRange[1] > 8.5 && climbing.readinessCapNote, 'the intensity cap is what Lighter still does here');
-    assertEq(lighter.notes, [normal[noteField], NOTE_CAP_ONLY], 'one note about volume, one about intensity');
+    assert(normal.exercises.find(e => e.kind !== 'hangboard').rpeRange[1] > 8.5 && climbing.readinessCapNote, 'the intensity cap is what Lighter still does here');
+    assertEq(lighter.notes, [normal[noteField], says], 'one note about volume, one about intensity');
   });
 }
 
 test('[IB-030] a cut Monday has no climbing target, and the note no longer claims one was scaled', () => {
   const monday = Program.build(lighterPlan('sport'), '2026-05-25', null, LIGHTER); // wk4 Mon, deload
   assert(monday.deloadNote && !monday.exercises.some(e => e.prescribedTarget), 'fixture: a deload Monday of hangs and pull-ups');
-  assertEq(monday.readinessNote, NOTE_CAP_ONLY);
+  assertEq(monday.readinessNote, note(LOADS));
 });
 
 test('[IB-030] uncut and ramped Lighter days still scale ×0.85, with the full note', () => {
@@ -204,12 +204,12 @@ test('[IB-030] uncut and ramped Lighter days still scale ×0.85, with the full n
   const uncut = Program.build(plan, '2026-05-09', null, LIGHTER); // wk1 Sat
   assertEq(uncut.exercises[0].readinessScaledFrom, { value: 18, unit: 'problems' });
   assertEq(uncut.exercises[0].prescribedTarget, { value: 15, unit: 'problems' });
-  assertEq(uncut.notes, [NOTE_SCALED]);
+  assertEq(uncut.notes, [note(TARGETS)]);
   const ramped = Program.build(plan, '2026-05-16', null, LIGHTER); // wk2 Sat: the ramp stamps rampedFrom, which is not a cut
   assertEq(ramped.exercises[0].rampedFrom, { value: 18, unit: 'problems' });
   assertEq(ramped.exercises[0].readinessScaledFrom, { value: 20, unit: 'problems' });
   assertEq(ramped.exercises[0].prescribedTarget, { value: 17, unit: 'problems' });
-  assertEq(ramped.notes, [ramped.rampNote, NOTE_SCALED]);
+  assertEq(ramped.notes, [ramped.rampNote, note(TARGETS)]);
 });
 
 test('[IB-030] a suggest-rest morning on a cut day: declining cuts once too, accepting still swaps', () => {
@@ -250,7 +250,7 @@ test('[IB-030] Today shows the deload target, not a readiness target, on a deloa
     renderToday(root);
     assertEq(root.querySelector('.callout').textContent.replace(/\s+/g, ' ').trim(), 'Reduced target10 problems 18 problems');
     assert(!/Readiness target/.test(root.textContent), 'readiness did not set this target');
-    assert(root.textContent.includes(NOTE_CAP_ONLY) && !/targets scaled/.test(root.textContent), 'only the deload note may claim a volume cut');
+    assert(root.textContent.includes(NOTHING_MORE) && !/targets ×/.test(root.textContent), 'only the deload note may claim a volume cut');
   } finally { root.remove(); }
 });
 
@@ -309,6 +309,63 @@ test('[ADR-0015] REGRESSION: RPE-cap note renders on the Today tab for a capped 
     renderToday(root);
     assert(/stay ≤8\.5/i.test(root.textContent), 'expected the RPE-cap note text in the rendered session');
   } finally { root.remove(); }
+});
+
+// ─── IB-172: a Lighter day says what it does ──────────────────────────────
+test('[IB-172] the Lighter note names what changes on that page and nothing else, in every plan', () => {
+  const fit = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+  const inReturn = { ...fit, fingerTweak: { armedAt: '2026-05-04', ceilingPct: 0.85, lastRampIso: '2026-05-04' } };
+  const plans = [{}, { cycleWeeks: 14 }, { cycleWeeks: 8, peakType: 'trip' }, { earlyVolumeCuts: [{ from: '2026-05-04', to: '2026-07-27' }] }];
+  const seen = new Set();
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (const settings of plans) for (const benchmarks of [fit, inReturn]) for (let day = 0; day < 98; day++) {
+    const plan = lighterPlan(focus, settings), date = addIsoDays('2026-05-04', day);
+    const usual = Program.build(plan, date, benchmarks), lighter = Program.build(plan, date, benchmarks, LIGHTER), says = lighter.readinessNote;
+    if (!says || /swapped/.test(says)) continue;
+    const some = test => lighter.exercises.some((ex, i) => test(ex, usual.exercises[i]));
+    const isLift = ex => ['hangboard', 'pullup'].includes(ex.kind), at = `${focus} ${JSON.stringify(settings)} ${date}: ${says}`;
+    assertEq([/suggested loads/, /climbing targets/, /RPE 8\.5/].map(part => part.test(says)), [
+      some(ex => isLift(ex) && Loads.resolveForDay({ exercise: ex, exerciseIndex: 0, sessionId: lighter.sessionId, dateISO: date, days: [], benchmarks, readinessMultiplier: 0.85 })?.suggestedKg != null),
+      some((ex, was) => ex.prescribedTarget?.value < was.prescribedTarget?.value),
+      some((ex, was) => ex.rpeRange?.[1] < was.rpeRange?.[1])
+    ], at);
+    assert(!some((ex, was) => isLift(ex) && ex.rpeRange[1] !== was.rpeRange[1]), `hangs and pull-ups keep their effort (ADR-0015): ${at}`);
+    seen.add(says);
+  }
+  assertEq([...seen].sort(), [note(LOADS), note(TARGETS), note(BOTH), note(CAP), note(LOADS, CAP), note(TARGETS, CAP), note(BOTH, CAP), NOTHING_MORE].sort());
+});
+
+test('[IB-172] Today: under the cap of 8.5, the target, the field and its first value ask for no more', () => {
+  const efforts = date => {
+    let cards;
+    withToday(date, {}, root => {
+      checkIn(root, 3, 2, 3);
+      cards = [...root.querySelectorAll('.acc[data-ex]')].filter(card => card.querySelector('[id$="-rpe"]')).map(card => {
+        const target = [...card.querySelectorAll('.rx-row')].find(row => row.querySelector('.rx-label')?.textContent === 'Target');
+        return [card.querySelector('.acc-sub').textContent.split(' · ').pop(), target.querySelector('.rx-val').textContent, card.querySelector('[for$="-rpe"]').textContent, card.querySelector('[id$="-rpe"]').value];
+      });
+    });
+    return cards;
+  };
+  const shown = (range, first) => [`RPE ${range}`, `RPE ${range}`, `RPE · target ${range}`, first];
+  assertEq(efforts('2026-06-25'), [shown('8–9', '8.5'), shown('≤8.5', '8.5')], 'hangs, which have no cap, and limit boulders');
+  assertEq(efforts('2026-07-23'), [shown('7.5–8.5', '8')], 'unseen problems, usually 7.5–9');
+  assertEq(efforts('2026-07-09'), [shown('≤8.5', '8.5'), shown('≤8.5', '8.5')], 'limit boulders and campus');
+  assertEq(efforts('2026-07-06'), [shown('9–9.5', '9.5'), shown('9–9.5', '9.5')], 'hangs and pull-ups');
+});
+
+test('[IB-172] 60/60 instead of 30/30: Today, the Cycle tab and the Log name what is done', () => {
+  const date = '2026-07-09', full = '60/60 threshold intervals (instead of 30/30)';
+  withToday(date, { focus: 'sport' }, root => {
+    assertEq(dayTitle(root), '30/30 lactic sharpening');
+    checkIn(root, 3, 2, 3);
+    assertEq(dayTitle(root), '60/60 threshold intervals');
+    enterValue(root, '#ex-0-rpe', '8');
+    renderCalendar(root);
+    root.querySelector(`[data-date="${date}"]`).click();
+    assertEq(root.querySelector('.detail-title').textContent, full);
+    renderLog(root);
+    assertEq(root.querySelector(`[data-log-toggle$=":${date}"] .muted`).textContent, `RPE 8 · ${full}`);
+  });
 });
 
 // ─── IB-058 / ADR-0015 addendum (2026-08-06): no check-in reads Normal ─────

@@ -992,6 +992,9 @@ function wireCycleComplete(root) {
   });
 }
 
+// The cap of a Lighter day (ADR-0015) can leave a range of one number.
+const rpeText = ([low, high]) => (low < high ? `${low}–${high}` : `≤${high}`);
+
 // Build the structured stepper inputs for an exercise.
 function exerciseInputs(i, ex, actual, suggestion) {
   if (ex.drills) return ''; // drillPickerHtml renders its own pill picker + focus panel
@@ -1024,7 +1027,7 @@ function exerciseInputs(i, ex, actual, suggestion) {
   const rowCls = count >= 4 ? 'stepper-row four' : count === 2 ? 'stepper-row two' : count === 1 ? 'stepper-row one' : 'stepper-row';
   let row = `<div class="${rowCls}">`;
   if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  'Added load · kg', 0.5, kgIsDefault, '—');
-  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : 'RPE', 0.5, rpeIsDefault);
+  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
   if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
   row += '</div>';
@@ -1118,7 +1121,7 @@ function accSub(ex, actual, suggestion) {
   } else if (!ex.prescribedTarget && ex.prescribed) {
     parts.push(ex.prescribed.length > 46 ? ex.prescribed.slice(0, 44) + '…' : ex.prescribed);
   }
-  if (ex.rpeRange) parts.push(`RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`);
+  if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
   return parts.join(' · ');
 }
 
@@ -1277,7 +1280,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
   } else if (ex.drills) {
     prescribedStr = drillPickerHtml(i, ex, actual);
   } else if (ex.prescribedTarget) {
-    const rpe = ex.rpeRange ? ['Target', `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`] : null;
+    const rpe = ex.rpeRange ? ['Target', `RPE ${rpeText(ex.rpeRange)}`] : null;
     // ADR-0015: readiness-gating RPE cap note (Lighter day, climbing kinds
     // whose rpeRange tops out above 8.5 — campus/limit-boulder mainly).
     const capNote = ex.readinessCapNote ? `<div class="muted" style="margin:4px 0">⚠ ${ex.readinessCapNote}</div>` : '';

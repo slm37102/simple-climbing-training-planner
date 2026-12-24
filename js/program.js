@@ -1084,7 +1084,7 @@ const READINESS_RPE_CAP_NOTE = 'today: stay ≤8.5, stop at first quality drop';
 const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-climb', 'limit-boulder', 'campus']);
 
 // Scales climbing-kind prescribedTarget ×0.85 (deload's rounding rules) and
-// caps any climbing exercise whose rpeRange tops out above 8.5 with a note —
+// caps the rpeRange of any climbing exercise at 8.5, with a note —
 // campus/limit-boulder are the kinds this actually catches (their sport-
 // climbing-kind siblings don't run that hot outside Peak/PE work). Hangboard/
 // pullup are untouched here; their readiness modulation is already the
@@ -1094,7 +1094,7 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // already lowered carries originalTarget and is left alone, because both cuts
 // round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
 // which is not a cut, so a ramped target still scales.
-function applyReadinessLighter(session) {
+function applyReadinessLighter(session, { tweakReturn }) {
   if (!session?.exercises) return session;
   const out = {
     ...session,
@@ -1106,17 +1106,22 @@ function applyReadinessLighter(session) {
         next.prescribedTarget = scaleTarget(next.prescribedTarget, READINESS_LIGHTER_MULTIPLIER);
       }
       if (Array.isArray(next.rpeRange) && next.rpeRange[1] > READINESS_RPE_CAP) {
+        next.rpeRange = next.rpeRange.map(rpe => Math.min(rpe, READINESS_RPE_CAP));
         next.readinessCapNote = READINESS_RPE_CAP_NOTE;
       }
       return next;
     })
   };
-  // The cut's own note already covers volume, so this one drops that claim. Read
-  // off the notes, not originalTarget: a cut Monday has no climbing target to stamp.
-  const alreadyCut = session.deloadNote || session.taperNote || session.densityNote;
-  out.readinessNote = alreadyCut
-    ? 'Readiness: lighter — cap on higher-intensity work.'
-    : 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
+  // The note names only what changes on this page: a Monday has loads and mostly no climbing,
+  // a Saturday the other way round. A finger-tweak return is about to switch two things off.
+  const goesOff = ex => tweakReturn && (isThursdayHang(ex) || ex.kind === 'campus');
+  const some = test => out.exercises.some(ex => ex && !goesOff(ex) && test(ex));
+  const scaled = [
+    some(ex => ex.loadPctRange || ex.pctRange) && 'suggested loads',
+    some(ex => ex.readinessScaledFrom) && 'climbing targets'
+  ].filter(Boolean).join(' and ');
+  const changes = [scaled && `${scaled} ×0.85`, some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'].filter(Boolean).join(', ');
+  out.readinessNote = `Readiness: lighter — ${changes || 'the volume is cut already, so nothing more changes'}.`;
   return out;
 }
 
@@ -1135,7 +1140,7 @@ function lacticSwapped(session, env) {
 function applyPeakLacticSwap(session) {
   const swapped = {
     sessionId: session.sessionId,
-    label: session.label,
+    label: '60/60 threshold intervals (instead of 30/30)',
     energySystem: 'Aerobic power',
     exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
     readinessNote: 'Readiness: lighter — swapped 30/30 lactic for 60/60 threshold (ADR-0015).'
@@ -1501,7 +1506,7 @@ const PRESCRIPTION_PASSES = [
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
-      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s);
+      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s, env.overrides);
     }
   },
   {
