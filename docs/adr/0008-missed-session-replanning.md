@@ -126,7 +126,7 @@ Some days say too little for that. They count as before, as if the day had only 
 - numbers on other exercises only, or a note on the exercise or the session: it may have been skipped;
 - a day with a sore finger or elbow: the app advises to skip the hangs, and it holds the loads down, those of the pull-ups too ([ADR-0014](0014-monitoring-model.md));
 - a Lighter day, whose load was meant for that day;
-- an effort without its kilos (IB-149, open);
+- an effort without its kilos (until IB-149: it counts for the numbers that the page showed now, [ADR-0023](0023-progression-step-of-total-load.md));
 - a day from before this change, which has no `suggestedKg`.
 
 Considered: taking the load that was shown for the last one. A Push then came on top of the last Push every week, a load that was low after a break stayed low, and a corrected max changed nothing.
