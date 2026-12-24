@@ -560,6 +560,26 @@ test('[IB-171] Today: in a week with fewer sets the row of the pull-up card says
   }
 });
 
+test('[IB-173] Today: the minutes of ARC are those of one set, on the card and in its field', () => {
+  const tired = { readiness: { sleep: 3, soreness: 3, fatigue: 3 } };
+  const card = (iso, day) => {
+    let got;
+    onDay(iso, { focus: 'sport', days: day && { [iso]: day } }, root => {
+      got = ['.acc-sub', '.callout .v', '.rx-row', '[for="ex-0-reps"]'].map(sel => root.querySelector(`[data-ex="0"] ${sel}`).textContent.replace(/\s+/g, ' ').trim());
+      got.push(root.querySelector('#ex-0-reps').value);
+    });
+    return got;
+  };
+  const arc = (min, change = '') => [`${min} min per set · RPE 4–6`, `${min} min per set${change}`, '2 sets, just below pump', 'Minutes per set', `${min}`];
+  assertEq(card('2026-05-09'), arc(30));
+  assertEq(card('2026-05-16'), arc(35, ' ↑ from 30 min per set'), 'a ramped week');
+  assertEq(card('2026-05-30'), arc(20, ' 30 min per set'), 'a recovery week');
+  assertEq(card('2026-05-09', tired), arc(25, ' ↓ from 30 min per set'), 'a Lighter day');
+  // The other form of the session has no target of its own, so its minutes say which week they are for.
+  onDay('2026-05-30', { focus: 'sport' }, root => { const text = root.querySelector('[data-ex="0"]').textContent; assert(/easy laps \(90 min in a full week\)/.test(text), text); });
+  assertEq(card('2026-07-09', tired), ['20 min · RPE 7–8.5', '20 min', '60s moderately hard climbing / 60s rest', 'Minutes', '20'], '60/60 intervals, without sets');
+});
+
 // ─── ADR-0027 / IB-008: the "Belayer today?" choice ───────────────────────
 // 2026-06-18 is the Thursday and 2026-06-20 the Saturday of Build week 7.
 const BUILD_THU = '2026-06-18', BUILD_SAT = '2026-06-20';

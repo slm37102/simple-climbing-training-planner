@@ -104,8 +104,8 @@ test('[Gym-ready] deload week rounds a duration-unit ("min") prescribedTarget to
   const sess = Program.prescribeForContext(ctx, 'sport');
   assertEq(sess.sessionId, 'sat-arc');
   const arc = sess.exercises.find(e => e.kind === 'arc');
-  assertEq(arc.originalTarget, { value: 30, unit: 'min' });
-  assertEq(arc.prescribedTarget, { value: 20, unit: 'min' }, 'round(30 × 0.6 / 5) × 5 = 20 min');
+  assertEq(arc.originalTarget, { value: 30, unit: 'min per set' });
+  assertEq(arc.prescribedTarget, { value: 20, unit: 'min per set' }, 'round(30 × 0.6 / 5) × 5 = 20 min');
 });
 
 test('[Gym-ready] taper week also scales prescribedTarget (same mechanics as deload — ADR-0007)', () => {
@@ -140,7 +140,7 @@ test('[Gym-ready] KG-B8: ARC no longer states a "% effort" figure', () => {
   const arc = sess.exercises.find(e => e.kind === 'arc');
   assert(!/%\s*effort/i.test(arc.prescribed), `"% effort" figure must be gone, got "${arc.prescribed}"`);
   assert(/just below pump/i.test(arc.prescribed), 'RPE + "just below pump" should still carry the intensity');
-  assertEq(arc.prescribedTarget, { value: 30, unit: 'min' });
+  assertEq(arc.prescribedTarget, { value: 30, unit: 'min per set' });
 });
 
 test('[Gym-ready] KG-B9: base route pyramid RPE capped at [7, 8] (was [7.5, 9])', () => {
