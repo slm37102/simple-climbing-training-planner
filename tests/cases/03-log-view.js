@@ -25,7 +25,7 @@ const nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAni
 
 // Opens the Charts tab and gives what was drawn, in CSS pixels, and the canvas with its title:
 // { chartHangboard: { dots, texts, width, height, canvas, title }, … }.
-async function drawnCharts() {
+async function drawnCharts(render = renderLog) {
   const drawn = {}, proto = CanvasRenderingContext2D.prototype, { arc, fillText } = proto;
   const on = canvas => (drawn[canvas.id] = drawn[canvas.id] || { dots: [], texts: [] });
   proto.arc = function (x, y, ...rest) { on(this.canvas).dots.push({ x, y }); return arc.call(this, x, y, ...rest); };
@@ -33,7 +33,7 @@ async function drawnCharts() {
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
-    renderLog(root);
+    render(root);
     root.querySelector('[data-log-tab="charts"]').click();
     await nextFrames();
     for (const id in drawn) {
@@ -99,11 +99,11 @@ test('[IB-094] REGRESSION: Log charts keep assisted loads inside the frame, and 
 });
 
 // The charts of a plan that starts on 2026-05-04.
-function chartsOf(days, settings = {}) {
+function chartsOf(days, settings = {}, render) {
   resetStorage();
   Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04', ...settings });
   for (const [iso, day] of Object.entries(days)) Storage.setDay(iso, day);
-  return drawnCharts();
+  return drawnCharts(render);
 }
 const lifted = (kind, kg, rpe) => ({ kind, name: { hangboard: 'Max hangs (intro)', pullup: 'Weighted pull-ups' }[kind], actual: { kg, rpe } });
 
@@ -131,7 +131,9 @@ test('[IB-094] Log charts are drawn in the pixels of the screen, so they are sha
   const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
   Object.defineProperty(window, 'devicePixelRatio', { value: 3, configurable: true });
   try {
-    const { canvas, width, height, dots: [dot] } = (await chartsOf({ '2026-05-25': { status: 'completed', exercises: [lifted('hangboard', 10, 8)] } })).chartHangboard;
+    // A copy of its own: in Safari's engine, code that has run a few times keeps the old number.
+    const { renderLog: render } = await import('../../js/views/log.js?pixels');
+    const { canvas, width, height, dots: [dot] } = (await chartsOf({ '2026-05-25': { status: 'completed', exercises: [lifted('hangboard', 10, 8)] } }, {}, render)).chartHangboard;
     assertEq([canvas.width, canvas.height], [width * 3, height * 3]);
     const [r, g, b] = canvas.getContext('2d').getImageData(Math.round(dot.x * 3), Math.round(dot.y * 3), 1, 1).data;
     assertEq('#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''), Storage.getActivePlan().color.toLowerCase(), 'the dot is where the drawing says');

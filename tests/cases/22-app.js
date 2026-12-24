@@ -66,11 +66,17 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
       assert(it.doc.execCommand(value ? 'insertText' : 'delete', false, value), 'fixture: typing');
     },
     // As on an iPhone. A tap on a button leaves the focus in the field there, as click() does here, and
-    // a field that is taken off the page sends no event any more.
+    // a field that is taken off the page sends no event any more. Drawing the same page over itself
+    // keeps what was typed in its fields.
     asOnIphone() {
       const { prototype } = it.win.Element, { get, set } = Object.getOwnPropertyDescriptor(prototype, 'innerHTML');
-      let removing = false;
-      Object.defineProperty(prototype, 'innerHTML', { get, set(html) { removing = true; set.call(this, html); removing = false; } });
+      let removing = false, last;
+      Object.defineProperty(prototype, 'innerHTML', { get, set(html) {
+        const typed = html === last ? [...this.querySelectorAll('input')].map(field => field.value) : [];
+        last = html;
+        removing = true; set.call(this, html); removing = false;
+        this.querySelectorAll('input').forEach((field, i) => { if (i in typed) field.value = typed[i]; });
+      } });
       for (const type of ['change', 'blur', 'focusout']) it.win.addEventListener(type, e => { if (removing) e.stopImmediatePropagation(); }, true);
     },
     screen(on) { Object.defineProperty(it.doc, 'hidden', { value: !on, configurable: true }); it.doc.dispatchEvent(new it.win.Event('visibilitychange')); },
@@ -308,6 +314,24 @@ test('[IB-135] a max below zero, and then the phone is locked: the question come
   });
 });
 
+test('[IB-141] a number that the new-plan wizard refuses goes from its field on an iPhone too', async () => {
+  await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.asOnIphone();
+    it.win.confirm = () => false;
+    it.$('#new-plan-btn').click();
+    const next = () => it.$('[data-ob="next"]').click(), field = name => it.$(`[data-max-input="${name}"]`);
+    next(); next();
+    for (const [name, typed] of [['bodyKg', '7'], ['hangAddKg', '-10']]) {
+      const { value } = field(name);
+      it.typeOver(`[data-max-input="${name}"]`, typed);
+      next();
+      assertEq([/3 \/ 5/.test(it.$('.stepno').textContent), field(name).value], [true, value], name);
+    }
+  });
+});
+
 test('[IB-135] news shows in the open benchmark editor, and an update does not wait for it', async () => {
   await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
     await it.drawn();
@@ -359,6 +383,7 @@ test('[IB-114] every page follows an update; only the worker of a first visit is
 test('[IB-116] the page is there while Google\'s library is still loading, and without it', async () => {
   await openApp({ at: '2026-12-10T19:00', firebase: NEVER, localOnly: false }, async it => {
     await until(() => it.$('#sessionNotes'), "today's page");
+    await sleep(200);
     assert(it.$('#authGate').classList.contains('hidden'), 'nobody knows yet whether someone is signed in');
   });
 });
@@ -432,8 +457,8 @@ test('[IB-106] signing in with the new-plan wizard open: it asks, before a new p
   for (const [synced, answer] of [[account('Spring'), true], [account('Spring'), false], [account(), null]]) {
     await openApp({ at: '2026-12-10T19:00', localOnly: false, prepare: () => localStorage.clear(), synced }, async it => {
       const asked = [], typed = () => it.$('[data-max-input="hangAddKg"]')?.value, next = () => it.$('[data-ob="next"]').click();
-      it.win.confirm = question => { asked.push(question); return answer; };
       await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question about signing in, which can come late');
+      it.win.confirm = question => { asked.push(question); return answer; };
       await it.tab('profile');
       it.$('#new-plan-btn').click();
       next(); next();

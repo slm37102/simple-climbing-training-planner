@@ -2,6 +2,7 @@
 // Run from the repo root:
 //
 //   node tools/run-tests.mjs
+//   node tools/run-tests.mjs --webkit   (in the engine of Safari, see runInWebKit)
 //
 // Exit code 0 when every case passes, 1 on any failure or setup error — so it
 // drops straight into CI or a pre-push hook.
@@ -22,6 +23,8 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
@@ -65,10 +68,50 @@ async function launchChromium(chromium) {
   }
 }
 
+// The suite in WebKit, the engine of Safari, as Linux has it: WebKitGTK, on a screen that nobody sees.
+// It shows what WebKit does differently, not what only an iPhone does. Playwright's own WebKit would
+// be another download. Resolves to the exit code.
+async function runInWebKit(url) {
+  const display = `:${100 + process.pid % 800}`, port = 20000 + process.pid % 20000;
+  const env = { ...process.env, DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' };
+  const started = [['Xvfb', display, '-screen', '0', '1280x1000x24'], ['WebKitWebDriver', `--port=${port}`]]
+    .map(([command, ...args]) => spawn(command, args, { env, stdio: 'ignore', detached: true }).on('error', () => {}));
+  const ask = async (method, path, body) => {
+    const answer = await fetch(`http://127.0.0.1:${port}/session${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    const { value } = await answer.json();
+    if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+    return value;
+  };
+  let id;
+  try {
+    await sleep(1500);
+    const browser = { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] };
+    id = (await ask('POST', '', { capabilities: { alwaysMatch: { pageLoadStrategy: 'none', 'webkitgtk:browserOptions': browser } } })).sessionId;
+    await ask('POST', `/${id}/url`, { url });
+    const script = `const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
+      return { summary: texts('#summary')[0], failures: texts('.case.fail .name'), last: texts('.case .name').at(-1) };`;
+    for (const end = Date.now() + 180000; ;) {
+      await sleep(1000);
+      const { summary, failures, last } = await ask('POST', `/${id}/execute/sync`, { script, args: [] });
+      if (/passed,.*failed/.test(summary)) {
+        console.log([`WebKit: ${summary}`, ...failures.map(name => '  ' + name)].join('\n'));
+        return failures.length ? 1 : 0;
+      }
+      if (Date.now() > end) throw new Error(`it stopped after "${last}"`);
+    }
+  } catch (err) {
+    console.error(`The suite did not finish in WebKit: ${err.message}\nIt needs Linux and: apt-get install webkit2gtk-driver xvfb`);
+    return 1;
+  } finally {
+    if (id) await ask('DELETE', `/${id}`).catch(() => {});
+    for (const { pid } of started) try { process.kill(-pid); } catch { /* it never ran, or has ended */ } // with all that they have started
+  }
+}
+
 function fail(msg) { console.error(msg); process.exit(1); }
 
-const pw = loadPlaywright();
-if (!pw) {
+const inWebKit = process.argv.includes('--webkit'), pw = !inWebKit && loadPlaywright();
+if (!pw && !inWebKit) {
   fail([
     'Playwright is not available — the headless runner needs it.',
     'Install it (a dev/CI tool, not an app dependency):',
@@ -91,6 +134,7 @@ const server = createServer(async (req, res) => {
 
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
+if (inWebKit) process.exit(await runInWebKit(`http://127.0.0.1:${port}/tests/`));
 
 let browser;
 try {

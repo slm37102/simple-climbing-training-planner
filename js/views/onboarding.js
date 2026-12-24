@@ -336,6 +336,7 @@ export function openOnboarding({ onDone } = {}) {
     const dots = [0,1,2,3,4].map(i =>
       `<div class="wdot ${i <= state.step ? 'done' : ''}"></div>`).join('');
 
+    overlay.replaceChildren(); // or Safari draws the same step with a refused number still in its field
     overlay.innerHTML = `
       <div class="wizard-top">
         <button class="cancel" data-ob="cancel">Cancel</button>

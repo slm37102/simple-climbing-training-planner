@@ -17,6 +17,14 @@ node tools/run-tests.mjs
 
 It serves the repo, loads `/tests/` in headless Chromium, waits for the harness to finish, prints the `N passed, M failed` summary with any failing case names, and exits **0 when green, 1 on any failure**. It only *drives* the existing suite — no test framework, `tests/` unchanged (IB-035). Needs **Playwright** (a dev/CI tool, not an app dependency): `npm i -g playwright && npx playwright install chromium`. If Playwright or a browser is missing the runner says exactly how to install it and exits non-zero.
 
+**In the engine of Safari (after a change to a view, a form or the CSS):**
+
+```
+node tools/run-tests.mjs --webkit
+```
+
+The same suite in WebKitGTK, driven without Playwright. It needs Linux and `apt-get install webkit2gtk-driver xvfb`. It finds what WebKit does differently (IB-141), but not what only an iPhone does, like the focus after a tap: `asOnIphone()` in `22-app.js` imitates that.
+
 **In a browser (for stepping through / inspecting DOM):**
 
 1. Serve the repo root as static files (see the project's Commands): `npx http-server . -p 8765 -c-1` or `python -m http.server 8765`.

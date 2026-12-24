@@ -225,7 +225,7 @@ test('[IB-102] Today: a number typed over the same pre-filled one is saved, howe
     ['a pain check-in', '2026-05-25', '#ex-1-kg', tap('[data-pain-pill][data-val="4"]')],
     ['a readiness check-in', '2026-05-25', '#ex-1-kg', tap('[data-pill="sleep"][data-val="3"]')],
     ['another day', '2026-05-25', '#ex-1-kg', tap('[data-date-nav="1"]')],
-    ['another tab', '2026-05-25', '#ex-1-kg', root => { root.innerHTML = ''; }], // app.js clears the page
+    ['another tab', '2026-05-25', '#ex-1-kg', root => { document.activeElement.blur(); root.innerHTML = ''; }], // as app.js does
     ['the belayer answer', BUILD_THU, '#ex-0-kg', tap('[data-belayer="yes"]')]
   ];
   for (const [way, iso, field, leave] of ways) {
