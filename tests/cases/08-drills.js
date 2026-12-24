@@ -304,13 +304,6 @@ test('[IB-160] the warm-up hangs say what their shares are of: "load" beside a f
   assertEq(lines.map(line => /\d+% of your max, bodyweight included/.exec(line)?.[0]), [40, 60, 80].map(pct => `${pct}% of your max, bodyweight included`));
 });
 
-test('[IB-192] the last warm-up hangs are never above the load of the day', () => {
-  // With pain, after a break, on a Lighter day or in a finger-tweak return that load can be under 80% of the max.
-  const last = iso => Warmup.forSession(warmDay(iso)).warmup.find(line => /@ 80%/.test(line)), limit = /, but never above today's load · 5s$/;
-  for (const iso of ['2026-05-18', '2026-05-21', '2026-06-22', '2026-06-25', '2026-07-06', '2026-07-20']) assert(limit.test(last(iso)), `${iso}: ${last(iso)}`);
-  for (const iso of ['2026-05-04', '2026-06-08', '2026-07-28']) assert(last(iso) && !/today's load/.test(last(iso)), `${iso}, a max test: ${last(iso)}`);
-});
-
 // Ticks are stored per line. Before ADR-0026 the key was the line's position, so a line
 // added in the middle would have moved every later tick onto its neighbour.
 test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
@@ -366,6 +359,130 @@ test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
     renderToday(root);
     assert(/no hangboard, no climbing today/i.test(root.textContent) && !/light no-hangs/i.test(root.textContent), 'a full rest');
   } finally { root.remove(); }
+});
+
+// ─── IB-012: the hang build-up in kilos, with one more hang before a big jump ───────────────
+const STRONG = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: '2026-05-01', maxHang20mm: 20, pullup1RM: 30 }] };
+const buildUpOf = routine => routine.warmup.filter(t => /· 5s$/.test(t));
+// "2 kg added", "34 kg off" or "bodyweight" → added kilos.
+const kgIn = text => { const m = /([\d.]+) kg (added|off)/.exec(text); return m ? (m[2] === 'off' ? -m[1] : +m[1]) : /bodyweight/.test(text) ? 0 : null; };
+
+// Today's page on that day: its hang build-up, and the load of its first weighted hang.
+function hangPage(iso, { benchmarks = STRONG, days = {} } = {}, look = null) {
+  resetStorage();
+  const plan = Storage.getActivePlan();
+  Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+  Storage.setGlobalBenchmarks(benchmarks);
+  for (const [date, day] of Object.entries(days)) Storage.setDay(date, day);
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  try {
+    return withToday(iso, () => {
+      renderToday(root);
+      const warmup = [...root.querySelectorAll('input[data-warmup]')].map(c => c.closest('label').textContent.trim());
+      const hang = Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks, null, iso).exercises.findIndex(ex => ex.kind === 'hangboard' && ex.loadPctRange);
+      const kg = root.querySelector(`#ex-${hang}-kg`)?.value; // filled in with the suggested load
+      return { lines: buildUpOf({ warmup }), first: kg ? +kg : null, more: look?.(root) };
+    });
+  } finally { root.remove(); }
+}
+
+test('[IB-012] the hang build-up says it is a share of the max, in added kilos, and without benchmarks only the share', () => {
+  const lines = benchmarks => buildUpOf(Warmup.forSession(warmDay('2026-05-11'), { benchmarks }));
+  assertEq(lines(STRONG), [
+    '3 progressive hangs on jug @ 40% of your max (34 kg off) · 5s',
+    '3 progressive hangs @ 60% of your max (16 kg off) · 5s',
+    '2 hangs @ 80% of your max (2 kg added) · 5s'
+  ], 'of bodyweight and added kilos together, so the same 80% as in a load range');
+  assertEq(lines({ bodyweight: 70, maxHang20mm: 17.5 }).map(kgIn), [-35, -17.5, 0]);
+  assert(/80% of your max \(bodyweight\)/.test(lines({ bodyweight: 70, maxHang20mm: 17.5 })[2]));
+  assertEq(lines({ bodyweight: 70, maxHang20mm: -10 }).map(kgIn), [-46, -34, -22], 'an assisted max');
+  for (const bm of [undefined, null, {}, { bodyweight: 70 }, { maxHang20mm: 20 }]) {
+    assertEq(lines(bm), ['3 progressive hangs on jug @ 40%', '3 progressive hangs @ 60%', '2 hangs @ 80%'].map(line => `${line} of your max, bodyweight included · 5s`), JSON.stringify(bm));
+  }
+  assertEq(hangPage('2026-06-22', { benchmarks: { maxHang20mm: 20 } }).lines, lines(null), 'and no hang halfway to a load nobody knows');
+  assertEq(hangPage('2026-06-08', { benchmarks: { maxHang20mm: 20 } }).lines, lines(null), 'nor on a test');
+});
+
+test('[IB-012] one more 5-second hang halfway when the first hard hang is over 5 kg heavier than the last of the build-up', () => {
+  const halfway = (iso, opts) => { const { lines, first } = hangPage(iso, opts); return [first, ...lines.slice(3)]; };
+  const one = kg => `1 hang @ ${kg} kg added, halfway to the first hard one · 5s`;
+  assertEq(halfway('2026-05-11'), [4.5], 'Base Monday: 2.5 kg');
+  assertEq(halfway('2026-05-14'), [4.5], 'Base Thursday');
+  assertEq(halfway('2026-06-22'), [11, one(6.5)], 'Build Monday');
+  assertEq(halfway('2026-06-25'), [11, one(6.5)], 'Build Thursday');
+  assertEq(halfway('2026-07-06'), [15, one(8.5)], 'Peak');
+  assertEq(halfway('2026-07-20'), [13, one(7.5)], 'Taper');
+  // Before a max the saved one counts, whatever the first hangs after it weigh.
+  assertEq(halfway('2026-06-08'), [null, one(11)], 'the retest');
+  assertEq(halfway('2026-05-04', { benchmarks: { ...STRONG, history: [] } }), [null, one(11)], 'the test that opens a cycle');
+  assertEq(halfway('2026-06-15'), [11, one(11)], 'the short test in the warm-up');
+  // A test that is off asks for no max, so there is nothing to go halfway to.
+  const armed = { ...STRONG, fingerTweak: { armedAt: '2026-06-01', ceilingPct: 0.85, lastRampIso: '2026-06-01', redFlagsAckAt: '2026-06-01' } };
+  assertEq(halfway('2026-06-08', { benchmarks: armed }), [null]);
+  assertEq(halfway('2026-06-15', { benchmarks: armed }), [6.5], 'capped: 4.5 kg');
+  const sore = { '2026-06-08': { readiness: { pain: { value: 4 } } } };
+  assertEq(halfway('2026-06-08', { days: sore }), [4.5], 'a sore finger: the usual Monday instead');
+});
+
+test('[IB-012] the last step: only over 5 kg, rounded down, and measured to a hang, not to a pull-up', () => {
+  const session = warmDay('2026-07-06'); // Peak Monday: hangs, then pull-ups
+  const steps = (kg, exercises = session.exercises) => buildUpOf(Warmup.forSession({ ...session, exercises }, {
+    benchmarks: STRONG, loads: exercises.map(ex => ({ suggestedKg: ex.kind === 'hangboard' ? kg : 40 }))
+  })).map(kgIn);
+  assertEq(steps(7), [-34, -16, 2], 'exactly 5');
+  assertEq(steps(7.5), [-34, -16, 2, 4.5]);
+  assertEq(steps(16.5), [-34, -16, 2, 9]);
+  assertEq(steps(2), [-34, -16, 2], 'as heavy as the hang itself is fine');
+  assertEq([steps(1.5), steps(-16), steps(-17)], [[-34, -16, 1.5], [-34, -16], [-34, -17]], 'a heavier line goes down to it, and is the last');
+  assertEq(steps(11, [...session.exercises].reverse()), [-34, -16, 2, 6.5]);
+  // A Lighter day with a strong max: 80% is 18, the hang 17.5. Without that line it went from 6.5 to 17.5.
+  const light = Warmup.forSession(warmDay('2026-05-11'), { benchmarks: { bodyweight: 70, maxHang20mm: 40 }, loads: [null, { suggestedKg: 17.5 }] });
+  assertEq(buildUpOf(light).slice(1), ['3 progressive hangs @ 60% of your max (4 kg off) · 5s', '2 hangs @ 17.5 kg added · 5s']);
+});
+
+test('[IB-012] nothing in the build-up is heavier than the first hard hang, also assisted, on a Lighter day or under a finger-tweak cap', () => {
+  const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' };
+  let lowered = 0, added = 0;
+  for (const maxHang20mm of [45, 20, 5, 0, -10]) for (const ceilingPct of [null, 0.85, 0.9]) for (const readinessMultiplier of [0.85, 1, 1.05]) {
+    const benchmarks = { bodyweight: 70, maxHang20mm, pullup1RM: 30, history: STRONG.history,
+      ...(ceilingPct && { fingerTweak: { armedAt: '2026-05-04', ceilingPct, lastRampIso: '2026-05-04', redFlagsAckAt: '2026-05-04' } }) };
+    for (const iso of Program.planDays(settings)) {
+      const session = Program.build({ focus: 'hybrid', settings, days: {} }, iso, benchmarks, null, iso);
+      const loads = (session.exercises || []).map((exercise, i) => Loads.resolveForDay({ exercise, exerciseIndex: i, sessionId: session.sessionId, dateISO: iso, days: [], readinessMultiplier, benchmarks }));
+      const first = loads.find((l, i) => l && session.exercises[i].kind === 'hangboard')?.suggestedKg;
+      if (first == null) continue;
+      const lines = buildUpOf(Warmup.forSession(session, { benchmarks, loads })), kg = lines.map(kgIn);
+      const what = `${iso}, max ${maxHang20mm}, cap ${ceilingPct}, ×${readinessMultiplier}: ${lines.join(' | ')}, then ${first}`;
+      assert(kg.every((x, i) => Number.isFinite(x) && (i === 0 || x > kg[i - 1])), `rises: ${what}`);
+      assert(kg.at(-1) <= first, `not above the first hard hang: ${what}`);
+      const isHalfway = /halfway/.test(lines.at(-1)), from = isHalfway ? kg.at(-2) : kg.at(-1);
+      assertEq(isHalfway, first - from > 5, what);
+      if (isHalfway) { added++; assert(Math.abs(kg.at(-1) - (from + first) / 2) <= 0.25 && kg.at(-1) * 2 % 1 === 0, what); }
+      if (!lines.some(l => /80%/.test(l))) { lowered++; assertEq(kg.at(-1), first, what); }
+    }
+  }
+  assert(added > 100 && lowered > 10, `fixture: both happen (${added}, ${lowered})`);
+  // On the page: two weeks that were far too hard took the load under 80% of the saved max.
+  const hard = { sessionId: 'mon-hangboard-build', status: 'completed', exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s', rpeRange: [8, 9], actual: { kg: 1, rpe: 10, sets: 2, reps: 4 } }] };
+  const { lines, first } = hangPage('2026-06-22', { days: { '2026-06-15': hard } });
+  assertEq([first, lines.map(kgIn)], [-1, [-34, -16, -1]]);
+});
+
+test('[IB-012] the hang halfway has a tick of its own, and the others stay on their lines', () => {
+  const ticks = { 0: true, 4: true, 6: true };
+  const { more } = hangPage('2026-06-22', { days: { '2026-06-22': { warmup: ticks } } }, root => {
+    const boxes = () => [...root.querySelectorAll('input[data-warmup]')], label = box => box.closest('label').textContent.trim();
+    const before = boxes().filter(b => b.checked).map(label), halfway = boxes().find(b => /halfway/.test(label(b)));
+    assert(/After|halfway/.test(label(boxes().at(-1))), 'last, because the hangs come next');
+    halfway.checked = true; halfway.dispatchEvent(new Event('change', { bubbles: true }));
+    renderToday(root);
+    return { before, count: root.querySelector('details[data-fold="warm-up"] .count').textContent, saved: Storage.getDay('2026-06-22').warmup, after: boxes().filter(b => b.checked).map(label) };
+  });
+  assert(more.before.length === 3 && /@ 40%/.test(more.before[1]) && /@ 80%/.test(more.before[2]), more.before.join(' | '));
+  assertEq([more.count, more.saved, more.after.length], ['4/9', { ...ticks, halfway: true }, 4]);
+  const thursday = hangPage('2026-06-25', {}, root => [...root.querySelectorAll('input[data-warmup]')].map(b => b.dataset.warmup)).more;
+  assertEq(thursday, ['0', '1', '2', '3', 'light', 'hang-0', 'hang-1', 'hang-2', 'halfway', '4', '5', '6'], 'before the climbing');
 });
 
 test('[IB-013] both forms of the start-of-cycle test get the hang build-up in the warm-up', () => {
