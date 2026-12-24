@@ -61,12 +61,32 @@ export function checkIn(day) {
   return pain?.value != null ? 'clear' : null;
 }
 
+// The plan with the pain of every plan in its days, because it is the same finger: a day has one pain
+// row for all of them. A new answer replaces the one of every plan that has one (answerElsewhere in
+// views/today.js), so two of them differ only if an older version saved them, or two devices that had
+// not heard of each other. Then the sorer one counts, the number and the tick each for itself.
+// To read from only. isElsewhere: this plan has no entry of its own for the day, so its log doesn't go
+// back that far.
+export function withEveryPain(plan, plans) {
+  const days = { ...plan.days }, others = plans.filter(({ id }) => id !== plan.id);
+  const isos = others.flatMap(({ days }) => Object.keys(days || {}).filter(iso => days[iso]?.readiness?.pain));
+  for (const iso of new Set(isos)) {
+    const own = days[iso] ?? { isElsewhere: true }, pain = {};
+    const answers = key => [own, ...others.map(({ days }) => days?.[iso])].map(day => day?.readiness?.pain?.[key]).filter(answer => answer != null);
+    const [values, settled] = [answers('value'), answers('settledByMorning')];
+    if (values.length) pain.value = Math.max(...values);
+    if (settled.length) pain.settledByMorning = settled.every(Boolean);
+    days[iso] = { ...own, readiness: { ...own.readiness, pain } };
+  }
+  return { ...plan, days };
+}
+
 // What the ceiling is waiting for on a date, as { status, nextIso, flareIso, nextPct }:
 //   'waiting'  — a week since the last step isn't up yet
 //   'held'     — pain since the last step pushed the next one out to a week after it
 //   'log-pain' — nothing but a clear check-in today
 // nextPct is where that step takes the ceiling, or null if it ends the return.
-// days: Storage.listDays()-shaped entries. Pass every plan's: it is the same finger.
+// days: Storage.listDays()-shaped entries, with the pain of every plan: it is the same finger.
 export function progress(state, { days, asOfIso, exitPct }) {
   const since = state.lastRampIso || state.armedAt;
   let flareIso = null;

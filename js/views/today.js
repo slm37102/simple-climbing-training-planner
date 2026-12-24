@@ -14,7 +14,7 @@ import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import {
   tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
-  tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText
+  tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText, planToRead, daysOf
 } from './tweak-return.js';
 
 const SELECTED_DATE_KEY = 'todaySelectedDate';
@@ -110,8 +110,7 @@ function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
 // card, not the full weekly session UI (there's no phase/week context to
 // show; it's an out-of-cycle measurement). Reuses renderExercise and the
 // existing retest-benchmark save flow.
-function postGoalRetestCardHtml(session, routine, date) {
-  const dayLog = getDay(date) || {};
+function postGoalRetestCardHtml(session, routine, date, dayLog) {
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
     <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
@@ -437,14 +436,27 @@ function wirePainRow(root, save) {
   });
 }
 
+// A day's check-in with a pain answer changed: { value } or { settledByMorning }.
+const withPain = (day, patch) => ({ ...day.readiness, pain: { ...day.readiness?.pain, ...patch } });
+
+// The pain row is that of all plans (withEveryPain). So a new answer replaces the one of every plan
+// that has one for that day, or the older one would still count.
+function answerElsewhere(date, patch) {
+  const [key] = Object.keys(patch);
+  for (const { id, days } of Storage.listPlans()) {
+    const day = days[date];
+    if (id !== planId && day?.readiness?.pain?.[key] != null) Storage.setDay(id, date, { readiness: withPain(day, patch) });
+  }
+}
+
 // The check-in of a page without a session to log: a rest day, or one outside the cycle.
 function wirePainOnly(root, env) {
   const movedToNewDay = newDayGuard(root, env.date);
   wirePainRow(root, (patch, control) => {
     if (movedToNewDay()) return;
+    answerElsewhere(env.date, patch);
     const day = getDay(env.date) || {};
-    const readiness = { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } };
-    setDay(env.date, { readiness }, { ...env.painOnly, ...day });
+    setDay(env.date, { readiness: withPain(day, patch) }, { ...env.painOnly, ...day });
     afterPainCheckIn(root, env, control);
   });
 }
@@ -509,7 +521,7 @@ function newDayGuard(root, date) {
 }
 
 // Would the page be built differently now?
-const isOutdated = page => !!page.session && JSON.stringify(buildPage(Storage.getActivePlan(), page.date).content) !== page.content;
+const isOutdated = page => !!page.session && JSON.stringify(buildPage(planToRead(), page.date).content) !== page.content;
 
 // Brings the page up to date after a tap that can change more than its own control. If the
 // page would be built differently now, it is drawn again. Otherwise only the banners are, so
@@ -599,14 +611,14 @@ const TOP_BANNERS = [
 
 // The load suggested for one exercise, or null for a kind that has none. Whether its step up
 // is held (pain, a recovery week, a taper) is Loads' to say; the view supplies the day (IB-028).
-function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
+function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier }) {
   if (ex.kind !== 'hangboard' && ex.kind !== 'pullup') return null;
   return Loads.resolveForDay({
     exercise: ex,
     exerciseIndex: i,
     sessionId: session.sessionId,
     dateISO: date,
-    days: Storage.listDays(planId),
+    days,
     readinessMultiplier: multiplier,
     holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
   });
@@ -615,13 +627,13 @@ function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
 // What the banners decide from: the page's fixed facts plus the day's log and
 // signals, read fresh because the region also redraws by itself.
 function bannerEnv(page) {
-  const { activePlan, date, ctx, session } = page;
-  const dayLog = getDay(date) || {};
+  const { date, ctx, session } = page, activePlan = planToRead(Storage.getPlan(page.activePlan.id)) ?? page.activePlan;
+  const dayLog = activePlan.days[date] || {};
   // ADR-0014: monitoring signals — same real-current-date restriction as the
   // gap banner; dismissed-today signals stay hidden until they re-fire.
   const signals = session && date === todayIso()
     ? Monitoring.activeSignals({
-        days: Storage.listDays(activePlan.id),
+        days: daysOf(activePlan),
         benchmarks: Storage.get().benchmarks,
         dayLog,
         asOfIso: date,
@@ -630,7 +642,7 @@ function bannerEnv(page) {
         settings: activePlan.settings
       })
     : null;
-  return { ...page, dayLog, signals };
+  return { ...page, activePlan, dayLog, signals };
 }
 
 function topBannersHtml(env) {
@@ -655,7 +667,7 @@ const readinessLineHtml = ({ avg, label, multiplier }) =>
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
 // how the day is marked (partial is what a first save fills in).
 function buildPage(activePlan, date) {
-  const dayLog = getDay(date) || {}, { benchmarks } = Storage.get();
+  const dayLog = activePlan.days[date] || {}, days = daysOf(activePlan), { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
   const readiness = Loads.computeReadinessMultiplier(dayLog.readiness);
   // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
@@ -673,7 +685,7 @@ function buildPage(activePlan, date) {
   // ADR-0015: whoever declines the light day, or trains without an answer, keeps the planned
   // session as on a Lighter day. That goes for its loads too.
   const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
-  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }));
+  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier }));
   const routine = Warmup.forSession(session, { microRetest });
   return { readiness, readinessGateLabel, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
@@ -682,7 +694,7 @@ export function renderToday(root) {
   // A field saves when focus leaves it, but on iOS a tap on a button leaves focus
   // where it was. End the edit first, or this redraw drops what was being typed.
   if (root.contains(document.activeElement)) document.activeElement.blur();
-  const activePlan = Storage.getActivePlan();
+  const activePlan = planToRead();
   planId = activePlan.id;
   const date = getSelectedDate();
   const realToday = todayIso();
@@ -740,7 +752,7 @@ export function renderToday(root) {
     const { content } = buildPage(activePlan, date), { session, routine } = content;
     if (session.isRetest) {
       const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
-      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, routine, date);
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, routine, date, env.dayLog);
       wireDateNav(root, date);
       wireTopBanners(root, env);
       wireCycleComplete(root);
@@ -771,7 +783,7 @@ export function renderToday(root) {
     return;
   }
 
-  const dayLog = getDay(date) || {};
+  const dayLog = activePlan.days[date] || {};
   const readiness = dayLog.readiness || null;
   const { readiness: checkIn, readinessGateLabel, content } = buildPage(activePlan, date);
   const { session, routine } = content, { cooldown } = routine;
@@ -1453,8 +1465,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // ===== Pain check-in (ADR-0014, distinct from generic soreness) =====
   function persistPain(patch, control) {
     if (movedToNewDay()) return;
-    const { readiness } = saved(), r = { ...readiness, pain: { ...readiness?.pain, ...patch } };
-    persist({ readiness: r });
+    answerElsewhere(date, patch);
+    persist({ readiness: withPain(saved(), patch) });
     afterPainCheckIn(root, page, control);
   }
   wirePainRow(root, persistPain);

@@ -7,12 +7,13 @@ import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
 import { setSelectedDate } from './today.js';
+import { planToRead } from './tweak-return.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 export function renderCalendar(root) {
-  const activePlan = Storage.getActivePlan();
+  const activePlan = planToRead();
   const start = Program.effectiveStart(activePlan?.settings);
   let selectedIso = sessionStorage.getItem('cycleSelectedDay') || null;
 
