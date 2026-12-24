@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -31,9 +31,27 @@ test('inputVisibility boulder → reps+rpe (no kg, no sets — gym-ready spec: o
   assertEq(v, { kg: false, sets: false, reps: true, rpe: true, optional: false, none: false });
 });
 
-test('inputVisibility test → kg+reps+rpe (no sets — single effort)', () => {
-  const v = inputVisibility({ kind: 'test' });
-  assertEq(v, { kg: true, sets: false, reps: true, rpe: true, optional: false, none: false });
+test('inputVisibility test → kg+reps+rpe for the two lifts (no sets — single effort)', () => {
+  for (const name of ['Max 10s hang on 20mm edge', '1RM weighted pull-up']) {
+    assertEq(inputVisibility({ kind: 'test', name }), { kg: true, sets: false, reps: true, rpe: true, optional: false, none: false }, name);
+  }
+});
+
+test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and says where its grade goes', () => {
+  withToday('2026-06-08', () => {
+    const plan = Storage.getActivePlan();
+    Storage.updatePlan(plan.id, { focus: 'boulder' });
+    Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    try {
+      renderToday(root);
+      const fields = i => [...root.querySelectorAll(`[data-ex="${i}"] input`)].map(f => f.id.replace(`ex-${i}-`, ''));
+      assertEq([0, 1, 2].map(fields), [['kg', 'rpe', 'reps'], ['kg', 'rpe', 'reps'], ['rpe']]);
+      assert(/Max boulder grade today[^]*grade in the note/.test(root.querySelector('[data-ex="2"]').textContent), root.querySelector('[data-ex="2"]').textContent);
+    } finally { root.remove(); }
+  });
 });
 
 test('inputVisibility arc → reps+rpe (min, no sets/kg)', () => {

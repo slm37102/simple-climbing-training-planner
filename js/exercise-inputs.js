@@ -30,10 +30,11 @@ export function inputVisibility(ex) {
   if (NO_INPUT_KINDS.has(ex.kind)) {
     return { kg: false, sets: false, reps: false, rpe: false, optional: false, none: true };
   }
+  const isGradeTest = ex.kind === 'test' && !liftOf(ex); // the boulder test: its result is a grade, not a number
   return {
-    kg:    KG_KINDS.has(ex.kind),
+    kg:    KG_KINDS.has(ex.kind) && !isGradeTest,
     sets:  !NO_SETS_KINDS.has(ex.kind),
-    reps:  true,
+    reps:  !isGradeTest,
     rpe:   true,
     optional: false,
     none: false,

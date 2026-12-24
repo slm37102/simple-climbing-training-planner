@@ -378,7 +378,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Mon** — Re-test benchmarks *(Test)* — _retest — benchmarks recalculate after this_
   - **Max 10s hang on 20mm edge** — find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)
   - **1RM weighted pull-up** — work up to 1 hard rep · 3–5 min rest between attempts · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)
-  - **Max boulder grade today** — flash/send the hardest you can in 60 min
+  - **Max boulder grade today** — flash/send the hardest you can in 60 min · write its grade in the note
   - **(optional) Forearm repeater test** — 7/3 to failure on 20mm @ BW · *(optional)*
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
