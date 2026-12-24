@@ -19,7 +19,7 @@ A fixed lead day doesn't solve it. Lead needs a second person, and the plan can'
 | Peak | **Redpoint practice**, RPE 9–9.5 | Redpoint session, or the lead comp simulation |
 | Taper | Project routes, or the comp touch | Route mileage |
 
-- **Without a belayer**, the day is the session a boulder-focus plan has there.
+- **Without a belayer**, the day is the session a boulder-focus plan has there. (Since 2026-12-24 without its campus board, and with a dynamic problem first: [ADR-0001](0001-soften-peak-phase-for-intermediate-athlete.md), last addendum.)
 - **Only the bold sessions are new.** The others are the app's own sport sessions. They keep every number and gain a line or two on how to lead them.
 - **Sunday can be the third lead day**, still easy and optional. Only its how-to changes, not its effort or length.
 - **A week still has at most two hard days at full volume.** The finger-density guard ([ADR-0016](0016-weekly-finger-density-guard.md)) counts Thursday as it was answered.
