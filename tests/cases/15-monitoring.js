@@ -69,6 +69,9 @@ test('[ADR-0014] rpeDriftSignal fires on 2 consecutive load-matched over-RPE han
     ['2026-06-27', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 22, rpe: 9.5 } }] }],
   ];
   assertEq(Monitoring.rpeDriftSignal(increasedKg, asOf), null, 'an increased kg must not read as drift');
+  // (IB-149) Kilos that were left grey are the ones that the page showed.
+  const grey = days.map(([iso, { exercises: [ex] }]) => [iso, { exercises: [{ ...ex, suggestedKg: ex.actual.kg, actual: { rpe: ex.actual.rpe } }] }]);
+  assertEq(Monitoring.rpeDriftSignal(grey, asOf), drift);
 
   const inRange = [
     ['2026-06-20', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 20, rpe: 8.5 } }] }],

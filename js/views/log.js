@@ -6,7 +6,7 @@ import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
+import { doneAs, isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
 import { climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, safeColor } from '../ui.js';
 import { fingerState, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
@@ -89,7 +89,7 @@ export function renderLog(root) {
   function lineOf(row) {
     const parts = [], { entry } = row;
     for (const ex of (entry.exercises || [])) {
-      const a = ex.actual;
+      const a = doneAs(ex);
       if (!a || typeof a !== 'object') continue;
       if (a.kg != null) {
         const label = esc(ex.name || ex.kind);
@@ -255,7 +255,7 @@ export function renderLog(root) {
       const climbs = climbsText(climbsIn(Storage.get().benchmarks)[date]), rows = isCheckIn ? [] : [...(e.exercises || [])];
       if (climbs && !rows.some(x => x.kind === 'climbs')) rows.push({ name: 'Hardest climbs', kind: 'climbs' });
       const exRows = rows.map(x => {
-        const actual = x.kind === 'climbs' ? climbs : fmtActual(x.actual);
+        const actual = x.kind === 'climbs' ? climbs : fmtActual(doneAs(x));
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
@@ -380,7 +380,7 @@ export function renderLog(root) {
           if (w < minWeek) continue;
 
           for (const ex of (entry.exercises || [])) {
-            const a = ex.actual;
+            const a = doneAs(ex);
             if (!a || typeof a !== 'object') continue;
             // Max tests (kind 'test') stay out, because one among the training loads hides the trend.
             if (ex.kind === 'hangboard' && a.kg != null) bestHang[w] = Math.max(bestHang[w] ?? -Infinity, a.kg);
@@ -490,7 +490,7 @@ export function renderLog(root) {
         }
         if (!ph) continue;
         for (const ex of (entry.exercises || [])) {
-          const a = ex.actual;
+          const a = doneAs(ex);
           if (a && typeof a === 'object') {
             if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
             if (a.sets > 0) setsByPhase[ph] += a.sets; // an older version could save -1
