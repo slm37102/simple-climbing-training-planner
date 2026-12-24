@@ -14,7 +14,10 @@ import { climbEntry } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, addStep, skipDoubleTap } from '../ui.js';
 import { WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
-import { tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf } from './tweak-return.js';
+import {
+  fingerState, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, redFlagSince, redFlagHtml,
+  wireRedFlag, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf
+} from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
 import { asActualObj, climbsSub, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
 import { decide, acceptCut, dismiss, toUndo, undoHtml, wireUndo } from './undo.js';
@@ -246,7 +249,7 @@ function wireSignalsBanner(root, date, signals) {
       // Not dismissed on accept: it is still a red-pain day, so the advice to
       // skip finger loading stays up (ADR-0017).
       if (Monitoring.acceptNeedsRedFlagScreen(signals?.[key])) {
-        openRedFlagScreen({ onArmed: () => renderToday(root) });
+        openRedFlagScreen({ onChange: () => renderToday(root) });
         return;
       }
       acceptCut(planId, date, signals?.[key]);
@@ -460,12 +463,18 @@ function afterPainCheckIn(root, page, control) {
 // persisted flag, a re-render — so adding the next one (ADR-00NN) is one entry
 // here, not an edit to every `renderToday` branch. `model(env)` returns the
 // data the banner needs (falsy = don't show); `html`/`wire` are the existing
-// implementations above, adapted. The finger-tweak card is the one entry that
-// reports a running state rather than asking something. Interventions that
+// implementations above, adapted. The red-flag reminder and the finger-tweak card
+// report a state rather than asking something. Interventions that
 // aren't top-of-page consent banners stay where they are: the retest "Save as
 // Benchmark" lives inside the session card, the pain check-in is an input row,
 // and the cycle-complete card stands above everything else.
 const TOP_BANNERS = [
+  {
+    key: 'redFlag', // ADR-0017: on every day's page, because a missed one can still be done late
+    model: () => redFlagSince(),
+    html: since => redFlagHtml(since),
+    wire: root => wireRedFlag(root, () => renderToday(root))
+  },
   {
     key: 'undo', // what the last tap on one of the others decided (IB-287)
     model: env => toUndo(env.activePlan.id, env.date),
@@ -536,7 +545,7 @@ function bannerEnv(page) {
         benchmarks: Storage.get().benchmarks,
         dayLog,
         asOfIso: date,
-        tweakArmed: tweakArmed(date),
+        ...fingerState(date),
         ctx,
         settings: activePlan.settings
       })
