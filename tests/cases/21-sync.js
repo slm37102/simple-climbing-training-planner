@@ -976,15 +976,30 @@ test('[IB-106] Peak Thursday: 30/30 logged on the phone, and a poor check-in wit
 test('[IB-106] hangs logged at the gym without signal, and at home a light day was chosen that morning: the page shows the hangs, and next week counts them', () => {
   const MON = '2026-12-14', start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
   const laptop = useOn(MON, start, '08:00', checkIn(1, 2, 2), swap, page.tap('[data-drill-pill="silent-feet"]:not([data-drill-slug="warmup"])'));
-  const phone = useOn(MON, start, '18:00', enter(1, { kg: 6, sets: 2, reps: 3, rpe: 8 }));
+  const phone = useOn(MON, start, '18:00', enter(1, { kg: 4, sets: 2, reps: 3, rpe: 9.5 }));
   const suggested = state => { let kg; useOn('2026-12-21', state, '08:00', root => { kg = root.querySelector('#ex-1-kg').value; }); return kg; };
   assert(shownOn(MON)(laptop)[0] !== shownOn(MON)(phone)[0], 'fixture');
+  // The check-in makes that a Lighter day, whose load counts because it was too hard even so (ADR-0031).
+  const onOnePhone = suggested(useOn(MON, phone, '19:00', checkIn(1, 2, 2)));
+  assertEq([onOnePhone, suggested(laptop)], ['2', '4.5'], 'fixture: a step less, and without the hangs the middle of the range');
   // Also if the light day was entered, or marked as completed, after the hangs. It has no numbers to lose.
   for (const later of [laptop, useOn(MON, laptop, '20:00', page.tap('#markCompleted')), useOn(MON, laptop, '20:00', page.set('[data-ex-notes="0"]', 'hips'))]) {
     const merged = both(phone, later, shownOn(MON));
     assertEq(shownOn(MON)(merged), shownOn(MON)(phone));
     assert(onlyPlan(merged).days[MON].exercises.some(ex => ex.actual.drill === 'silent-feet'), 'the drill is kept');
-    assertEq(suggested(merged), suggested(phone));
+    assertEq(suggested(merged), onOnePhone);
+  }
+});
+
+test('[ADR-0031] an effort stays with the kilos that its own page showed', () => {
+  const MON = '2026-12-14', kgOf = state => onlyPlan(state).days[MON].exercises[1].suggestedKg;
+  const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  // The laptop has not heard of the check-in that lowered them.
+  const phone = useOn(MON, start, '18:00', checkIn(3, 2, 3), enter(1, { rpe: 7 }));
+  for (const time of ['08:00', '19:00']) {
+    const laptop = useOn(MON, start, time, page.set('[data-ex-notes="1"]', 'skin'));
+    assertEq([kgOf(phone), kgOf(laptop)], [2.5, 4.5], 'fixture');
+    assertEq(kgOf(both(phone, laptop, kgOf)), 2.5, `a note at ${time}`);
   }
 });
 

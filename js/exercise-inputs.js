@@ -127,6 +127,12 @@ export function wasDone(day, ex) {
   return day?.status === 'completed' || !!actualHasResult(ex?.actual);
 }
 
+// The same, where silence must not pass for training: on a completed day an exercise may have been skipped
+// if it or the session has a note, or if only others have numbers (ADR-0008, IB-154).
+export function wasSurelyDone(day, ex) {
+  return !!actualHasResult(ex?.actual) || (day?.status === 'completed' && !ex.notes && !day.sessionNotes && !day.exercises.some(other => hasNumber(other.actual)));
+}
+
 // Does the day count as a session done, for every count and dot (IB-101)? Marked completed, or
 // a result on some exercise. A check-in or a note alone is not a session.
 export function isSessionDone(day) {

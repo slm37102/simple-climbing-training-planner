@@ -46,3 +46,7 @@ A max that was never tested took the date of the last save in Profile. So a new 
 The page of the post-goal retest showed a max hang and no warm-up. It has the same one now as every hangboard day: the general part, the light no-hangs of [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) and the three build-up steps of hangs. If pain has switched both tests off, there is none.
 
 The build-up hangs now go with the day's hangs instead of with the name of the session. So the retest that ends Base no longer asks for hangs at up to 80% during a finger-tweak return, where its hang test is off ([ADR-0017](0017-finger-tweak-return-state.md)).
+
+## Addendum (2026-12-24) — not on the first day back after a break (ADR-0031)
+
+After more than two weeks without hangs the first ones are light, down to 3 kg where Build would have 11. The warm-up of the same session still built up to a max hang. So the Build-Monday micro-retest is left out on that day.

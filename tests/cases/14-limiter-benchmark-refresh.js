@@ -350,6 +350,29 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
   assertEq([typedAt('00:30'), typedAt('05:00')], [true, false], 'what is typed after midnight belongs to the day before');
 });
 
+test('[ADR-0031] no micro-retest on the first day back after more than two weeks without hangs', () => {
+  // The first Build Monday of 12 weeks, with a max from long ago.
+  const hung = { status: 'completed', exercises: [{ kind: 'hangboard', actual: { kg: 5 } }] };
+  const onMonday = (...days) => { const p = mountDay('2026-06-15', { days: Object.fromEntries(days), tested: [[-60, 20, 30]] }); const { textContent } = p.root; p.root.remove(); return textContent; };
+  assert(/micro-retest/.test(onMonday(['2026-06-01', hung])), 'fixture: two weeks are no break');
+  const back = onMonday(['2026-05-28', hung]);
+  assert(/18 days off/.test(back) && !/micro-retest/.test(back), 'hangs of 3 kg and a max hang in one session');
+});
+
+test('[ADR-0031] after a break, sessions that are only marked as completed bring the loads back too', () => {
+  // The last hangs on 14 May, at 6.5 kg, and back on 15 June, the first Build Monday.
+  const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 20 }, tested: [[-60, 20, 30]], days: { '2026-05-14': { sessionId: 'x', status: 'completed', exercises: [{ kind: 'hangboard', actual: { kg: 6.5 } }] } } });
+  try {
+    const shown = ['2026-06-15', '2026-06-22', '2026-06-29'].map(iso => {
+      p.open(iso);
+      const { value } = p.kg(0);
+      p.root.querySelector('#markCompleted').click();
+      return Number(value);
+    });
+    assertEq(shown, [2.5, 4.5, 6.5], 'it was 2.5 every time');
+  } finally { p.root.remove(); resetStorage(); }
+});
+
 test('[IB-032] REGRESSION: Warmup.isMicroRetestDue gates on slot and Build-run start, not staleness alone', () => {
   const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 24, peakType: 'comp' };
   const stale = { history: [{ date: '2026-01-01' }] };
@@ -889,15 +912,15 @@ test('[IB-121] Today: pain on the Monday that opens Build takes the hangs and pu
   const day = (sessionId, ...exercises) => ({ sessionId, status: 'partial', exercises });
   const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 24, pullup1RM: 40 }, tested: [[35, 24, 40]], days: {
     '2026-06-01': day('mon-hangboard-base', { kind: 'hangboard', actual: { rpe: 8 } }, { kind: 'hangboard', actual: { kg: 4.5 } }, { kind: 'pullup', actual: { kg: 15 } }),
-    '2026-06-11': day('thu-route-pyramid', { kind: 'hangboard', name: 'Thursday max hangs (intro)', actual: { kg: 5 } })
+    '2026-06-11': day('thu-route-pyramid', { kind: 'hangboard', name: 'Thursday max hangs (intro)', actual: { kg: 8 } })
   } });
   const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
   const loads = () => [0, 1].map(i => p.root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/(-?[\d.]+) kg suggested/)?.[1]);
   try {
     assertEq(loads(), ['14.5', '25.5'], 'fixture: the middle of the Build ranges');
     pain(4);
-    assertEq(loads(), ['5', '15']);
-    assert(/Why 5 kg\?/.test(p.root.textContent) && /no more than your last load, 5kg/.test(p.root.textContent));
+    assertEq(loads(), ['8', '15']);
+    assert(/Why 8 kg\?/.test(p.root.textContent) && /no more than your last load, 8kg/.test(p.root.textContent));
     pain(1);
     assertEq(loads(), ['14.5', '25.5'], 'a corrected check-in');
   } finally { p.root.remove(); }

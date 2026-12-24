@@ -32,7 +32,7 @@ A step is now bigger than any other lever at ordinary loads, and on its own it o
 
 **5. A week at the very top of the effort target repeats the load.** A step costs most of an RPE point, so from the top it lands above the target, is taken back, and comes round again two weeks later. In Peak the effort Today fills in (9.5) is the top of its target, so a Peak week confirmed as shown repeats its load.
 
-**6. The step is held after more than 10 days away from a session, and on a Lighter day.** It is about as big as those two cuts and would cancel them: 12 kg after two months off would come back as 12 kg instead of 10. After a break, the next steps lead back to the load from before it first, and only then past it.
+**6. The step is held after more than 10 days away from a session, and on a Lighter day.** It is about as big as those two cuts and would cancel them: 12 kg after two months off would come back as 12 kg instead of 10. After a break, the next steps lead back to the load from before it first, and only then past it (until 2026-12-24; [ADR-0031](0031-time-off-in-steps-of-total-load.md), points 1 and 2, has replaced both the cuts and this way back).
 
 **7. A Push check-in does not stack on a step.** The cap stays at +5% of the added kilos, or the step where that is more.
 
@@ -104,6 +104,6 @@ Old and new code also ran side by side on 31.5 million inputs. Nothing changed f
 - During a finger-tweak return the load now follows the ceiling up instead of stalling under it ([ADR-0017](0017-finger-tweak-return-state.md) build note).
 - From the second cycle on, a phase's first Monday comes months after the last session of that type. The layoff cut already applied there, and the step is now held too, for that one week.
 - The step needs effort, sets and reps logged, as before. Today shows the planned sets and reps in grey until they are tapped, and grey numbers are not stored, so that week repeats its load. With a real step at stake this costs more than it used to.
-- **Still open:** the cuts for a break and a Lighter day work on added kilos, so near bodyweight they hardly lighten anything. At 5 kg both take off 0.5 kg, 0.7% of what is held, and at 0 kg nothing. ADR-0021 had left that to this decision; it is now IB-090.
+- **Settled by [ADR-0031](0031-time-off-in-steps-of-total-load.md) (2026-12-24):** the cuts for a break and a Lighter day work on added kilos, so near bodyweight they hardly lighten anything. At 5 kg both take off 0.5 kg, 0.7% of what is held, and at 0 kg nothing. ADR-0021 had left that to this decision; it is now IB-090.
 
 Pinned by the `[IB-086]` cases in `tests/cases/11-loads-taper.js` and, end to end through Today, in `tests/cases/07-progression-templates.js`.

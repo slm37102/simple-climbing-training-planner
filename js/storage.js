@@ -34,7 +34,7 @@ function defaultSettings() {
     scheduleShiftDays: 0, // days the whole plan starts later than startDate (ADR-0008); ignored in compDate mode
     extensions: [], // breaks the plan was extended for: [{from, days}], from that Monday on it runs `days` later (ADR-0008)
     gapAcknowledgedThrough: null, // ISO date up to which a detected gap was handled/acknowledged (ADR-0008)
-    earlyVolumeCuts: [], // accepted readiness-trend early volume cuts: [{from, to}] ISO date ranges, to exclusive (ADR-0014)
+    earlyVolumeCuts: [], // accepted early volume cuts: [{from, to, afterBreak?}] ISO date ranges, to exclusive (ADR-0014, ADR-0031)
     updatedAt: new Date().toISOString()
   };
 }
@@ -345,7 +345,13 @@ function mergeRecord(own, theirs) {
   // That way a belayer answer (ADR-0027) or a light day from a device that had not heard of what was
   // logged does not count, unless that was taken back since. Hangs that both sessions have say nothing.
   const results = pick('exercises', resultsOf(own.exercises), resultsOf(theirs.exercises));
-  const withResults = (list = []) => list.map((ex, i) => { const { notes, ...actual } = results[nameAt(list, i)]; return { ...ex, actual, notes }; });
+  const withResults = (list = []) => list.map((ex, i) => {
+    const name = nameAt(list, i), { notes, ...actual } = results[name];
+    // The kilos that a page showed stay with the effort that was entered beside them (ADR-0031).
+    const [mine, other] = [own, theirs].map(({ exercises = [] }) => exercises.find((_, j) => nameAt(exercises, j) === name));
+    const { suggestedKg } = (actual.rpe == null ? null : newest(`exercises/${name}/rpe`, mine?.actual?.rpe, other?.actual?.rpe) === own ? mine : other) ?? ex;
+    return { ...ex, suggestedKg, actual, notes };
+  });
   const completed = pick('status', own.status, theirs.status) === 'completed';
   const weigh = (day, others) => {
     const logged = withResults(day.exercises).filter((ex, i) => hasEntry(ex) && hasEntry(day.exercises[i])
