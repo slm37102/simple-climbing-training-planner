@@ -4,6 +4,7 @@
 // removed deliberately; don't reintroduce it.
 import { Storage } from '../storage.js';
 import { Program } from '../program.js';
+import { Loads } from '../loads.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
@@ -72,10 +73,10 @@ export function renderLog(root) {
   function nameOf({ date, entry, plan }) {
     const trained = wasTrained(entry);
     if (trained && entry.label) return entry.label;
-    const swap = entry.acceptedReadinessSwap ? { label: 'suggestRest', acceptRestSwap: true } : null;
-    const { sessionId, label } = Program.build(plan, date, Storage.get().benchmarks, swap, today());
+    const checkIn = Program.readinessGateLabel(Loads.computeReadinessMultiplier(entry.readiness).key);
+    const { sessionId, label } = Program.build(plan, date, Storage.get().benchmarks, { label: checkIn, acceptRestSwap: entry.acceptedReadinessSwap === true }, today());
     if (entry.sessionId === sessionId || (trained ? !entry.sessionId : sessionId !== 'out-of-cycle')) return label;
-    return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId;
+    return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId || label;
   }
 
   // A day in one line, as HTML: its loads, or else the first effort and the name of the session.

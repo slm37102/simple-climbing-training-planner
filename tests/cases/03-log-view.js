@@ -357,7 +357,7 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
   const [sore, better] = [6, 1].map(val => `[data-pain-pill][data-val="${val}"]`), test = 'Re-test benchmarks', usual = 'Hangboard + S&C';
   // What is tapped, one after the other, and the title of the page after each. The first tap stores a name.
   const days = {
-    '2026-06-18': [[low, 'Max hangs + Limit Bouldering'], [['[data-readiness-swap-accept]'], 'Light: mobility or skill drills']],
+    '2026-06-18': [[low, 'Max hangs + Limit Bouldering'], [['[data-readiness-swap-accept]'], 'Light: mobility or skill drills'], [fine, 'Max hangs + Limit Bouldering']],
     '2026-06-08': [[fine, test], [[sore], usual], [[better], test], [['#markMissed'], test], [[sore], usual]],
     '2026-06-06': [[fine, 'Flash pyramid'], [['[data-belayer="yes"]'], 'ARC — aerobic base']]
   };
@@ -374,6 +374,15 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
     }
   });
   assertEq(got, expected);
+
+  // Nothing was trained and the plan has moved on, so the name stored for the other session is gone as well.
+  onLogTab(null, '2026-06-06', {}, root => {
+    renderToday(root);
+    for (const sel of [...fine, '[data-belayer="yes"]']) root.querySelector(sel).click();
+    Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-09-07' });
+    renderLog(root);
+    assertEq(root.querySelector('[data-log-toggle] .muted').textContent, 'Outside 12-week cycle', 'a row always has a name');
+  });
 });
 
 test('[IB-093] Log: a stored day whose key is no date breaks no page, with a comp or without', () => {
