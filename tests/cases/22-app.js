@@ -979,3 +979,15 @@ test('[IB-147] the test page asks before it deletes the plans that this browser 
     assertEq([summary(), stored()], ['Not run', before], 'the answer was no');
   } finally { frame.remove(); resetStorage(); }
 });
+
+test('[IB-148] "Local only": Profile says that the training is only in this browser, and when Safari can delete it', async () => {
+  const warns = async options => {
+    let text;
+    await openApp({ at: '2026-12-10T19:00', ...options }, async it => { await it.drawn(); await it.tab('profile'); text = it.text(); });
+    assert(/Backup of your plans and training/.test(text), text);
+    return /only in this browser, and Safari can delete them/.test(text);
+  };
+  assert(await warns({ localOnly: true }), 'in a tab');
+  assert(!await warns({ localOnly: true, script: `window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });` }), 'on the home screen');
+  assert(!await warns({ localOnly: false, firebase: NEVER }), 'an account can still be there while the line is down');
+});

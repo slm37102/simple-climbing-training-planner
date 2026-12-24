@@ -287,6 +287,8 @@ export function renderProfile(root) {
   // ── Settings rows ───────────────────────────────────────────────────────
   function settingsCardHtml() {
     const user = Sync.user();
+    // Safari empties a site after seven days of use without a tap on it, but not an app on the home screen.
+    const canGo = Storage.localOnly() && !matchMedia('(display-mode: standalone)').matches;
     return `<div class="card" style="padding-top:2px;padding-bottom:2px">
       <div class="setting-row">
         <div><div class="s-name">Sync</div><div class="s-sub" id="signedAs">${user?.email || 'Not signed in'}</div></div>
@@ -298,7 +300,7 @@ export function renderProfile(root) {
         </div>
       </div>
       <div class="setting-row">
-        <div><div class="s-name">Data</div><div class="s-sub">Backup of your plans and training, as text</div></div>
+        <div><div class="s-name">Data</div><div class="s-sub">Backup of your plans and training, as text${canGo ? '. Without sync they are only in this browser, and Safari can delete them after a week without a visit, unless the app is on your home screen.' : ''}</div></div>
         <div class="setting-actions">
           <button class="mini-btn ghost-mini" id="exportBtn">Export</button>
           <button class="mini-btn ghost-mini" id="importBtn">Import</button>
