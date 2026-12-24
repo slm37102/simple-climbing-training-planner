@@ -229,11 +229,42 @@ The tick is now saved, in a state of its own: `globalBenchmarks.fingerFlag`, `{ 
 
 There is no end date, because only a check-up can answer it. The days it was open keep their session afterwards.
 
-**A red flag can also come up during a return**, and until now the list could only be opened before one. The return's card has a button for it, "It got worse". Red pain offers "Start the return again", but only once the cap has gone up, because before that there is nothing to go back from. Both go through the same list. While a flag is open the return takes no step and its card is hidden. After the check-up it can go on under the cap it had, or start again at 85%. Either way the next step counts from that day, also the one that ends the return, and the days so far stay in the return.
+**A red flag can also come up during a return**, and until now the list could only be opened before one. The return's card has a button for it, "It got worse". Red pain offers "Start the return again", but only once the cap has gone up, because before that there is nothing to go back from. Both go through the same list. While a flag is open the return takes no step and its card is hidden. After the check-up it can go on under the cap it had, or start again at 85%. Either way the next step counts from that day, also the one that brings half-crimp back, and the days so far stay in the return.
 
 **When two devices sync, the return with the latest start wins**, where going on after a check-up is a start too. A device that hasn't heard of it goes on with the old one, and a clear check-in there could end the return a day after it was started again. The same goes for red flags: the answer to an older one doesn't close a new one. For everything else the newer entry wins ([ADR-0029](0029-sync-merges-before-it-writes.md)).
 
 Considered and not picked: only the reminder, with the plan as it was. Every page then contradicted itself, with "Stop loading this finger" above a hang and its kilos, and a Monday marked as completed counted as hangs done.
+
+## Addendum (2026-12-24) — Half-crimp comes back first (IB-045)
+
+A return used to end all at once. The check-in that took the cap to the phase's own band brought back the crimp hangs, Thursday's hangs, campus and the max tests on the same day. An open hand hardly loads the pulley (§2), so that was its first real load in weeks. Simulated for 70 kg bodyweight and a max of +20 kg: a tweak in week 4 of a 12-week plan ended 62 days later, on the test Monday of the next one. The first crimp hang since the tweak was a max.
+
+**That check-in now starts a second stage.** One more date in the state, `crimpAt`, is the first day of it.
+
+1. **Half-crimp comes back, under the cap as it was.** The cap makes no step that day, so only the grip changes. The hangs have their usual grips and sets again.
+2. **Everything else stays off:** Thursday's hangs, campus and every max-hang test. The cap stays where it is, also when the next phase has a heavier band.
+3. **The return ends with the first clear check-in after two pain-free hang Mondays in a row.** That is a Monday with its hangs done and a clear check-in. The check-in that ends it is always on a later day, because the morning after tells how the finger took the second one. Its own day still belongs to the return, and everything is back from the next day (`endedAt` is that next day). Otherwise a max test could turn up in the same minute.
+
+"Two" is an app convention, unvalidated (KG-C7 posture), and the card says so, next to the other two numbers. A plan from a physio beats it. With every Monday done, a return takes one to two weeks longer than before.
+
+| Question | Built | Why |
+|---|---|---|
+| Pain in this stage, after its first day | The count starts again, and the card names the day of the pain. Half-crimp stays, and the session says to hang open-handed if crimping hurts | The same as for the cap: pain holds the next step and takes none back |
+| Pain above 5 in this stage, or "worse this morning" | As in the first stage, the pain advice offers "Start the return again", also between two plans: open-handed, from 85%. Nothing changes until that is tapped. The session's note says to skip the hangs that day | The finger guide says to go back a step then. A mis-tap costs nothing |
+| A red flag in this stage | All finger training goes off, as in the first stage (addendum above). A return that goes on after the check-up keeps half-crimp, and the count starts again from that day | The Mondays before it say nothing about the finger as it is now |
+| A hang Monday without a check-in | The count starts again, unless there were two in a row already | Missing data never argues for more load (§5) |
+| A Monday without hangs, missed or in a retest week. Or a completed one where they may have been skipped: without a number for them, but with a note on them or on the session, or numbers on other exercises only | It doesn't count, and the row goes on after it. The card asks for the effort of the hangs, because with that they always count | It says nothing about the finger |
+| Hangs already done when the check-in comes | The stage starts the day after, and that Monday doesn't count. The card says "from tomorrow" | They were open-handed, and a day with something logged keeps its session |
+| Pain on the first day of this stage, or on the day of the check-in that ended the return, as a correction or as real pain | It takes that back: half-crimp goes away again, or the return goes on. Half-crimp then needs a clear check-in again, a week later at the earliest. But once it was hung with that day, it stays and only the count starts again | As for a step of the cap. After the first half-crimp hangs the pain can come from those, and that evening has to offer the same way back as the next morning |
+| Between cycles | It waits for the hang Mondays of the next plan, and the card says so. The retest after the goal isn't offered, and the next plan has no start test ([ADR-0025](0025-cycle-start-strength-test.md)), because its first two Mondays are the ones that count. "Stop the return" ends the wait | There is nothing to count, and both tests are max hangs |
+| In the taper | Half-crimp doesn't come back. The cap still goes up, and the card says "after your goal" | The days before the goal are no time for the first crimp hang in weeks |
+| A return from before this change | One that finished stays finished. One that runs gets the second stage | The older fields mean what they did |
+
+Where the text above says that a return ends at a band, half-crimp now comes back there.
+
+**Known limit.** The cap doesn't go down for the new grip. The first half-crimp hangs go on from the open-handed ones, up to the cap and in steps ([ADR-0031](0031-time-off-in-steps-of-total-load.md)). Simulated for the same climber with every session done: 4.5 and 6.5 kg on Base Mondays, and from 8.5 to 11.5 kg in Build and Peak, where the cap is 11.5 kg and the plan without a tweak has 11 to 16.5 kg. What this stage takes away is the maximum, the second hard day and campus.
+
+Considered and not picked: only keeping the max tests off until two pain-free hang Mondays. That is the smaller rule, but it brings the crimp hangs, Thursday's hangs and campus back on one day, as before.
 
 ## Sources
 

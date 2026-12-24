@@ -530,19 +530,24 @@ function applyDynamicProblem(session, env) {
 // Climbing is not reduced: nothing supports a number, and the athlete controls it
 // anyway. The note says so rather than letting the session look adjusted. It speaks
 // only for this pass, because a deload or a Lighter day may have cut the same session.
+//
+// openHand: the first stage. After it (IB-045) the hangs have their usual grips and sets again,
+// still under the ceiling, and all the rest stays off.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-export function applyTweakReturn(session, { logged, sore, completed, isRedDay }) {
+export function applyTweakReturn(session, { logged, sore, completed, isRedDay, openHand }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
+      // The text must not contradict the note: no adding kg past the cap, no going back to 20mm from
+      // the big holds that the guide begins with, and no crimping yet.
+      const capped = { ...ex, hang: `${ex.hang} or bigger`, betweenSets: null };
+      if (!openHand) return capped;
       // Repeaters count their sets per grip, and one grip now does both grips' sets.
       const isPerGrip = ex.sets.startsWith(REPEATER_SETS_TWO_GRIPS), prescribedSets = ex.prescribedSets * (isPerGrip ? 2 : 1);
-      // The text must not contradict the note: no crimping, no adding kg past the cap, and no going back
-      // to 20mm from the big holds that the guide begins with.
-      return { ...ex, grip: TWEAK_RETURN_GRIP, hang: `${ex.hang} or bigger`, sets: isPerGrip ? `${prescribedSets} sets, all open-hand` : ex.sets, betweenSets: null, prescribedSets };
+      return { ...capped, grip: TWEAK_RETURN_GRIP, sets: isPerGrip ? `${prescribedSets} sets, all open-hand` : ex.sets, prescribedSets };
     }
     if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');
@@ -554,17 +559,19 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
   // Thursday's hangs are only here if they are done. What is to come there is the climbing.
   if (exercises.some(ex => ex.kind === 'hangboard' && !isThursdayHang(ex))) {
     const hasHung = completed || exercises.some((ex, i) => ex.kind === 'hangboard' && actualHasResult(logged?.[i]?.actual));
+    const how = openHand ? 'hang open-handed, and stay under the cap even if it feels easy.'
+      : 'half-crimp is back. Still stay under the cap even if it feels easy, and hang open-handed if crimping hurts.';
     tweakNote = isRedDay ? `Finger-tweak return — ${hasHung ? 'no more hangs' : 'skip the hangs'} today, because of your pain check-in.`
-      : "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
+      : `Finger-tweak return — ${how} It doesn't cut your sets, so stop early if the finger gets sore.`;
   } else if (session.isRetest) {
     // The boulder test is off with pain, and done with a result or a day marked as completed.
     const isBoulderToCome = !sore && !completed
       && exercises.some((ex, i) => ex.kind === 'test' && !ex.edgeTest && !liftOf(ex) && !actualHasResult(logged?.[i]?.actual));
     tweakNote = 'Finger-tweak return — hang tests are off.'
-      + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
+      + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed, and skip hard crimps and dynamic moves." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
     tweakNote = `Finger-tweak return — it doesn't scale down your climbing. ${isRedDay ? 'Leave out what loads the finger today, because of your pain check-in.'
-      : 'Stay open-handed, skip hard crimps, and stop early if the finger gets sore.'}`;
+      : 'Stay open-handed, skip hard crimps and dynamic moves, and stop early if the finger gets sore.'}`;
   }
   return tweakNote ? { ...session, label: labelWithoutOff(session.label, exercises), exercises, tweakNote } : session;
 }

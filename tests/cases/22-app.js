@@ -1515,3 +1515,21 @@ test('[IB-269] a card inside another card has one sign for opening it', async ()
     assert(signs.every(([isCard, hasArrow]) => isCard !== hasArrow), JSON.stringify(signs));
   });
 });
+
+test('[IB-045] a finger-tweak return that waits for two hang Mondays: its card follows the hangs that are typed in', async () => {
+  const at = '2026-12-14', prepare = () => {
+    Storage.setGlobalBenchmarks({ ...MAXES, fingerTweak: { armedAt: '2026-11-02', ceilingPct: 0.91, lastRampIso: '2026-12-07', redFlagsAckAt: '2026-11-02', crimpAt: at } });
+    Storage.setDay(at, { readiness: { pain: { value: 1 } } });
+  };
+  await openApp({ at: `${at}T19:00`, prepare }, async it => {
+    await it.drawn();
+    const count = () => it.$('[data-tweak-card]').textContent.match(/So far (\d) of 2/)?.[1], field = '[data-ex] input[id$="-kg"]';
+    assertEq(count(), '0', 'fixture');
+    it.$(field).closest('details').open = true;
+    for (const [typed, then] of [['5', '1'], ['', '0']]) {
+      it.typeOver(field, typed);
+      it.$(field).blur();
+      await until(() => count() === then, `${then} of 2 after typing "${typed}"`);
+    }
+  });
+});
