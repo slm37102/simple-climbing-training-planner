@@ -350,13 +350,15 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .feature-li{display:flex;gap:11px;align-items:center;font:500 13px 'Archivo';color:var(--text2)}
 
 /* ── Finger-tweak return (ADR-0017) ────────────────────── */
-/* The red-flag screen is a real <dialog> in the wizard's clothes: undo the browser's box. */
+/* The red-flag screen and the guides are real <dialog>s in the wizard's clothes: undo the browser's box. */
 dialog.wizard{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;color:var(--text)}
 dialog.wizard p,dialog.wizard li{font:500 14px/1.45 'Archivo';color:var(--text2)}
 dialog.wizard p.muted{font-size:12px;color:var(--muted)}
-dialog.wizard a,.signal-row a{color:var(--accent)}
+/* A button that reads as part of the sentence it is in. */
+.text-link{padding:0;border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;text-align:left}
 dialog.wizard h1:focus{outline:none}
-dialog.wizard ul{padding-left:20px}
+dialog.wizard h2{margin:22px 0 6px;font:800 14px 'Archivo';text-transform:uppercase}
+dialog.wizard ul,dialog.wizard ol{padding-left:20px}
 dialog.wizard li{margin:7px 0}
 .tweak-flags b{color:var(--text)}
 .tweak-flags li::marker{color:var(--bad)}

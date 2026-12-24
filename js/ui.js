@@ -49,3 +49,28 @@ const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 export function safeColor(value, fallback = '#5FD4E8') {
   return HEX_COLOR.test(String(value ?? '').trim()) ? String(value).trim() : fallback;
 }
+
+// A screen over the page, in the wizard's clothes. `id` names its heading, which gets the focus.
+export function screenHtml({ id, title, body, foot, top = '' }) {
+  return `
+    <div class="wizard-top">${top}</div>
+    <div class="wizard-body">
+      <h1 class="display-title" id="${id}" tabindex="-1" autofocus>${title}</h1>
+      ${body}
+    </div>
+    <div class="wizard-foot">${foot}</div>`;
+}
+
+// Closed by any [data-close] inside it, by Escape and by the phone's back gesture.
+export function openScreen(id, html) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'wizard';
+  dialog.setAttribute('aria-labelledby', id);
+  dialog.innerHTML = html;
+  const close = () => { dialog.close(); dialog.remove(); };
+  dialog.addEventListener('cancel', e => { e.preventDefault(); close(); }); // Escape and the back gesture
+  dialog.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  return dialog;
+}

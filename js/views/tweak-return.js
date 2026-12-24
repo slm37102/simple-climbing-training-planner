@@ -6,9 +6,10 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { TweakReturn } from '../tweak-return.js';
 import { today } from '../dates.js';
-import { flash } from '../ui.js';
+import { flash, openScreen, screenHtml } from '../ui.js';
+import { RED_FLAGS, guideButton } from './guides.js';
 
-const guideLink = attrs => `<a ${attrs} href="docs/return-from-tweak.md" target="_blank" rel="noopener">Read the guide</a>`;
+const guideLink = () => guideButton('finger-tweak', 'Read the guide', 'text-link');
 
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -58,30 +59,11 @@ export function applyPainCheckIn(date) {
 
 // ===== Red-flag screen =====
 
-// The whole of return-from-tweak.md §4: this is where a tweak hands over to a
-// professional, so the list must not be thinner than the guide's.
-const RED_FLAGS = [
-  'You heard or felt a <b>pop or snap</b> when it happened',
-  '<b>Swelling</b> that is more than mild, or keeps coming back',
-  '<b>Bruising</b>',
-  '<b>Bowstringing</b>: the tendon lifts away from the bone when you load the finger',
-  '<b>Pain at rest</b>, or the finger has lost <b>strength</b> or range of motion',
-  '<b>Sharp pain for more than 1–2 weeks</b>, numbness or tingling, or a finger that locks or catches'
-];
-
-function screenHtml(title, body, foot, top = '') {
-  return `
-    <div class="wizard-top">${top}</div>
-    <div class="wizard-body">
-      <h1 class="display-title" id="tweakScreenTitle" tabindex="-1" autofocus>${title}</h1>
-      ${body}
-    </div>
-    <div class="wizard-foot">${foot}</div>`;
-}
+const SCREEN_ID = 'tweakScreenTitle';
 
 function askHtml() {
   const kg = TweakReturn.ceilingKg(Storage.get().benchmarks, Program.TWEAK_START_PCT);
-  return screenHtml('Check the finger first', `
+  return screenHtml({ id: SCREEN_ID, title: 'Check the finger first', body: `
       <p>Do any of these apply?</p>
       <ul class="tweak-flags">${RED_FLAGS.map(f => `<li>${f}</li>`).join('')}</ul>
       <p>If none do, starting a finger-tweak return will:</p>
@@ -91,44 +73,32 @@ function askHtml() {
         <li>raise the cap by one point a week, as long as you keep logging clear pain check-ins</li>
         <li>leave your climbing and the number of sets alone, so keep those easy by feel</li>
       </ul>
-      <p class="muted">The numbers are this app's convention, not a tested rule. This is not medical advice. ${guideLink('')}</p>`,
-    `<button type="button" class="ghost" data-tweak-flagged>Yes, at least one</button>
-     <button type="button" class="primary" data-tweak-none>None of these — start</button>`,
-    '<button type="button" class="cancel" data-tweak-close>Cancel</button>');
+      <p class="muted">The numbers are this app's convention, not a tested rule. This is not medical advice. ${guideLink()}</p>`,
+    foot: `<button type="button" class="ghost" data-tweak-flagged>Yes, at least one</button>
+     <button type="button" class="primary" data-tweak-none data-close>None of these — start</button>`,
+    top: '<button type="button" class="cancel" data-close>Cancel</button>' });
 }
 
 function refusalHtml() {
-  return screenHtml('Stop loading this finger', `
+  return screenHtml({ id: SCREEN_ID, title: 'Stop loading this finger', body: `
       <p>That can be more than a tweak, so a finger-tweak return is the wrong plan for it. Get the finger evaluated by a hand or sports-medicine professional before you load it again.</p>
       <p>Nothing in your plan has changed, so it will still show finger work. Skip the hangs, campus and hard crimping until the finger has been checked.</p>
-      <p>${guideLink('')}</p>`,
-    '<button type="button" class="primary" data-tweak-close>Close</button>');
+      <p>${guideLink()}</p>`,
+    foot: '<button type="button" class="primary" data-close>Close</button>' });
 }
 
 export function openRedFlagScreen({ onArmed } = {}) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'wizard';
+  const dialog = openScreen(SCREEN_ID, askHtml());
   dialog.dataset.tweakScreen = '';
-  dialog.setAttribute('aria-labelledby', 'tweakScreenTitle');
-  dialog.innerHTML = askHtml();
-  const close = () => { dialog.close(); dialog.remove(); };
-  // Escape and the phone's back gesture both arrive as 'cancel'.
-  dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  dialog.addEventListener('click', e => {
-    if (e.target.closest('[data-tweak-close]')) close();
-    if (e.target.closest('[data-tweak-flagged]')) {
-      dialog.innerHTML = refusalHtml();
-      dialog.querySelector('h1').focus();
-    }
-    if (e.target.closest('[data-tweak-none]')) {
-      save(TweakReturn.arm(today(), Program.TWEAK_START_PCT));
-      close();
-      flash('Finger-tweak return started', 2500);
-      onArmed?.();
-    }
+  dialog.querySelector('[data-tweak-flagged]').addEventListener('click', () => {
+    dialog.innerHTML = refusalHtml();
+    dialog.querySelector('h1').focus();
   });
-  document.body.appendChild(dialog);
-  dialog.showModal();
+  dialog.querySelector('[data-tweak-none]').addEventListener('click', () => {
+    save(TweakReturn.arm(today(), Program.TWEAK_START_PCT));
+    flash('Finger-tweak return started', 2500);
+    onArmed?.();
+  });
   // On a small phone the second half of a double tap can land on "None of these", before
   // anyone has read the list.
   const foot = dialog.querySelector('.wizard-foot');
@@ -214,7 +184,7 @@ export function tweakCardHtml(model, painRow = '') {
       behind it. Trust the finger over the numbers, and get it checked if it isn't settling.
     </details>
     <div class="row" data-tweak-actions>
-      ${guideLink('class="ghost" style="text-decoration:none"')}
+      ${guideButton('finger-tweak', 'Read the guide')}
       <button type="button" class="ghost" data-tweak-stop>Stop the return</button>
     </div>
     <div data-tweak-stop-ask hidden>

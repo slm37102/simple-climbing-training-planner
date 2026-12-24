@@ -444,7 +444,7 @@ test('Today: renders the cycle-complete screen without throwing (cycleStats actu
 
 test('Today: cycle-complete screen prompts the end-of-cycle review before starting the next cycle (KG-A8 nudge)', () => {
   // KG-A8 automation ruled won't-fix; the shipped slice is a reminder nudge
-  // on the cycle-complete card linking the review checklist (not an engine).
+  // on the cycle-complete card that opens the review checklist (not an engine).
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
@@ -453,10 +453,15 @@ test('Today: cycle-complete screen prompts the end-of-cycle review before starti
   document.body.appendChild(root);
   try {
     renderToday(root);
-    const link = root.querySelector('[data-eoc-review]');
-    assert(link, 'cycle-complete card should carry the review-checklist nudge');
-    assert(/end-of-cycle-review\.md$/.test(link.getAttribute('href')), 'nudge must link the end-of-cycle review doc');
-  } finally { root.remove(); }
+    const btn = root.querySelector('[data-cycle-complete] [data-guide="cycle-review"]');
+    assert(btn, 'cycle-complete card should carry the review-checklist nudge');
+    btn.click();
+    const guide = document.querySelector('[data-guide-screen="cycle-review"]');
+    assert(guide.open && guide.querySelectorAll('li').length > 10, 'and it opens the checklist (IB-112)');
+  } finally {
+    root.remove();
+    document.querySelector('[data-guide-screen]')?.remove();
+  }
 });
 
 test('Today: kg exercise with no benchmarks shows an empty load field + a hint naming what to set', () => {

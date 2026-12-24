@@ -50,13 +50,14 @@ function onDay(iso, { benchmarks = BM, days = {}, render = renderToday, focus = 
     document.body.appendChild(root);
     try { render(root); fn(root); } finally {
       root.remove();
-      document.querySelectorAll('[data-tweak-screen]').forEach(el => el.remove());
+      document.querySelectorAll('[data-tweak-screen], [data-guide-screen]').forEach(el => el.remove());
       document.querySelectorAll('.toast').forEach(el => el.remove());
     }
   });
 }
 const tweakState = () => Storage.get().benchmarks.fingerTweak ?? null;
 const screenEl = () => document.querySelector('[data-tweak-screen]');
+const guideEl = () => document.querySelector('[data-guide-screen]');
 
 // ─── the state ────────────────────────────────────────────────────────────
 
@@ -480,7 +481,7 @@ test('[IB-014] pain-red finally offers an action, behind the red-flag screen; am
   assertEq(red.actionKey, 'start-tweak-return');
   assert(Monitoring.signalHasAccept(red));
   assert(Monitoring.acceptNeedsRedFlagScreen(red), 'it must never be a bare one-tap accept');
-  assertEq(red.href, 'docs/return-from-tweak.md', 'the guide link stays');
+  assertEq(red.guide, 'finger-tweak', 'the guide stays');
   assertEq(Monitoring.acceptSettingsPatch(red, {}, A), null, 'the state is the athlete\'s, not a plan setting');
 
   const amber = Monitoring.painCheckInSignal({ value: 4 });
@@ -492,7 +493,7 @@ test('[IB-014] pain-red finally offers an action, behind the red-flag screen; am
   assertEq(signals(false).painCheckIn.actionKey, 'start-tweak-return');
   const whileArmed = signals(true).painCheckIn;
   assert(!Monitoring.signalHasAccept(whileArmed), 'already running: nothing to start');
-  assert(/skipping today/.test(whileArmed.message) && whileArmed.href, 'but red pain still says skip today, with the guide');
+  assert(/skipping today/.test(whileArmed.message) && whileArmed.guide, 'but red pain still says skip today, with the guide');
 });
 
 test('[IB-014] dismissing an amber warning does not hide a red one later that day', () => {
@@ -522,7 +523,7 @@ test('[IB-014] Today: red pain → banner → red-flag screen → armed, and not
   onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) } }, root => {
     const btn = root.querySelector('[data-signal-accept="painCheckIn"]');
     assert(btn, 'the pain-red banner needs an accept');
-    assert(root.querySelector('[data-signal-banner="painCheckIn"] a[href="docs/return-from-tweak.md"]'), 'and keeps the guide link');
+    assert(root.querySelector('[data-signal-banner="painCheckIn"] [data-guide="finger-tweak"]'), 'and keeps the guide');
     btn.click();
     assert(screenEl(), 'accepting opens the red-flag screen');
     assertEq(tweakState(), null, 'opening it arms nothing');
@@ -546,7 +547,7 @@ test('[IB-014] Today: any red flag refuses to arm and says to stop loading and g
     assertEq(tweakState(), null);
     assert(/stop loading/i.test(screenEl().textContent) && /evaluated/i.test(screenEl().textContent));
     assert(!screenEl().querySelector('[data-tweak-none]'), 'no way to arm from the refusal');
-    screenEl().querySelector('[data-tweak-close]').click();
+    screenEl().querySelector('[data-close]').click();
     assert(!screenEl());
     assertEq(tweakState(), null);
     assert(root.querySelector('[data-signal-accept="painCheckIn"]'), 'the warning is not dismissed by refusing');
@@ -556,12 +557,39 @@ test('[IB-014] Today: any red flag refuses to arm and says to stop loading and g
 test('[IB-014] Today: cancelling the screen, by button or Escape, changes nothing', () => {
   onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) } }, root => {
     root.querySelector('[data-signal-accept="painCheckIn"]').click();
-    screenEl().querySelector('[data-tweak-close]').click();
+    screenEl().querySelector('[data-close]').click();
     assert(!screenEl());
     root.querySelector('[data-signal-accept="painCheckIn"]').click();
     // What the browser sends a dialog for Escape and for a phone's back gesture.
     screenEl().dispatchEvent(new Event('cancel', { cancelable: true }));
     assert(!screenEl());
+    assertEq(tweakState(), null);
+  });
+});
+
+test('[IB-112] Today: "Read the guide" opens the guide over the page, with every red flag in it, and closing it changes nothing', () => {
+  onDay(BUILD_MON, { days: { [BUILD_MON]: pain(7) } }, root => {
+    const btn = root.querySelector('[data-signal-banner="painCheckIn"] [data-guide]');
+    btn.focus(); // what a tap does
+    btn.click();
+    assert(guideEl().open && guideEl().contains(document.activeElement), 'it opens at its heading');
+    assertEq(document.activeElement.textContent, 'After a finger tweak');
+    const flags = el => [...el.querySelectorAll('.tweak-flags li')].map(li => li.textContent);
+    assertEq(flags(guideEl()).length, 6);
+    assert(/not medical advice/i.test(guideEl().textContent));
+    guideEl().querySelector('[data-close]').click();
+    assert(!guideEl() && root.contains(btn), 'back on the same page');
+    assertEq(document.activeElement, btn, 'at the button it was opened with');
+
+    root.querySelector('[data-signal-accept="painCheckIn"]').click();
+    const asked = flags(screenEl());
+    screenEl().querySelector('[data-guide]').click();
+    assertEq(flags(guideEl()), asked, 'the guide and the question before a return name the same signs');
+    guideEl().dispatchEvent(new Event('cancel', { cancelable: true }));
+    assert(!guideEl() && screenEl().open, 'Escape goes back to the question');
+    screenEl().querySelector('[data-tweak-flagged]').click();
+    screenEl().querySelector('[data-guide]').click();
+    assert(guideEl().open, 'also from the advice to stop');
     assertEq(tweakState(), null);
   });
 });
@@ -625,7 +653,7 @@ test('[IB-014] Today: the card shows the cap and what it is waiting for, and lab
     assert(/85%/.test(card.textContent) && /6\.5 kg/.test(card.textContent) && /ends on its own at 92%/.test(card.textContent), card.textContent);
     assert(/log your pain to progress the return/i.test(card.textContent));
     assert(/convention/i.test(card.textContent), 'KG-C7: the numbers are disclosed as unvalidated');
-    assert(card.querySelector('a[href="docs/return-from-tweak.md"]'));
+    assert(card.querySelector('[data-guide="finger-tweak"]'));
   });
   onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: BUILD_MON, lastRampIso: BUILD_MON }) }, root => {
     const card = root.querySelector('[data-tweak-card]');
@@ -899,7 +927,7 @@ test('[IB-014] a retest that tested no hang does not make the hang benchmark loo
 test('[IB-014] Log: the signals panel opens the same screen', () => {
   onDay(BUILD_MON, { render: renderLog, days: { [BUILD_MON]: pain(7) } }, () => {
     const panel = document.getElementById('logSignalsPanel');
-    assert(panel.querySelector('a[href="docs/return-from-tweak.md"]'));
+    assert(panel.querySelector('[data-guide="finger-tweak"]'));
     panel.querySelector('[data-log-signal-accept="painCheckIn"]').click();
     assertEq(tweakState(), null);
     screenEl().querySelector('[data-tweak-none]').click();

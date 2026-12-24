@@ -15,6 +15,7 @@ import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
 import { renderToday } from '../../js/views/today.js';
+import { GUIDES } from '../../js/views/guides.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -179,17 +180,14 @@ test('[IB-096] REGRESSION: "worse this morning" is red without a pain number too
   });
 });
 
-test('[ADR-0014] pain-red carries the return-from-tweak href; retest-plateau carries the checklist href; both render as links on Today', () => {
-  assertEq(Monitoring.painCheckInSignal({ value: 6 }).href, 'docs/return-from-tweak.md');
+test('[ADR-0014][IB-112] red pain and two flat retests name a guide that the app has, on Today and in the Log', () => {
   const plateau = Monitoring.retestTrajectorySignal([
     { date: '2026-05-01', maxHang20mm: 20, pullup1RM: 30 },
     { date: '2026-06-08', maxHang20mm: 20, pullup1RM: 30 },
   ]);
-  assertEq(plateau.href, 'docs/end-of-cycle-review.md');
+  assert(GUIDES[plateau.guide], 'two flat retests');
+  for (const tweakArmed of [false, true]) assert(GUIDES[Monitoring.painCheckInSignal({ value: 6 }, { tweakArmed }).guide], 'red pain');
 
-  // DOM: a pain-red day must render the guide link in the Today banner —
-  // the explicit #47→#52 blocker dependency ("pain-red banner links the
-  // return-from-tweak doc").
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: datesToday() });
@@ -198,8 +196,12 @@ test('[ADR-0014] pain-red carries the return-from-tweak href; retest-plateau car
   document.body.appendChild(root);
   try {
     renderToday(root);
-    const link = root.querySelector('[data-signal-banner="painCheckIn"] a[href="docs/return-from-tweak.md"]');
-    assert(link, 'pain-red banner must link docs/return-from-tweak.md');
+    assert(root.querySelector('[data-signal-banner="painCheckIn"] [data-guide="finger-tweak"]'), 'Today');
+    // Only app files are on the site, so a link into docs/ says "Page not found".
+    assert(!root.querySelector('a[href*="docs/"]'), 'Today links to nothing that is not there');
+    renderLog(root);
+    assert(root.querySelector('[data-log-signal="painCheckIn"] [data-guide="finger-tweak"]'), 'Log');
+    assert(!root.querySelector('a[href*="docs/"]'), 'nor does the Log');
   } finally { root.remove(); }
 });
 

@@ -124,11 +124,9 @@ export function retestTrajectorySignal(history) {
   return {
     key: 'retest-plateau',
     message: `Your last two ${latest.cycleStart ? 'start-of-cycle tests' : 'retests'} show no improvement.`,
-    action: "Review the end-of-cycle checklist's stimulus-rotation questions",
+    action: 'Open the review checklist',
     actionKey: 'review-checklist',
-    // Rendered by the views as a link — the checklist is a repo doc served
-    // alongside the app's static files.
-    href: 'docs/end-of-cycle-review.md'
+    guide: 'cycle-review' // which of the app's guides to open (js/views/guides.js)
   };
 }
 
@@ -149,10 +147,8 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
       message: "Pain above the amber zone (or worse this morning) — suggest skipping today's finger-loading exercises.",
       ...(tweakArmed
         ? { action: 'See the return-from-tweak guide', actionKey: 'return-from-tweak' }
-        : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', hrefLabel: 'Read the guide' }),
-      // ADR-0014: the pain-red response links the KG-A7 return-from-tweak
-      // doc (the reason ticket #47 blocked #52) — served as a repo file.
-      href: 'docs/return-from-tweak.md'
+        : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', guideLabel: 'Read the guide' }),
+      guide: 'finger-tweak'
     };
   }
   if (pain.value >= 3) {

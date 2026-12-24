@@ -11,6 +11,7 @@ import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrain
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
+import { guideButton } from './guides.js';
 import {
   tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
   tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText
@@ -153,8 +154,8 @@ function cycleCompleteHtml(plan) {
     </div>
     <div class="card" style="text-align:left;max-width:460px;margin:0 auto 16px;padding:12px 14px">
       <p style="margin:0 0 4px;font:600 13px 'Archivo';color:var(--text)">Before you start the next cycle</p>
-      <p class="muted" style="margin:0 0 8px;font-size:.85rem">Walk the end-of-cycle review — retest trajectory, protocol rotation, whether your limiter shifted — so Cycle N+1 isn't a byte-identical repeat with new numbers.</p>
-      <a class="ghost" style="text-decoration:none" href="docs/end-of-cycle-review.md" target="_blank" rel="noopener" data-eoc-review>Open the review checklist →</a>
+      <p class="muted" style="margin:0 0 8px;font-size:.85rem">Did your tests move, and what holds you back now? A few questions, so that the next cycle isn't this one again with new numbers.</p>
+      ${guideButton('cycle-review', 'Open the checklist')}
     </div>
     <button class="primary" type="button" data-cycle-open>Start New Cycle</button>
     <div data-cycle-form hidden style="margin-top:16px;text-align:left;max-width:420px;margin-left:auto;margin-right:auto">
@@ -272,16 +273,16 @@ function signalsBannerHtml(signals) {
     if (!sig) return '';
     const major = sig.severity === 'red' ? ' major' : '';
     // Every signal surfaces its prescribed response (ADR-0014), not just the
-    // ones that change something: those get an accept button; doc pointers
-    // render as links (red pain → return-from-tweak guide, beside its accept;
-    // retest-plateau → end-of-cycle checklist); the rest show the response as
+    // ones that change something: those get an accept button; the ones with a
+    // guide open it (red pain → the finger guide, beside its accept;
+    // retest-plateau → the review checklist); the rest show the response as
     // advisory text.
     let actionEl = '';
     if (Monitoring.signalHasAccept(sig)) {
       actionEl = `<button type="button" class="primary" data-signal-accept="${key}">${sig.action}</button>`;
     }
-    if (sig.href) {
-      actionEl += `<a class="ghost" style="text-decoration:none" href="${sig.href}" target="_blank" rel="noopener" data-signal-link="${key}">${sig.hrefLabel || sig.action} →</a>`;
+    if (sig.guide) {
+      actionEl += guideButton(sig.guide, sig.guideLabel || sig.action);
     } else if (sig.action && !actionEl) {
       actionEl = `<span class="muted">→ ${sig.action}</span>`;
     }

@@ -1,6 +1,8 @@
 # End-of-cycle review checklist
 
-A short, human-run review the athlete walks through once a macrocycle's Taper/goal day has passed and before Cycle N+1's settings are locked in. Closes the checklist half of [KG-A8](knowledge-gaps.md#kg-a8--no-inter-cycle-progression-model-p2-g1) ([KG-D7](knowledge-gaps.md#lens-d--feature-gaps)) — see that entry for why this stays a manual walkthrough rather than an automated readout: the app has no monitoring model yet ([KG-A4](knowledge-gaps-archive.md#kg-a4--no-monitoring-model-p1-g3g1), still open), so nothing here is an app feature — it's a page you read with the Log tab open.
+A short, human-run review the athlete walks through once a macrocycle's Taper/goal day has passed and before Cycle N+1's settings are locked in. Closes the checklist half of [KG-A8](knowledge-gaps.md#kg-a8--no-inter-cycle-progression-model-p2-g1) ([KG-D7](knowledge-gaps.md#lens-d--feature-gaps)) — see that entry for why this stays a manual walkthrough rather than an automated readout. It's a page you read with the Log tab open.
+
+**The app shows a short form of this page** ("Open the checklist" on the Cycle Complete card, and the signal for two flat retests). Its text is in `js/views/guides.js`, because `docs/` is not on the site. A change here belongs there too.
 
 Answer every line. Where a line names a source, that's a verified finding or a shipped ADR; where it doesn't, it's this doc's judgment call, not literature — treat it as a starting heuristic to revise from your own data (per [KG-C7](knowledge-gaps.md#kg-c7--the-autoregulation-constants-are-uncited-p3)).
 
@@ -19,7 +21,7 @@ Answer every line. Where a line names a source, that's a verified finding or a s
 
 ## 3. Phase-ratio shift toward the evolving limiter
 
-- Per [`benchmark-norms.md`](benchmark-norms.md)'s grade-anchored table, is finger strength, pulling strength, or neither still trailing the athlete's current grade? → this table only explains ~17% of grade variance at this tier (finger) and ~8–12% (pulling), so treat it as a sanity check, not a diagnosis ([KG-C6](knowledge-gaps-archive.md#kg-c6--norms-data-provenance-p2)); a real limiter diagnosis tool doesn't exist yet ([KG-A1](knowledge-gaps-archive.md#kg-a1--no-limiter-diagnosis-p1-g1), open).
+- Per [`benchmark-norms.md`](benchmark-norms.md)'s grade-anchored table, is finger strength, pulling strength, or neither still trailing the athlete's current grade? → this table only explains ~17% of grade variance at this tier (finger) and ~8–12% (pulling), so treat it as a sanity check, not a diagnosis ([KG-C6](knowledge-gaps-archive.md#kg-c6--norms-data-provenance-p2)); the limiter card in Profile ([ADR-0011](adr/0011-limiter-readout.md)) shows the same comparison, with the same caveat.
 - Has the limiter changed since last cycle (e.g. fingers were behind, now pulling is)? → if so, this is the point to lengthen Base relative to Build by a week or two, or bias Base's anti-style problems ([KG-A10](knowledge-gaps-archive.md#kg-a10--styleweakness-individualization-unused-p3-g1)) toward the new gap. `settings.cycleWeeks` and the phase split are configurable per-cycle for exactly this ([ADR-0002](adr/0002-configurable-cycle-length.md)) — use that lever rather than editing session templates.
 - Is bouldering or sport specifically lagging relative to the other? → hybrid flavor-alternation halves the dose of each discipline by construction (coach-review, "systemic problem" #2) — a limiter on one discipline may just mean that discipline needs a single-flavor cycle instead of hybrid.
 

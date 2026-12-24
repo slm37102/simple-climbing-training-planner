@@ -108,8 +108,8 @@ js/sync.js               Firebase Google sign-in + Firestore mirror
 js/warmup.js             Warm-up & cooldown checklists
 js/exercise-inputs.js    Which inputs an exercise shows, and what counts as trained
 js/dates.js              Shared local-time date helpers
-js/ui.js                 Shared UI helpers (toast, HTML escape)
-js/views/                Today, Calendar (Cycle), Log, Profile, Onboarding wizard
+js/ui.js                 Shared UI helpers (toast, HTML escape, full-screen dialog)
+js/views/                Today, Calendar (Cycle), Log, Profile, Onboarding wizard, the two guides
 tests/index.html         In-browser smoke-test runner (shell only)
 tests/cases/*.js         Smoke-test cases, one file per domain area
 tools/run-tests.mjs      Runs the smoke tests from a terminal (exit 0 = all green)
