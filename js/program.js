@@ -1289,6 +1289,9 @@ function testedLastMonday(plan, dateISO, sessionId) {
 // Holds the place of an exercise that is off, because results are matched by position.
 const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name} — off`, prescribed });
 
+// Pain that a test itself brought on is often logged before its result, and takes the fields away.
+const ALREADY_DONE = 'Already done? Clear the pain check-in (0, no tick), enter the result, then log the pain again.';
+
 // Pain on a test page that has to stay: something is logged on it, or it is the one after a goal.
 // The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
 // except a test that was already off by that time.
@@ -1299,12 +1302,12 @@ function applySoreDay(session, { logged, completed }) {
   return {
     ...session,
     exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
-    testNote: 'The max tests without a result are off today, because of your pain check-in.'
+    testNote: `The max tests without a result are off today, because of your pain check-in. ${ALREADY_DONE}`
   };
 }
 
 function applyCycleTest(session, which) {
-  if (which === 'sore') return { ...session, testNote: 'No strength test today, because of your pain check-in.' };
+  if (which === 'sore') return { ...session, testNote: `No strength test today, because of your pain check-in. ${ALREADY_DONE}` };
   const flags = { isRetest: true, cycleStart: true };
   if (which === 'pullup') {
     // The hangs keep their session id and places, so their loads carry on as usual.

@@ -926,6 +926,25 @@ test('[IB-092] pain after something was logged: the max tests without a result a
   });
 });
 
+test('[IB-140] a test was done, but its pain was logged first: the page says how to enter the result, and that works', () => {
+  // The test that opens a cycle, the retest that ends Base, and the one after a goal.
+  for (const [iso, tested] of [['2026-05-04', []], ['2026-06-08', [[0, 15, 25]]], ['2026-07-29', [[0, 15, 25]]]]) withToday(iso, () => {
+    const p = mountDay(iso, { tested }), says = () => /Already done\? Clear the pain check-in \(0, no tick\), enter the result, then log the pain again\./.test(p.root.textContent);
+    const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), worse = () => p.root.querySelector('[data-pain-worse]').click();
+    try {
+      assertEq([says(), !!p.save()], [false, false], `${iso}: fixture`);
+      pain(4); worse();
+      assert(says(), `${iso}: ${p.root.textContent.replace(/\s+/g, ' ').slice(0, 400)}`);
+      pain(0); worse();
+      p.log(0, 21); p.log(1, 31);
+      pain(4);
+      assertEq([p.kg(0).value, p.kg(1).value], ['21', '31'], iso);
+      p.save().click();
+      assertEq([...savedMaxes().slice(0, 2), Storage.getDay(iso).readiness.pain.value], [21, 31, 4], iso);
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-092] a test page marked as completed keeps its fields when the pain comes afterwards, and one completed with the tests off keeps them off', () => {
   const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
   try {
