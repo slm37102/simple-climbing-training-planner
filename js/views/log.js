@@ -6,7 +6,7 @@ import { Storage, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
+import { doneAs, isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { climbsIn, climbsText } from '../climbs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
@@ -32,7 +32,7 @@ export function renderLog(root) {
   const drillName = key => SKILL_DRILLS.find(d => d.key === key)?.name ?? key; // or the key, for a drill that is gone
 
   function fmtActual(ex) {
-    const a = ex.actual;
+    const a = doneAs(ex);
     if (!a) return '';
     if (typeof a === 'string') return a;
     const parts = [];
@@ -96,7 +96,7 @@ export function renderLog(root) {
   function lineOf(row) {
     const { entry } = row, parts = [isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row))];
     for (const ex of (entry.exercises || [])) {
-      const a = ex.actual;
+      const a = doneAs(ex);
       if (!a || typeof a !== 'object') continue;
       if (a.kg != null) {
         const label = esc(ex.name || ex.kind);
@@ -386,7 +386,7 @@ export function renderLog(root) {
           if (w < minWeek) continue;
 
           for (const ex of (entry.exercises || [])) {
-            const a = ex.actual;
+            const a = doneAs(ex);
             if (!a || typeof a !== 'object') continue;
             // Max tests (kind 'test') stay out, because one among the training loads hides the trend.
             if (ex.kind === 'hangboard' && a.kg != null) bestHang[w] = Math.max(bestHang[w] ?? -Infinity, a.kg);
@@ -502,7 +502,7 @@ export function renderLog(root) {
         }
         if (!ph) continue;
         for (const ex of (entry.exercises || [])) {
-          const a = ex.actual;
+          const a = doneAs(ex);
           if (a && typeof a === 'object') {
             if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
             if (a.sets > 0) setsByPhase[ph] += a.sets; // an older version could save -1

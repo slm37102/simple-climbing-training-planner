@@ -3,7 +3,7 @@
 
 import { Storage } from '../storage.js';
 import { Loads } from '../loads.js';
-import { inputVisibility, repsLabel, isAllDone, isOff, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, doneAs, isAllDone, isOff, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { GRADES, climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, kgText, addedKg, addedKgRange, rpeText } from '../ui.js';
@@ -290,7 +290,7 @@ export function exercisesHtml(session, dayLog, suggestions, date) {
 
 // isDayDone: the day is marked as completed. That stands for the cards that have nothing to log.
 function renderExercise(ex, i, stored, suggestion, date, isOpen, isDayDone) {
-  const actual = { ...asActualObj(stored.actual), ...(isDayDone && inputVisibility(ex).none && !isOff(ex) && { done: true }) };
+  const actual = { ...asActualObj(doneAs(stored)), ...(isDayDone && inputVisibility(ex).none && !isOff(ex) && { done: true }) };
   const notes = stored.notes || '';
   let prescribedStr = '';
 
@@ -406,7 +406,8 @@ function notesField(i, value, openByDefault) {
 // What a day keeps of the plan for an exercise, for the Log, the load chain and the warnings: the target
 // of that day can't be worked out again once the phase has moved on. A drill is found by its key, so a
 // later change of the list reaches every day (KG-A9 addendum).
-export const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {} });
+export const planned = ({ name, kind, optional, prescribedTarget, prescribedSets, prescribedReps, rpeRange }) =>
+  ({ name, kind, optional, prescribedTarget, prescribedSets, prescribedReps, rpeRange, prescribed: '', actual: {} });
 
 // What is stored on a day for each exercise of a session. After a change of the plan, or from another
 // device, that can be another session, or this one with other exercises. So it goes by name. A test

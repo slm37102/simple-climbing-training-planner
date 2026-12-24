@@ -8,7 +8,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso } from '../dates.js';
-import { isEffort, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs } from '../exercise-inputs.js';
+import { doneAs, isEffort, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
 import { climbEntry } from '../climbs.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, addStep } from '../ui.js';
@@ -614,8 +614,9 @@ function buildPage(activePlan, date) {
     return kg == null || kg === now?.suggestedKg ? now : { ...now, suggestedKg: kg, reason: ['what this page showed when you completed the day'] };
   });
   const routine = Warmup.forSession(session, { microRetest, benchmarks, loads });
+  const isShownDone = stored.map(ex => doneAs(ex) !== ex?.actual); // an effort beside grey numbers
   const mark = session.sessionId === 'post-goal-retest' ? null : markOf(dayLog);
-  return { readiness, gap, content: { session, routine, loads, mark } };
+  return { readiness, gap, content: { session, routine, loads, isShownDone, mark } };
 }
 
 export function renderToday(root) {
@@ -868,8 +869,14 @@ function otherSessionHtml(session, day) {
 // page: what the banners and refresh() go by. The retest after a goal has none, and no loads either.
 function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   const saved = () => getDay(date) || {};
-  // The kilos on the page go with it, for whoever does them without a note (ADR-0031).
-  const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loads[i]?.suggestedKg });
+  // The numbers on the page go with it, for whoever does them without a note (ADR-0031, ADR-0023). After
+  // a check-in that suggests rest, that is the load that comes with the entry.
+  const loadOf = i => {
+    if (!loads[i]?.restSuggested) return loads[i];
+    const plan = planToRead();
+    return suggestionFor(session.exercises[i], i, { session, ctx, date, days: daysOf(plan), dayLog: plan.days[date] || {}, multiplier: Loads.LIGHTER });
+  };
+  const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loadOf(i)?.suggestedKg });
 
   // What is stored along with an entry: the session on this page, with what was logged in it so far.
   function pageAsDay() {
@@ -888,7 +895,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       // What was logged in another session comes after the exercises of this page.
       exercises: [...session.exercises.map((ex, i) => {
         const was = stored[i];
-        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
+        return actualHasResult(was?.actual) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }
@@ -925,7 +932,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const actual = { ...asActualObj(cur.actual), ...patch };
       return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), actual };
     });
-    const saved = asActualObj(storedOn(session, getDay(date))[i]?.actual);
+    const saved = asActualObj(doneAs(storedOn(session, getDay(date))[i]));
     const ex = session.exercises[i], card = root.querySelector(`[data-ex="${i}"]`);
     card.querySelector('.acc-sub').textContent = accSub(ex, saved, loads[i]);
     const isDone = isFinished(ex, saved), wayBack = card.querySelector('[data-suggest-btn]');
@@ -1078,7 +1085,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuse(i, field, inp, why) {
     flash(`${why}, so ${inp.value} was not saved.`, 3000);
-    const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual)[field];
+    const stored = asActualObj(doneAs(storedOn(session, getDay(date))[i]))[field];
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
@@ -1110,11 +1117,12 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   }
 
   // Only this field: another device may have changed the others since the page was drawn. An empty
-  // one takes the number back.
+  // one takes the number back. Beside an effort the one that the page had there counts again.
   function saveNumber(i, field, inp) {
     if (inp.validity.badInput) return;
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
     saveActual(i, { [field]: inp.value === '' ? undefined : value });
+    if (inp.value === '') inp.value = asActualObj(doneAs(storedOn(session, saved())[i]))[field] ?? '';
     markRetestDay();
     refreshRetestBenchmarkBox();
   }
