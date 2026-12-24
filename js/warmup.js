@@ -18,10 +18,11 @@ const TWO_STAGE_WARMUP = [
   'Shoulder band routine: external rotations, Y-T-W (10–12 reps each)'
 ];
 
+// Shares of the max with bodyweight in it, like every load range (ADR-0013).
 const HANGBOARD_PROGRESSION = [
-  '3 progressive hangs on jug @ 40% load · 5s',
-  '3 progressive hangs @ 60% load · 5s',
-  '2 hangs @ 80% load · 5s'
+  '3 progressive hangs on jug @ 40% of your max, bodyweight included · 5s',
+  '3 progressive hangs @ 60% of your max, bodyweight included · 5s',
+  '2 hangs @ 80% of your max, bodyweight included · 5s'
 ];
 
 const CLIMBING_PROGRESSION = [
