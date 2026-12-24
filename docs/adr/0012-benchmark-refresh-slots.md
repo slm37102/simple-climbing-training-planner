@@ -36,3 +36,7 @@ The Build-Monday micro-retest is unchanged. It goes by the newest measured max h
 ## Addendum (2026-12-23) — the window opens after the comp, not before it (IB-091)
 
 The retest slot was meant for "the days immediately after the goal/comp day". A plan with a comp on Monday to Saturday ended the Sunday before, so the offer came during comp week and on comp day itself. Since [ADR-0028](0028-plan-ends-on-the-comp.md) such a plan ends on the comp, and the retest is offered on days 1 to 7 after it.
+
+## Addendum (2026-12-24) — a max that was typed in has a date of its own (IB-135)
+
+A max that was never tested took the date of the last save in Profile. So a new bodyweight made an old max count as fresh, and the Build-Monday micro-retest stayed away. Now it is the date of the max itself, which [ADR-0029](0029-sync-merges-before-it-writes.md) keeps for every number.

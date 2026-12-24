@@ -834,7 +834,7 @@ test('[IB-107] a plan that is deleted while its form is open: the form closes, a
   const edit = `[data-action="edit"][data-pid="${id}"]`, rename = page.set('#pf-name', 'Spring'), forms = [], look = root => forms.push(!!root.querySelector('#pf-save')), confirmed = stubConfirm(true);
   try {
     const gone = at(start, '18:00', () => Storage.deletePlan(id));
-    const there = inProfile(start, '19:00', gone, edit, rename, look, page.tap('#pf-save'), look, () => assertEq([...document.querySelectorAll('.toast')].at(-1).textContent, 'This plan was deleted on another device.'));
+    const there = inProfile(start, '19:00', gone, edit, rename, look, page.tap('#pf-save'), look, () => assertEq([...document.querySelectorAll('.toast')].at(-1).textContent, 'Not saved: this plan was deleted in the meantime.'));
     const here = inProfile(start, '19:00', start, edit, rename, page.tap(`[data-action="delete"][data-pid="${id}"]`), look);
     assertEq([there, here].map(plansOf), [['Plan 1 *'], ['Plan 1 *']]);
   } finally { confirmed.restore(); }

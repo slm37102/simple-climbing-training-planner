@@ -275,7 +275,7 @@ const same = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof
 const textOf = value => JSON.stringify(value, (key, v) => (isObject(v) ? Object.fromEntries(Object.entries(v).sort()) : v)) ?? '';
 const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
 // When the value at this path was entered, or '' if it was not.
-const dateOf = (record, path, value) => datesOf(record)[path]
+export const dateOf = (record, path, value) => datesOf(record)[path]
   ?? (value == null || value === '' || value === PREFILLED[path] ? '' : datesOf(record)['*'] ?? '');
 
 // The results of a day go by the names of its exercises, because the other device can have another

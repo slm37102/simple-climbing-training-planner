@@ -76,10 +76,14 @@ function inPlace(name) {
 // What is being typed is only saved when the field is left.
 const leaveField = () => document.activeElement?.blur();
 
+// Was something chosen in the form for a new cycle? It is kept nowhere either until it is saved.
+const isNewCycleBegun = () => [...document.querySelectorAll('[data-cycle-form]:not([hidden]) input')]
+  .some(input => input.value !== input.defaultValue || input.checked !== input.defaultChecked);
+
 // P3: an update is installed, so reload to get its files. An open form comes first, because what is
 // typed there is kept nowhere until it is saved.
 function reload() {
-  if (profileInUse() || document.querySelector('.wizard')) { setTimeout(reload, 1000); return; }
+  if (profileInUse() || isNewCycleBegun() || document.querySelector('.wizard')) { setTimeout(reload, 1000); return; }
   leaveField();
   location.reload();
 }
@@ -93,7 +97,7 @@ function onOpened() {
   if (today() === openedOn) return;
   openedOn = today();
   leaveField();
-  redraw(navigate);
+  redraw(isNewCycleBegun() ? inPlace : navigate); // in place, that form stays as it is
   // The browser looks for a new version only when the app starts.
   navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(console.warn);
 }
@@ -104,6 +108,11 @@ function init() {
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.addEventListener('click', () => navigate(b.dataset.view))
   );
+  // On an iPhone a tap on a button leaves the focus in the field, and what is typed there counts only
+  // once the field is left. So that comes first.
+  document.addEventListener('click', e => { if (isTyping() && e.target.closest('button, a, summary')) leaveField(); }, true);
+  // Over a number field that has the focus, the mouse wheel changes the number instead of scrolling.
+  document.addEventListener('wheel', e => { if (e.target === document.activeElement && e.target.type === 'number') leaveField(); }, { capture: true, passive: true });
   // Later, so the tap that ended the typing still finds its button.
   document.addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
   window.addEventListener('hashchange', () => navigate(currentView()));

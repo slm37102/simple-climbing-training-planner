@@ -27,9 +27,8 @@ const ANGLE_READ = { slab: 'slab', vert: 'vertical', 'slight-overhang': 'slight 
 // may have changed it in the meantime.
 const changesSince = (opened, now) => Object.fromEntries(Object.entries(now).filter(([key, value]) => value !== opened[key]));
 
-// Is a form open, or a backup pasted? Then a redraw would throw away what was typed.
-export const profileInUse = () =>
-  !!document.querySelector('#view [data-bench-input], #view #pf-card') || !!document.getElementById('ioArea')?.value;
+// Is the plan form open, or a backup pasted? What is typed there is kept nowhere until it is saved.
+export const profileInUse = () => !!document.querySelector('#view #pf-card') || !!document.getElementById('ioArea')?.value;
 
 function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
@@ -62,12 +61,10 @@ function suggestedPullupKg() {
 }
 
 export function renderProfile(root) {
-  let benchEditing = false;
-  let formState = { mode: null, editId: null }; // legacy inline edit form for existing plans
+  let benchEditing = false, justDeclined = null;
+  let editId = null, planForm = null; // the open form of an existing plan. A redraw puts the same one back, with what was typed in it
   let pickerState = { startDate: null, compDate: null, startMonth: null, compMonth: null };
   let formOpened = null; // what the plan form showed when it was opened
-  // Draft benchmark values while editing (committed on Done), and what they were on Edit
-  let benchDraft = null, benchOpened = null;
 
   function isoFirstOfMonth(isoOrNull) {
     const base = isoOrNull || today();
@@ -75,8 +72,25 @@ export function renderProfile(root) {
   }
 
   // ── Benchmarks card ─────────────────────────────────────────────────────
+  // While editing, each value is saved as soon as it is entered, like on Today. A below-zero max that
+  // the athlete says is a mistake goes back to the stored one. If the tap that ended the typing was
+  // on "Done", the editor stays open to retype it. On a stepper it does not count on from there.
+  function saveBench(field, value) {
+    if (document.hidden && value < 0 && !(Storage.get().benchmarks[field] < 0)) { // the phone was locked, and nobody could answer
+      document.addEventListener('visibilitychange', () => saveBench(field, value), { once: true });
+      return;
+    }
+    if (field !== 'bodyweight' && !confirmBelowZero(field, Storage.get().benchmarks[field], value)) {
+      flash('Below-zero value not saved');
+      justDeclined = field;
+      setTimeout(() => { justDeclined = null; }, 500);
+    } else Storage.setGlobalBenchmarks({ [field]: value });
+    const input = root.querySelector(`[data-bench-input="${field}"]`);
+    if (input) input.value = Storage.get().benchmarks[field] ?? '';
+  }
+
   function benchRow(field, name, unitLabel, step, min) {
-    const v = benchDraft[field];
+    const v = Storage.get().benchmarks[field];
     if (!benchEditing) {
       return `<div class="bench-row">
         <div><div class="b-name">${name}</div><div class="b-unit">${unitLabel}</div></div>
@@ -94,7 +108,7 @@ export function renderProfile(root) {
   }
 
   // Anti-style personalization block (IB-015). Read-only shows the current
-  // grip+angle; editing shows pill selectors that write benchDraft.
+  // grip+angle; editing shows pill selectors.
   function stylePillGroup(kind, choices, current) {
     const pills = choices.map(([val, label]) =>
       `<button type="button" class="pill ${current === val ? 'active' : ''}" data-${kind}-pill="${val}">${label}</button>`
@@ -102,7 +116,7 @@ export function renderProfile(root) {
     return `<div class="pill-group" data-${kind}-group>${pills}</div>`;
   }
   function styleBlockHtml() {
-    const s = benchDraft.dominantStyle, a = benchDraft.dominantAngle;
+    const { dominantStyle: s, dominantAngle: a } = Storage.get().benchmarks;
     const readable = (STYLE_READ[s] && ANGLE_READ[a])
       ? `${STYLE_READ[s]} · ${ANGLE_READ[a]}`
       : 'not set';
@@ -459,20 +473,18 @@ export function renderProfile(root) {
     // A date only counts together with how the dates are set, which the other device may have changed.
     const dates = ['anchorMode', 'startDate', 'compDate'].map(key => [key, schedule[key]]);
     const isNewDate = dates.some(([key]) => key in changes);
-    return { ...Storage.getPlan(formState.editId)?.settings, ...changes, ...(isNewDate && Object.fromEntries(dates)), ...('startDate' in changes && Program.NEW_START) };
+    return { ...Storage.getPlan(editId)?.settings, ...changes, ...(isNewDate && Object.fromEntries(dates)), ...('startDate' in changes && Program.NEW_START) };
   }
 
   function saveForm() {
     const details = formDetails();
     if (!details.name) { flash('Please enter a plan name.'); return; }
-    if (formState.mode === 'edit' && formState.editId) {
-      if (Storage.getPlan(formState.editId)) {
-        Storage.updatePlan(formState.editId, changesSince(formOpened, details));
-        Storage.setPlanSettings(formState.editId, formSettings());
-        flash('Plan updated.');
-      } else flash('This plan was deleted on another device.');
-    }
-    formState = { mode: null, editId: null };
+    if (Storage.getPlan(editId)) {
+      Storage.updatePlan(editId, changesSince(formOpened, details));
+      Storage.setPlanSettings(editId, formSettings());
+      flash('Plan updated.');
+    } else flash('Not saved: this plan was deleted in the meantime.');
+    planForm = null;
     render();
   }
 
@@ -484,7 +496,7 @@ export function renderProfile(root) {
         render();
         break;
       case 'edit': {
-        formState = { mode: 'edit', editId: pid };
+        editId = pid;
         const { name, focus, color, settings } = Storage.getPlan(pid);
         const sDate = settings.startDate || null;
         const cDate = settings.compDate  || null;
@@ -500,8 +512,10 @@ export function renderProfile(root) {
           startMonth: isoFirstOfMonth(sDate),
           compMonth:  isoFirstOfMonth(cDate),
         };
-        render();
-        document.getElementById('pf-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('plan-edit-slot').innerHTML = editFormHtml();
+        planForm = document.getElementById('pf-card');
+        wireForm();
+        planForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
         break;
       }
       case 'duplicate': {
@@ -539,45 +553,35 @@ export function renderProfile(root) {
   function wire() {
     // Benchmarks
     document.querySelector('[data-bench-toggle]')?.addEventListener('click', () => {
-      if (benchEditing) {
-        // Commit. A below-zero value the athlete says is a mistake goes back to the
-        // stored one and the editor stays open to retype it. The rest still saves,
-        // so a below-zero value they did accept isn't asked about again.
-        const stored = Storage.get().benchmarks, changes = changesSince(benchOpened, benchDraft);
-        const declined = ['maxHang20mm', 'pullup1RM'].filter(f => f in changes && !confirmBelowZero(f, stored[f], changes[f]));
-        declined.forEach(f => { benchDraft[f] = stored[f]; delete changes[f]; });
-        Storage.setGlobalBenchmarks(changes);
-        benchOpened = { ...benchDraft };
-        flash(declined.length ? 'Below-zero value not saved' : 'Benchmarks saved');
-        benchEditing = declined.length > 0;
-      } else {
-        benchEditing = true;
-      }
+      if (justDeclined) return;
+      benchEditing = !benchEditing;
       render();
     });
     root.querySelectorAll('[data-bench-step]').forEach(btn => {
       btn.addEventListener('click', () => {
         const field = btn.dataset.benchField;
+        if (justDeclined === field) return;
         const amount = parseFloat(btn.dataset.stepAmount);
         const dir = btn.dataset.benchStep === '+' ? 1 : -1;
         const min = btn.dataset.min != null ? parseFloat(btn.dataset.min) : -Infinity;
-        const next = Math.max(min, (Number(benchDraft[field]) || 0) + dir * amount);
-        benchDraft[field] = next;
-        const inp = root.querySelector(`[data-bench-input="${field}"]`);
-        if (inp) inp.value = next;
+        const shown = Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0;
+        saveBench(field, Math.max(min, shown + dir * amount));
       });
     });
     root.querySelectorAll('[data-bench-input]').forEach(inp => {
       inp.addEventListener('change', () => {
-        const v = inp.value === '' ? null : parseFloat(inp.value);
-        benchDraft[inp.dataset.benchInput] = Number.isFinite(v) ? v : null;
+        const field = inp.dataset.benchInput;
+        if (inp.validity.badInput) {
+          inp.value = Storage.get().benchmarks[field] ?? '';
+          flash('Not saved: that is not a number.');
+        } else saveBench(field, inp.value === '' ? null : parseFloat(inp.value));
       });
     });
     // Anti-style pills (IB-015): single-select within each group, no re-render.
     const wireStylePills = (kind, field) => {
       root.querySelectorAll(`[data-${kind}-pill]`).forEach(pill => {
         pill.addEventListener('click', () => {
-          benchDraft[field] = pill.dataset[`${kind}Pill`];
+          Storage.setGlobalBenchmarks({ [field]: pill.dataset[`${kind}Pill`] });
           root.querySelectorAll(`[data-${kind}-pill]`).forEach(p => p.classList.remove('active'));
           pill.classList.add('active');
         });
@@ -597,46 +601,6 @@ export function renderProfile(root) {
         handleAction(btn.dataset.action, btn.dataset.pid);
       });
     });
-
-    const pfCard = document.getElementById('pf-card');
-    if (pfCard) {
-      pfCard.querySelectorAll('.color-swatch').forEach(swatch => {
-        swatch.addEventListener('click', () => {
-          pfCard.querySelectorAll('.color-swatch').forEach(s => {
-            s.classList.remove('swatch-sel');
-            s.style.border = '2px solid transparent';
-          });
-          swatch.classList.add('swatch-sel');
-          swatch.style.border = '3px solid #fff';
-        });
-      });
-      pfCard.querySelectorAll('input[name="pf-anchor"]').forEach(r => {
-        r.addEventListener('change', () => {
-          const mode = r.value;
-          pfCard.querySelectorAll('[data-anchor-pane]').forEach(p => {
-            p.style.display = p.dataset.anchorPane === mode ? '' : 'none';
-          });
-          refreshHints();
-        });
-      });
-      document.getElementById('pf-peakType')?.addEventListener('change', refreshHints);
-      const cwInput = document.getElementById('pf-cycleWeeks');
-      if (cwInput) {
-        cwInput.addEventListener('input', () => {
-          renderDatePicker('pf-startDate-picker', { mode: 'startDate', onPick() { refreshHints(); } });
-          renderDatePicker('pf-compDate-picker',  { mode: 'compDate',  onPick() { refreshHints(); } });
-          refreshHints();
-        });
-      }
-      renderDatePicker('pf-startDate-picker', { mode: 'startDate', onPick() { refreshHints(); } });
-      renderDatePicker('pf-compDate-picker',  { mode: 'compDate',  onPick() { refreshHints(); } });
-      refreshHints();
-      document.getElementById('pf-save')?.addEventListener('click', saveForm);
-      document.getElementById('pf-cancel')?.addEventListener('click', () => {
-        formState = { mode: null, editId: null };
-        render();
-      });
-    }
 
     // Settings
     document.getElementById('signInBtn2')?.addEventListener('click', async () => {
@@ -696,21 +660,45 @@ export function renderProfile(root) {
     });
   }
 
+  function wireForm() {
+    planForm.querySelectorAll('.color-swatch').forEach(swatch => {
+      swatch.addEventListener('click', () => {
+        planForm.querySelectorAll('.color-swatch').forEach(s => {
+          s.classList.remove('swatch-sel');
+          s.style.border = '2px solid transparent';
+        });
+        swatch.classList.add('swatch-sel');
+        swatch.style.border = '3px solid #fff';
+      });
+    });
+    planForm.querySelectorAll('input[name="pf-anchor"]').forEach(r => {
+      r.addEventListener('change', () => {
+        const mode = r.value;
+        planForm.querySelectorAll('[data-anchor-pane]').forEach(p => {
+          p.style.display = p.dataset.anchorPane === mode ? '' : 'none';
+        });
+        refreshHints();
+      });
+    });
+    const drawPickers = () => {
+      renderDatePicker('pf-startDate-picker', { mode: 'startDate', onPick: refreshHints });
+      renderDatePicker('pf-compDate-picker',  { mode: 'compDate',  onPick: refreshHints });
+      refreshHints();
+    };
+    document.getElementById('pf-peakType').addEventListener('change', refreshHints);
+    document.getElementById('pf-cycleWeeks').addEventListener('input', drawPickers);
+    drawPickers();
+    document.getElementById('pf-save').addEventListener('click', saveForm);
+    document.getElementById('pf-cancel').addEventListener('click', () => { planForm = null; render(); });
+  }
+
   function render() {
-    if (!benchEditing || !benchDraft) {
-      const bm = Storage.get().benchmarks;
-      benchDraft = { bodyweight: bm.bodyweight, maxHang20mm: bm.maxHang20mm, pullup1RM: bm.pullup1RM, dominantStyle: bm.dominantStyle, dominantAngle: bm.dominantAngle };
-      benchOpened = { ...benchDraft };
-    }
-    if (!Storage.getPlan(formState.editId)) formState = { mode: null, editId: null };
-    let html = headHtml() + benchmarksCardHtml() + limiterCardHtml() + plansCardHtml() + settingsCardHtml();
-    root.innerHTML = html;
-    if (formState.mode === 'edit' && formState.editId) {
-      const slot = document.getElementById('plan-edit-slot');
-      if (slot) slot.innerHTML = editFormHtml();
-    }
+    if (!Storage.getPlan(editId)) planForm = null;
+    root.innerHTML = headHtml() + benchmarksCardHtml() + limiterCardHtml() + plansCardHtml() + settingsCardHtml();
+    if (planForm) document.getElementById('plan-edit-slot').append(planForm);
     wire();
   }
 
   render();
+  return render; // for news: it leaves the benchmark editor open
 }

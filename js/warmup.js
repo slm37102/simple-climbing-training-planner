@@ -8,6 +8,7 @@ import { WARMUP_DRILLS } from './drills.js';
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, localIso } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
+import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
   '5 min easy cardio (jog / bike / row)',
@@ -111,10 +112,9 @@ export const Warmup = {
   // Benchmark age is anchored on the last retest-save history entry (ADR-0014's
   // history is the canonical freshness record) — NOT `benchmarks.updatedAt`,
   // which any Profile edit (even bodyweight-only) bumps and which would
-  // therefore silently suppress a due micro-retest. The `updatedAt` fallback
-  // (converted to a LOCAL date — it is a UTC timestamp) covers a manually
-  // entered benchmark that has never been through a retest save. Never
-  // benchmarked at all → treat as maximally stale.
+  // therefore silently suppress a due micro-retest. A max that was typed in and
+  // never tested has the date it was entered (converted to a LOCAL date — it is
+  // a UTC timestamp). No max at all → treat as maximally stale.
   //
   // A null / out-of-cycle `ctx` reads as "not due". That is deliberately one
   // step safer than the inline version this replaced, which indexed `ctx.slot`
@@ -126,7 +126,8 @@ export const Warmup = {
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
     const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();
-    const anchor = lastRetest || (benchmarks?.updatedAt ? localIso(new Date(benchmarks.updatedAt)) : null);
+    const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
+    const anchor = lastRetest || (entered ? localIso(new Date(entered)) : null);
     if (!anchor) return true;
     return daysBetween(anchor, dateISO) > MICRO_RETEST_STALE_DAYS;
   },

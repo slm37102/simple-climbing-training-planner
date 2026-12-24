@@ -16,8 +16,10 @@ async function until(what, why) {
 // one it was loaded through, and the one that is installed. `script` runs before the app does. `synced`
 // is the copy that the account "me" has on the server.
 async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
-  resetStorage();
-  withToday('2026-11-30', () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' }));
+  withToday('2026-11-30', () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' });
+  });
   Storage.setLocalOnly(localOnly);
   prepare?.();
   const setup = `<base href="${HOME}">
@@ -59,6 +61,18 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
     set(sel, value) { const el = it.$(sel); el.value = value; el.dispatchEvent(new it.win.Event('change', { bubbles: true })); },
     // As if typed. The browser reports a change only when the field is left.
     type(sel, value) { it.win.focus(); it.$(sel).focus(); assert(it.doc.execCommand('insertText', false, value), 'fixture: typing'); },
+    typeOver(sel, value) {
+      it.win.focus(); it.$(sel).select(); it.$(sel).focus();
+      assert(it.doc.execCommand(value ? 'insertText' : 'delete', false, value), 'fixture: typing');
+    },
+    // As on an iPhone. A tap on a button leaves the focus in the field there, as click() does here, and
+    // a field that is taken off the page sends no event any more.
+    asOnIphone() {
+      const { prototype } = it.win.Element, { get, set } = Object.getOwnPropertyDescriptor(prototype, 'innerHTML');
+      let removing = false;
+      Object.defineProperty(prototype, 'innerHTML', { get, set(html) { removing = true; set.call(this, html); removing = false; } });
+      for (const type of ['change', 'blur', 'focusout']) it.win.addEventListener(type, e => { if (removing) e.stopImmediatePropagation(); }, true);
+    },
     screen(on) { Object.defineProperty(it.doc, 'hidden', { value: !on, configurable: true }); it.doc.dispatchEvent(new it.win.Event('visibilitychange')); },
     storage: async () => (await it.win.eval(`import('${HOME}js/storage.js')`)).Storage, // the frame's own
     // Signs in as "me" and waits until all is synced. Resolves to the server.
@@ -81,6 +95,7 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
   };
   try { await fn(it); } finally { frame.remove(); resetStorage(); }
 }
+const maxes = () => ['maxHang20mm', 'pullup1RM', 'bodyweight'].map(field => JSON.parse(localStorage.getItem('climb-planner:state')).globalBenchmarks[field]);
 const stored = () => Object.fromEntries(Object.values(JSON.parse(localStorage.getItem('climb-planner:state')).plans)
   .flatMap(plan => Object.entries(plan.days).map(([iso, day]) => [iso, day.sessionNotes])));
 
@@ -190,18 +205,142 @@ test('[IB-114] on an iPhone, going to another page keeps what was being typed', 
       await it.drawn();
       await it.tab('cycle');
       await it.tab('today');
+      it.asOnIphone();
       it.type('#sessionNotes', 'good evening');
-      // A tap on a button leaves the focus in the field there, and a field that is taken off the page
-      // sends no event any more. So those events are held back here.
-      const view = it.$('#view'), { get, set } = Object.getOwnPropertyDescriptor(it.win.Element.prototype, 'innerHTML');
-      let removing = false;
-      Object.defineProperty(view, 'innerHTML', { get, set(html) { removing = true; set.call(view, html); removing = false; } });
-      for (const type of ['change', 'blur', 'focusout']) it.win.addEventListener(type, e => { if (removing) e.stopImmediatePropagation(); }, true);
       leave(it);
       await until(() => !it.$('#sessionNotes'), 'the other page');
       assertEq(stored(), { '2026-12-10': 'good evening' });
     });
   }
+});
+
+test('[IB-136] on an iPhone, the tap on a button counts what was typed just before it', async () => {
+  await openApp({ at: '2026-11-30T19:00' }, async it => {
+    await it.drawn();
+    it.asOnIphone();
+    // The first Monday tests both maxes. The hang is corrected at the last moment.
+    it.set('#ex-0-kg', '20');
+    it.set('#ex-1-kg', '30');
+    it.typeOver('#ex-0-kg', '22');
+    it.$('[data-retest-benchmark]').click();
+    assertEq(maxes().slice(0, 2), [22, 30], 'the results of a test day');
+    it.set('#ex-1-kg', '31');
+    it.typeOver('#ex-0-kg', '');
+    it.$('[data-retest-benchmark]').click();
+    assertEq(maxes().slice(0, 2), [22, 30], 'half a test is not saved');
+
+    await it.tab('profile');
+    it.$('#new-plan-btn').click();
+    const next = () => it.$('[data-ob="next"]').click();
+    next(); next();
+    it.typeOver('[data-max-input="bodyKg"]', '64');
+    next();
+    it.$('[data-ob="back"]').click();
+    assertEq(it.$('[data-max-input="bodyKg"]').value, '64', 'the wizard for a new plan');
+  });
+});
+
+test('[IB-136] a selection made with the mouse ends beside the field, and the cursor stays in it', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    it.type('#sessionNotes', 'wrong');
+    it.$('#sessionNotes').parentElement.click(); // pressed in the field, let go outside: the browser clicks what holds both
+    assertEq(it.doc.activeElement.id, 'sessionNotes');
+    it.$('#ex-0-rpe').focus();
+    it.$('#ex-0-rpe').dispatchEvent(new it.win.WheelEvent('wheel', { bubbles: true }));
+    assert(it.doc.activeElement.id !== 'ex-0-rpe', 'the wheel scrolls the page. In a number field that has the focus it would change the number');
+  });
+});
+
+const MAXES = { maxHang20mm: 20, pullup1RM: 30, bodyweight: 70 };
+
+test('[IB-135] a number typed in Profile is saved without "Done" too', async () => {
+  const leave = {
+    '"Done"': it => it.$('[data-bench-toggle]').click(),
+    'another page': it => it.$('[data-view="log"]').click(),
+    'the phone is locked': it => it.screen(false)
+  };
+  for (const [how, act] of Object.entries(leave)) {
+    await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+      await it.drawn();
+      await it.tab('profile');
+      it.asOnIphone();
+      it.$('[data-bench-toggle]').click();
+      it.typeOver('[data-bench-input="maxHang20mm"]', '23');
+      act(it);
+      assertEq(maxes(), [23, 30, 70], how);
+    });
+  }
+});
+
+test('[IB-135] a max below zero that was a mistake: the tap that ended the typing does not count on from it', async () => {
+  await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.asOnIphone();
+    it.$('[data-bench-toggle]').click();
+    it.win.confirm = () => false;
+    const max = '[data-bench-input="maxHang20mm"]', plus = field => it.$(`[data-bench-step="+"][data-bench-field="${field}"]`).click();
+    it.typeOver(max, '-5');
+    plus('maxHang20mm');
+    assertEq([maxes()[0], it.$(max).value], [20, '20'], 'it stays what it was');
+    it.typeOver(max, '-5');
+    plus('bodyweight');
+    assertEq(maxes(), [20, 30, 70.5], 'a tap on another number does');
+  });
+});
+
+test('[IB-135] a max below zero, and then the phone is locked: the question comes when somebody can see it', async () => {
+  await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.$('[data-bench-toggle]').click();
+    const asked = [];
+    it.win.confirm = () => { asked.push(it.doc.hidden); return !it.doc.hidden; }; // a hidden page gets a "no" from the browser
+    it.typeOver('[data-bench-input="maxHang20mm"]', '-5');
+    it.screen(false);
+    assertEq([asked, maxes()[0]], [[], 20]);
+    it.screen(true);
+    assertEq([asked, maxes()[0], it.$('[data-bench-input="maxHang20mm"]').value], [[false], -5, '-5']);
+    it.typeOver('[data-bench-input="maxHang20mm"]', '-7');
+    it.screen(false);
+    assertEq([asked.length, maxes()[0]], [1, -7], 'from one below zero to the next there is no question');
+  });
+});
+
+test('[IB-135] news shows in the open benchmark editor, and an update does not wait for it', async () => {
+  await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.$('[data-bench-toggle]').click();
+    Storage.init();
+    Storage.setGlobalBenchmarks({ maxHang20mm: 25 });
+    await until(() => it.$('[data-bench-input="maxHang20mm"]')?.value === '25', 'the new max');
+    it.$('[data-bench-step="+"][data-bench-field="maxHang20mm"]').click();
+    assertEq(maxes()[0], 26);
+    assertEq(await it.newVersion(), true);
+  });
+});
+
+test('[IB-135] the plan form keeps what was typed when another button in Profile redraws the page', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.asOnIphone();
+    const edited = Storage.activeId(), edit = `[data-action="edit"][data-pid="${edited}"]`;
+    it.$(edit).click();
+    it.typeOver('#pf-name', 'Winter');
+    it.$('#pf-startDate-picker [data-date="2026-11-23"]').click();
+    for (const button of ['[data-bench-toggle]', '[data-action="duplicate"]', '#toggleLocal', '#toggleLocal']) it.$(button).click();
+    assertEq([it.$('#pf-name').value, it.$('.dp-selected').dataset.date], ['Winter', '2026-11-23']);
+    it.$('#pf-save').click();
+    const { plans } = JSON.parse(localStorage.getItem('climb-planner:state')), plan = plans[edited];
+    assertEq([plan.name, plan.settings.startDate, it.$('#pf-card')], ['Winter', '2026-11-23', null]);
+    it.$(edit).click();
+    it.typeOver('#pf-name', 'Spring');
+    it.$(edit).click();
+    assertEq(it.$('#pf-name').value, 'Winter', '"Edit" itself starts over');
+  });
 });
 
 test('[IB-114] every page follows an update; only the worker of a first visit is no update', async () => {
@@ -229,7 +368,6 @@ test('[IB-114] an update and news wait until an open form is closed, because wha
     const click = sel => () => it.$(sel).click();
     const forms = { // where it is, what opens it, what closes it
       'the plan form': ['profile', click('[data-action="edit"]'), click('#pf-cancel')],
-      'the benchmark editor': ['profile', click('[data-bench-toggle]'), click('[data-bench-toggle]')],
       'the new-plan wizard': ['profile', click('#new-plan-btn'), click('[data-ob="cancel"]')],
       'a pasted backup': ['profile', () => { it.$('#importBtn').click(); it.type('#ioArea', '{'); }, () => it.tab('today')],
       'the finger-tweak screen': ['today', click('[data-tweak-start]'), click('[data-tweak-screen] [data-close]')]
@@ -331,12 +469,12 @@ test('[IB-116] Profile says who is signed in as soon as that is known, but not o
     await it.tab('profile');
     assert(it.$('#signInBtn2') && /signed-out/.test(it.$('.p-sub').textContent), 'fixture');
     const { server } = await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`);
-    it.$('[data-bench-toggle]').click();
+    it.$('[data-action="edit"]').click();
     server.signIn('me');
     await until(() => /^synced/.test(it.$('#syncStatus').textContent), 'synced');
-    assert(it.$('[data-bench-input]') && it.$('#signInBtn2'), 'the editor stays open');
+    assert(it.$('#pf-card') && it.$('#signInBtn2'), 'the form stays open');
     assertEq(it.$('.p-sub').textContent, it.$('#syncStatus').textContent, 'the two lines about the sync');
-    it.$('[data-bench-toggle]').click();
+    it.$('#pf-cancel').click();
     assert(it.$('#signOutBtn'), 'signed in');
     server.signIn(null);
     await until(() => it.$('#signInBtn2'), 'signed out, in another tab for example');
@@ -376,6 +514,70 @@ test('[IB-109] open in two tabs, the app keeps what both have saved and shows it
   });
 });
 
+test('[IB-134] a new day and an update leave the form for a new cycle open, with the date typed there', async () => {
+  await openApp({ at: '2027-02-25T19:00' }, async it => {
+    await it.drawn();
+    const form = () => [it.$('[data-cycle-form]').hidden, it.$('#newCycleStartDate').value];
+    it.$('[data-cycle-open]').click();
+    assertEq(form(), [false, '2027-03-01']);
+    it.leaveUntil('2027-03-02T08:00');
+    assertEq(form(), [true, '2027-03-08'], 'a form that nobody touched starts over, with a new proposal');
+    it.$('[data-cycle-open]').click();
+    it.set('#newCycleStartDate', '2027-03-15');
+    it.$('#newCycleStartDate').blur();
+    it.leaveUntil('2027-03-03T08:00');
+    assertEq(form(), [false, '2027-03-15'], 'the next morning');
+    const { setTimeout } = it.win, { doc } = it;
+    it.win.setTimeout = (fn, ms, ...args) => setTimeout.call(it.win, fn, ms / 20, ...args);
+    assertEq(await it.newVersion(), false, 'the update waits');
+    assertEq(form(), [false, '2027-03-15']);
+    it.$('[data-cycle-start]').click();
+    await until(() => it.doc !== doc, 'the reload once the new cycle is there');
+    assertEq(Object.values(JSON.parse(localStorage.getItem('climb-planner:state')).plans)[0].settings.startDate, '2027-03-15');
+  });
+});
+
+test('[IB-134] a new cycle starts in the plan on the page, also when another device has put a different one in use', async () => {
+  // Both plans are over, or the second one is in week 2. The first one is in use when the form is opened.
+  const over = '2026-11-30', running = '2027-02-15', state = () => JSON.parse(localStorage.getItem('climb-planner:state'));
+  const changeOver = (start, deleteFirst = false) => {
+    Storage.init();
+    const first = Storage.activeId(), second = Storage.addPlan({ name: 'Second' });
+    Storage.setPlanSettings(second, { startDate: start, anchorMode: 'startDate' });
+    Storage.setActivePlan(second);
+    if (deleteFirst) Storage.deletePlan(first);
+    return [first, second];
+  };
+  const fill = it => { it.$('[data-cycle-open]').click(); it.set('#newCycleStartDate', '2027-03-08'); it.win.focus(); it.$('#newCycleStartDate').focus(); };
+  await openApp({ at: '2027-02-25T19:00' }, async it => {
+    await it.drawn();
+    fill(it);
+    const [first, second] = changeOver(running);
+    await sleep(100);
+    it.$('[data-cycle-start]').click();
+    const { plans, activePlanId } = state();
+    assertEq([plans[first].settings.startDate, plans[second].settings.startDate, activePlanId], ['2027-03-08', running, first], 'and that plan is in use again');
+    await until(() => /Week 1/.test(it.text()), 'its first week');
+  });
+  await openApp({ at: '2027-02-25T19:00' }, async it => {
+    await it.drawn();
+    fill(it);
+    const [, second] = changeOver(over, true);
+    await sleep(100);
+    it.$('[data-cycle-start]').click();
+    assert(/plan was deleted/.test(it.$('.toast')?.textContent), 'it says why nothing was saved');
+    assertEq(state().plans[second].settings.startDate, over);
+  });
+  await openApp({ at: '2027-02-25T19:00' }, async it => {
+    await it.drawn();
+    fill(it);
+    it.$('#newCycleStartDate').blur();
+    const [, second] = changeOver(over);
+    await until(() => it.$('.plan-tab.active')?.dataset.planId === second, 'the page of the other plan');
+    assertEq(it.$('[data-cycle-form]').hidden, true, 'the open form belongs to the first one');
+  });
+});
+
 test('[IB-109] the same day in two tabs: the results of both stay, and what is being typed too', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
@@ -391,6 +593,55 @@ test('[IB-109] the same day in two tabs: the results of both stay, and what is b
     await until(() => it.$('[data-ex-notes="0"]').value === 'from the other tab', 'the news, a moment later');
     const day = Object.values(JSON.parse(localStorage.getItem('climb-planner:state')).plans)[0].days['2026-12-10'];
     assertEq([day.exercises[0].actual.rpe, day.exercises[0].notes, day.exercises[1].actual.rpe, day.sessionNotes], [8, 'from the other tab', 7, 'typing']);
+  });
+});
+
+test('[IB-134] the plan in use changes while something is typed: it stays in the plan it was typed in', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    it.set('#ex-0-rpe', '8');
+    it.type('#sessionNotes', 'typing');
+    Storage.init();
+    const first = Storage.activeId(), second = Storage.addPlan({ name: 'Second' });
+    Storage.setPlanSettings(second, { startDate: '2026-11-30', anchorMode: 'startDate' });
+    Storage.setActivePlan(second);
+    await sleep(100);
+    assertEq(it.doc.activeElement.id, 'sessionNotes', 'the page waits until the field is left');
+    it.$('#sessionNotes').blur();
+    await until(() => it.$('.plan-tab.active')?.dataset.planId === second, 'the page of the other plan');
+    const { plans } = JSON.parse(localStorage.getItem('climb-planner:state')), day = plans[first].days['2026-12-10'];
+    assertEq([day.sessionNotes, day.exercises[0].actual.rpe, Object.keys(plans[second].days)], ['typing', 8, []]);
+  });
+});
+
+test('[IB-134] the plan on the page is deleted while something is typed: the app says so, and it does not go into another plan', async () => {
+  const deletePlan = () => {
+    Storage.init();
+    const first = Storage.activeId(), second = Storage.addPlan({ name: 'Second' });
+    Storage.setActivePlan(second);
+    Storage.deletePlan(first);
+    return sleep(100);
+  };
+  const check = async it => {
+    assert(/deleted/.test(it.$('.toast')?.textContent), 'it says why nothing was saved');
+    await until(() => /Set up your cycle/.test(it.text()), 'the page of the other plan');
+    assertEq(stored(), {});
+  };
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    it.type('#sessionNotes', 'typing');
+    await deletePlan();
+    it.$('#sessionNotes').blur();
+    await check(it);
+  });
+  // The same for a tap that changes the plan itself.
+  await openApp({ at: '2026-12-31T19:00', prepare: () => Storage.setDay('2026-12-07', { status: 'completed' }) }, async it => {
+    await it.drawn();
+    it.win.focus();
+    it.$('#sessionNotes').focus();
+    await deletePlan();
+    it.$('[data-gap-extend]').click();
+    await check(it);
   });
 });
 

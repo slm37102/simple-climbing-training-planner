@@ -37,6 +37,18 @@ export function setSelectedDate(iso) {
   sessionStorage.setItem(SELECTED_DATE_KEY, `${iso} ${todayIso()}`);
 }
 
+// The plan on the page. While something is typed here another device can put a different one in use,
+// and the entry belongs to the plan it was made in.
+let planId = null;
+const getDay = date => Storage.getDay(planId, date);
+const inPlan = write => (...entry) => {
+  const isThere = !!Storage.getPlan(planId);
+  if (isThere) Storage[write](planId, ...entry);
+  else flash('Not saved: this plan was deleted in the meantime.', 4000);
+  return isThere;
+};
+const setDay = inPlan('setDay'), setPlanSettings = inPlan('setPlanSettings');
+
 function asActualObj(a) {
   if (!a) return {};
   if (typeof a === 'string') {
@@ -53,7 +65,7 @@ function n(v) { return v == null || v === '' ? '' : v; }
 // pull-up after the goal (ADR-0012). What it tests varies: a finger-tweak return switches
 // the hang off (ADR-0017), and a cycle can open with the pull-up alone (ADR-0025).
 function testResults(session, date) {
-  const logged = storedOn(session, Storage.getDay(date));
+  const logged = storedOn(session, getDay(date));
   const kg = { maxHang20mm: null, pullup1RM: null }, missing = [];
   session.exercises.forEach((ex, i) => {
     const lift = ex.kind === 'test' ? liftOf(ex) : null;
@@ -88,7 +100,7 @@ function retestBenchmarkSection(session, date) {
 // show; it's an out-of-cycle measurement). Reuses renderExercise and the
 // existing retest-benchmark save flow.
 function postGoalRetestCardHtml(session, date) {
-  const dayLog = Storage.getDay(date) || {};
+  const dayLog = getDay(date) || {};
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
     <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
@@ -145,7 +157,7 @@ function cycleCompleteHtml(plan) {
   const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
   const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
 
-  return `<div class="card" data-cycle-complete style="text-align:center;padding:24px 16px">
+  return `<div class="card" data-cycle-complete="${planId}" style="text-align:center;padding:24px 16px">
     <div style="font-size:2rem;margin-bottom:8px">🎉</div>
     <h2 style="margin:0 0 4px">Cycle Complete!</h2>
     <p class="muted" style="margin:0 0 8px">${weeks} weeks done. Here's how you got on:</p>
@@ -320,19 +332,19 @@ function wireReadinessSwapBanner(root, date) {
     // iOS leaves focus in a field when a button is tapped. End that edit first: it can be
     // the day's first result, and then the session stays.
     if (root.contains(document.activeElement)) document.activeElement.blur();
-    const day = Storage.getDay(date) || {};
+    const day = getDay(date) || {};
     if (wasTrained(day)) flash('Already logged, so this session stays as it is.');
-    else Storage.setDay(date, { acceptedReadinessSwap: true });
+    else setDay(date, { acceptedReadinessSwap: true });
     renderToday(root);
   });
   root.querySelector('[data-readiness-swap-decline]')?.addEventListener('click', () => {
-    Storage.setDay(date, { declinedReadinessSwap: true, acceptedReadinessSwap: false });
+    setDay(date, { declinedReadinessSwap: true, acceptedReadinessSwap: false });
     renderToday(root);
   });
 }
 
 function dismissSignalForDay(date, key, sig) {
-  Storage.setDay(date, Monitoring.dismissPatch(Storage.getDay(date), key, sig));
+  setDay(date, Monitoring.dismissPatch(getDay(date), key, sig));
 }
 
 function wireSignalsBanner(root, activePlan, date, signals) {
@@ -348,7 +360,7 @@ function wireSignalsBanner(root, activePlan, date, signals) {
       // Monitoring owns what an accept DOES (the actionKey adapter) — the
       // view only persists the returned patch.
       const patch = Monitoring.acceptSettingsPatch(signals?.[key], activePlan.settings, date);
-      if (patch) Storage.setPlanSettings(activePlan.id, patch);
+      if (patch) setPlanSettings(patch);
       dismissSignalForDay(date, key, signals?.[key]);
       renderToday(root);
     });
@@ -365,13 +377,13 @@ function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
   root.querySelectorAll('[data-gap-extend]').forEach(btn => {
     btn.addEventListener('click', () => {
-      Storage.setPlanSettings(activePlan.id, Replan.extendPatch(activePlan, gap, todayIso()));
+      setPlanSettings(Replan.extendPatch(activePlan, gap, todayIso()));
       renderToday(root);
     });
   });
   root.querySelectorAll('[data-gap-ack]').forEach(btn => {
     btn.addEventListener('click', () => {
-      Storage.setPlanSettings(activePlan.id, { gapAcknowledgedThrough: todayIso() });
+      setPlanSettings({ gapAcknowledgedThrough: todayIso() });
       renderToday(root);
     });
   });
@@ -447,7 +459,7 @@ function belayerBoxHtml(date, belayer) {
 function syncBelayerBox(root, date) {
   const box = root.querySelector('[data-belayer-box]');
   if (!box) return;
-  const day = Storage.getDay(date) || {};
+  const day = getDay(date) || {};
   const locked = wasTrainedPastHangs(day);
   box.querySelectorAll('.pill').forEach(p => { p.disabled = locked; });
   box.querySelector('#belayer-hint').textContent =
@@ -545,9 +557,9 @@ const TOP_BANNERS = [
       const movedToNewDay = newDayGuard(root, env.date);
       wirePainRow(root.querySelector('[data-tweak-card]'), (patch, control) => {
         if (movedToNewDay()) return;
-        const day = Storage.getDay(env.date) || {};
+        const day = getDay(env.date) || {};
         const readiness = { ...day.readiness, pain: { ...day.readiness?.pain, ...patch } };
-        Storage.setDay(env.date, { readiness }, { ...env.painOnly, ...day });
+        setDay(env.date, { readiness }, { ...env.painOnly, ...day });
         afterPainCheckIn(root, env, control);
       });
     }
@@ -574,7 +586,7 @@ function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
     exerciseIndex: i,
     sessionId: session.sessionId,
     dateISO: date,
-    days: Storage.listDays(),
+    days: Storage.listDays(planId),
     readinessMultiplier: multiplier,
     holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
   });
@@ -584,7 +596,7 @@ function suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }) {
 // signals, read fresh because the region also redraws by itself.
 function bannerEnv(page) {
   const { activePlan, date, ctx, session } = page;
-  const dayLog = Storage.getDay(date) || {};
+  const dayLog = getDay(date) || {};
   // ADR-0014: monitoring signals — same real-current-date restriction as the
   // gap banner; dismissed-today signals stay hidden until they re-fire.
   const signals = session && date === todayIso()
@@ -633,7 +645,7 @@ const readinessLineHtml = ({ avg, label, multiplier }) =>
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
 // how the day is marked (partial is what a first save fills in).
 function buildPage(activePlan, date) {
-  const dayLog = Storage.getDay(date) || {}, { benchmarks } = Storage.get();
+  const dayLog = getDay(date) || {}, { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
   const readiness = Loads.computeReadinessMultiplier(readinessForMultiplier(dayLog.readiness));
   // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
@@ -661,6 +673,7 @@ export function renderToday(root) {
   // where it was. End the edit first, or this redraw drops what was being typed.
   if (root.contains(document.activeElement)) document.activeElement.blur();
   const activePlan = Storage.getActivePlan();
+  planId = activePlan.id;
   const date = getSelectedDate();
   const realToday = todayIso();
   const start = Program.effectiveStart(activePlan.settings);
@@ -700,7 +713,7 @@ export function renderToday(root) {
       <button class="primary" onclick="location.hash='#profile'">Go to Profile</button></div>`;
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
-    wireCycleComplete(root, activePlan);
+    wireCycleComplete(root);
     wirePlanSwitcher(root, root);
     return;
   }
@@ -720,7 +733,7 @@ export function renderToday(root) {
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, date);
       wireDateNav(root, date);
       wireTopBanners(root, env);
-      wireCycleComplete(root, activePlan);
+      wireCycleComplete(root);
       wirePlanSwitcher(root, root);
       wire(root, date, session, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0, env);
       wireTweakStart(root, () => renderToday(root));
@@ -730,7 +743,7 @@ export function renderToday(root) {
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml;
       wireDateNav(root, date);
       wireTopBanners(root, noSessionEnv);
-      wireCycleComplete(root, activePlan);
+      wireCycleComplete(root);
       wirePlanSwitcher(root, root);
       return;
     }
@@ -743,12 +756,12 @@ export function renderToday(root) {
       <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
-    wireCycleComplete(root, activePlan);
+    wireCycleComplete(root);
     wirePlanSwitcher(root, root);
     return;
   }
 
-  const dayLog = Storage.getDay(date) || {};
+  const dayLog = getDay(date) || {};
   const readiness = dayLog.readiness || null;
   const { readiness: checkIn, readinessGateLabel, content } = buildPage(activePlan, date);
   const { session, routine: { warmup, warmupKeys, cooldown, skillDrills } } = content;
@@ -774,12 +787,12 @@ export function renderToday(root) {
     root.innerHTML = body;
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => {
-        const recovery = { ...Storage.getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked };
-        Storage.setDay(date, { recovery }, { sessionId: 'rest', status: 'rest' });
+        const recovery = { ...getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked };
+        setDay(date, { recovery }, { sessionId: 'rest', status: 'rest' });
       });
     });
     wireDateNav(root, date);
-    wireCycleComplete(root, activePlan);
+    wireCycleComplete(root);
     wireTopBanners(root, env);
     wireTweakStart(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
@@ -871,7 +884,7 @@ export function renderToday(root) {
 
   root.innerHTML = body;
   wireDateNav(root, date);
-  wireCycleComplete(root, activePlan);
+  wireCycleComplete(root);
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
   wire(root, date, session, ctx, checkIn.multiplier, env);
@@ -902,7 +915,7 @@ function wirePlanSwitcher(root, container) {
   });
 }
 
-function wireCycleComplete(root, activePlan) {
+function wireCycleComplete(root) {
   const openBtn = root.querySelector('button[data-cycle-open]');
   const form = root.querySelector('[data-cycle-form]');
   if (!openBtn || !form) return;
@@ -956,10 +969,11 @@ function wireCycleComplete(root, activePlan) {
       return;
     }
 
-    const patch = { anchorMode, startDate, compDate, ...Program.NEW_START };
-    Storage.setSettings(patch);
-    const nextStart = Program.effectiveStart({ ...activePlan.settings, ...patch });
-    if (nextStart) setSelectedDate(nextStart);
+    // It starts in the plan on the page, which another device may have put out of use.
+    if (setPlanSettings({ anchorMode, startDate, compDate, ...Program.NEW_START })) {
+      Storage.setActivePlan(planId);
+      setSelectedDate(Program.effectiveStart(Storage.getPlan(planId).settings));
+    }
     renderToday(root);
   });
 }
@@ -1312,7 +1326,7 @@ function otherSessionHtml(session, day) {
 // page: what the banners and refresh() go by. The retest after a goal has none.
 function wire(root, date, session, ctx, readinessMult, page) {
   function getOrInitDay() {
-    const cur = Storage.getDay(date) || {}, logged = cur.exercises || [], stored = storedOn(session, cur);
+    const cur = getDay(date) || {}, logged = cur.exercises || [], stored = storedOn(session, cur);
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
@@ -1354,7 +1368,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
 
   function persist(patch) {
     const d = getOrInitDay();
-    Storage.setDay(date, patch, d);
+    setDay(date, patch, d);
     syncBelayerBox(root, date);
   }
 
@@ -1368,12 +1382,12 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // iOS leaves focus in a field when a button is tapped. End that edit first: it was
       // made on the session on screen, and it may be the entry that locks the answer.
       if (root.contains(document.activeElement)) document.activeElement.blur();
-      const day = Storage.getDay(date) || {};
+      const day = getDay(date) || {};
       if (!wasTrainedPastHangs(day)) {
         const answer = btn.dataset.belayer === 'yes';
         // An earlier save (a check-in, a hang) stored the name of the session being left.
         // Keep the logged hangs and clear the rest; the next save stores what is now on screen.
-        Storage.setDay(date, { belayer: day.belayer === answer ? null : answer },
+        setDay(date, { belayer: day.belayer === answer ? null : answer },
           day.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) });
       }
       renderToday(root);
@@ -1508,7 +1522,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuseEffort(i, inp) {
     flash(`RPE goes from 1 to 10, so ${inp.value} was not saved.`, 3000);
-    const stored = asActualObj(storedOn(session, Storage.getDay(date))[i]?.actual).rpe;
+    const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual).rpe;
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
@@ -1638,8 +1652,8 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // stacks, and one tap saved the retest once per render (IB-084). The box is
   // rebuilt each render; refreshRetestBenchmarkBox only swaps its contents.
   root.querySelector('#retestBenchmarkBox')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-retest-benchmark]');
-    if (!btn) return;
+    // The tap may also have ended the typing that took the button away.
+    if (!e.target.closest('[data-retest-benchmark]')?.isConnected) return;
     const { kg: values } = testResults(session, date);
     const { benchmarks } = Storage.get();
     // ADR-0021 §4. Declining either one saves neither: a retest is a single

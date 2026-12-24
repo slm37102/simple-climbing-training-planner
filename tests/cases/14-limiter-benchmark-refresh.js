@@ -254,6 +254,20 @@ test('[ADR-0012] REGRESSION: micro-retest appears on the first Build Monday when
   } finally { root.remove(); }
 });
 
+test('[IB-135] a max that was typed in and never tested has the date it was entered, not that of any change in Profile', () => {
+  resetStorage();
+  const monday = '2026-06-15', ctx = Program.resolveForSettings({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, monday);
+  const due = () => Warmup.isMicroRetestDue({ ctx, benchmarks: Storage.get().benchmarks, dateISO: monday });
+  withToday('2026-05-04', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
+  assert(due(), 'fixture: six weeks old');
+  withToday('2026-06-14', () => { Storage.setGlobalBenchmarks({ bodyweight: 71 }); Storage.setGlobalBenchmarks({ dominantStyle: 'pinch' }); });
+  assert(due(), 'yesterday it was the bodyweight');
+  withToday('2026-06-14', () => Storage.setGlobalBenchmarks({ maxHang20mm: 21 }));
+  assert(!due(), 'now it was the max');
+  withToday('2026-06-14', () => Storage.setGlobalBenchmarks({ maxHang20mm: null }));
+  assert(due(), 'emptied, there is none');
+});
+
 test('[IB-002] an 8-week trip tests an out-of-date max in week 3, now that its retest waits until week 5', () => {
   const ctx = Program.resolveForSettings({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 8, peakType: 'trip' }, '2026-05-18');
   assertEq([ctx.weekIdx, ctx.phase], [3, 'build'], 'fixture');
@@ -314,16 +328,16 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: '2026-04-01' }] }, dateISO: buildMon }),
     'a 75-day-old retest is stale');
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: {}, dateISO: buildMon }),
-    'no history and no updatedAt → never benchmarked → maximally stale');
+    'no history and no max → never benchmarked → maximally stale');
 
   // The anchor precedence ADR-0014 fixes: retest history wins over updatedAt,
-  // which any Profile edit bumps. updatedAt is a fallback, not a competitor.
+  // which any Profile edit bumps. The day a max was typed in is a fallback, not a competitor.
   assert(Warmup.isMicroRetestDue({
     ctx, dateISO: buildMon,
     benchmarks: { history: [{ date: '2026-04-01' }], updatedAt: '2026-06-14T00:00:00.000Z' }
   }), 'a freshly bumped updatedAt must NOT suppress a due micro-retest — history is the freshness record');
-  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { updatedAt: '2026-06-08T00:00:00.000Z' }, dateISO: buildMon }),
-    'with no retest history, a fresh updatedAt is the fallback anchor');
+  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { maxHang20mm: 20, updatedAt: '2026-06-08T00:00:00.000Z' }, dateISO: buildMon }),
+    'with no retest history, the day the max was typed in is the fallback anchor');
 
   // Exactly the boundary: MICRO_RETEST_STALE_DAYS is a `>` comparison, so the
   // 28th day is still fresh and the 29th is stale.
@@ -477,6 +491,25 @@ test('[IB-084] Profile: declining keeps the old benchmark, saves the rest of the
     assertEq(c.asked.length, 1, 'pressing Done again has nothing left to ask');
     assertEq(Storage.get().benchmarks.maxHang20mm, 10);
   } finally { c.restore(); p.root.remove(); }
+});
+
+test('[IB-135] Profile: text that is no number leaves the benchmark as it is, an emptied field clears it', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 });
+  try {
+    p.toggle();
+    const leave = (field, value, badInput) => {
+      const inp = p.root.querySelector(`[data-bench-input="${field}"]`);
+      inp.value = value;
+      Object.defineProperty(inp, 'validity', { value: { badInput } });
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return inp.value;
+    };
+    const toasts = () => [...document.querySelectorAll('.toast')].map(el => el.textContent), before = toasts().length;
+    assertEq([leave('maxHang20mm', '', true), leave('pullup1RM', '', false)], ['10', '']);
+    assertEq(toasts().slice(before), ['Not saved: that is not a number.']);
+    const { maxHang20mm, pullup1RM } = Storage.get().benchmarks;
+    assertEq([maxHang20mm, pullup1RM], [10, null]);
+  } finally { p.root.remove(); }
 });
 
 test('[IB-084] Profile: a first-ever negative value asks too, pull-ups get their own wording, and each benchmark is answered separately', () => {
