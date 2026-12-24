@@ -82,3 +82,13 @@ What holds the risk down: 1–2 seconds left on every hang, 72 hours between the
 - A retest week now holds a weighted exercise. The "hold in a retest week" that the second [ADR-0009](0009-intra-phase-progression.md) addendum called unreachable is now used, and tested end to end.
 - The lever ADR-0005 kept in reserve is spent. If the retests still stall, two hard days is the limit, so the next thing to change is the protocol.
 - To take the second day out of a phase, delete that phase from `THURSDAY_HANGS` in `js/program.js`. The density guard follows by itself.
+
+## Addendum (2026-12-24) — The hang build-up shows kilos, and ends closer to the first hard hang (IB-012)
+
+Before the hard hangs the warm-up has three steps of 5-second hangs, at "40%, 60% and 80% load". It didn't say of what. They are shares of the max, so of bodyweight and added kilos together, like every load range ([ADR-0013](0013-total-load-intensity-convention.md)). For 70 kg with a max of +20 kg, 80% is +2 kg. The first hard hang was then 9 kg heavier in Build, 13 in Peak and 18 on a test.
+
+- **Each line gives the added kilos beside its share of the max**, rounded down to 0.5 kg. Without a bodyweight or a max hang only the share is left, "bodyweight included" as before (IB-160).
+- **One more 5-second hang comes halfway** if the first hard hang is more than 5 kg heavier than the last line: 6.5 kg before 11, 8.5 before 15, 11 before a test at 20. In Base the jump is smaller, so nothing is added. The first hard hang is the suggested load of the day's first weighted hang. Before a max-hang test, the short one in the warm-up included, it is the saved max. A test that is off doesn't count.
+- **Nothing in the build-up is heavier than that hang.** An assisted load on a Lighter day, or a load that came down after hangs that were too hard, can be under 80% of the max. The line that gets there goes no further, and is the last one: "2 hangs @ 17.5 kg added" on a Lighter day where 80% is 18. During a finger-tweak return this keeps the build-up under the ceiling too, because the hang itself is.
+
+The steps, the 5 kg and "halfway" are this app's convention, unvalidated. The evidence is weak and was read as search summaries only: a [US trainers' body](https://www.acefitness.org/fitness-certifications/ace-answers/exam-preparation-blog/2894/understanding-1-rm-and-predicted-1-rm-assessments/) puts 85–90% last before a max attempt, a 90% set brought [14 lifters](https://peerj.com/articles/17347) no gain, and a [climbing review](https://pmc.ncbi.nlm.nih.gov/articles/PMC10756908/) found no link between warm-ups and overuse injuries. It costs one hang of 5 seconds on every hard hang day of Build, Peak and Taper. A hang day from before this shows the new line without a tick.

@@ -7,7 +7,7 @@ import { WARMUP_DRILLS } from './drills.js';
 // reaching back here and closing a cycle.
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, dayOf, today } from './dates.js';
-import { armedOn, checkedOn, checkIn } from './tweak-return.js';
+import { armedOn, ceilingKg, checkedOn, checkIn } from './tweak-return.js';
 import { liftOf, lastTested } from './max-tests.js';
 import { isSoreOn } from './monitoring.js';
 import { Loads } from './loads.js';
@@ -20,13 +20,16 @@ const TWO_STAGE_WARMUP = [
   'Shoulder band routine: external rotations, Y-T-W (10–12 reps each)'
 ];
 
-// Shares of the max with bodyweight in it, like every load range (ADR-0013). With pain, after a break,
-// on a Lighter day or in a finger-tweak return, the day's own load can be under 80% (IB-192).
-const hangboardProgression = hasLoad => [
-  '3 progressive hangs on jug @ 40% of your max, bodyweight included · 5s',
-  '3 progressive hangs @ 60% of your max, bodyweight included · 5s',
-  `2 hangs @ 80% of your max, bodyweight included${hasLoad ? ', but never above today\'s load' : ''} · 5s`
+// The build-up to the first hard hang, in shares of the max: bodyweight and added kilos
+// together, like every load range (ADR-0013).
+const HANG_BUILD_UP = [
+  { what: '3 progressive hangs on jug', pct: 0.40 },
+  { what: '3 progressive hangs', pct: 0.60 },
+  { what: '2 hangs', pct: 0.80 }
 ];
+// A bigger jump than this to the first hard hang gets one more hang, halfway (ADR-0026).
+// App convention, unvalidated.
+const MAX_JUMP_KG = 5;
 
 const CLIMBING_PROGRESSION = [
   '4–6 easy boulders / routes V0–V3 (or 5.7–5.9), climbed neatly',
@@ -50,6 +53,35 @@ const CLIMBING_AFTER_HANGS = [
 // the light no-hangs, so days ticked back then still read right. A new line gets a name.
 const numbered = (lines, first) => lines.map((text, i) => ({ key: first + i, text }));
 
+const kgText = kg => (kg === 0 ? 'bodyweight' : kg < 0 ? `${-kg} kg off` : `${kg} kg added`);
+
+// first: the day's first hard hang in added kilos, or null. Nothing here may be heavier. On a
+// Lighter day, after a break or with an assisted load 80% of the max can be, so the line that
+// gets there goes no further, and is the last one.
+function hangBuildUp(benchmarks, first, keyOf) {
+  const steps = [];
+  for (const [i, { what, pct }] of HANG_BUILD_UP.entries()) {
+    const share = ceilingKg(benchmarks, pct), isThere = share != null && first != null && share >= first;
+    const kg = isThere ? first : share, shareText = `${pct * 100}% of your max${kg == null ? ', bodyweight included' : ` (${kgText(kg)})`}`;
+    steps.push({ key: keyOf(i), kg, text: `${what} @ ${kg === share ? shareText : kgText(kg)} · 5s` });
+    if (isThere) break;
+  }
+  const last = steps.at(-1)?.kg;
+  if (first != null && last != null && first - last > MAX_JUMP_KG) {
+    const kg = Math.floor(first + last) / 2; // down to the app's 0.5 kg step
+    steps.push({ key: 'halfway', text: `1 hang @ ${kgText(kg)}, halfway to the first hard one · 5s` });
+  }
+  return steps;
+}
+
+// A max test goes to the saved max, and so does the short one at the end of the warm-up. One
+// that is off is no test any more.
+function firstHardHang(session, { microRetest, benchmarks, loads }) {
+  const toTheMax = microRetest || session.exercises?.some(ex => ex.kind === 'test' && liftOf(ex) === 'maxHang20mm');
+  return (toTheMax ? benchmarks?.maxHang20mm
+    : loads?.find((load, i) => load?.suggestedKg != null && session.exercises[i].kind === 'hangboard')?.suggestedKg) ?? null;
+}
+
 const COOLDOWN_GENERIC = [
   'Easy traverse 5–10 min OR walk 5 min',
   'Forearm flexor + extensor stretches (30s × 2 each)',
@@ -67,9 +99,11 @@ const MICRO_RETEST_STALE_DAYS = 28;
 export const Warmup = {
   // opts.microRetest (ADR-0012, optional): true when this session is the
   // first Build Monday AND the stored benchmark is stale — appends a
-  // 15-minute max-hang-only micro-retest step to the warm-up. opts.hasNoMax: there is none.
+  // 15-minute max-hang-only micro-retest step to the warm-up.
+  // opts.benchmarks and opts.loads (the suggested load of each exercise): the hang build-up
+  // shows kilos and ends near the first hard hang (ADR-0026).
   // warmupKeys[i] is the key warmup[i] is ticked under.
-  forSession(session, opts = null) {
+  forSession(session, opts = {}) {
     if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
     const isGoalDay   = id === 'goal-day';
@@ -79,16 +113,16 @@ export const Warmup = {
     // With an open red flag any hangs on the page are done already (ADR-0017).
     const hasHangs = !session.flagged && !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
     const isHangboard = hasHangs && !isClimbing, hangsFirst = hasHangs && isClimbing;
-    const buildUp = hangboardProgression(session.exercises?.some(ex => ex.kind === 'hangboard' && ex.loadPctRange));
 
     const steps = numbered(TWO_STAGE_WARMUP, 0);
     if (!session.flagged) steps.push({ key: 'light', text: LIGHT_NO_HANGS });
-    if (isHangboard) steps.push(...numbered(buildUp, 4));
-    if (hangsFirst)  steps.push(...buildUp.map((text, i) => ({ key: `hang-${i}`, text })));
+    if (isHangboard || hangsFirst) {
+      steps.push(...hangBuildUp(opts.benchmarks, firstHardHang(session, opts), i => (isHangboard ? 4 + i : `hang-${i}`)));
+    }
     if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
-    if (opts?.microRetest && isHangboard) { // not when the session was swapped for a light day
+    if (opts.microRetest && isHangboard) { // not when the session was swapped for a light day
       steps.push({ key: 7, text: '15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5) — '
-        + `${opts.hasNoMax ? 'you have no saved max' : 'your last benchmark is 4+ weeks old'}: enter the result in Profile` });
+        + `${opts.benchmarks?.maxHang20mm == null ? 'you have no saved max' : 'your last benchmark is 4+ weeks old'}: enter the result in Profile` });
     }
 
     return {
