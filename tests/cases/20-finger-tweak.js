@@ -220,8 +220,8 @@ test('[IB-014] campus is switched off in place, so exercise positions and logged
   }
 });
 
-test('[IB-014] climbing sessions get an honest note and are otherwise unchanged', () => {
-  const seen = new Set();
+test('[IB-014] climbing sessions get an honest note and are otherwise unchanged, but a sore finger catches no dynamic moves', () => {
+  const seen = new Set(), still = ex => (ex.kind === 'limit-boulder' ? { ...ex, prescribed: ex.prescribed.replace(/^make the first one dynamic.*? · /, '') } : ex);
   for (const focus of ['boulder', 'sport', 'hybrid']) {
     for (let d = 0; d < 84; d++) {
       const iso = addIsoDays(START, d);
@@ -230,7 +230,7 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
       const armed = Program.build(planOf({}, focus), iso, armedBm());
       seen.add(free.sessionId);
       armed.exercises.forEach((ex, i) => {
-        if (!['campus', 'hangboard'].includes(free.exercises[i].kind)) assertEq(ex, free.exercises[i], `${focus} ${iso} ${ex.name}`);
+        if (!['campus', 'hangboard'].includes(free.exercises[i].kind)) assertEq(ex, still(free.exercises[i]), `${focus} ${iso} ${ex.name}`);
       });
       assert(/finger-tweak return/i.test(armed.tweakNote || ''), `${iso} ${free.sessionId}: no note`);
       assert(/doesn't scale down/i.test(armed.tweakNote), 'the note must admit this session was not reduced');
