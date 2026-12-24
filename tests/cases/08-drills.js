@@ -322,6 +322,31 @@ test('[Gym-ready] howto(): per-kind default, per-exercise override', () => {
   assertEq(overridden, 'custom cue', 'a per-exercise howto override must win over the kind default');
 });
 
+test('[IB-170] the How line fits the prescription under it, in every climbing session there is', () => {
+  const how = {};
+  for (const focus of ['boulder', 'sport', 'hybrid']) {
+    for (const peakType of ['comp', 'trip', 'project']) {
+      for (let day = 0; day < 84; day++) {
+        const plan = { focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType } };
+        for (const ex of Program.build(plan, addIsoDays('2026-05-04', day)).exercises || []) if (ex.prescribedTarget) how[ex.name] = howto(ex);
+      }
+    }
+  }
+  for (const [name, text] of Object.entries(how)) {
+    assert(text, `${name}: how?`);
+    // In the wizard the target grade is the goal of the whole plan, and most sessions are well below it.
+    assert(!/target grade/i.test(text), `${name}: "${text}"`);
+  }
+  const fits = (name, says, not) => assert(says.test(how[name]) && !not.test(how[name]), `${name}: "${how[name]}"`);
+  fits('Projecting (mid-grade)', /below your limit/, /near/);                      // on submaximal problems
+  fits('Flash/onsight attempts', /not tried before.*Rest until fresh/, /near/);    // 1 grade below max, full rest
+  fits('Route mileage', /below your limit.*walk around/, /full/i);                 // 1–2 grades below redpoint, walking rest
+  fits('Unseen problems — comp rounds', /between rounds/, /between attempts/);     // 4–5 attempts in ~4 minutes
+  for (const name of ['Redpoint attempts', 'Unseen routes — single-attempt simulation']) fits(name, /rest fully/i, /grade/);
+  // ADR-0001: basic ladders only, no big dynamic moves.
+  for (const name of ['Campus warmup ladders', 'Campus board: basic ladders (1-3-5, matched feet)']) fits(name, /controlled ladders.*finger tweak/, /big moves|contact time/i);
+});
+
 test('[IB-091] comp day has the climbing warm-up, light no-hangs included, but no drill to practise', () => {
   const settings = { anchorMode: 'compDate', compDate: '2026-07-22', cycleWeeks: 12, peakType: 'comp' };
   const comp = Warmup.forSession(Program.build({ focus: 'hybrid', days: {}, settings }, '2026-07-22'));

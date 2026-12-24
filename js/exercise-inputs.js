@@ -60,15 +60,15 @@ export function unitLabel(value, unit) {
 
 // Per-kind default execution cues (gym-ready spec: docs/specs/gym-ready-prescription-format-spec.md
 // §4 — hybrid how-to). A session can override with its own `ex.howto` string for
-// phase-specific nuance; this map covers what's true of the kind in any phase.
+// phase-specific nuance; this map covers what's true of the kind in any phase. There is
+// none for 'boulder': flash problems, mileage and projecting have nothing in common.
 const HOWTO_BY_KIND = {
-  boulder: 'Pick problems near the target grade. Rest until fresh between attempts.',
-  route: 'Climb at the target grade/intensity. Full rest between goes.',
+  route: 'Make every go count. Rest fully before the next one.',
   circuit: 'Complete each set back-to-back as prescribed. Rest fully between sets.',
   arc: 'Climb continuously, never stopping. Hold a mild, sustainable pump — never a deep pump.',
   'open-climb': 'Easy mileage. Move well, don\'t push grade.',
   'limit-boulder': 'One all-out go per attempt. Rest fully between attempts. Stop the session when power output drops.',
-  campus: 'Big rungs, big moves, minimal contact time on the lower rung. Skip entirely on any finger tweak.',
+  campus: 'Big rungs, controlled ladders. Stop when you slow down. Skip entirely on any finger tweak.', // ADR-0001: basic ladders only
 };
 
 export function howto(ex) {
