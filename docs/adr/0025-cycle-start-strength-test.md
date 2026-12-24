@@ -84,3 +84,7 @@ Section 4 kept a sore athlete away from the start test only. The four other plac
 "Swap for a light day" now works on the retest Monday as well. It was offered there after a poor check-in, but tapping it changed nothing. On every day, the swap follows the check-in until something is logged. After that the day stays what it was logged as, the light day or the planned session. The other two swaps that can come after an entry do the same. A Peak Thursday keeps the 30/30s or 60/60s its reps were logged on. A finger-tweak return switches off only what has no result yet.
 
 Unlike the start test, a retest that was skipped does not move to the next Monday, because the next block starts then. The saved maxes stay in use. If the hang max is over four weeks old by then, the first Build Monday's warm-up asks for it, as ADR-0012 already has it for a retest week that was skipped. In an 8-week trip or project cycle the retest is in the first Peak week ([ADR-0024](0024-eight-week-trip-recovery-week.md)), so no Build Monday follows and nothing asks again before the retest after the goal. The usual Monday there is a Peak Monday, which holds its loads like any other day with pain.
+
+## Addendum (2026-12-24) — the retest that ends Base can follow a break too (IB-125)
+
+Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now. The one after the goal doesn't, because the taper and the goal come right before it.

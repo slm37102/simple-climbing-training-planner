@@ -747,6 +747,24 @@ test('[IB-092] on the Monday that opens Build, pain takes the short hang test ou
   } finally { p.root.remove(); }
 });
 
+test('[IB-121] Today: pain on the Monday that opens Build takes the hangs and pull-ups back to the last loads, and says so', () => {
+  const day = (sessionId, ...exercises) => ({ sessionId, status: 'partial', exercises });
+  const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 24, pullup1RM: 40 }, tested: [[35, 24, 40]], days: {
+    '2026-06-01': day('mon-hangboard-base', { kind: 'hangboard', actual: { rpe: 8 } }, { kind: 'hangboard', actual: { kg: 4.5 } }, { kind: 'pullup', actual: { kg: 15 } }),
+    '2026-06-11': day('thu-route-pyramid', { kind: 'hangboard', name: 'Thursday max hangs (intro)', actual: { kg: 5 } })
+  } });
+  const pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  const loads = () => [0, 1].map(i => p.root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/(-?[\d.]+) kg suggested/)?.[1]);
+  try {
+    assertEq(loads(), ['14.5', '25.5'], 'fixture: the middle of the Build ranges');
+    pain(4);
+    assertEq(loads(), ['5', '15']);
+    assert(/Why 5 kg\?/.test(p.root.textContent) && /no more than your last load, 5kg/.test(p.root.textContent));
+    pain(1);
+    assertEq(loads(), ['14.5', '25.5'], 'a corrected check-in');
+  } finally { p.root.remove(); }
+});
+
 test('[IB-092] REGRESSION: after every pain tap the page is the one a fresh start shows, also when a set is logged', () => {
   const onScreen = root => root.textContent.replace(/\s+/g, ' ') + [...root.querySelectorAll('input')].map(i => i.value).join('|');
   // The test that opens a cycle, the retest, the short hang test in a warm-up, and hangs on a Thursday.

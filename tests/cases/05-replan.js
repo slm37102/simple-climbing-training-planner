@@ -478,6 +478,46 @@ test('[IB-097] a new cycle starts on the date that was picked, also after an ext
   }
 });
 
+test('[IB-125] the time-off note speaks of loads only on a page that suggests some', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' };
+  const day = sessionId => ({ sessionId, status: 'completed', exercises: [{ name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: 5, rpe: 8 } }] });
+  const note = (last, now, more = {}) => {
+    let text;
+    onExtendedPlan({ focus: 'hybrid', settings, days: { [last]: day('mon-hangboard-base'), ...more } }, now, root => {
+      renderToday(root);
+      text = flat(root.querySelector('.gap-note'));
+      assertEq(/account for the time off/.test(text), /kg suggested/.test(root.textContent), `${now}: ${text}`);
+    });
+    return text;
+  };
+  assert(/^⏸ 9 days since your last main session — easing back in; suggested loads below/.test(note('2026-05-16', '2026-05-25')), 'a hangboard Monday');
+  assertEq(note('2026-05-30', '2026-06-08'), '⏸ 9 days since your last main session — ease back in.', 'the retest Monday');
+  assertEq(note('2026-05-16', '2026-05-26'), '⏸ 10 days since your last main session — ease back in.', 'a light Tuesday');
+  // A check-in that takes the loads off the page takes the promise with them.
+  note('2026-05-16', '2026-05-25', { '2026-05-25': { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } });
+});
+
+test('[IB-124] "Start New Cycle" proposes the next Monday, never one that is already over', () => {
+  // [comp, today, proposed]. "Tomorrow" was in the week of the comp for the first two, and the plan went back to its Monday.
+  for (const [compDate, now, monday] of [['2026-07-24', '2026-07-25', '2026-07-27'], ['2026-07-22', '2026-07-23', '2026-07-27'], ['2026-07-26', '2026-07-27', '2026-07-27'], ['2026-07-26', '2026-07-28', '2026-08-03']]) {
+    const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'compDate', compDate, startDate: null, cycleWeeks: 12, peakType: 'comp' } };
+    onExtendedPlan(plan, now, root => {
+      renderToday(root);
+      root.querySelector('[data-cycle-open]').click();
+      const [start, comp] = ['#newCycleStartDate', '#newCycleCompDate'].map(id => root.querySelector(id).value);
+      assertEq([start, comp], [monday, addIsoDays(monday, 83)], `${now}, after a comp on ${compDate}`);
+      root.querySelector('[data-cycle-start]').click();
+      assertEq(Program.effectiveStart(Storage.getActivePlan().settings), monday);
+      assert(/Strength test/.test(root.querySelector('.display-title').textContent), 'and opens with the test');
+    });
+  }
+  // A plan without a comp counts as complete on its last Sunday.
+  onExtendedPlan({ focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' } }, '2026-07-26', root => {
+    renderToday(root);
+    assertEq(root.querySelector('#newCycleStartDate').value, '2026-07-27');
+  });
+});
+
 test('[IB-097] Profile: a changed start date is the date the plan starts, and other edits leave an extension alone', () => {
   const extensions = [{ from: '2026-06-15', days: 14 }];
   const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', scheduleShiftDays: 7, extensions } };

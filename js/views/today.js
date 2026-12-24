@@ -6,7 +6,7 @@ import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
-import { today as todayIso, addDays as addDaysIso } from '../dates.js';
+import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
@@ -81,8 +81,8 @@ function retestBenchmarkSection(session, date) {
 
 // ADR-0012: post-goal retest offer (goal day +1..+7) — a small standalone
 // card, not the full weekly session UI (there's no phase/week context to
-// show; it's an out-of-cycle measurement). Reuses renderExercise (which
-// never reads its ctx param) and the existing retest-benchmark save flow.
+// show; it's an out-of-cycle measurement). Reuses renderExercise and the
+// existing retest-benchmark save flow.
 function postGoalRetestCardHtml(session, date) {
   const dayLog = Storage.getDay(date) || {};
   return `<div class="card" data-post-goal-retest>
@@ -92,14 +92,10 @@ function postGoalRetestCardHtml(session, date) {
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
-      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, 1.0, date, session)).join('')}
+      ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, null, date)).join('')}
     </div>
     ${retestBenchmarkSection(session, date)}
   </div>`;
-}
-
-function tomorrowIso() {
-  return addDaysIso(todayIso(), 1);
 }
 
 // A plan without a comp counts as complete from its last Sunday. On comp day the comp is
@@ -142,7 +138,7 @@ function cycleStats(plan) {
 function cycleCompleteHtml(plan) {
   const { bestHang, bestPull, totalSessions, cycleEnd, totalDays } = cycleStats(plan);
   const weeks = Program.cycleWeeksOf(plan?.settings);
-  const defaultStart = tomorrowIso();
+  const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
   const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
 
   return `<div class="card" data-cycle-complete style="text-align:center;padding:24px 16px">
@@ -238,10 +234,10 @@ function headerHtml(date, ctx, session) {
 }
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
-function gapBannerHtml(gap) {
+function gapBannerHtml(gap, hasLoads) {
   if (!gap) return '';
   if (gap.severity === 'soft') {
-    return `<div class="gap-note">⏸ ${gap.gapDays} days since your last main session — easing back in; suggested loads below account for the time off.</div>`;
+    return `<div class="gap-note">⏸ ${gap.gapDays} days since your last main session — ${hasLoads ? 'easing back in; suggested loads below account for the time off' : 'ease back in'}.</div>`;
   }
   const weeks = gap.shiftDays / 7;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
@@ -523,7 +519,7 @@ const TOP_BANNERS = [
   {
     key: 'gap',
     model: env => env.gap,
-    html: gap => gapBannerHtml(gap),
+    html: (gap, env) => gapBannerHtml(gap, env.hasLoads),
     wire: (root, gap, env) => wireGapBanner(root, env.activePlan, gap)
   },
   {
@@ -643,7 +639,10 @@ function buildPage(activePlan, date) {
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog });
-  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier: readiness.multiplier }));
+  // ADR-0015: whoever declines the light day, or trains without an answer, keeps the planned
+  // session as on a Lighter day. That goes for its loads too.
+  const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
+  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier }));
   const routine = Warmup.forSession(session, { microRetest });
   return { readiness, readinessGateLabel, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
@@ -749,6 +748,7 @@ export function renderToday(root) {
 
   const env = bannerEnv({
     activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
+    hasLoads: content.loads.some(load => load?.suggestedKg != null),
     painOnly: session.isRest ? { sessionId: 'rest', status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
@@ -827,7 +827,7 @@ export function renderToday(root) {
   if (session.exercises.length) {
     body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
-    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, ctx, multiplier, date, session)).join('')}
+    ${session.exercises.map((ex, i) => renderExercise(ex, i, dayLog, content.loads[i], date)).join('')}
   </div>`;
   }
 
@@ -1169,12 +1169,12 @@ function warmupDrillPickerHtml(drills, selectedKey) {
   </div>`;
 }
 
-function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
+// suggestion: from suggestionFor, or null for an exercise without a load.
+function renderExercise(ex, i, dayLog, suggestion, date) {
   const stored = (dayLog.exercises || [])[i] || {};
   const actual = asActualObj(stored.actual);
   const notes = stored.notes || '';
   let prescribedStr = '';
-  let suggestion = null;
 
   if (ex.kind === 'antagonist-block') {
     const items = ex.items.map(it => `<div class="item-row" style="padding:5.5px 0"><span class="item-name">${it.name}</span><span class="muted" style="text-align:right">${it.prescribed}</span></div>`).join('');
@@ -1194,7 +1194,6 @@ function renderExercise(ex, i, dayLog, ctx, readinessMult, date, session) {
   }
 
   if (ex.kind === 'hangboard' || ex.kind === 'pullup') {
-    suggestion = suggestionFor(ex, i, { session, ctx, date, dayLog, multiplier: readinessMult });
     const [lo, hi] = suggestion?.range || [];
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range.
     let loadStr = hi == null ? '' : suggestion.tweakCeiling && lo === hi ? capText(hi) : `${lo}–${hi} kg`;

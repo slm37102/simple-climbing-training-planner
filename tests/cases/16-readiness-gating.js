@@ -548,6 +548,29 @@ test('[IB-092] REGRESSION: retest results stay on their page when a later check-
   });
 });
 
+test('[IB-122] whoever keeps the planned session on a rest-level check-in gets the loads of a Lighter day, not none', () => {
+  const date = '2026-06-15'; // the Monday that opens Build
+  const loads = root => [0, 1].map(i => root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/(-?[\d.]+) kg suggested|rest suggested/).slice(0, 2));
+  let lighter;
+  withToday(date, { day: { readiness: { sleep: 3, soreness: 3, fatigue: 3 } } }, root => { lighter = loads(root); });
+  assert(lighter.every(([, kg]) => kg), 'fixture: hangs and pull-ups have a load');
+  withToday(date, { day: SPENT }, root => {
+    assertEq(loads(root), [['rest suggested', undefined], ['rest suggested', undefined]], 'until the offer is answered');
+    root.querySelector('[data-readiness-swap-decline]').click();
+    assertEq(loads(root), lighter, 'declined');
+    assertEq(root.querySelector('#ex-0-kg').value, lighter[0][1], 'the field starts with it');
+    assert(/readiness ×0\.85/.test(root.querySelector('[data-load-reason]').textContent), 'and the reason is given');
+    assert(/Suggest rest/.test(root.querySelector('[data-readiness-summary]').textContent), 'the check-in still reads what it reads');
+    tapPill(root, 'sleep', 5); tapPill(root, 'soreness', 4); tapPill(root, 'fatigue', 4);
+    assert(!/readiness ×/.test(root.querySelector('[data-load-reason]').textContent), 'a better check-in brings the usual loads back');
+  });
+  // Training is an answer too: the offer goes with the first result.
+  withToday(date, { day: { ...SPENT, sessionId: 'mon-hangboard-build', exercises: [{ name: 'Max hangs', kind: 'hangboard', actual: { rpe: 8 } }] } }, root => {
+    assert(!swapOffer(root));
+    assertEq(loads(root), lighter);
+  });
+});
+
 test('[IB-092] REGRESSION: a finished light day stays one, on Today and in the Cycle tab', () => {
   const date = '2026-06-08';
   withToday(date, {}, root => {

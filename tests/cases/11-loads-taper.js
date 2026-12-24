@@ -287,6 +287,11 @@ test('[IB-086] steps climb to the top of the range and stop there', () => {
   assert(outOfDate(light) && outOfDate(buildFrom(13, TOO_EASY)), `an easy week at the top points at the max, got ${JSON.stringify(light.reason)}`);
   assert(!outOfDate(buildFrom(12, TOO_EASY)) && !outOfDate(buildFrom(13)), 'but not while the load can still rise, nor when the effort was on target');
   assert(!outOfDate(buildFrom(16, TOO_EASY)), 'nor above the range, where the ADR-0013 line already says so');
+  // With a lot of help the 5% is more than a step, all through the range and below it (IB-123).
+  const helped = kg => stepFrom(kg, { ...TOO_EASY, exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, benchmarks: { maxHang20mm: -14, bodyweight: 64 } });
+  assertEq(helped(-26).range, [-24, -21.5], 'fixture');
+  assert(!outOfDate(helped(-26)) && helped(-26).suggestedKg > -26, `below the range: ${JSON.stringify(helped(-26).reason)}`);
+  assert(outOfDate(helped(-21.5)), 'at the top it is said here too');
   // A max test is what a finger-tweak return exists to prevent.
   const inReturn = { tweakCeiling: { pct: 0.92, kg: 13 } };
   for (const last of [{}, TOO_EASY]) assert(!buildFrom(13, { ...last, ...inReturn }).reason.some(l => /\bmax\b(?!imum)/.test(l.replace(/total max/g, ''))), 'no talk of a max test during a return');

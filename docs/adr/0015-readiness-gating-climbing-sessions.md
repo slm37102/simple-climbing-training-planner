@@ -140,3 +140,7 @@ The decision is implemented as written. Most of the code comes from commit `e2e7
 
 - **Days already stored with an invented `{3,3,3}`.** An untouched one can be recognised (a real tap has always stored a `multiplier` beside the pills, the default never did), but they drop out of the 28-day trend window by themselves, so there is no clean-up.
 - **A partial check-in.** Untapped pills still count as 3, so sleep 4 on its own reads Lighter until the other two are tapped. Changing that is a load-chain change and needs its own decision.
+
+## Addendum (2026-12-24) — the planned session kept on a rest-level check-in has loads (IB-122)
+
+The decision above says that declining the swap "keeps the planned session with the Lighter levers applied". The volume did follow that, but the loads didn't: the multiplier stayed 0, so the hangs and pull-ups had no load beside them. They now show the loads of a Lighter day (×0.85). The same goes for a day on which something was logged before the check-in.

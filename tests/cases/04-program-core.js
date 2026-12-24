@@ -638,17 +638,20 @@ test('[IB-013] a cycle opens with a strength test: the two retest lifts, then th
   assert(/bodyweight in Profile/.test(s.testNote), s.testNote);
 });
 
-test('[IB-013] the retest at the end of Base and the one after the goal read as before', () => {
-  const hang = 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts';
-  const pull = 'work up to 1 hard rep · 3–5 min rest between attempts';
+test('[IB-013] the retest at the end of Base and the one after the goal have no start note, and four and two tests', () => {
   const base = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 35), NEVER);
   const goal = Program.build(cyclePlan(), addIsoDays(CYCLE_START, 85), NEVER);
   assertEq([base.sessionId, goal.sessionId], ['mon-retest', 'post-goal-retest'], 'fixture');
-  for (const s of [base, goal]) {
-    assertEq([s.cycleStart, s.testNote], [undefined, undefined], s.sessionId);
-    assertEq(s.exercises.slice(0, 2).map(e => e.prescribed), [hang, pull], s.sessionId);
-  }
+  for (const s of [base, goal]) assertEq([s.cycleStart, s.testNote], [undefined, undefined], s.sessionId);
   assertEq([base.exercises.length, goal.exercises.length, goal.exercises[1].optional], [4, 2, true]);
+});
+
+test('[IB-125] the retest that ends Base asks for the same margin after a break as the start test; the one after the goal does not', () => {
+  const texts = offset => Program.build(cyclePlan(), addIsoDays(CYCLE_START, offset), NEVER).exercises.slice(0, 2).map(e => e.prescribed);
+  assertEq(texts(35), texts(0));
+  assert(/10\+ days .*RPE 8\.5/.test(texts(35)[0]) && /10\+ days .*RPE 8\.5/.test(texts(35)[1]), JSON.stringify(texts(35)));
+  // After a taper a max is meant to be a max (ADR-0012).
+  assertEq(texts(85), ['find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts', 'work up to 1 hard rep · 3–5 min rest between attempts']);
 });
 
 test('[IB-013] in every plan shape only the first Monday becomes a test, and not a week before a retest', () => {

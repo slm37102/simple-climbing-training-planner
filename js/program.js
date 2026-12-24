@@ -821,6 +821,12 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
 const HANG_TEST = { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' };
 const PULLUP_TEST = { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts' };
 
+// ADR-0025: the test that opens a cycle can follow a break the app never saw, and the one that
+// ends Base can be the first day back from one. So these two ask for a margin then. A max that
+// reads a little low only makes the next loads lighter.
+const HANG_TEST_WITH_MARGIN = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
+const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
@@ -845,8 +851,8 @@ function buildRetestSession() {
     energySystem: 'Test',
     isRetest: true,
     exercises: [
-      { ...HANG_TEST },
-      { ...PULLUP_TEST },
+      { ...HANG_TEST_WITH_MARGIN },
+      { ...PULLUP_TEST_WITH_MARGIN },
       { kind:'test', name: 'Max boulder grade today', prescribed: 'flash/send the hardest you can in 60 min' },
       { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
     ]
@@ -1195,11 +1201,6 @@ function applyDensityGuard(session) {
 // an app convention, unvalidated (KG-C7 posture).
 const CYCLE_TEST_FRESH_DAYS = 14;
 
-// Unlike the other tests, this one can follow a break the app never saw, so the text asks
-// for a margin then. A max that reads a little low only makes the first loads lighter.
-const CYCLE_HANG_TEST = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
-const CYCLE_PULLUP_TEST = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
-
 // Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
 // numbers on it: the app used to store the swap over a session that was already logged.
 const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(day.exercises || []).some(ex => hasNumber(ex?.actual));
@@ -1304,7 +1305,7 @@ function applyCycleTest(session, which) {
     return {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
-      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...CYCLE_PULLUP_TEST } : ex),
+      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
       testNote: `Strength test: pull-ups only, because you tested your max hang in the last two weeks. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
@@ -1315,7 +1316,7 @@ function applyCycleTest(session, which) {
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...CYCLE_HANG_TEST }, { ...CYCLE_PULLUP_TEST }, ...session.exercises.filter(ex => !liftOf(ex))],
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
     testNote: `Strength test: log your maxes, then tap "Save as Benchmark" to set this cycle's loads. Check your bodyweight in Profile first.`
   };
 }
