@@ -341,6 +341,17 @@ test('[IB-144] Log: a day without a load or an effort is listed by the name of i
   });
 });
 
+test('[IB-152] Log: a day without a load shows the effort and what was trained', () => {
+  const climbed = { week: 1, sessionId: 'sat-flash-pyramid', label: 'Flash pyramid (Base)', status: 'completed', exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { reps: 18, rpe: 7 } }] };
+  const hung = { week: 1, sessionId: 'mon-hangboard-base', label: 'Hangboard + S&C', status: 'completed', exercises: [{ name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 5, rpe: 8 } }] };
+  const { label, ...unnamed } = climbed; // from before names were stored
+  onLogTab(null, '2026-05-24', { '2026-05-09': climbed, '2026-05-23': unnamed, '2026-05-04': hung }, root => {
+    renderLog(root);
+    const rows = ['2026-05-09', '2026-05-23', '2026-05-04'].map(iso => root.querySelector(`[data-log-toggle$=":${iso}"] .muted`).textContent);
+    assertEq(rows, ['RPE 7 · Flash pyramid (Base)', 'RPE 7 · Flash pyramid (Base)', 'Max hangs (intro) 5kg @8']);
+  });
+});
+
 test('[IB-144] Log: until a day is trained, its name is that of the session Today shows', () => {
   const [low, fine] = [1, 4].map(val => ['sleep', 'soreness', 'fatigue'].map(key => `[data-pill="${key}"][data-val="${val}"]`));
   const [sore, better] = [6, 1].map(val => `[data-pain-pill][data-val="${val}"]`), test = 'Re-test benchmarks', usual = 'Hangboard + S&C';

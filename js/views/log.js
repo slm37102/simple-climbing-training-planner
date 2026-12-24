@@ -78,9 +78,9 @@ export function renderLog(root) {
     return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId;
   }
 
-  // One-line summary of all kg-bearing exercises in the session, as HTML
-  function keyMetric(entry) {
-    const parts = [];
+  // A day in one line, as HTML: its loads, or else the first effort and the name of the session.
+  function lineOf(row) {
+    const parts = [], { entry } = row;
     for (const ex of (entry.exercises || [])) {
       const a = ex.actual;
       if (!a || typeof a !== 'object') continue;
@@ -91,12 +91,8 @@ export function renderLog(root) {
       }
     }
     if (parts.length) return parts.join(' · ');
-    // fallback: first RPE
-    for (const ex of (entry.exercises || [])) {
-      const a = ex.actual;
-      if (a && a.rpe != null) return `RPE ${esc(a.rpe)}`;
-    }
-    return '';
+    const effort = (entry.exercises || []).map(ex => ex.actual?.rpe).find(rpe => rpe != null);
+    return [effort != null && `RPE ${esc(effort)}`, esc(nameOf(row))].filter(Boolean).join(' · ');
   }
 
   // ── header HTML (rendered once, kept alive) ───────────────────────────
@@ -222,7 +218,6 @@ export function renderLog(root) {
       const status     = e.status || '';
       const key        = plan.id + ':' + date;
       const isExpanded = expandedSet.has(key);
-      const metric     = keyMetric(e);
 
       const statusDot = status === 'completed' ? '🟢'
                       : status === 'missed'    ? '🔴'
@@ -235,7 +230,7 @@ export function renderLog(root) {
         ${phase ? `<span class="badge ${esc(phase)}" style="flex-shrink:0">${esc(phase)}</span>` : ''}
         ${e.isDeload ? `<span class="badge deload" style="flex-shrink:0">Deload</span>` : ''}
         ${statusDot ? `<span style="flex-shrink:0">${statusDot}</span>` : ''}
-        <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${metric || esc(nameOf(row))}</span>
+        <span class="muted" style="font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${lineOf(row)}</span>
         <span style="flex-shrink:0;color:var(--muted);font-size:.8rem" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
       </button>`;
 
