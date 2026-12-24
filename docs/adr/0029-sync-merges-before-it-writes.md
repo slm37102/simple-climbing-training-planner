@@ -50,3 +50,7 @@ The phone and the laptop share one Firestore document that holds the whole state
 - `js/sync.js` can be tested without a seam in the app: the test page's import map points Google's three URLs at `tests/fakes/firebase.js`, which does what the real library was seen doing.
 
 Pinned by the `[IB-106]`, `[IB-107]` and `[IB-108]` cases in `tests/cases/21-sync.js`, among them 400 random histories on three devices that must end up equal without losing an entry. In every other one a device is closed for two months.
+
+## Addendum (2026-12-24) — a finger-tweak return and a red flag go by their last start (IB-045)
+
+Two entries don't go by their date alone. Of two copies of a finger-tweak return, or of a red flag, the one that was started last wins, also if the other device changed its own later: that one had not heard of the start ([ADR-0017](0017-finger-tweak-return-state.md)). `startedAt` holds the time, and like every date (point 7) it is later than the one it replaces. Otherwise a return that was started while a clock was a week ahead would undo every new start for a week, and the hangs would have no cap. The copy that wins then gets a date just after the other one's. So a device with an older version, which goes by the dates, takes it over too, and the two don't send their copies back and forth.

@@ -1,5 +1,5 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
-import { today } from './dates.js';
+import { addDays, today } from './dates.js';
 import { hasEntry, hasNumber, isBodyweight, wasTrained } from './exercise-inputs.js';
 import { isTestedSince } from './max-tests.js';
 
@@ -18,7 +18,11 @@ function emit() {
 const copy = value => JSON.parse(JSON.stringify(value));
 // Now, but always after the date of what is being replaced: a clock that was wrong once must not
 // make every later entry look old.
-const stamp = replaced => new Date(Math.max(Date.now(), (Date.parse(replaced) || 0) + 1)).toISOString();
+export const stamp = replaced => new Date(Math.max(Date.now(), (Date.parse(replaced) || 0) + 1)).toISOString();
+
+// When a finger-tweak return, or a red flag, was started last. An older version of the app stores only the
+// day, and then this is its end in the last time zone: what was started before on that day is older.
+export const startOf = state => state?.startedAt ?? (state?.redFlagsAckAt ? `${addDays(state.redFlagsAckAt, 1)}T12:00:00.000Z` : '');
 
 function makeUUID() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -327,8 +331,10 @@ function mergeRecord(own, theirs) {
   const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
   // The one with the newer version of an entry. If neither is newer, the one that was saved last. If
   // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
+  // A finger-tweak return, or a red flag, goes by its last start first: a device that has not heard of
+  // that start goes on with the older one, and could end it (ADR-0017).
   const newest = (path, mine, other) => {
-    const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
+    const dates = [[mine, other].map(startOf), [dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
     const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
@@ -337,8 +343,12 @@ function mergeRecord(own, theirs) {
     if ((isObject(mine) || isObject(other)) && HOLDS_ENTRIES.includes(path.split('/')[0])) {
       return Object.fromEntries(Object.keys({ ...mine, ...other }).map(key => [key, pick(`${path}/${key}`, mine?.[key], other?.[key])]).filter(([, value]) => value !== undefined));
     }
-    const [value, date] = newest(path, mine, other) === theirs ? [other, dateOf(theirs, path, other)] : [mine, dateOf(own, path, mine)];
-    at[path] = date;
+    const both = [[mine, dateOf(own, path, mine)], [other, dateOf(theirs, path, other)]];
+    const [[value, date], [, lost]] = newest(path, mine, other) === theirs ? both.reverse() : both;
+    // What counts must be the newest too, or an older version of the app, which goes by the dates
+    // alone, would send its own back again and again.
+    at[path] = lost && !newer(date, lost) && !same(mine, other) ? new Date(Date.parse(lost) + 1).toISOString() : date;
+    if (newer(at[path], at.updatedAt)) at.updatedAt = at[path];
     return date ? value : value ?? other ?? mine;
   };
 
