@@ -1124,15 +1124,27 @@ test('[IB-145] the note of a return speaks of the boulder test only while that o
   assertEq([speaks(pullup, pain(4)), speaks(boulder), speaks(boulder, pain(4)), speaks(pullup, { status: 'completed' })], [false, false, false, false], 'off, or done');
 });
 
-test('[IB-013] Profile suggests no working pull-up load on the day the pull-up is tested', () => {
+test('[IB-013] Profile shows no pull-up range on the day the pull-up is tested', () => {
   const suggests = (iso, days) => {
     let text;
     onDay(iso, { render: renderProfile, days }, root => { text = root.textContent; });
-    return /Suggested pull-up work load/.test(text);
+    return /pull-up range/.test(text);
   };
   const secondMonday = addIsoDays(START, 7);
   assertEq([suggests(START), suggests(secondMonday)], [false, false], 'the first Monday, and the next one when that was missed');
   assertEq(suggests(secondMonday, { [START]: { sessionId: 'mon-cycle-test', status: 'completed', exercises: [] } }), true, 'an ordinary Monday');
+});
+
+test('[IB-174] Profile names the pull-up range of the phase, and no load for today', () => {
+  const shown = (benchmarks, days) => {
+    let text;
+    onDay(BUILD_MON, { render: renderProfile, benchmarks, days }, root => { text = root.querySelector('.callout').textContent; });
+    return text;
+  };
+  assertEq(shown(BM), "→ This phase's pull-up range+14–19 kg"); // 84–89% of 100 kg, with 70 kg of bodyweight
+  assertEq(shown(BM, { [BUILD_MON]: pain(4) }), shown(BM), 'the load of a sore day is on Today');
+  // Below zero it is help.
+  assertEq([{ bodyweight: 80, pullup1RM: 5 }, { bodyweight: 70, pullup1RM: 10 }].map(bm => shown({ ...BM, ...bm }).split('range')[1]), ['4.5–8.5 kg of assistance', '3 kg of assistance to +1 kg']);
 });
 
 // ─── the athlete's, not the plan's ────────────────────────────────────────
