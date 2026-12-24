@@ -758,6 +758,21 @@ test('[IB-143] the page follows an entry made with "+" or typed, and quick taps 
       });
     }
   }
+  // A question that was opened right after typing stays open when the page follows.
+  const inReturn = () => { tired('2026-12-07')(); Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-11-30', ceilingPct: 0.85, lastRampIso: '2026-11-30', redFlagsAckAt: '2026-11-30' } }); };
+  await openApp({ at: '2026-12-07T19:00', prepare: inReturn }, async it => {
+    await it.drawn();
+    const asks = () => ['[data-tweak-stop-ask]', '[data-tweak-actions]'].map(part => !it.$(part).hidden);
+    it.$('[data-ex="1"]').open = true;
+    it.typeOver('#ex-1-kg', '9');
+    it.$('#ex-1-kg').blur();
+    it.$('[data-tweak-stop]').click();
+    assertEq([asks(), !!it.$('[data-readiness-swap-banner]')], [[true, false], true], 'fixture');
+    await until(() => !it.$('[data-readiness-swap-banner]'), 'the page without the offer');
+    assertEq(asks(), [true, false]);
+    it.$('[data-tweak-stop-no]').click();
+    assertEq(asks(), [false, true], 'and it can still be answered');
+  });
   // On an iPhone the cursor stays in a field while a button is tapped.
   await openApp({ at: '2026-12-07T19:00', prepare: tired('2026-12-07') }, async it => {
     await it.drawn();
