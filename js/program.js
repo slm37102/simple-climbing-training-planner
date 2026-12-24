@@ -454,13 +454,14 @@ const BELAYER_FLAVOR = { true: 'lead', false: 'boulder' };
 //
 // The cues are coaching convention, not measured doses (technique-drill-candidates.md
 // §3.3, §4.2, §4.3, §5.2).
+const UNTIL_YOU_FALL = ' When the fall is clean, climb until you fall or reach the anchor.'; // not on a Lighter day
 const LEAD_CUES = {
   'thu-route-pyramid': 'Lead every route. Spot the rests and clipping stances from the ground, then use them on the way up.',
   'thu-projects': 'Rest and clip exactly where you planned to.',
   'thu-comp-touch-sport': 'Use the preview to find the rests and clipping stances.',
   'sat-arc': 'On a rope, choose the easy laps: lead routes far below your limit and swap with your belayer. Clip from a stable stance, shake out on the good holds, and never let the pump get deep.',
-  'sat-redpoint-peak': 'Rest and clip exactly where you planned to. When the fall is clean, climb until you fall or reach the anchor.',
-  'sat-comp-sim-sport': 'Use the preview to find the rests and clipping stances. Shake out at the rests. When the fall is clean, climb until you fall or reach the anchor.',
+  'sat-redpoint-peak': 'Rest and clip exactly where you planned to.' + UNTIL_YOU_FALL,
+  'sat-comp-sim-sport': 'Use the preview to find the rests and clipping stances. Shake out at the rests.' + UNTIL_YOU_FALL,
   'sat-route-mileage': 'Lead every route, relaxed and in control. Clip from a stable stance, shake out at the rests, and stop while you still feel fresh.'
 };
 
@@ -1082,7 +1083,7 @@ const READINESS_RPE_CAP_NOTE = 'today: stay ≤8.5, stop at first quality drop';
 const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-climb', 'limit-boulder', 'campus']);
 
 // Scales climbing-kind prescribedTarget ×0.85 (deload's rounding rules) and
-// caps any climbing exercise whose rpeRange tops out above 8.5 with a note —
+// caps the rpeRange of any climbing exercise at 8.5, with a note —
 // campus/limit-boulder are the kinds this actually catches (their sport-
 // climbing-kind siblings don't run that hot outside Peak/PE work). Hangboard/
 // pullup are untouched here; their readiness modulation is already the
@@ -1092,7 +1093,7 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // already lowered carries originalTarget and is left alone, because both cuts
 // round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
 // which is not a cut, so a ramped target still scales.
-function applyReadinessLighter(session) {
+function applyReadinessLighter(session, { tweakReturn, restOffered }) {
   if (!session?.exercises) return session;
   const out = {
     ...session,
@@ -1104,17 +1105,24 @@ function applyReadinessLighter(session) {
         next.prescribedTarget = scaleTarget(next.prescribedTarget, READINESS_LIGHTER_MULTIPLIER);
       }
       if (Array.isArray(next.rpeRange) && next.rpeRange[1] > READINESS_RPE_CAP) {
+        next.rpeRange = next.rpeRange.map(rpe => Math.min(rpe, READINESS_RPE_CAP));
         next.readinessCapNote = READINESS_RPE_CAP_NOTE;
+        next.howto = next.howto?.replace(UNTIL_YOU_FALL, '');
       }
       return next;
     })
   };
-  // The cut's own note already covers volume, so this one drops that claim. Read
-  // off the notes, not originalTarget: a cut Monday has no climbing target to stamp.
-  const alreadyCut = session.deloadNote || session.taperNote || session.densityNote;
-  out.readinessNote = alreadyCut
-    ? 'Readiness: lighter — cap on higher-intensity work.'
-    : 'Readiness: lighter — climbing targets scaled ×0.85, cap on higher-intensity work.';
+  // The note names only what changes on this page: a Monday has loads and mostly no climbing,
+  // a Saturday the other way round. A finger-tweak return is about to switch two things off.
+  const goesOff = ex => tweakReturn && (isThursdayHang(ex) || ex.kind === 'campus');
+  const some = test => out.exercises.some(ex => ex && !goesOff(ex) && test(ex));
+  const scaled = [
+    some(ex => ex.loadPctRange || ex.pctRange) && 'suggested loads',
+    some(ex => ex.readinessScaledFrom) && 'climbing targets'
+  ].filter(Boolean).join(' and ');
+  const changes = [scaled && `${scaled} ×0.85`, some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'].filter(Boolean).join(', ');
+  // Asked to rest, the page has no loads until the planned session is kept.
+  out.readinessNote = `Readiness: ${restOffered ? 'rest suggested. If you train anyway:' : 'lighter —'} ${changes || 'the volume is cut already, so nothing more changes'}.`;
   return out;
 }
 
@@ -1133,7 +1141,7 @@ function lacticSwapped(session, env) {
 function applyPeakLacticSwap(session) {
   const swapped = {
     sessionId: session.sessionId,
-    label: session.label,
+    label: '60/60 threshold intervals (instead of 30/30)',
     energySystem: 'Aerobic power',
     exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
     readinessNote: 'Readiness: lighter — swapped 30/30 lactic for 60/60 threshold (ADR-0015).'
@@ -1499,7 +1507,7 @@ const PRESCRIPTION_PASSES = [
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
-      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s);
+      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s, env.overrides);
     }
   },
   {
@@ -1898,8 +1906,9 @@ export const Program = {
   // boundary, not the already-in-progress calendar week's index. The Base ramp
   // is the one thing that does work in whole weeks: ADR-0022 has it skip the
   // week holding each range's START date, exactly one per acceptance.
-  // readinessCtx (ADR-0015, optional): { label: 'lighter'|'suggestRest'|'push'|'normal', acceptRestSwap }
-  // — label maps from Loads.computeReadinessMultiplier's key; 'push'/'normal'/absent are no-ops.
+  // readinessCtx (ADR-0015, optional): { label: 'lighter'|'suggestRest'|'push'|'normal', acceptRestSwap, restOffered }
+  // — label maps from Loads.computeReadinessMultiplier's key; 'push'/'normal'/absent are no-ops. restOffered:
+  // the page still asks whether to swap the session for a light day.
   // todayISO (ADR-0025, optional): the real date, so a start-of-cycle test that week 1
   // missed can move to week 2. Pages pass it; without it you get the plan as scheduled.
   build(plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {
@@ -1942,6 +1951,7 @@ export const Program = {
       forcedCutWeeks,
       readinessLabel: readinessCtx?.label ?? null,
       acceptRestSwap,
+      restOffered: !!readinessCtx?.restOffered,
       logged,
       sore: isSore(day),
       completed: day?.status === 'completed',

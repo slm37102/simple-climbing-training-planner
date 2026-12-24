@@ -680,17 +680,18 @@ function buildPage(activePlan, date) {
   // adapter is Program's (IB-032) — it owns the label vocabulary its
   // readiness-gate pass matches on.
   const readinessGateLabel = Program.readinessGateLabel(readiness.key);
+  // Whoever declines the light day, or trains without an answer, keeps the planned session as on a
+  // Lighter day. That goes for its loads too.
+  const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
   const session = Program.build(activePlan, date, benchmarks, {
     label: readinessGateLabel,
-    acceptRestSwap: dayLog.acceptedReadinessSwap === true
+    acceptRestSwap: dayLog.acceptedReadinessSwap === true,
+    restOffered: !multiplier
   }, todayIso());
   // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog });
-  // ADR-0015: whoever declines the light day, or trains without an answer, keeps the planned
-  // session as on a Lighter day. That goes for its loads too.
-  const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
@@ -1005,6 +1006,9 @@ function wireCycleComplete(root) {
   });
 }
 
+// The cap of a Lighter day (ADR-0015) can leave a range of one number.
+const rpeText = ([low, high]) => (low < high ? `${low}–${high}` : `≤${high}`);
+
 // Build the structured stepper inputs for an exercise.
 function exerciseInputs(i, ex, actual, suggestion) {
   if (ex.drills) return ''; // drillPickerHtml renders its own pill picker + focus panel
@@ -1037,7 +1041,7 @@ function exerciseInputs(i, ex, actual, suggestion) {
   const rowCls = count >= 4 ? 'stepper-row four' : count === 2 ? 'stepper-row two' : count === 1 ? 'stepper-row one' : 'stepper-row';
   let row = `<div class="${rowCls}">`;
   if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  kgValue < 0 || kgDefault < 0 ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
-  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : 'RPE', 0.5, rpeIsDefault);
+  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
   if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
   row += '</div>';
@@ -1131,7 +1135,7 @@ function accSub(ex, actual, suggestion) {
   } else if (!ex.prescribedTarget && ex.prescribed) {
     parts.push(ex.prescribed.length > 46 ? ex.prescribed.slice(0, 44) + '…' : ex.prescribed);
   }
-  if (ex.rpeRange) parts.push(`RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`);
+  if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
   return parts.join(' · ');
 }
 
@@ -1294,7 +1298,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
   } else if (ex.drills) {
     prescribedStr = drillPickerHtml(i, ex, actual);
   } else if (ex.prescribedTarget) {
-    const rpe = ex.rpeRange ? ['Target', `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`] : null;
+    const rpe = ex.rpeRange ? ['Target', `RPE ${rpeText(ex.rpeRange)}`] : null;
     // ADR-0015: readiness-gating RPE cap note (Lighter day, climbing kinds
     // whose rpeRange tops out above 8.5 — campus/limit-boulder mainly).
     const capNote = ex.readinessCapNote ? `<div class="muted" style="margin:4px 0">⚠ ${ex.readinessCapNote}</div>` : '';
