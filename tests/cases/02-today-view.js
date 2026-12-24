@@ -1601,7 +1601,7 @@ test('[IB-269] a closed card shows whole facts, and what is done is marked', () 
   for (let day = 0, iso; iso = addIsoDays('2026-05-04', day), day < 84; day++) onDay(iso, {}, root => {
     const { exercises = [] } = Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks, null, iso);
     cards(root).forEach(([, sub], i) => {
-      if (exercises[i].prescribedTarget || exercises[i].prescribedSets || exercises[i].drills || !exercises[i].prescribed) return;
+      if (exercises[i].prescribedTarget || exercises[i].prescribedSets || exercises[i].drills || exercises[i].kind === 'climbs' || !exercises[i].prescribed) return;
       assert(`${exercises[i].prescribed} · `.startsWith(`${sub} · `), `${sub} | ${exercises[i].prescribed}`);
       facts.add(sub);
     });

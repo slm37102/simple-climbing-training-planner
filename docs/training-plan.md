@@ -184,6 +184,7 @@ Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/002
 |------|----------|
 | Max 10s hang on 20mm edge | Find heaviest 10s hold (RPE 9.5 cap; after 10+ days without hangs, stop at RPE 8.5) |
 | 1RM weighted pull-up | Work up to 1 hard rep (after 10+ days without pull-ups, keep one in reserve) |
+| Hardest climbs *(optional)* | Enter the grade of the hardest boulder and route since the last test (the first time: of the last few months) |
 
 - A lift tested in the two weeks before is not tested again.
 - A test that did not happen moves to the second Monday, once.
@@ -201,8 +202,11 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 | 1RM weighted pull-up | Work up to 1 hard rep |
 | Max boulder grade | Flash/send hardest in 60 min |
 | Forearm repeater test *(optional)* | 7/3 to failure on 20mm @ bodyweight |
+| Hardest climbs *(optional)* | Enter the grade of the hardest boulder and route since the last test |
 
 With finger or elbow pain of 3 or more, or "worse this morning", it is the usual Monday of a recovery week instead.
+
+The retest in the week after the goal (`adr/0012-benchmark-refresh-slots.md`) has the max hang, an optional pull-up, and the hardest climbs too.
 
 ---
 
@@ -278,6 +282,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **1RM weighted pull-up** — work up to 1 hard rep · 3–5 min rest between attempts · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)
   - **Core** — choose one · 3 × 60–90s plank · or 3 × 10 hanging knee raises · or 3 × 10s L-sit · 60s rest between sets
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **Hardest climbs** — enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
@@ -385,8 +390,9 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Mon** — Re-test benchmarks *(Test)* — _retest — benchmarks recalculate after this_
   - **Max 10s hang on 20mm edge** — find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)
   - **1RM weighted pull-up** — work up to 1 hard rep · 3–5 min rest between attempts · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)
-  - **Max boulder grade today** — hardest send in 60 min · RPE + grade in note
+  - **Max boulder grade today** — hardest send in 60 min · RPE · grade below
   - **(optional) Forearm repeater test** — 7/3 to failure on 20mm @ BW · *(optional)*
+  - **Hardest climbs** — enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
