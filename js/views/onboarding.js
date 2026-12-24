@@ -329,7 +329,11 @@ export function openOnboarding({ onDone } = {}) {
 
   // ── Frame ───────────────────────────────────────────────────────────────
 
+  let drawn; // the step on the screen
   function render() {
+    // The same step stays where it was scrolled to, or the next of two quick taps hits something else.
+    const scrolled = drawn === state.step ? overlay.querySelector('.wizard-body').scrollTop : 0;
+    drawn = state.step;
     const bodies = [s0Html, s1Html, s2Html, s3Html, s4Html];
     const nextLabel = state.step === 0 ? "Let's go"
       : state.step === 4 ? 'Create plan' : 'Next';
@@ -349,6 +353,7 @@ export function openOnboarding({ onDone } = {}) {
       </div>`;
     // Safari can draw a step with what was typed there the last time, even in a wizard that was cancelled.
     overlay.querySelectorAll('input').forEach(inp => { inp.value = inp.defaultValue; });
+    overlay.querySelector('.wizard-body').scrollTop = scrolled;
 
     wire();
   }

@@ -360,6 +360,30 @@ test('[IB-141] a number that the new-plan wizard refuses goes from its field on 
   });
 });
 
+test('[IB-142] the schedule step stays where it was scrolled to, so the second of two quick taps hits the same button', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    it.win.frameElement.style.height = '480px'; // low enough for every step to scroll
+    it.$('#new-plan-btn').click();
+    const next = () => it.$('[data-ob="next"]').click(), body = () => it.$('.wizard-body'), scrollTo = y => { body().scrollTop = y; assertEq(body().scrollTop, y, 'fixture: it scrolls'); };
+    next(); next(); next();
+    scrollTo(350);
+    const { left, top } = it.$('[data-cal-nav="1"]').getBoundingClientRect();
+    for (const month of ['2027-01-01', '2027-02-01']) {
+      it.doc.elementFromPoint(left + 9, top + 9).click();
+      assertEq([it.$('.dp-cell:not(.dp-other-month)').dataset.calDate, body().scrollTop], [month, 350]);
+    }
+    it.$('[data-cal-date="2027-02-22"]').click();
+    assertEq([it.$('.dp-selected').dataset.calDate, body().scrollTop], ['2027-02-22', 350]);
+    next();
+    assertEq(body().scrollTop, 0, 'a new step starts at its top');
+    scrollTo(60);
+    it.$('[data-ob="back"]').click();
+    assertEq(body().scrollTop, 0, 'also on the way back');
+  });
+});
+
 test('[IB-135] news shows in the open benchmark editor, and an update does not wait for it', async () => {
   await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
     await it.drawn();
