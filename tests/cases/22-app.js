@@ -13,8 +13,9 @@ async function until(what, why) {
 }
 
 // The plan starts on Monday 30 November 2026. `worker` is the service worker that the page finds: the
-// one it was loaded through, and the one that is installed. `script` runs before the app does.
-async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '' }, fn) {
+// one it was loaded through, and the one that is installed. `script` runs before the app does. `synced`
+// is the copy that the account "me" has on the server.
+async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
   resetStorage();
   withToday('2026-11-30', () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' }));
   Storage.setLocalOnly(localOnly);
@@ -35,7 +36,8 @@ async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localO
       addEventListener('storage', e => { if (window.asleep) e.stopImmediatePropagation(); });
       ${script}
     </script>
-    <script type="importmap">${JSON.stringify({ imports: Object.fromEntries(FIREBASE.map(url => [url, firebase])) })}</script>`;
+    <script type="importmap">${JSON.stringify({ imports: Object.fromEntries(FIREBASE.map(url => [url, firebase])) })}</script>
+    ${synced ? `<script type="module">import { server } from '${firebase}'; server.write('me', ${JSON.stringify(synced)});</script>` : ''}`;
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;inset:0;width:390px;height:800px;background:#000';
   window.updateChecks = 0;
@@ -243,6 +245,65 @@ test('[IB-116] a page that can\'t be drawn says so, and the rest of the app star
     await it.tab('log');
     breakDay();
     await until(() => says.test(it.text()), 'the same words when such data comes from another tab');
+  });
+});
+
+test('[IB-106] signing in with the new-plan wizard open: it asks, before a new plan takes the place of the synced one', async () => {
+  const account = named => {
+    resetStorage();
+    if (named) Storage.updatePlan(Storage.activeId(), { name: named });
+    Storage.setGlobalBenchmarks({ maxHang20mm: 33, pullup1RM: 44, bodyweight: 71 });
+    return JSON.parse(localStorage.getItem('climb-planner:state'));
+  };
+  for (const [synced, answer] of [[account('Spring'), true], [account('Spring'), false], [account(), null]]) {
+    await openApp({ at: '2026-12-10T19:00', localOnly: false, prepare: () => localStorage.clear(), synced }, async it => {
+      const asked = [], typed = () => it.$('[data-max-input="hangAddKg"]')?.value, next = () => it.$('[data-ob="next"]').click();
+      it.win.confirm = question => { asked.push(question); return answer; };
+      await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question about signing in, which can come late');
+      await it.tab('profile');
+      it.$('#new-plan-btn').click();
+      next(); next();
+      it.set('[data-max-input="hangAddKg"]', '25');
+      if (answer) it.screen(false); // Google's window can cover the app until all is there
+      it.$('#signInBtn').click();
+      await until(() => it.$('#authGate').classList.contains('hidden'), 'signed in');
+      if (answer) { assertEq(asked, [], 'a browser may answer for a page that nobody sees'); it.screen(true); }
+      const once = answer === null ? [] : [true];
+      assertEq(asked.map(question => /"Spring"/.test(question)), once);
+      const storage = await it.storage(), maxes = () => ['maxHang20mm', 'pullup1RM', 'bodyweight'].map(key => storage.get().benchmarks[key]);
+      if (answer) {
+        assertEq([it.$('.wizard'), storage.listPlans().map(plan => plan.name), maxes()], [null, ['Spring'], [33, 44, 71]]);
+        return;
+      }
+      it.screen(true);
+      assertEq([typed(), asked.length], ['25', once.length], 'the setup goes on, and it does not ask again');
+      next();
+      it.$('[data-cal-date="2026-12-14"]').click();
+      next();
+      it.$('#ob-name').value = 'New';
+      it.$('#ob-name').dispatchEvent(new it.win.Event('input'));
+      next();
+      assertEq([storage.getActivePlan().name, storage.listPlans().length, maxes()], ['New', 2, [25, 44, 71]]);
+      await until(() => /New/.test(it.text()) && it.$('#tabs .active').dataset.view === 'profile', 'the page the setup was opened from');
+    });
+  }
+});
+
+test('[IB-116] Profile says who is signed in as soon as that is known, but not over an open form', async () => {
+  await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
+    await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'nobody is signed in');
+    await it.tab('profile');
+    assert(it.$('#signInBtn2') && /signed-out/.test(it.$('.p-sub').textContent), 'fixture');
+    const { server } = await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`);
+    it.$('[data-bench-toggle]').click();
+    server.signIn('me');
+    await until(() => /^synced/.test(it.$('#syncStatus').textContent), 'synced');
+    assert(it.$('[data-bench-input]') && it.$('#signInBtn2'), 'the editor stays open');
+    assertEq(it.$('.p-sub').textContent, it.$('#syncStatus').textContent, 'the two lines about the sync');
+    it.$('[data-bench-toggle]').click();
+    assert(it.$('#signOutBtn'), 'signed in');
+    server.signIn(null);
+    await until(() => it.$('#signInBtn2'), 'signed out, in another tab for example');
   });
 });
 

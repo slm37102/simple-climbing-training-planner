@@ -591,7 +591,8 @@ export function renderProfile(root) {
 
     // Plans
     document.getElementById('new-plan-btn')?.addEventListener('click', () => {
-      openOnboarding({ onDone: () => render() });
+      // Signing in while it was open leads to Today.
+      openOnboarding({ onDone: () => { if (document.getElementById('new-plan-btn')) render(); else location.hash = '#profile'; } });
     });
     root.querySelectorAll('[data-action]').forEach(btn => {
       btn.addEventListener('click', (e) => {

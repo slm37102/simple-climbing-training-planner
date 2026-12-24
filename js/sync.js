@@ -21,6 +21,7 @@ const UPLOAD_MAX_RETRIES = 5;
 
 let onStatusCb = () => {};
 let onRemoteCb = () => {};
+let onUserCb = () => {};
 let app = null, auth = null, db = null, user = null;
 let started = null;       // the promise of _start(), once the library has loaded
 let docRef = null;        // the synced copy of the signed-in account, while it is being followed
@@ -65,9 +66,10 @@ const configValid = () => !!firebaseConfig?.apiKey && firebaseConfig.apiKey !== 
 export const Sync = {
   _auth: null, _fs: null,
 
-  async init({ onStatus, onRemoteUpdate } = {}) {
+  async init({ onStatus, onRemoteUpdate, onUser } = {}) {
     if (onStatus) onStatusCb = onStatus;
     if (onRemoteUpdate) onRemoteCb = onRemoteUpdate;
+    if (onUser) onUserCb = onUser;
     window.addEventListener('online', () => this._wake());
     document.addEventListener('visibilitychange', () => (document.hidden ? this._saveNow() : this._wake()));
     if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
@@ -84,6 +86,7 @@ export const Sync = {
       if (!ok) { started = null; setStatus('offline'); return null; }
       return new Promise(resolve => this._auth.onAuthStateChanged(auth, async u => {
         await this._onUser(u);
+        onUserCb();
         resolve(!!user);
       }));
     });

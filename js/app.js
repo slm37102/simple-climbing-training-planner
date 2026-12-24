@@ -45,10 +45,14 @@ function show(render) {
   }
 }
 
+// It lies over the page, and may be about to replace a plan that has just come in.
+const tellWizard = () => document.querySelector('.wizard')?.dispatchEvent(new Event('news'));
+
 // Redraws the page after another device changed something. Not while a field has the focus or a
 // form is open, because typed text is only saved when the field is left: then it waits for that.
 let redrawDue = false;
 function redraw(draw = inPlace) {
+  tellWizard();
   redrawDue = isTyping() || profileInUse();
   if (!redrawDue) draw(currentView());
 }
@@ -83,6 +87,7 @@ function reload() {
 let openedOn = today();
 function onOpened() {
   if (document.hidden) { leaveField(); return; } // from now on the phone may stop the app
+  tellWizard();
   if (today() === openedOn) return;
   openedOn = today();
   leaveField();
@@ -117,8 +122,11 @@ function init() {
       if (!el) return;
       el.textContent = s;
       el.classList.toggle('on', /^(synced|signed-in)/.test(s));
+      const inProfile = document.querySelector('.profile-head .p-sub');
+      if (inProfile) inProfile.textContent = s;
     },
-    onRemoteUpdate: () => redraw()
+    onRemoteUpdate: () => redraw(),
+    onUser: () => { if (document.getElementById('signedAs')) redraw(); } // Profile says who is signed in
   }).then(({ needsAuthGate }) => {
     if (needsAuthGate) showAuthGate();
   });

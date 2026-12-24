@@ -52,6 +52,17 @@ export function openOnboarding({ onDone } = {}) {
     if (done && typeof onDone === 'function') onDone();
   }
 
+  // Somebody signs in while this is open, and the plans of the other devices come in. A new plan
+  // would take the place of the one in use, everywhere, and maybe nobody wants it any more. app.js
+  // says when there is news.
+  let inUse = Storage.activeId();
+  overlay.addEventListener('news', () => {
+    const { id, name, auto } = Storage.getActivePlan();
+    if (document.hidden || id === inUse || auto) return;
+    inUse = id;
+    if (confirm(`Your plan "${name}" has just come in from another device.\n\nClose this setup and go on with that plan? What you entered here will be gone.`)) close();
+  });
+
   function grades() {
     return state.discipline === 'sport' ? F_GRADES : V_GRADES;
   }
