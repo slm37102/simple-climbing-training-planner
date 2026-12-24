@@ -10,7 +10,7 @@ import { isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../ex
 import { climbsIn, climbsText } from '../climbs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
-import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
+import { fingerState, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
 import { acceptCut, dismiss, toUndo, undoHtml, wireUndo } from './undo.js';
 import { guideButton } from './guides.js';
 
@@ -145,7 +145,7 @@ export function renderLog(root) {
       benchmarks: Storage.get().benchmarks,
       dayLog,
       asOfIso,
-      tweakArmed: tweakArmed(asOfIso),
+      ...fingerState(asOfIso),
       ctx: Program.resolveForSettings(activePlan.settings, asOfIso),
       settings: activePlan.settings
     });
@@ -169,7 +169,7 @@ export function renderLog(root) {
       btn.addEventListener('click', () => {
         const key = btn.dataset.logSignalAccept;
         if (Monitoring.acceptNeedsRedFlagScreen(signals[key])) {
-          openRedFlagScreen({ onArmed: draw });
+          openRedFlagScreen({ onChange: draw });
           return;
         }
         acceptCut(activePlan.id, asOfIso, signals[key]);
