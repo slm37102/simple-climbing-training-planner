@@ -34,7 +34,7 @@ A fixed lead day doesn't solve it. Lead needs a second person, and the plan can'
 ## What it trades
 
 - **In hybrid Build, a lead Thursday replaces the week's limit bouldering.** ADR-0010 made it weekly on purpose, for max strength and power. Answer yes every Thursday, and the V7 goal loses its hardest climbing for the whole block. The case for route-specific work is itself only coaching consensus, so this stays the athlete's call, one day at a time.
-- **In hybrid Base, a no on a route week costs an aerobic day.** The Thursday route pyramid becomes boulder projecting, which leaves Saturday as the week's only aerobic session besides the optional Sunday. Leaving the question open keeps the pyramid.
+- **In hybrid Base, a no on a route week costs an aerobic day.** The Thursday route pyramid becomes boulder projecting (since [ADR-0030](0030-base-technique-thursday-and-set-drill.md): technique boulders), which leaves Saturday as the week's only aerobic session besides the optional Sunday. Leaving the question open keeps the pyramid.
 - **In Peak, a lead Thursday has no 30/30 intervals.**
 - **In a sport Build, either answer makes Thursday a hard day**, which the 60/60 is not. An unanswered Saturday 4×4 then gets its volume cut.
 

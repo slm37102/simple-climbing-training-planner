@@ -38,3 +38,7 @@ Scope and boundaries:
 ## Addendum (2026-12-23) — a belayer can change the day (IB-008)
 
 The table above is what a day gets when nobody answers "Belayer today?". Since [ADR-0027](0027-lead-or-bouldering-by-belayer.md), a yes gives that Thursday or Saturday its lead version and a no its bouldering version, whatever the table says. In Build, a lead Thursday skips that week's limit bouldering. The athlete decides that one day at a time.
+
+## Addendum (2026-12-24) — Base's bouldering Thursday is about technique (IB-010)
+
+Built on a recommendation. It goes live only with the athlete's yes. "Boulder projecting/technique" in the table is now about 8 problems below the limit, each one twice, at RPE 6–8 ([ADR-0030](0030-base-technique-thursday-and-set-drill.md)). It still takes turns with the route pyramid.

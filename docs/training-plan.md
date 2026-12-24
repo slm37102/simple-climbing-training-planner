@@ -19,6 +19,8 @@ Load targets are calculated automatically from your benchmarks (max 20mm hang, 1
 
 > **Light no-hangs every day** (`adr/0026-light-no-hangs-daily-second-hard-hang-day.md`): 3 sets of 6 × 7s on / 3s off, 1 min between sets, feet on the floor, big edge, open hand, 20–30% effort. Never tiring; stop if it hurts. They are part of the warm-up, and a line on the recovery list on rest days. Not on the day before the goal.
 
+> **The drill of these two weeks** (`adr/0030-base-technique-thursday-and-set-drill.md`): the app sets one drill for every two weeks of the plan, for the light Tuesday, Base's technique Thursday and the Thursday and Saturday warm-ups. In this order: silent feet, quiet hands, flagging, turn-and-reach, target practice, straight-arm traverse, downclimbing, edge pivoting, then again from the top.
+
 > **Flavor:** a boulder or a sport plan keeps its flavor all cycle. A hybrid plan alternates: odd weeks boulder, even weeks sport. Its Build is the exception (`adr/0010-hybrid-within-week-mixing.md`): every Thursday is limit bouldering, and Saturday alternates boulder triples (odd weeks) with 60/60 intervals (even weeks).
 
 ---
@@ -106,7 +108,7 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 
 | Phase | Session | Prescription |
 |-------|---------|-------------|
-| Base | Projecting / technique boulders | 60–90 min projecting on submaximal problems |
+| Base | Technique boulders | About 8 problems below your limit · each one twice, better the second time · RPE 6–8 · with the drill of these two weeks (`adr/0030`) |
 | Build | Limit bouldering | 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets |
 | Peak | Limit bouldering + Campus | 1–3 limit sequences, stop when power drops + basic campus ladders only, readiness-gated (`adr/0001`) |
 | Taper | Flash-grade boulders | 6–10 problems below max · long rests |
@@ -171,7 +173,7 @@ Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 |----------|-------|
 | Light no-hangs | The daily set, as the warm-up — the day's only finger load |
 | 15–20 min mobility | Shoulders, hips, wrists |
-| Skill drills (optional) | Footwork / silent feet / flagging — no finger load |
+| Skill drill (optional) | The drill of these two weeks, or another one — no finger load |
 | Short shoulder and wrist block | Wrist extensor curls 3 × 20 · band cactus 2 × 12–15 |
 
 ---
@@ -285,12 +287,12 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Hardest climbs** — enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Silent feet · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Technique boulders (Base) *(Skill)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Technique boulders** — about 8 problems below your limit · climb each one twice, better the second time · drill: Silent feet · RPE 6–8 · target: 8 problems
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)*
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target: 18 problems
@@ -307,7 +309,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Silent feet · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _Base hard week 2 — more aerobic volume planned than in the first (ADR-0009)_
@@ -329,12 +331,12 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Quiet hands · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Technique boulders (Base) *(Skill)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Technique boulders** — about 8 problems below your limit · climb each one twice, better the second time · drill: Quiet hands · RPE 6–8 · target: 8 problems
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 3 — more aerobic volume planned than in the first (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 22 problems (ramped up from 18)
@@ -351,7 +353,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Deload: drop ~40% volume; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled · Deload: drop ~40% volume; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets · Deload: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Deload: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Deload: drop ~40% volume
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Quiet hands · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
@@ -373,12 +375,12 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Flagging · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
-- **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
+- **Thu** — Max hangs + Technique boulders (Base) *(Skill)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Technique boulders** — about 8 problems below your limit · climb each one twice, better the second time · drill: Flagging · RPE 6–8 · target: 8 problems
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 4 — more aerobic volume planned than in the first (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 23 problems (ramped up from 18)
@@ -395,7 +397,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **Hardest climbs** — enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Flagging · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Route pyramid (Base) *(Aerobic capacity)* — _deload: volume −40%, intensity held_
@@ -416,7 +418,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Turn-and-reach · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
@@ -438,7 +440,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Turn-and-reach · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
@@ -459,7 +461,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Target practice · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
@@ -481,7 +483,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Target practice · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — 30/30 lactic sharpening (Peak) *(Anaerobic lactic)*
@@ -501,7 +503,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Straight-arm traverse · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Limit Bouldering + Campus (Peak) *(Strength → Power)*
@@ -522,7 +524,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
-  - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
+  - **Skill drill (optional, no fingers)** — the drill of these two weeks, or another one · drill: Straight-arm traverse · *(optional)*
   - **Short antagonist/shoulder block** — Wrist extensor curls: 3 × 20 · 60s rest between sets; Band cactus (external rotation): 2 × 12–15 · 45–60s rest between sets
 - **Wed** — Rest day
 - **Thu** — Comp-format touch — sport (Taper) *(Sport-specific)* — _taper: volume cut, intensity held_

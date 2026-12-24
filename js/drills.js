@@ -1,6 +1,7 @@
 // Technique-drill catalog (KG-A9 addendum — docs/specs/technique-drill-library-spec.md).
 // Single source of truth for both the Tuesday light-day picker (all 19 drills,
-// grouped by category) and the Thu/Sat warm-up picker (WARMUP_DRILLS subset).
+// grouped by category) and the Thu/Sat warm-up picker (WARMUP_DRILLS subset), and
+// for the one that the app sets (drillOfWeek).
 export const DRILL_CATEGORIES = [
   { key: 'footwork', name: 'Footwork & balance' },
   { key: 'positioning', name: 'Body positioning' },
@@ -60,3 +61,9 @@ export const SKILL_DRILLS = [
 export const WARMUP_DRILLS = SKILL_DRILLS.filter(d =>
   d.contexts.includes('warmup') && (d.category === 'footwork' || d.category === 'positioning')
 );
+
+// The drill that the app sets, for two weeks at a time (ADR-0030). Footwork and body positioning take
+// turns, so a plan of 12 weeks has three of each. The order is an app convention, unvalidated.
+const SET_DRILLS = ['silent-feet', 'quiet-hands', 'flagging', 'turn-and-reach', 'target-practice', 'straight-arm-traverse', 'downclimbing', 'edge-pivoting'];
+export const drillOfWeek = weekIdx =>
+  SKILL_DRILLS.find(d => d.key === SET_DRILLS[Math.floor((weekIdx - 1) / 2) % SET_DRILLS.length]);
