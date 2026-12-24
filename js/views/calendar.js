@@ -177,7 +177,7 @@ export function renderCalendar(root) {
     let session = null;
     try { session = Program.build(activePlan, iso, Storage.get().benchmarks, null, today()); } catch (_) { /* ignore */ }
     const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : log?.status;
-    const isComp = activePlan.settings?.compDate === iso;
+    const isGoal = activePlan.settings?.compDate === iso;
 
     const items = (session?.exercises || []).map(ex => {
       const rpe = ex.rpeRange ? ` · RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
@@ -186,7 +186,7 @@ export function renderCalendar(root) {
 
     return `<div class="card detail-card">
       <div class="detail-head">
-        <div class="section-label">${pretty(iso)} · Wk ${ctx.weekIdx}${ctx.deload ? ' · Deload' : ''}${isComp ? ' · 🏆 Comp' : ''}</div>
+        <div class="section-label">${pretty(iso)} · Wk ${ctx.weekIdx}${ctx.deload ? ' · Deload' : ''}${isGoal ? ` · 🏆 ${ctx.peakType === 'comp' ? 'Comp' : 'Goal day'}` : ''}</div>
         <span class="badge ${ctx.phase}">${ctx.phase}</span>
       </div>
       <div class="detail-title">${session?.label || '—'}</div>

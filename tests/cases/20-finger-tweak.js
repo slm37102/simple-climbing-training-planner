@@ -662,7 +662,7 @@ test('[IB-014] Today: the card shows the cap and what it is waiting for, and lab
   const due = armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' });
   onDay(BUILD_MON, { benchmarks: due }, root => {
     const card = root.querySelector('[data-tweak-card]');
-    assert(/85%/.test(card.textContent) && /6\.5 kg/.test(card.textContent) && /ends on its own at 92%/.test(card.textContent), card.textContent);
+    assert(/85%/.test(card.textContent) && /6\.5 kg/.test(card.textContent) && /It ends on its own at 92%, which a new phase can change\./.test(card.textContent), card.textContent);
     assert(/log your pain to progress the return/i.test(card.textContent));
     assert(/convention/i.test(card.textContent), 'KG-C7: the numbers are disclosed as unvalidated');
     assert(card.querySelector('[data-guide="finger-tweak"]'));

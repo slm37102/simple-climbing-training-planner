@@ -113,7 +113,7 @@ function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
 function postGoalRetestCardHtml(session, routine, date, dayLog) {
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:.85rem">Your cycle's goal day has passed — a fresh, tapered measurement now (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
+    <p class="muted" style="margin:0 0 14px;font-size:.85rem">In the week after your goal day, a fresh, tapered measurement (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
@@ -694,7 +694,7 @@ function buildPage(activePlan, date) {
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
-  const routine = Warmup.forSession(session, { microRetest });
+  const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
   return { readiness, readinessGateLabel, gap, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
 
@@ -707,7 +707,8 @@ export function renderToday(root) {
   const date = getSelectedDate();
   const realToday = todayIso();
   const start = Program.effectiveStart(activePlan.settings);
-  const showCycleComplete = isCycleComplete(activePlan.settings, date);
+  // Not on a later day that is only looked at while the cycle is still running.
+  const showCycleComplete = isCycleComplete(activePlan.settings, date < realToday ? date : realToday);
   const completionHtml = showCycleComplete ? cycleCompleteHtml(activePlan) : '';
 
   // Date navigation row — always visible at the top of the view
@@ -752,9 +753,9 @@ export function renderToday(root) {
   if (ctx?.outOfCycle) {
     // ADR-0012: post-goal retest offer, goal day +1..+7 — composes with the
     // existing Cycle Complete celebration below rather than replacing it (in
-    // practice the two windows always coincide: showCycleComplete is true
-    // for every date after the cycle's end, exactly the window this can ever
-    // be true in; it's false only when browsing before the cycle's start).
+    // practice the two windows always coincide: once the cycle is over,
+    // showCycleComplete is true for every date after its end, exactly the
+    // window this can ever be true in).
     // One exception: a retest that was logged before the comp, when the app still
     // offered it there (ADR-0028). It keeps its page, without the celebration.
     const { content } = buildPage(activePlan, date), { session, routine } = content;
@@ -777,12 +778,9 @@ export function renderToday(root) {
       wirePlanSwitcher(root, root);
       return;
     }
-    const which = activePlan.settings.anchorMode === 'compDate'
-      ? `Cycle window: ${start} → ${esc(activePlan.settings.compDate)}`
-      : `Cycle starts ${start}`;
     const weeks = Program.cycleWeeksOf(activePlan.settings);
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>
-      <p class="muted">${date} is outside the ${weeks}-week window. ${which}.</p>
+      <p class="muted">${date} is outside the ${weeks}-week window. Cycle window: ${start} → ${esc(Program.effectiveEnd(activePlan.settings))}.</p>
       <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
@@ -859,8 +857,7 @@ export function renderToday(root) {
         The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
         logged effort moves the next load, are an app convention, not clinical
         thresholds — the direction is sound, the exact numbers aren't validated.
-        Trust your own logged trends over the multiplier, and adjust it if it
-        consistently reads wrong for you.
+        Trust your own logged trends over the multiplier.
       </details>
     </div>
     <div class="card" style="margin-top:10px">

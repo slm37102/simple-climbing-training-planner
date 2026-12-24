@@ -733,7 +733,7 @@ test('[IB-008] Today: an accepted light day hides the question, and Saturday rea
   for (const thu of [null, true, false]) {
     onDay(BUILD_SAT, { focus: 'sport', days: { [BUILD_THU]: { belayer: thu } } }, root => {
       const { densityNote } = Program.build(Storage.getActivePlan(), BUILD_SAT);
-      assertEq(/Third hard finger day/.test(root.textContent), !!densityNote, `Saturday after Thursday ${thu}`);
+      assertEq(/The plan's third hard finger day this week/.test(root.textContent), !!densityNote, `Saturday after Thursday ${thu}`);
       if (thu !== null) assert(densityNote, 'fixture: an answered Build Thursday is always a hard day');
     });
   }
@@ -1183,6 +1183,42 @@ test('[IB-091] Today: the cycle is complete from the day after the comp, counted
   for (const [iso, complete] of [['2026-07-25', false], ['2026-07-26', true], ['2026-07-27', true]]) {
     onDay(iso, {}, root => assertEq(!!root.querySelector('[data-cycle-complete]'), complete, iso));
   }
+});
+
+test('[IB-177] Today: looking ahead past the end of a cycle that is still running celebrates nothing', () => {
+  const page = (date, today) => {
+    let shown;
+    onDay(date, { today }, root => {
+      shown = [/Cycle Complete/, /Post-goal retest/, /Outside cycle/, /has passed/].map(re => re.test(root.textContent));
+    });
+    return shown;
+  };
+  // The cycle ends on Sunday 26 July. [complete, retest, outside the cycle, passed]
+  for (const [date, today, expected] of [
+    ['2026-07-26', '2026-05-10', [false, false, false, false]],
+    ['2026-07-27', '2026-05-10', [false, true, false, false]],
+    ['2026-08-10', '2026-05-10', [false, false, true, false]],
+    ['2026-07-27', '2026-07-27', [true, true, false, false]],
+    ['2026-08-10', '2026-07-27', [true, false, false, false]],
+    ['2026-07-24', '2026-07-27', [false, false, false, false]]
+  ]) assertEq(page(date, today), expected, `${date}, seen on ${today}`);
+  onDay('2026-08-10', { today: '2026-05-10' }, root => assert(/Cycle window: 2026-05-04 → 2026-07-26/.test(root.textContent), root.textContent.slice(0, 300)));
+});
+
+test('[IB-177] Today: the short hang test of Build says why it is due, and the page offers no setting that is not there', () => {
+  const line = benchmarks => {
+    let text;
+    onDay('2026-06-15', { today: '2026-06-15' }, root => {
+      Storage.setGlobalBenchmarks(benchmarks);
+      renderToday(root);
+      text = [...root.querySelectorAll('[data-warmup]')].map(box => box.closest('label').textContent).find(step => /micro-retest/.test(step));
+      assert(!/adjust it/.test(root.querySelector('[data-fold="readiness"]').textContent));
+    });
+    return text;
+  };
+  const none = line({ bodyweight: 70, maxHang20mm: null, pullup1RM: 30 }), old = line({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: '2026-05-04', maxHang20mm: 20, pullup1RM: 30 }] });
+  assert(/ — you have no saved max: enter the result in Profile$/.test(none), none);
+  assert(/ — your last benchmark is 4\+ weeks old \(ADR-0012\)$/.test(old), old);
 });
 
 // ─── IB-113: a day lasts until 4 a.m. ─────────────────────────────────────

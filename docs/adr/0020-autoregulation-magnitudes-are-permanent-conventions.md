@@ -91,7 +91,7 @@ Other text still echoes the old promise and was left alone, because this ADR cov
 
 - Dated records: ADR-0008's load-decay section, ADR-0009's deferred +5% step, ADR-0014's last consequence, the KG-C7 entry in the gaps archive, and a user story in `specs/remaining-goal-gaps-spec.md`.
 - `end-of-cycle-review.md`, which tells the athlete to revise its own heuristics from their data and cites KG-C7.
-- On screen, Today's "About these numbers", which tells the athlete to "adjust" a multiplier the app has no control for.
+- On screen, Today's "About these numbers", which tells the athlete to "adjust" a multiplier the app has no control for. (Gone since 2026-12-24, IB-177.)
 
 ## Addendum (2026-12-23) — one constant changed its unit, and one lever grew (IB-086)
 
