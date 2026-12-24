@@ -1222,3 +1222,21 @@ test('[IB-148] "Local only": Profile says that the training is only in this brow
   assert(!await warns({ localOnly: true, script: `window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });` }), 'on the home screen');
   assert(!await warns({ localOnly: false, firebase: NEVER }), 'an account can still be there while the line is down');
 });
+
+test('[IB-045] a finger-tweak return that waits for two hang Mondays: its card follows the hangs that are typed in', async () => {
+  const at = '2026-12-14', prepare = () => {
+    Storage.setGlobalBenchmarks({ ...MAXES, fingerTweak: { armedAt: '2026-11-02', ceilingPct: 0.91, lastRampIso: '2026-12-07', redFlagsAckAt: '2026-11-02', crimpAt: at } });
+    Storage.setDay(at, { readiness: { pain: { value: 1 } } });
+  };
+  await openApp({ at: `${at}T19:00`, prepare }, async it => {
+    await it.drawn();
+    const count = () => it.$('[data-tweak-card]').textContent.match(/So far (\d) of 2/)?.[1], field = '[data-ex] input[id$="-kg"]';
+    assertEq(count(), '0', 'fixture');
+    it.$(field).closest('details').open = true;
+    for (const [typed, then] of [['5', '1'], ['', '0']]) {
+      it.typeOver(field, typed);
+      it.$(field).blur();
+      await until(() => count() === then, `${then} of 2 after typing "${typed}"`);
+    }
+  });
+});

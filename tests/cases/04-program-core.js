@@ -340,7 +340,7 @@ test('[IB-018] a Peak Thursday that was logged with campus keeps it, with the re
   const thu = dayOf(11, 3), ex = (name, actual = {}, notes = '') => ({ name, kind: /Campus/.test(name) ? 'campus' : 'limit-boulder', actual, notes });
   const page = (exercises, day = {}, benchmarks = null) => {
     const s = Program.build(mixedPlan('hybrid', { [thu]: { week: 11, status: 'partial', sessionId: 'thu-limit-campus', exercises, ...day } }), thu, benchmarks, null, thu);
-    return [s.sessionId, s.label, ...s.exercises.map(e => e.name), /dynamic/.test(JSON.stringify(s))];
+    return [s.sessionId, s.label, ...s.exercises.map(e => e.name), /dynamic/.test(JSON.stringify(s.exercises))];
   };
   const before = ['thu-limit-campus', 'Limit Bouldering + Campus (Peak)', 'Limit boulders', CAMPUS, false], now = ['thu-limit-peak', 'Limit Bouldering (Peak)', 'Limit boulders', true];
   for (const [what, ...exercises] of [['both', ex('Limit boulders', { reps: 2 }), ex(CAMPUS, { reps: 2 })], ['only campus', ex('Limit boulders'), ex(CAMPUS, { reps: 2 })],

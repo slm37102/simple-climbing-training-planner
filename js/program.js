@@ -7,7 +7,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS, drillOfWeek } from './drills.js';
-import { armedOn, checkedOn, checkIn, flaggedOn } from './tweak-return.js';
+import { armedOn, checkedOn, checkIn, flaggedOn, isRed } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasEntry, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
@@ -1492,19 +1492,24 @@ function applyDynamicProblem(session, env) {
 // Climbing is not reduced: nothing supports a number, and the athlete controls it
 // anyway. The note says so rather than letting the session look adjusted. It speaks
 // only for this pass, because a deload or a Lighter day may have cut the same session.
+//
+// openHand: the first stage. After it (IB-045) the hangs have their usual grips and sets again,
+// still under the ceiling, and all the rest stays off.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-function applyTweakReturn(session, { logged, sore, completed }) {
+function applyTweakReturn(session, { logged, sore, completed, isRedDay, openHand }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
+      // The text must not contradict the note: no adding kg past the cap, no going back to 20mm from
+      // the big holds that the guide begins with, and no crimping yet.
+      const capped = { ...ex, hang: `${ex.hang} or bigger`, betweenSets: null };
+      if (!openHand) return capped;
       // Repeaters count their sets per grip, and one grip now does both grips' sets.
       const isPerGrip = ex.sets.startsWith(REPEATER_SETS_TWO_GRIPS), prescribedSets = ex.prescribedSets * (isPerGrip ? 2 : 1);
-      // The text must not contradict the note: no crimping, no adding kg past the cap, and no going back
-      // to 20mm from the big holds that the guide begins with.
-      return { ...ex, grip: TWEAK_RETURN_GRIP, hang: `${ex.hang} or bigger`, sets: isPerGrip ? `${prescribedSets} sets, all open-hand` : ex.sets, betweenSets: null, prescribedSets };
+      return { ...capped, grip: TWEAK_RETURN_GRIP, sets: isPerGrip ? `${prescribedSets} sets, all open-hand` : ex.sets, prescribedSets };
     }
     if (hasResult) return ex;
     if (ex.kind === 'campus') return off('Campus board');
@@ -1514,15 +1519,18 @@ function applyTweakReturn(session, { logged, sore, completed }) {
   const has = kind => exercises.some(ex => ex.kind === kind);
   let tweakNote = null;
   if (has('hangboard')) {
-    tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
+    const how = openHand ? 'hang open-handed, and stay under the cap even if it feels easy.'
+      : 'half-crimp is back. Still stay under the cap even if it feels easy, and hang open-handed if crimping hurts.';
+    tweakNote = isRedDay ? 'Finger-tweak return — skip the hangs today, because of your pain check-in.'
+      : `Finger-tweak return — ${how} It doesn't cut your sets, so stop early if the finger gets sore.`;
   } else if (session.isRetest) {
     // The boulder test is off with pain, and done with a result or a day marked as completed.
     const isBoulderToCome = !sore && !completed
       && exercises.some((ex, i) => ex.kind === 'test' && !ex.edgeTest && !liftOf(ex) && !actualHasResult(logged?.[i]?.actual));
     tweakNote = 'Finger-tweak return — hang tests are off.'
-      + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
+      + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed, and skip hard crimps and dynamic moves." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
-    tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
+    tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps and dynamic moves, and stop early if the finger gets sore.";
   }
   return tweakNote ? { ...session, label: labelWithoutOff(session.label, exercises), exercises, tweakNote } : session;
 }
@@ -1958,8 +1966,9 @@ export const Program = {
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
-  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, flagged }: a
-  // finger-tweak return is running on this date, and a red flag is open (ADR-0017). { thursdayWithoutHang }:
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, openHand, flagged }: a
+  // finger-tweak return is running on this date, still without half-crimp, and a red flag is open
+  // (ADR-0017). { isRedDay }: that day's check-in says to skip the hangs. { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
@@ -2146,6 +2155,8 @@ export const Program = {
       painLately: hadPainLately(plan, dateISO),
       completed: isAllDone(day),
       tweakReturn,
+      openHand: tweakReturn && !(dateISO >= benchmarks.fingerTweak.crimpAt),
+      isRedDay: isRed(day),
       flagged: flaggedOn(benchmarks, dateISO),
       checkedToday: checkedOn(benchmarks, dateISO),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
@@ -2165,12 +2176,14 @@ export const Program = {
 
   // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands
   // the app already ships. It starts at the top of the Base intro band whatever the
-  // phase, and ends on meeting the top of the current phase's own band. Base's top IS
-  // the start value, which would end a return on the day it began, so Base aims for
-  // Build's: the next band the finger has to meet. Between cycles there is no phase to
-  // rejoin, so the highest band applies.
+  // phase, and meets the top of the current phase's own band: then half-crimp comes back.
+  // Base's top IS the start value, which would bring it back on the day the return began,
+  // so Base aims for Build's: the next band the finger has to meet. Between cycles there is
+  // no phase to rejoin, so the highest band applies. The days before the goal are no time to
+  // try a new grip, so in the taper it doesn't come back.
   TWEAK_START_PCT: BASE_MAX_INTRO.loadPctRange[1],
   tweakExitPct(ctx) {
+    if (ctx?.phase === 'taper') return Infinity;
     if (!ctx || ctx.outOfCycle) return HANGBOARD.peak.loadPctRange[1];
     return HANGBOARD[ctx.phase === 'base' ? 'build' : ctx.phase].loadPctRange[1];
   },
