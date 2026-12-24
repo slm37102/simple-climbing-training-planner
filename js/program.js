@@ -8,7 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { actualHasResult, hasNumber, wasDone, wasTrained } from './exercise-inputs.js';
+import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -827,6 +827,8 @@ const PULLUP_TEST = { kind:'test', name: '1RM weighted pull-up', prescribed: 'wo
 const HANG_TEST_WITH_MARGIN = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
 const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
 
+const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, optional: true });
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
@@ -839,7 +841,7 @@ function buildPostGoalRetestSession() {
     label: 'Post-goal retest',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, { ...PULLUP_TEST, name: `${PULLUP_TEST.name} (optional)`, optional: true }]
+    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
   };
 }
 
@@ -1204,25 +1206,37 @@ const CYCLE_TEST_FRESH_DAYS = 14;
 // Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
 // numbers on it: the app used to store the swap over a session that was already logged.
 const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(day.exercises || []).some(ex => hasNumber(ex?.actual));
+// The lift that this exercise tests, on or off, or null.
+const testLift = ex => (ex?.kind === 'test' || isOff(ex) ? liftOf({ ...ex, kind: 'test' }) : null);
 // The tests of the page this day was logged on. Every other Monday ends with the S&C block, and what
 // comes after that was logged on another device, in another session (ADR-0029).
 const testsOn = day => {
   const list = day?.exercises || [], end = list.findIndex(ex => ex?.kind === 'antagonist-block');
-  return list.slice(0, end < 0 ? list.length : end).filter(ex => ex?.kind === 'test').map(liftOf);
+  return list.slice(0, end < 0 ? list.length : end).map(testLift).filter(Boolean);
 };
 const isSore = day => checkIn(day) === 'flare';
 
-// What this Monday tests: 'full' (both lifts), 'pullup', or null for an ordinary Monday.
-// 'sore' is an ordinary Monday too, but one that would have been a test.
+// What this Monday tests: 'full' (both lifts), 'hang' (the pull-up is optional), 'pullup', or null
+// for an ordinary Monday. 'sore' is an ordinary Monday too, but one that would have been a test.
 // todayISO is the real date. Without it the answer is the plan as scheduled, which has
 // the test in week 1 and nowhere else.
 function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }) {
   if (ctx?.slot !== 'mon-main' || ctx.weekIdx > 2) return null;
 
+  // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
+  // that week 1 didn't need. Counted up to the day before, so saving a result does not
+  // swap the page under it.
+  const first = ctx.weekIdx === 2 ? plan.days?.[start] : null;
+  const lifts = (first?.exercises || []).filter(ex => liftOf(ex) || testLift(ex)), tests = lifts.filter(testLift);
+  const wasTested = lift => tests.some(ex => testLift(ex) === lift && !isOff(ex) && wasDone(first, ex));
+  const fresh = lift => wasTested(lift)
+    || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
+  const withHang = fresh('pullup1RM') ? 'hang' : 'full'; // the same exercises in the same places
+
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as, whatever has been tested or started since.
   const day = plan.days?.[dateISO], trained = wasTrained(day), logged = trained ? testsOn(day) : [];
-  if (logged.includes('maxHang20mm') || (trained && day.sessionId === 'mon-cycle-test')) return 'full';
+  if (logged.includes('maxHang20mm') || (trained && day.sessionId === 'mon-cycle-test')) return withHang;
   if (logged.includes('pullup1RM')) return 'pullup';
 
   if (tweakReturn) return null; // it is a max hang (ADR-0017)
@@ -1234,23 +1248,17 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
   // Monday, one where only the other work was done, or a start that was already in the
   // past, which is routine for a plan worked back from a comp date. It stops there, so not
   // logging can never mean a max test every week.
-  let tested = [];
   if (ctx.weekIdx === 2) {
-    const first = plan.days?.[start];
     if (!todayISO || todayISO <= start) return null;
-    const lifts = (first?.exercises || []).filter(liftOf), tests = lifts.filter(ex => ex.kind === 'test');
-    // Pain and a light day only put off what was not tested by then. Otherwise a test page is
-    // done with one of its two tests, and an ordinary Monday with either lift.
-    if (isSore(first) || wasLightDay(first)) tested = tests.filter(ex => wasDone(first, ex)).map(liftOf);
-    else if (first?.status === 'completed' || (tests.length ? tests : lifts).some(ex => wasDone(first, ex))) return null;
+    // Pain and a light day only put off what was not tested by then, and what was off when the
+    // day was completed was not. Otherwise a test page is done with one of its two tests, and an
+    // ordinary Monday with either lift.
+    const completed = first?.status === 'completed';
+    const isPutOff = isSore(first) || wasLightDay(first) || (completed && tests.some(isOff));
+    if (!isPutOff && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
   }
 
-  // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
-  // that week 1 didn't need. Counted up to the day before, so saving a result does not
-  // swap the page under it.
-  const fresh = lift => tested.includes(lift)
-    || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -CYCLE_TEST_FRESH_DAYS);
-  const due = !fresh('maxHang20mm') ? 'full' : !fresh('pullup1RM') ? 'pullup' : null;
+  const due = !fresh('maxHang20mm') ? withHang : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
   return due && isSore(day) ? 'sore' : trained ? null : due;
 }
@@ -1287,12 +1295,12 @@ const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name
 // The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
 // except a test that was already off by that time.
 function applySoreDay(session, { logged, completed }) {
-  const isDone = ex => (completed ? ex?.kind !== 'switched-off' : actualHasResult(ex?.actual));
-  const isOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
-  if (!session.exercises.some(isOff)) return session;
+  const isDone = ex => (completed ? !isOff(ex) : actualHasResult(ex?.actual));
+  const goesOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
+  if (!session.exercises.some(goesOff)) return session;
   return {
     ...session,
-    exercises: session.exercises.map((ex, i) => (isOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
+    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
     testNote: 'The max tests without a result are off today, because of your pain check-in.'
   };
 }
@@ -1310,14 +1318,14 @@ function applyCycleTest(session, which) {
     };
   }
   // A max is not scaled for readiness, so a Lighter note would claim what didn't happen.
-  const { readinessNote, ...rest } = session;
+  const { readinessNote, ...rest } = session, isHangOnly = which === 'hang';
   return {
     ...rest, ...flags,
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...HANG_TEST_WITH_MARGIN }, { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
-    testNote: `Strength test: log your maxes, then tap "Save as Benchmark" to set this cycle's loads. Check your bodyweight in Profile first.`
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
+    testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up in the last two weeks. ' : ''}Check your bodyweight in Profile first.`
   };
 }
 

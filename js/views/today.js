@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, hasEntry, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isEffort, isSessionDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, confirmBelowZero } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -1284,6 +1284,9 @@ function notesField(i, value, openByDefault) {
 }
 
 // page: what the banners and refresh() go by. The retest after a goal has none.
+// What a day keeps of the plan for an exercise. The Log and the load chain read it.
+const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange });
+
 function wire(root, date, session, ctx, readinessMult, page) {
   function getOrInitDay() {
     const cur = Storage.getDay(date) || {}, logged = cur.exercises || [];
@@ -1312,14 +1315,22 @@ function wire(root, date, session, ctx, readinessMult, page) {
       // otherwise reconstructible once the phase has moved on.
       // Frozen once something is entered on it, not at the first save. Until then a check-in
       // (IB-058) or an answer about the belayer (ADR-0027) can still change the session.
-      // A test that was switched off when its note was written goes by its own name once it is back.
+      // A test that goes off or on again does so with its note, until the day is completed: what
+      // was off by then was not done (ADR-0025).
       // What was logged in another session comes after the exercises of this page.
-      exercises: [...session.exercises.map((ex, i) => hasEntry(stored[i]) && stored[i].kind !== 'switched-off' ? stored[i] : {
-        name: ex.name, kind: ex.kind, optional: ex.optional,
-        prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {},
-        ...(hasEntry(stored[i]) && { actual: stored[i].actual, notes: stored[i].notes })
+      exercises: [...session.exercises.map((ex, i) => {
+        const was = stored[i], isKept = isOff(was) === isOff(ex) ? hasEntry(was) : was && cur.status === 'completed';
+        return isKept ? was : { ...planned(ex), prescribed: '', actual: {}, ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
+  }
+
+  // Saves a result. It can only be on a test that is on, so it goes by that name, whatever the test
+  // was when the day was completed.
+  function saveActual(i, patch) {
+    const d = getOrInitDay(), cur = d.exercises[i], actual = { ...asActualObj(cur.actual), ...patch };
+    d.exercises[i] = { ...cur, ...(isOff(cur) && actualHasResult(actual) && planned(session.exercises[i])), actual };
+    persist({ exercises: d.exercises });
   }
 
   function persist(patch) {
@@ -1500,11 +1511,8 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // one takes the number back.
   function saveNumber(i, field, inp) {
     if (inp.validity.badInput) return;
-    const d = getOrInitDay();
-    const cur = d.exercises[i];
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
-    d.exercises[i] = { ...cur, actual: { ...asActualObj(cur.actual), [field]: inp.value === '' ? undefined : value } };
-    persist({ exercises: d.exercises });
+    saveActual(i, { [field]: inp.value === '' ? undefined : value });
     refreshRetestBenchmarkBox();
   }
 
@@ -1530,11 +1538,12 @@ function wire(root, date, session, ctx, readinessMult, page) {
   // What was typed can change the page too: without its only entry, the day follows the check-in
   // again. Not at once, so that the tap that ended the typing still finds its button.
   let later;
-  root.querySelectorAll('[data-ex] input:not([type="checkbox"]), [data-ex] textarea').forEach(field => field.addEventListener('blur', () => {
+  root.querySelectorAll('[data-ex] input:not([type="checkbox"]), [data-ex] textarea, #sessionNotes').forEach(field => field.addEventListener('blur', () => {
     clearTimeout(later);
     later = setTimeout(() => {
       if (!field.isConnected || isTyping() || !isOutdated(page)) return;
-      keepUnderThumb(root, `[data-ex="${field.closest('[data-ex]').dataset.ex}"] summary`, () => renderToday(root));
+      const card = field.closest('[data-ex]');
+      keepUnderThumb(root, card ? `[data-ex="${card.dataset.ex}"] summary` : '#sessionNotes', () => renderToday(root));
     }, 400);
   }));
 
@@ -1542,10 +1551,7 @@ function wire(root, date, session, ctx, readinessMult, page) {
   root.querySelectorAll('input[data-optional-done]').forEach(cb => {
     cb.addEventListener('change', () => {
       const i = +cb.dataset.optionalDone;
-      const d = getOrInitDay();
-      const cur = d.exercises[i] || { name: session.exercises[i].name };
-      d.exercises[i] = { ...cur, actual: { ...asActualObj(cur.actual), done: cb.checked } };
-      persist({ exercises: d.exercises });
+      saveActual(i, { done: cb.checked });
       if (!cb.checked) refresh(root, page, `[data-optional-done="${i}"]`);
     });
   });

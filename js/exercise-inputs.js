@@ -80,6 +80,11 @@ export function isEffort(rpe) {
   return rpe >= 1 && rpe <= 10;
 }
 
+// Is this exercise off, because of a finger-tweak return (ADR-0017) or pain (ADR-0025)?
+export function isOff(ex) {
+  return ex?.kind === 'switched-off';
+}
+
 // Has the athlete entered anything on this stored exercise? Looser than actualHasResult
 // on purpose (a note counts): a false here lets a save replace the exercise, and lets
 // program.js give the day another session (ADR-0025). It goes by the values: a drill or a

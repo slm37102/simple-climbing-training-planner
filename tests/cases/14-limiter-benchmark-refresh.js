@@ -851,18 +851,62 @@ test('[IB-092] a test page marked as completed keeps its fields when the pain co
 
 test('[IB-092] what pain put off on the first Monday comes a week later, and only that', () => withToday('2026-05-11', () => {
   const tests = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()).filter(name => /Max 10s hang|1RM/.test(name));
-  const [HANG, PULL] = ['Max 10s hang on 20mm edge', '1RM weighted pull-up'], page = first => {
-    const p = mountDay('2026-05-04'), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
+  const [HANG, PULL] = ['Max 10s hang on 20mm edge', '1RM weighted pull-up'], page = (first, tested) => {
+    const p = mountDay('2026-05-04', { tested }), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
     try { first({ ...p, pain, complete }); p.open('2026-05-11'); return tests(p); } finally { p.root.remove(); }
   };
-  const press = p => { const el = p.root.querySelector('[data-ex-notes="3"]'); el.value = 'press 3x8'; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const note = (p, i) => { const el = p.root.querySelector(`[data-ex-notes="${i}"]`); el.value = 'press 3x8'; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const press = p => note(p, 3);
   assertEq(page(p => { press(p); p.pain(4); }), [HANG, PULL], 'neither was tested');
   assertEq(page(p => { press(p); p.pain(4); p.complete(); }), [HANG, PULL], 'the rest of the page was done');
   assertEq(page(p => { p.log(0, 21); p.pain(4); p.save().click(); }), [PULL], 'the hang was tested');
   assertEq(page(p => { p.log(0, 21); p.pain(4); }), [PULL], 'also if it was not saved');
   assertEq(page(p => { p.log(0, 21); p.log(1, 34); p.pain(4); }), [], 'both were');
   assertEq(page(p => p.log(0, 21)), [], 'without pain, one of the two is enough, as before');
+  assertEq(page(p => { note(p, 0); p.pain(4); p.complete(); assertEq(p.kg(0), null, 'not back on by completing the rest'); }), [HANG, PULL], 'a note on a test is no result');
+  assertEq(page(p => { note(p, 0); note(p, 1); p.pain(4); p.complete(); }), [HANG, PULL]);
+  assertEq(page(p => { press(p); p.pain(4); p.complete(); p.pain(1); }), [HANG, PULL], 'completed without them, whatever the check-in says later');
+  assertEq(page(p => { press(p); p.pain(4); p.complete(); p.pain(1); p.pain(4); assertEq(p.kg(0), null, 'off again'); }), [HANG, PULL]);
+  assertEq(page(p => { press(p); p.pain(4); p.complete(); p.pain(1); p.log(0, 21); }), [PULL], 'one was tested after all');
+  assertEq(page(p => { p.log(0, 21); p.pain(4); p.pain(1); }), [], 'a correction goes back to one of the two is enough');
+  // Hangs tested in the week before: a first Monday with the pull-up test alone.
+  const pullOnly = [[-5, 15, null]];
+  assertEq(page(p => { press(p); p.pain(4); assertEq(tests(p), [`${PULL} — off`]); p.pain(1); assertEq(tests(p), [PULL], 'corrected'); p.pain(4); }, pullOnly), [PULL]);
 }));
+
+test('[IB-092] the pull-up done, the hang left for a sore finger: a week later the hang can be saved on its own', () => withToday('2026-05-11', () => {
+  const p = mountDay('2026-05-04');
+  try {
+    p.log(1, 34);
+    p.root.querySelector('[data-pain-pill][data-val="4"]').click();
+    p.save().click();
+    p.open('2026-05-11');
+    assertEq([...p.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()), ['Max 10s hang on 20mm edge', '1RM weighted pull-up (optional)']);
+    assert(/you tested your pull-up in the last two weeks/.test(p.root.textContent), p.root.textContent.slice(0, 900));
+    p.log(0, 23);
+    p.open('2026-05-11');
+    assertEq(p.root.querySelectorAll('[data-ex] .acc-title')[1].textContent.trim(), '1RM weighted pull-up (optional)', 'also once something is logged');
+    p.save().click();
+    const { maxHang20mm, pullup1RM } = Storage.get().benchmarks;
+    assertEq([maxHang20mm, pullup1RM], [23, 34]);
+  } finally { p.root.remove(); }
+}));
+
+test('[IB-092] a result on a test that was off when its note was written goes by the name of the test', () => {
+  for (const [iso, tested] of [['2026-05-04', []], ['2026-07-29', [[0, 15, 25]]]]) withToday(iso, () => {
+    const p = mountDay(iso, { tested }), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    const note = (i, text) => { const el = p.root.querySelector(`[data-ex-notes="${i}"]`); el.value = text; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    const stored = () => { const { name, kind, notes, actual } = Storage.getDay(iso).exercises[0]; return [name, kind, notes, actual.kg ?? null]; };
+    try {
+      note(1, 'elbow fine'); pain(4); note(0, 'finger sore'); pain(1); p.log(0, 23);
+      assertEq(stored(), ['Max 10s hang on 20mm edge', 'test', 'finger sore', 23], iso);
+      pain(4);
+      assertEq(p.kg(0)?.value, '23', `${iso}: it has a result, so it stays`);
+      p.root.querySelector('#markCompleted')?.click();
+      assertEq([p.kg(0)?.value, stored()[1]], ['23', 'test'], iso);
+    } finally { p.root.remove(); }
+  });
+});
 
 test('[IB-092] emptying the only entry of the day brings the page up to date, but not under the tap that ended the typing', async () => {
   const p = mountDay('2026-05-04'), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -875,7 +919,7 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
   const type = (sel, text) => { field(sel).focus(); field(sel).value = text; field(sel).dispatchEvent(new Event('change', { bubbles: true })); };
   const isOff = () => /— off/.test(p.root.textContent), pain = v => field(`[data-pain-pill][data-val="${v}"]`).click();
   try {
-    for (const [sel, text] of [['[data-ex-notes="3"]', 'press 3x8'], ['#ex-0-kg', '21']]) {
+    for (const [sel, text, next] of [['[data-ex-notes="3"]', 'press 3x8', '[data-ex-notes="2"]'], ['#ex-0-kg', '21', '#sessionNotes']]) {
       p.open('2026-05-04');
       type(sel, text);
       const typed = field(sel);
@@ -885,10 +929,10 @@ test('[IB-092] emptying the only entry of the day brings the page up to date, bu
       pain(4);
       assert(isOff() && /Strength test/.test(p.title()), `fixture: ${p.title()}`);
       type(sel, '');
-      field('[data-ex-notes="2"]').focus();
+      field(next).focus();
       await wait(500);
       assert(/Strength test/.test(p.title()), 'not while the next field has the focus');
-      field('[data-ex-notes="2"]').blur();
+      field(next).blur();
       assert(/Strength test/.test(p.title()), 'and not at once');
       await wait(500);
       assert(!isOff() && /Hangboard/.test(p.title()), `nothing is logged any more, so it is the usual Monday: ${p.title()}`);
