@@ -1277,7 +1277,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
       const cap = Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
       loadStr = cap?.kg < 0 ? `bodyweight with ${-cap.kg} kg off` : Storage.get().benchmarks.maxHang20mm < 0 ? 'with assistance' : 'bodyweight';
     }
-    const sets = ex.sets || ex.reps || '';
+    const sets = ex.sets || `${ex.prescribedSets} × ${ex.prescribedReps}`;
     const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
     // Labeled rows instead of a single "·"-joined line — hang/rest/sets read
     // as distinct facts (work time vs. rest vs. rep scheme) rather than one
