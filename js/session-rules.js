@@ -12,7 +12,7 @@ import { buildPhasePattern, hardPhasePos, Cycle } from './cycle.js';
 import {
   REPEATER_SETS_TWO_GRIPS, THURSDAY_HANG_LABEL, isThursdayHang, CORE_PROGRESS, STYLE_OPPOSITES, attachStyleNote,
   buildMonHangboard, SIXTY_SIXTY_EXERCISE, UNTIL_YOU_FALL, buildThuMain, withThursdayHang, HANG_TEST_WITH_MARGIN,
-  PULLUP_TEST_WITH_MARGIN, optionalTest, LIGHT_DAY
+  PULLUP_TEST_WITH_MARGIN, optionalTest, CLIMBS, LIGHT_DAY
 } from './sessions.js';
 
 // ============== Deload volume cut (Lattice-style) ==============
@@ -437,7 +437,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTe
     return {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
-      exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
+      exercises: [...session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex), { ...CLIMBS }],
       testNote: `Strength test: ${PULLUPS_ONLY}, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
@@ -449,7 +449,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTe
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))]
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex)), { ...CLIMBS }]
   }, { lastTest: { maxHang20mm: lastTest?.maxHang20mm }, logged });
   return {
     ...page,

@@ -9,13 +9,14 @@
 // optional: true on an exercise → hide all numeric inputs; show "Done ✓" checkbox only,
 //                               unless it is a max test, whose number is the result.
 // kind === 'antagonist-block' → no inputs at all (composite item; uses notes).
+// kind === 'climbs'           → none of these fields: two grades, kept beside the maxes (climbs.js).
 // kind === 'switched-off'     → holds the place of an exercise that is off, because of the
 //                               finger-tweak return (ADR-0017) or, for a max test, a pain
 //                               check-in (ADR-0025); nothing to log.
 
 import { liftOf } from './max-tests.js';
 
-const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core', 'switched-off']);
+const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core', 'switched-off', 'climbs']);
 const KG_KINDS       = new Set(['hangboard', 'pullup', 'test']);
 // Climbing-kind exercises carry a single concrete prescribedTarget (see
 // js/sessions.js) instead of a separate sets+reps pair — one count input,

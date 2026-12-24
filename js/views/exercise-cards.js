@@ -5,6 +5,7 @@ import { Storage } from '../storage.js';
 import { Loads } from '../loads.js';
 import { inputVisibility, repsLabel, isAllDone, isOff, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
+import { GRADES, climbsIn, climbsText } from '../climbs.js';
 import { escHtml as esc, kgText, addedKg, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES } from '../drills.js';
 import { pretty } from './onboarding.js';
@@ -70,6 +71,19 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
     suggestionBtn = `<button class="suggest-btn" data-suggest-btn="${i}" data-suggest-kg="${suggestion.suggestedKg}">Suggested: ${kgText(suggestion.suggestedKg)} → tap to use</button>`;
   }
   return suggestionBtn + row;
+}
+
+// The hardest climbs since the last test (ADR-0014). They go by the date of the test and not into the
+// day's log: entering them is no training, so it must not hold the session.
+const climbsOn = date => climbsIn(Storage.get().benchmarks)[date];
+export const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+function climbFieldsHtml(date) {
+  const list = (discipline, name) => {
+    const options = GRADES[discipline].map(g => `<option${g === climbsOn(date)?.[discipline] ? ' selected' : ''}>${g}</option>`).join('');
+    return `<div><label class="stepper-label" for="climb-${discipline}">${name}</label>
+      <select id="climb-${discipline}" data-climb="${discipline}"><option value="">—</option>${options}</select></div>`;
+  };
+  return `<div class="stepper-row two">${list('boulder', 'Boulder')}${list('route', 'Route')}</div>`;
 }
 
 // Stepper label for the "count" input: the capitalized unit from prescribedTarget
@@ -363,14 +377,14 @@ function renderExercise(ex, i, stored, suggestion, date, isOpen, isDayDone) {
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
-        <div class="acc-sub">${esc(accSub(ex, actual, suggestion))}</div>
+        <div class="acc-sub">${esc(ex.kind === 'climbs' ? climbsSub(date) : accSub(ex, actual, suggestion))}</div>
       </div>
       <span class="acc-cv">＋</span>
     </summary>
     <div class="acc-body">
       ${prescribeBlock}
       ${loadReasonHtml(ex, suggestion)}
-      ${exerciseInputs(i, ex, actual, suggestion, date)}
+      ${ex.kind === 'climbs' ? climbFieldsHtml(date) : exerciseInputs(i, ex, actual, suggestion, date)}
       ${notesField(i, notes, !!notes)}
     </div>
   </details>`;

@@ -677,6 +677,10 @@ export const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_T
 
 export const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, optional: true });
 
+// ADR-0014: every test page also asks for the hardest climbs since the last test, because the goal is a
+// grade and no lift says that. It comes last, because results are matched by position.
+export const CLIMBS = { kind: 'climbs', name: 'Hardest climbs', prescribed: 'enter the grade of your hardest boulder and route since the last test · first test? take the last few months · the test saves without them too' };
+
 // ADR-0012: post-goal retest slot — unconditional, in the out-of-cycle
 // window immediately after the goal/comp day (goal day +1..+7). Maximum-
 // validity measurement (tapered, peaked, zero further training cost since
@@ -689,7 +693,7 @@ export function buildPostGoalRetestSession() {
     label: 'Retest after the plan',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
+    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST), { ...CLIMBS }]
   };
 }
 
@@ -703,8 +707,9 @@ export function buildRetestSession() {
     exercises: [
       { ...HANG_TEST_WITH_MARGIN },
       { ...PULLUP_TEST_WITH_MARGIN },
-      { kind:'test', name: 'Max boulder grade today', prescribed: 'hardest send in 60 min · RPE + grade in note' },
-      { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true }
+      { kind:'test', name: 'Max boulder grade today', prescribed: 'hardest send in 60 min · RPE · grade below' },
+      { kind:'test', edgeTest: true, name: '(optional) Forearm repeater test', prescribed: '7/3 to failure on 20mm @ BW', optional: true },
+      { ...CLIMBS }
     ]
   };
 }
