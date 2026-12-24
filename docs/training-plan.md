@@ -219,7 +219,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 ## Load Calculation Logic
 
 1. **Benchmark %** — load range set from `maxHang20mm` or `pullup1RM`
-2. **Seed** — previous actual kg if logged; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's
+2. **Seed** — previous actual kg if logged; else range midpoint. Thursday's hangs carry on from the last Thursday's, never from Monday's. On a day with finger pain a phase starts no heavier than the last load of that lift, and the first check-in without pain then starts it at the midpoint (`adr/0014-monitoring-model.md`)
 3. **Adjust by last session's effort** (`adr/0009-intra-phase-progression.md`, `adr/0023-progression-step-of-total-load.md`). A **step** is **2.5% of bodyweight plus added kg**, about 2 kg at 70 kg bodyweight:
    - **All sets and reps done, RPE on target or easier** → one step up, but not past the top of the phase's range. A load already above the range stays where it is
    - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load

@@ -215,7 +215,7 @@ test('[ADR-0012] isBuildRunStart: the first week of EACH Build run — both bloc
 test('[ADR-0012] Warmup.forSession appends the micro-retest step only when opts.microRetest is true', () => {
   const session = { sessionId: 'mon-hangboard-build' };
   const withRetest = Warmup.forSession(session, { microRetest: true });
-  assert(withRetest.warmup.some(w => /micro-retest/i.test(w)), 'expected the micro-retest line in the warm-up');
+  assert(withRetest.warmup.some(w => /micro-retest/i.test(w) && /10\+ days without hangs.*RPE 8\.5/.test(w)), 'expected the micro-retest line in the warm-up, with the margin of the other tests');
   const without = Warmup.forSession(session, { microRetest: false });
   assert(!without.warmup.some(w => /micro-retest/i.test(w)));
   const noOpts = Warmup.forSession(session);

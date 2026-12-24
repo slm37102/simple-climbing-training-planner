@@ -67,7 +67,13 @@ export function openScreen(id, html) {
   dialog.className = 'wizard';
   dialog.setAttribute('aria-labelledby', id);
   dialog.innerHTML = html;
-  const close = () => { dialog.close(); dialog.remove(); };
+  const close = () => {
+    dialog.close();
+    dialog.remove();
+    // The second half of a double tap must not land on what was underneath, such as the tab bar.
+    document.body.style.pointerEvents = 'none';
+    setTimeout(() => { document.body.style.pointerEvents = ''; }, 400);
+  };
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); }); // Escape and the back gesture
   dialog.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
   document.body.appendChild(dialog);

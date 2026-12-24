@@ -87,4 +87,4 @@ Unlike the start test, a retest that was skipped does not move to the next Monda
 
 ## Addendum (2026-12-24) — the retest that ends Base can follow a break too (IB-125)
 
-Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now. The one after the goal doesn't, because the taper and the goal come right before it.
+Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now, and so does the short hang test on the first Build Monday. The one after the goal doesn't, because the taper and the goal come right before it.

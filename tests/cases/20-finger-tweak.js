@@ -572,7 +572,8 @@ test('[IB-112] Today: "Read the guide" opens the guide over the page, with every
     const btn = root.querySelector('[data-signal-banner="painCheckIn"] [data-guide]');
     btn.focus(); // what a tap does
     btn.click();
-    assert(guideEl().open && guideEl().contains(document.activeElement), 'it opens at its heading');
+    assertEq(btn.textContent, 'Read the guide', 'beside the button that starts a return');
+    assert(guideEl().matches(':modal') && guideEl().contains(document.activeElement), 'it opens over the page, at its heading');
     assertEq(document.activeElement.textContent, 'After a finger tweak');
     const flags = el => [...el.querySelectorAll('.tweak-flags li')].map(li => li.textContent);
     assertEq(flags(guideEl()).length, 6);
@@ -580,6 +581,7 @@ test('[IB-112] Today: "Read the guide" opens the guide over the page, with every
     guideEl().querySelector('[data-close]').click();
     assert(!guideEl() && root.contains(btn), 'back on the same page');
     assertEq(document.activeElement, btn, 'at the button it was opened with');
+    assertEq(getComputedStyle(btn).pointerEvents, 'none', 'a double tap on Close does nothing on that page');
 
     root.querySelector('[data-signal-accept="painCheckIn"]').click();
     const asked = flags(screenEl());
@@ -860,18 +862,27 @@ test('[IB-014] Today: rest days and days between cycles show the card with a pai
   onDay('2026-06-17', {}, root => assert(!root.querySelector('[data-pain-pill]'), 'an ordinary rest day stays as it was'));
 });
 
-test('[IB-014] Today: stopping asks once, then hands the normal plan back', () => {
+test('[IB-014] Today: stopping asks once, then hands the normal plan back. The days of the return keep their session', () => {
   onDay(BUILD_MON, { benchmarks: armedBm() }, root => {
+    const armed = () => !!TweakReturn.armedOn(Storage.get().benchmarks, BUILD_MON), campus = () => root.querySelector('[data-ex="2"]').textContent;
     root.querySelector('[data-tweak-stop]').click();
-    assert(tweakState(), 'the first tap only asks');
+    assert(armed(), 'the first tap only asks');
     root.querySelector('[data-tweak-stop-no]').click();
-    assert(tweakState());
+    assert(armed());
     root.querySelector('[data-tweak-stop]').click();
     root.querySelector('[data-tweak-stop-yes]').click();
-    assertEq(tweakState(), null);
+    assertEq([armed(), tweakState().stoppedAt], [false, BUILD_MON]);
     assert(!root.querySelector('[data-tweak-card]'));
-    assert(/campus/i.test(root.querySelector('[data-ex="2"]').textContent) && !/finger-tweak/i.test(root.querySelector('[data-ex="2"]').textContent));
+    assert(/campus/i.test(campus()) && !/finger-tweak/i.test(campus()));
+    assert(root.querySelector('[data-tweak-start]'), 'a new one can be started');
+    // Pain on the same day does not bring it back.
+    root.querySelector('button[data-pain-pill][data-val="4"]').click();
+    assert(!armed());
   });
+  const stopped = armedBm({ stoppedAt: '2026-06-25' });
+  onDay('2026-06-29', { benchmarks: stopped }, root => assert(!/finger-tweak/i.test(root.querySelector('[data-ex="2"]').textContent), 'fixture'));
+  const past = withToday('2026-06-29', () => Program.build(planOf(), BUILD_MON, stopped, null, '2026-06-29'));
+  assert(/finger-tweak/i.test(JSON.stringify(past.exercises)), 'a day within it');
 });
 
 test('[IB-014] Today: a test that comes back when the return is stopped is stored as that test, with the note it had', () => {

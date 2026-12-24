@@ -185,8 +185,13 @@ test('[ADR-0014][IB-112] red pain and two flat retests name a guide that the app
     { date: '2026-05-01', maxHang20mm: 20, pullup1RM: 30 },
     { date: '2026-06-08', maxHang20mm: 20, pullup1RM: 30 },
   ]);
-  assert(GUIDES[plateau.guide], 'two flat retests');
-  for (const tweakArmed of [false, true]) assert(GUIDES[Monitoring.painCheckInSignal({ value: 6 }, { tweakArmed }).guide], 'red pain');
+  assert(GUIDES[plateau.guide] && plateau.guide === 'cycle-review', 'two flat retests');
+  for (const tweakArmed of [false, true]) assertEq(Monitoring.painCheckInSignal({ value: 6 }, { tweakArmed }).guide, 'finger-tweak', 'red pain');
+  // A sore finger must not read other limits there than the check-in uses.
+  const { body } = GUIDES['finger-tweak'], colour = value => Monitoring.painCheckInSignal({ value })?.severity ?? 'clear';
+  assertEq([0, 2, 3, 5, 6].map(colour), ['clear', 'clear', 'amber', 'amber', 'red'], 'fixture');
+  for (const line of [/<b>0–2:<\/b> carry on/, /<b>3–5:<\/b> hold the load/, /<b>Above 5, or worse the next morning:<\/b> no finger training/]) assert(line.test(body), String(line));
+  assert(/20–40% effort/.test(body) && /Add 2–5% a week/.test(body), 'the numbers of docs/return-from-tweak.md');
 
   resetStorage();
   const plan = Storage.getActivePlan();
@@ -200,7 +205,7 @@ test('[ADR-0014][IB-112] red pain and two flat retests name a guide that the app
     // Only app files are on the site, so a link into docs/ says "Page not found".
     assert(!root.querySelector('a[href*="docs/"]'), 'Today links to nothing that is not there');
     renderLog(root);
-    assert(root.querySelector('[data-log-signal="painCheckIn"] [data-guide="finger-tweak"]'), 'Log');
+    assertEq(root.querySelector('[data-log-signal="painCheckIn"] [data-guide="finger-tweak"]')?.textContent, 'Read the guide', 'Log');
     assert(!root.querySelector('a[href*="docs/"]'), 'nor does the Log');
   } finally { root.remove(); }
 });

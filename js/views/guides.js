@@ -31,9 +31,10 @@ const FINGER_TWEAK = `
   <p>Change the grip before anything else. An open hand hardly loads the pulley, and a full crimp loads it most.</p>
   <ol>
     <li><b>Open hand on big holds.</b> 3–5 easy hangs of 30–45 seconds at 20–40% effort. No crimping yet.</li>
-    <li><b>Slow lowering,</b> still open-handed, once step 1 is free of pain.</li>
+    <li><b>Slow eccentrics,</b> still open-handed, once step 1 is free of pain: let the fingers open slowly against a light load.</li>
     <li><b>Back to crimping.</b> Half crimp first. Full crimp last, and only without any pain or swelling.</li>
   </ol>
+  <p>Do fewer sets as well, by feel. Nobody has measured how many a tweaked finger can take.</p>
   <h2>Adding load again</h2>
   <ul>
     <li>Add 2–5% a week once the step you are on doesn't hurt.</li>
@@ -41,7 +42,7 @@ const FINGER_TWEAK = `
     <li>Nobody knows how many days a finger needs. Go by the pain, not by the calendar.</li>
   </ul>
   <h2>What the app does</h2>
-  <p>A finger-tweak return caps your hangs, keeps them open-handed and switches off campus, max-hang tests and Thursday's hangs. The cap is an upper limit, so start lower if the finger asks for it. The three steps are up to you.</p>
+  <p>A finger-tweak return caps your hangs, keeps them open-handed and switches off campus, max-hang tests and Thursday's hangs. The cap is an upper limit, so start lower if the finger asks for it. Your climbing and the number of sets stay as they are in the plan, so keep those easy by feel. The three steps are up to you.</p>
   <p class="muted">How sure is this? What the grip does to the pulley has been measured. The pain limits come from a study on the Achilles tendon. The steps, weeks and percentages are what coaches and therapists agree on, and nobody has tested them on tweaked fingers.</p>`;
 
 const CYCLE_REVIEW = `
@@ -61,8 +62,8 @@ const CYCLE_REVIEW = `
   </ul>
   <h2>3. What holds you back</h2>
   <ul>
-    <li>Profile compares your hang and pull-ups with your target grade. Strength explains only a small part of a grade, so take that as a hint.</li>
-    <li>Is it something else than last cycle? Then a week or two more helps: a longer plan has a longer Base.</li>
+    <li>Profile compares your hang with what is usual for your target grade, and your pull-ups with the point from which more strength hardly helps. Strength explains only a small part of a grade, so take both as a hint.</li>
+    <li>Is it something else than last cycle? Then a plan that is two weeks longer can help: most of the added weeks go to Base.</li>
     <li>Is bouldering or sport climbing behind? A cycle with only that focus gives it more than a hybrid one.</li>
   </ul>
   <h2>4. How hard was Peak?</h2>
@@ -74,7 +75,7 @@ const CYCLE_REVIEW = `
   <ul>
     <li><b>Focus:</b> hybrid, bouldering or sport. Pick the one that helps what is behind.</li>
     <li><b>Goal:</b> a fixed date or an open start. The taper takes one week for a comp and two for a trip or a project.</li>
-    <li><b>Length:</b> longer for more Base, shorter for a goal that is close. Above 20 weeks the plan has two blocks of Base and Build.</li>
+    <li><b>Length:</b> longer for more Base and Build, shorter for a goal that is close. Above 20 weeks the plan has two blocks of Base and Build.</li>
     <li>Write down in one sentence what the next cycle is for, where you will see it on the first day.</li>
   </ul>`;
 

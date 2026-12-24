@@ -208,7 +208,7 @@ export function wireTweakCard(root, onStopped) {
   card.querySelector('[data-tweak-stop]').addEventListener('click', () => ask(true));
   card.querySelector('[data-tweak-stop-no]').addEventListener('click', () => ask(false));
   card.querySelector('[data-tweak-stop-yes]').addEventListener('click', () => {
-    save(null);
+    save(TweakReturn.stop(Storage.get().benchmarks.fingerTweak, today()));
     flash('Finger-tweak return stopped', 2500);
     onStopped();
   });

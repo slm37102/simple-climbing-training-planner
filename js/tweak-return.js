@@ -6,13 +6,14 @@
 // Pure functions of the stored state and the day logs; callers persist what comes
 // back, in `globalBenchmarks.fingerTweak`:
 //
-//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, endedAt? }   (dates are ISO days)
+//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, endedAt?, stoppedAt? }   (dates are ISO days)
 //
-// null or absent means not armed, so no schema bump was needed. A return that has run
-// its course keeps its state and gains `endedAt`, the day it finished, so that correcting
-// that day's check-in can bring it back. It sits with the
-// athlete, not the plan, on purpose: a plan-scoped state would vanish when a new
-// cycle starts mid-tweak and hand full load back to a sore finger.
+// null or absent means not armed, so no schema bump was needed. A return that is over
+// keeps its state, because its days keep their session and the loads go on from there. One
+// that has run its course gains `endedAt`, the day it finished, so that correcting
+// that day's check-in can bring it back. One that was stopped by hand gains `stoppedAt`. It
+// sits with the athlete, not the plan, on purpose: a plan-scoped state would vanish when a
+// new cycle starts mid-tweak and hand full load back to a sore finger.
 //
 // The starting ceiling and where it ends are hang bands, so program.js owns them
 // (TWEAK_START_PCT / tweakExitPct) and callers pass them in. This module must not
@@ -38,7 +39,8 @@ export function arm(dateISO, startPct) {
 export function armedOn(benchmarks, dateISO) {
   const state = benchmarks?.fingerTweak;
   if (!state?.armedAt || dateISO < state.armedAt) return null;
-  return state.endedAt && dateISO >= state.endedAt ? null : state;
+  const over = state.endedAt ?? state.stoppedAt;
+  return over && dateISO >= over ? null : state;
 }
 
 // A share of total system load → added kg on the 20 mm edge (ADR-0013), rounded DOWN
@@ -102,4 +104,7 @@ export function advance(state, { days, asOfIso, exitPct }) {
   return nextPct == null ? { ...stepped, endedAt: asOfIso } : stepped;
 }
 
-export const TweakReturn = { arm, armedOn, ceilingKg, progress, advance };
+// Stopped by hand. From this day on it is no longer armed.
+export function stop(state, dateISO) { return { ...state, stoppedAt: dateISO }; }
+
+export const TweakReturn = { arm, armedOn, ceilingKg, progress, advance, stop };
