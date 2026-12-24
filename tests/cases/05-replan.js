@@ -486,11 +486,11 @@ test('[IB-125] the time-off note speaks of loads only on a page that suggests so
     onExtendedPlan({ focus: 'hybrid', settings, days: { [last]: day('mon-hangboard-base'), ...more } }, now, root => {
       renderToday(root);
       text = flat(root.querySelector('.gap-note'));
-      assertEq(/account for the time off/.test(text), /kg suggested/.test(root.textContent), `${now}: ${text}`);
+      assertEq(/suggested loads/.test(text), /kg suggested/.test(root.textContent), `${now}: ${text}`);
     });
     return text;
   };
-  assert(/^⏸ 9 days since your last main session — easing back in; suggested loads below/.test(note('2026-05-16', '2026-05-25')), 'a hangboard Monday');
+  assertEq(note('2026-05-16', '2026-05-25'), '⏸ 9 days since your last main session — ease back in: start below the suggested loads.', 'a hangboard Monday');
   assertEq(note('2026-05-30', '2026-06-08'), '⏸ 9 days since your last main session — ease back in.', 'the retest Monday');
   assertEq(note('2026-05-16', '2026-05-26'), '⏸ 10 days since your last main session — ease back in.', 'a light Tuesday');
   // A check-in that takes the loads off the page takes the promise with them.
@@ -513,6 +513,86 @@ test('[IB-164] after "Keep original schedule" the time off is still counted from
   // What a new offer is about is the time since the tap, because the plan has gone on until then.
   assertEq(note('2026-07-13', { kept: '2026-06-29' }), "⏸ It's been 14 days since Mon · 29 Jun (5 main sessions missed)");
   assertEq(note('2026-05-12', { days: {} }), '⏸ No main session logged for 8 days');
+});
+
+// What the note on a break says on that day.
+const breakNote = (now, days, { settings = {}, plans = [] } = {}) => {
+  let text;
+  const plan = { focus: 'hybrid', days, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...settings } };
+  onExtendedPlan(plan, now, root => {
+    for (const other of plans) Storage.addPlan(other);
+    renderToday(root);
+    text = flat(root.querySelector('.gap-note'));
+  });
+  return text;
+};
+const arcDay = { sessionId: 'sat-arc', status: 'completed', exercises: [{ name: 'ARC', kind: 'arc', actual: { done: true } }] };
+
+test('[IB-175] the note on a break says that the loads account for it only where one is lower', () => {
+  const now = '2026-06-01', ago = n => addIsoDays(now, -n); // a hangboard Monday in Base, nine days after the last session
+  const pulls = (kg, rpe) => ({ sessionId: 'mon-hangboard-base', phase: 'base', status: 'completed', exercises: [
+    ...['Fingerboard warm-up', 'Max hangs'].map(name => ({ name, kind: 'other', actual: {} })), { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg, rpe, sets: 5, reps: 5 } }] });
+  const advice = days => breakNote(now, { [ago(9)]: arcDay, ...days }).split(' — ')[1];
+  for (const [days, isLower, why] of [
+    [{ [ago(9)]: pulls(8, 7) }, false, 'nine days cost nothing'],
+    [{ [ago(14)]: pulls(8, 7) }, true, 'the step up is held: 8 instead of 10 kg'],
+    [{ [ago(14)]: pulls(8, 8.5) }, false, 'no step was due, and 2% less than 8 kg is 8 kg'],
+    [{ [ago(28)]: pulls(8, 8.5) }, true, '7.5 instead of 8 kg'],
+    [{ [ago(28)]: pulls(-8, 8.5) }, true, 'below zero: more help'],
+    [{}, false, 'a start in the middle of the range']
+  ]) assertEq(advice(days), isLower ? 'easing back in; suggested loads below account for the time off.' : 'ease back in: start below the suggested loads.', why);
+  // With a sore finger a phase starts at the last load, and that one is lower after a break: 11 instead of 12 kg.
+  assert(/account for the time off/.test(breakNote('2026-06-15', { '2026-05-18': pulls(12, 8.5), '2026-06-06': arcDay, '2026-06-15': { readiness: { pain: { value: 4 } } } })));
+});
+
+test('[IB-175] on the first day back no card asks for more than its suggested load, as the note above it says', () => {
+  // Up to ten days off the loads are the usual ones (ADR-0008).
+  const hangs = { sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', exercises: [{ name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg: 11, sets: 2, reps: 4, rpe: 8.5 } }] };
+  const cards = daysOff => {
+    let got;
+    const plan = { focus: 'hybrid', days: { '2026-06-15': hangs }, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' } };
+    onExtendedPlan(plan, addIsoDays('2026-06-15', daysOff), root => {
+      renderToday(root);
+      const text = [...root.querySelectorAll('.acc[data-ex] .rx-grid')].map(flat).join(' ');
+      got = [!!root.querySelector('.gap-note'), /Load\+\d/.test(text), /add 2–5 kg/.test(text), /Loadup to \d/.test(text)];
+    });
+    return got;
+  };
+  assertEq(cards(3), [false, true, true, false], 'Thursday of the same week');
+  assertEq(cards(7), [false, true, true, false], 'a week later');
+  assertEq(cards(10), [true, false, false, true], 'ten days');
+  assertEq(cards(14), [true, false, false, true], 'two weeks');
+});
+
+test('[IB-175] the note on a break counts from the last session that was done, and a check-in still ends the break', () => {
+  const checkIn = { sessionId: 'mon-hangboard-base', status: 'partial', sessionFeel: 3, readiness: { pain: { value: 1 } } };
+  const noted = { ...checkIn, exercises: [{ name: 'Weighted pull-ups', kind: 'pullup', actual: {}, notes: 'skipped' }] };
+  const days = { '2026-05-23': arcDay, '2026-05-28': checkIn, '2026-06-01': noted, '2026-06-04': checkIn };
+  const starts = (now, more) => breakNote(now, days, more).split(/ — |\. /)[0];
+  assertEq(starts('2026-06-15'), '⏸ 23 days since your last main session');
+  assertEq(starts('2026-06-18'), "⏸ It's been 14 days since Thu · 4 Jun (5 main sessions missed)");
+  assertEq(breakNote('2026-06-15', { '2026-06-04': checkIn }).split(' — ')[0], '⏸ No main session logged for 11 days');
+});
+
+test('[IB-175] with a second plan the note on a break speaks of the plan it is in', () => {
+  const plans = [{ name: 'Lead season' }], starts = (now, days) => breakNote(now, days, { plans }).split(/ — |\. | \(/)[0];
+  assertEq(starts('2026-06-01', { '2026-05-23': arcDay }), '⏸ 9 days since your last main session in this plan');
+  assertEq(starts('2026-06-08', { '2026-05-23': arcDay }), "⏸ It's been 16 days since your last main session in this plan");
+  assertEq(starts('2026-05-14', {}), '⏸ No main session logged in this plan for 10 days');
+});
+
+test('[IB-175] the offer to extend names the week the plan goes on in', () => {
+  const offer = (now, days, settings) => breakNote(now, days, { settings }).split('. ')[1];
+  // Trained to week 3. Answered in week 6, the time given back is only that since the answer.
+  assertEq(offer('2026-06-08', { '2026-05-23': arcDay }), 'Extend the plan to go on in week 4, or keep the original schedule');
+  assertEq(offer('2026-06-22', { '2026-05-23': arcDay }, { gapAcknowledgedThrough: '2026-06-08' }), 'Extend the plan to go on in week 6, or keep the original schedule');
+  assertEq(offer('2026-05-20', {}), 'Extend the plan to go on in week 1, or keep the original schedule');
+  // And that is where it goes on.
+  onExtendedPlan({ focus: 'hybrid', days: { '2026-05-23': arcDay }, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, gapAcknowledgedThrough: '2026-06-08' } }, '2026-06-22', root => {
+    renderToday(root);
+    root.querySelector('[data-gap-extend]').click();
+    assert(/Week 6/.test(root.querySelector('.eyebrow').textContent), root.querySelector('.eyebrow').textContent);
+  });
 });
 
 test('[IB-166] "Start New Cycle" with a comp that is less than a cycle away opens today, and nothing was missed before it', () => {

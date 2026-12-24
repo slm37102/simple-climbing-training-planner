@@ -4,7 +4,7 @@
 // *detects* — any schedule change is a user action wired in the Today view.
 import { Program } from './program.js';
 import { daysBetween, addDays, snapToMonday } from './dates.js';
-import { isAnswerOnly, wasTrained } from './exercise-inputs.js';
+import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
 
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
@@ -19,8 +19,8 @@ function isMainDow(iso) {
 export const Replan = {
   // Returns null when there is no actionable gap, else
   // { gapDays, missedCount, anchor, daysOff, severity: 'soft'|'major', canShift, shiftDays }.
-  // gapDays runs from the anchor. daysOff is the time since the last main session of the plan, however
-  // often the banner was answered in between; null if there is none.
+  // gapDays runs from the anchor. daysOff is the time since the last main session of the plan that was
+  // done, however often the banner was answered or only a check-in was made in between; null if there is none.
   // Pure function of (plan, todayISO) — reads plan.days directly, no Storage access.
   detectGap(plan, todayISO) {
     const settings = plan?.settings;
@@ -41,8 +41,9 @@ export const Replan = {
     const days = plan.days || {};
     // Marked "Missed" is the athlete saying it was not done, unless results say otherwise.
     const touched = d => !!days[d] && !isAnswerOnly(days[d]) && (days[d].status !== 'missed' || wasTrained(days[d]));
-    const lastMain = Object.keys(days).filter(d => d < todayISO && isMainDow(d) && touched(d)).sort().pop();
+    const mainDays = Object.keys(days).filter(d => d < todayISO && isMainDow(d) && touched(d)).sort(), lastMain = mainDays.at(-1);
     if (lastMain > anchor) anchor = lastMain;
+    const lastDone = mainDays.findLast(d => isSessionDone(days[d]));
 
     const gapDays = daysBetween(anchor, todayISO);
     if (gapDays < SOFT_GAP_DAYS) return null;
@@ -57,7 +58,7 @@ export const Replan = {
       gapDays,
       missedCount,
       anchor,
-      daysOff: lastMain ? daysBetween(lastMain, todayISO) : null,
+      daysOff: lastDone ? daysBetween(lastDone, todayISO) : null,
       severity: gapDays >= MAJOR_GAP_DAYS ? 'major' : 'soft',
       canShift: settings.anchorMode !== 'compDate',
       // Whole weeks, rounded DOWN. Must never exceed gapDays: shiftDays is added

@@ -261,17 +261,20 @@ function headerHtml(date, ctx, session) {
 }
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
-function gapBannerHtml(gap, hasLoads) {
+function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   if (!gap) return '';
+  const inPlan = Storage.listPlans().length > 1 ? ' in this plan' : '';
   if (gap.severity === 'soft') {
-    return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session`} — ${hasLoads ? 'easing back in; suggested loads below account for the time off' : 'ease back in'}.</div>`;
+    const advice = isEased ? 'easing back in; suggested loads below account for the time off' : `ease back in${hasLoads ? ': start below the suggested loads' : ''}`;
+    return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged${inPlan} for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session${inPlan}`} — ${advice}.</div>`;
   }
   const weeks = gap.shiftDays / 7;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
-  const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? 'your last main session' : prettyDate(gap.anchor)}`;
+  const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
+    const { weekIdx } = Program.resolveForSettings({ ...activePlan.settings, ...Replan.extendPatch(activePlan, gap, date) }, date);
     return `<div class="gap-note major">
-      <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to resume where you left off, or keep the original schedule.</p>
+      <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to go on in week ${weekIdx}, or keep the original schedule.</p>
       <div class="row" style="gap:8px;margin-top:8px">
         <button type="button" class="primary" data-gap-extend>Extend plan by ${weeks} week${weeks === 1 ? '' : 's'}</button>
         <button type="button" class="ghost" data-gap-ack>Keep original schedule</button>
@@ -578,7 +581,7 @@ const TOP_BANNERS = [
   {
     key: 'gap',
     model: env => env.gap,
-    html: (gap, env) => gapBannerHtml(gap, env.hasLoads),
+    html: gapBannerHtml,
     wire: (root, gap, env) => wireGapBanner(root, env.activePlan, gap)
   },
   {
@@ -612,9 +615,9 @@ const TOP_BANNERS = [
 
 // The load suggested for one exercise, or null for a kind that has none. Whether its step up
 // is held (pain, a recovery week, a taper) is Loads' to say; the view supplies the day (IB-028).
-function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier }) {
+function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }) {
   if (ex.kind !== 'hangboard' && ex.kind !== 'pullup') return null;
-  return Loads.resolveForDay({
+  const load = Loads.resolveForDay({
     exercise: ex,
     exerciseIndex: i,
     sessionId: session.sessionId,
@@ -623,6 +626,8 @@ function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier }) 
     readinessMultiplier: multiplier,
     holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
   });
+  // The note on a break says to start below the suggested loads, also while nothing is cut yet.
+  return load && { ...load, isMost: load.isMost || !!gap };
 }
 
 // What the banners decide from: the page's fixed facts plus the day's log and
@@ -686,9 +691,11 @@ function buildPage(activePlan, date) {
   // ADR-0015: whoever declines the light day, or trains without an answer, keeps the planned
   // session as on a Lighter day. That goes for its loads too.
   const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
-  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier }));
+  // Only surface a gap on the real current date — not while browsing history (ADR-0008).
+  const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
+  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
   const routine = Warmup.forSession(session, { microRetest });
-  return { readiness, readinessGateLabel, content: { session, routine, loads, status: dayLog.status || 'partial' } };
+  return { readiness, readinessGateLabel, gap, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
 
 export function renderToday(root) {
@@ -786,14 +793,13 @@ export function renderToday(root) {
 
   const dayLog = activePlan.days[date] || {};
   const readiness = dayLog.readiness || null;
-  const { readiness: checkIn, readinessGateLabel, content } = buildPage(activePlan, date);
+  const { readiness: checkIn, readinessGateLabel, gap, content } = buildPage(activePlan, date);
   const { session, routine } = content, { cooldown } = routine;
-  // Only surface a gap on the real current date — not while browsing history (ADR-0008).
-  const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
 
   const env = bannerEnv({
     activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
     hasLoads: content.loads.some(load => load?.suggestedKg != null),
+    isEased: content.loads.some(load => load?.isEased),
     painOnly: session.isRest ? { sessionId: 'rest', label: session.label, status: 'rest' } : null
   });
   // Like the date and the plan, the belayer picks the session, so it sits above the title.
