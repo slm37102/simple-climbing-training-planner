@@ -1156,7 +1156,8 @@ test('[IB-162] Today, Cycle and Log: pain entered in one plan takes the max test
       renderToday(root);
       root.querySelector('[data-pill="sleep"][data-val="4"]').click();
       renderLog(root);
-      const row = root.querySelector(`[data-log-toggle="${second}:${monday}"]`).textContent;
+      root.querySelector(`[data-log-toggle="${second}:${monday}"]`).click();
+      const row = root.querySelector(`[data-log-toggle="${second}:${monday}"]`).closest('.card').textContent;
       assert(/Hangboard/.test(row) && !/Strength test/.test(row), row);
 
       // Only what is tapped is stored here. Another number is the new answer for both.

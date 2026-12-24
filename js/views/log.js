@@ -2,7 +2,7 @@
 // day happens on the Today tab via its date navigation — the old in-feed edit
 // form was a second, drift-prone copy of Today's logging surface and was
 // removed deliberately; don't reintroduce it.
-import { Storage } from '../storage.js';
+import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Monitoring } from '../monitoring.js';
@@ -47,7 +47,13 @@ export function renderLog(root) {
     const { sleep, soreness, fatigue } = r;
     if (sleep == null || soreness == null || fatigue == null) return '';
     const avg = (sleep + soreness + fatigue) / 3;
-    return ` · Readiness ${avg.toFixed(1)}`;
+    return `Readiness ${avg.toFixed(1)}`;
+  }
+
+  function fmtPain(r) {
+    const { value, settledByMorning } = r?.pain ?? {}, isWorse = settledByMorning === false;
+    if (value == null) return isWorse ? 'pain worse this morning' : '';
+    return `pain ${esc(value)}${isWorse ? ', worse this morning' : ''}`;
   }
 
   function feelStars(feel) {
@@ -79,7 +85,8 @@ export function renderLog(root) {
     return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId || label;
   }
 
-  // A day in one line, as HTML: its loads, or else the first effort and the name of the session.
+  // A day in one line, as HTML: its loads, or else the first effort and the name of the session. With
+  // nothing trained, the pain is what there is to know about the day.
   function lineOf(row) {
     const parts = [], { entry } = row;
     for (const ex of (entry.exercises || [])) {
@@ -93,7 +100,8 @@ export function renderLog(root) {
     }
     if (parts.length) return parts.join(' · ');
     const effort = (entry.exercises || []).map(ex => ex.actual?.rpe).find(rpe => rpe != null);
-    return [effort != null && `RPE ${esc(effort)}`, esc(nameOf(row))].filter(Boolean).join(' · ');
+    const name = isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row));
+    return [effort != null && `RPE ${esc(effort)}`, name, !wasTrained(entry) && fmtPain(entry.readiness)].filter(Boolean).join(' · ');
   }
 
   // ── header HTML (rendered once, kept alive) ───────────────────────────
@@ -219,9 +227,10 @@ export function renderLog(root) {
       const phase      = e.phase  || '';
       const status     = e.status || '';
       const key        = plan.id + ':' + date;
-      const isExpanded = expandedSet.has(key);
+      const isExpanded = expandedSet.has(key), isCheckIn = isCheckInOnly(e);
 
-      const statusDot = status === 'completed' ? '🟢'
+      const statusDot = isCheckIn ? ''
+                      : status === 'completed' ? '🟢'
                       : status === 'missed'    ? '🔴'
                       : status === 'partial'   ? '🟡'
                       : '';
@@ -241,7 +250,8 @@ export function renderLog(root) {
       }
 
       // Expanded detail
-      const exRows = (e.exercises || []).map(x => {
+      const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : e.sessionFeel != null && `Feel ${feelStars(e.sessionFeel)}`, fmtReadiness(e.readiness), fmtPain(e.readiness)];
+      const exRows = (isCheckIn ? [] : e.exercises || []).map(x => {
         const actual = fmtActual(x.actual);
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
@@ -255,7 +265,7 @@ export function renderLog(root) {
         ${header}
         <div style="margin-top:8px;padding-top:8px;border-top:1px solid #ffffff10">
           <div class="muted" style="font-size:.8rem;margin-bottom:4px">
-            ${e.sessionFeel != null ? `Feel ${feelStars(e.sessionFeel)}` : ''}${fmtReadiness(e.readiness)}
+            ${facts.filter(Boolean).join(' · ')}
           </div>
           ${exRows ? `<ul style="margin:4px 0 6px;padding-left:16px">${exRows}</ul>` : ''}
           ${e.sessionNotes ? `<p class="muted" style="margin:4px 0;font-size:.85rem">${esc(e.sessionNotes)}</p>` : ''}
