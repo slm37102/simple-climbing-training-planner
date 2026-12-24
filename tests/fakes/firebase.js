@@ -8,6 +8,8 @@
 //  - A transaction needs the server, and runs again if the document changed under it.
 //  - setDoc without a connection waits, and then writes over whatever is there.
 //  - `undefined` anywhere in the data is refused.
+//  - A sign-in lasts an hour. When it cannot be renewed, a read in a transaction fails with a code
+//    the library does not know, and the transaction never ends.
 const copy = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const later = fn => setTimeout(fn, 0);
 const path = uid => `users/${uid}/state/main`;
@@ -20,6 +22,7 @@ export const server = {
       transactions: 0,
       libraryDown: false,     // the CDN cannot be reached
       failing: 0,             // how many of the next transactions fail
+      signInExpired: false,   // and it cannot be renewed
       onRead: null            // called once, between a transaction's read and its write
     });
   },
@@ -88,6 +91,7 @@ export async function runTransaction(db, fn) {
     await fn({
       async get(ref) {
         await 0;
+        if (server.signInExpired) throw Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
         if (!up || server.failing > 0) { server.failing--; throw unavailable(); }
         read.set(ref, docs[ref]?.version || 0);
         const answer = snapshot(docs[ref]?.data, false), meanwhile = server.onRead;
@@ -95,7 +99,7 @@ export async function runTransaction(db, fn) {
         return answer;
       },
       set(ref, data) { check(data); writes.set(ref, copy(data)); }
-    });
+    }).catch(e => { if (/^auth/.test(e.code)) return new Promise(() => {}); throw e; });
     await 0;
     if (!up) throw unavailable();
     if ([...read].every(([ref, version]) => (docs[ref]?.version || 0) === version)) { for (const [ref, data] of writes) put(ref, data); return; }

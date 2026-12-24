@@ -15,6 +15,7 @@ const AUTH_URL = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-auth
 const FS_URL   = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-firestore.js`;
 
 const LAST_UID_KEY = 'climb-planner:lastUid';
+const UNSYNCED_KEY = 'climb-planner:unsynced';
 const SAVE_DELAY = 800;
 // A failed upload is tried again after a while, because a phone's connection comes and goes.
 const UPLOAD_MAX_RETRIES = 5;
@@ -27,14 +28,22 @@ let docRef = null;        // the synced copy of the signed-in account, while it 
 let stopFollowing = null;
 let firstAnswer = null;   // resolves when the server, or the lack of one, is known
 let connected = null;     // did the last answer come from the server? null: none yet
-let unsaved = false;      // this device has something the server has not confirmed
 let saveTimer = null;
 let uploading = false;
 let uploadAttempt = 0;
 
 function setStatus(s) { onStatusCb(s); }
-const showSynced = () => setStatus('synced ' + new Date().toLocaleTimeString());
-const showOffline = () => setStatus(unsaved ? 'offline — not synced yet' : 'offline');
+const showOffline = () => setStatus(isUnsynced() ? 'offline — not synced yet' : 'offline');
+
+// Does this device have something the server has not confirmed? Stored, because the app may be
+// closed before there is a connection again.
+const isUnsynced = () => localStorage.getItem(UNSYNCED_KEY) === '1';
+const setUnsynced = on => { try { localStorage.setItem(UNSYNCED_KEY, on ? '1' : '0'); } catch (_) { /* the storage is full: Storage says so */ } };
+function showSynced() { setUnsynced(false); setStatus('synced ' + new Date().toLocaleTimeString()); }
+
+// Another tab may have changed accounts. What is stored here then belongs to the new one, and must
+// not meet the copy that this tab still follows until the sign-in library tells it (_onUser).
+const isOurs = () => (localStorage.getItem(LAST_UID_KEY) ?? user.uid) === user.uid;
 
 // Pure retry policy (exported for tests): ms to wait before retry `attempt`
 // (0-based) — 1s, 2s, 4s, 8s, 16s, capped at 30s — or null once the max is
@@ -68,6 +77,7 @@ export const Sync = {
   async init({ onStatus, onRemoteUpdate } = {}) {
     if (onStatus) onStatusCb = onStatus;
     if (onRemoteUpdate) onRemoteCb = onRemoteUpdate;
+    Storage.onChange(() => setUnsynced(true)); // also while signed out or local only
     window.addEventListener('online', () => this._wake());
     document.addEventListener('visibilitychange', () => (document.hidden ? this._saveNow() : this._wake()));
     if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
@@ -99,10 +109,12 @@ export const Sync = {
     if (lastUid && lastUid !== u.uid) {
       const ok = confirm(
         'You signed in with a different Google account.\n\n' +
+        (isUnsynced() ? 'Something on this device has not been synced yet. OK deletes it for good.\n\n' : '') +
         'OK = clear this device\'s local data and load the new account\'s data.\n' +
         'Cancel = stay signed out (keeps current local data).'
       );
       if (!ok) { await this._auth.signOut(auth); return; }
+      localStorage.setItem(LAST_UID_KEY, u.uid); // before the data goes, for the other tabs (isOurs)
       Storage.clearLocal();
       onRemoteCb();
     }
@@ -160,23 +172,25 @@ export const Sync = {
     stopFollowing?.();
     clearTimeout(saveTimer);
     stopFollowing = docRef = saveTimer = connected = null;
-    unsaved = false;
   },
 
   _onAnswer(snap) {
+    if (!isOurs()) { this._unfollow(); return; }
     // Without a connection the library answers from memory, and a document it has not seen yet
     // "does not exist". That says nothing about the synced copy.
     connected = !snap.metadata.fromCache;
     if (!connected) { showOffline(); return; }
+    // This version would drop what it does not know.
+    if (Storage.isNewer(snap.data())) { this._unfollow(); setStatus('not syncing — close the app and open it again to update it'); return; }
     // mergeRemote returns true only if something here changed, and does not count as an edit.
     if (snap.exists() && Storage.mergeRemote(snap.data())) onRemoteCb();
     if (!snap.exists() || Storage.hasNewsFor(snap.data())) this._save();
-    else if (!saveTimer && !uploading) { unsaved = false; showSynced(); }
+    else if (!saveTimer && !uploading) showSynced();
   },
 
   // After an edit here, or when the synced copy turns out to lack something.
   _save() {
-    unsaved = true;
+    setUnsynced(true);
     uploadAttempt = 0; // a fresh edit restarts the backoff and supersedes any pending retry
     if (connected === false) { showOffline(); return; } // the next answer from the server brings it up
     setStatus('saving…');
@@ -196,7 +210,7 @@ export const Sync = {
     if (Storage.localOnly()) return;
     if (!user) this._start();
     else if (!docRef) this._follow();
-    else if (unsaved && !saveTimer && !uploading) this._save();
+    else if (isUnsynced() && !saveTimer && !uploading) this._save();
   },
 
   async _upload() {
@@ -204,13 +218,17 @@ export const Sync = {
     if (!docRef || !connected) return; // the next answer from the server starts it
     if (Storage.localOnly()) { this.setLocalOnly(true); return; } // chosen in another tab
     if (uploading) { this._save(); return; } // one at a time
+    if (!isOurs()) { this._unfollow(); return; }
     const ref = docRef;
     let merged = false, failed = null;
     uploading = true;
     try {
       await this._fs.runTransaction(db, async tx => {
-        const snap = await tx.get(ref);
-        if (ref !== docRef) throw new Error('no longer signed in to this account');
+        // A sign-in that can't be renewed for lack of signal fails with a code this library
+        // (10.12.2) does not know, and then it never ends the transaction. It does for a plain error.
+        const snap = await tx.get(ref).catch(e => { throw /^auth/.test(e.code) ? new Error(e.code) : e; });
+        if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
+        if (Storage.isNewer(snap.data())) throw new Error('saved by a newer version of the app');
         if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
         tx.set(ref, JSON.parse(JSON.stringify(Storage.raw()))); // as JSON, because Firestore refuses `undefined`
       });
@@ -219,7 +237,7 @@ export const Sync = {
     if (ref !== docRef) return;
     if (merged) onRemoteCb();
     if (saveTimer) return; // edited meanwhile, so another upload is on its way
-    if (!failed) { uploadAttempt = 0; unsaved = false; showSynced(); return; }
+    if (!failed) { uploadAttempt = 0; showSynced(); return; }
 
     console.warn('upload failed', failed);
     if (!connected) { showOffline(); return; }

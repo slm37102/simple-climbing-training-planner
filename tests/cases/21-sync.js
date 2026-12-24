@@ -21,20 +21,26 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
   server.signIn(uid);
   prepare?.();
   window.setTimeout = (f, ms = 0, ...args) => realTimeout(f, ms / speed, ...args);
-  const { Sync } = await import(`../../js/sync.js?copy=${++copies}`);
   const it = {
-    Sync, status: '', statuses: [], redraws: 0,
+    Sync: null, status: '', statuses: [], redraws: 0,
     async until(what, why) {
       for (const end = Date.now() + 10000; Date.now() < end; await sleep(5)) if (what()) return;
       throw new Error(`waited for: ${why || what} — status "${it.status}", server ${JSON.stringify(serverDays())}`);
     },
     synced: () => it.until(() => /^synced/.test(it.status), 'synced'),
     offline: () => it.until(() => /^offline/.test(it.status), 'offline'),
-    start: () => Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } })
+    async open() {
+      ({ Sync: it.Sync } = await import(`../../js/sync.js?copy=${++copies}`));
+      it.start = await it.Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } });
+    },
+    async close() {
+      await server.signIn(null); // or this module would wake up again later
+      it.Sync.setLocalOnly(true);
+      Storage.setLocalOnly(false);
+    }
   };
-  try { it.start = await it.start(); await fn(it); } finally {
-    await server.signIn(null); // or this module would wake up again in a later test
-    Sync.setLocalOnly(true);
+  try { await it.open(); await fn(it); } finally {
+    await it.close();
     window.setTimeout = realTimeout;
     resetStorage();
   }
@@ -159,6 +165,55 @@ test('[IB-106] a failed upload is tried again, and the status says so', async ()
     document.dispatchEvent(new Event('visibilitychange'));
     await it.synced();
     assertEq(serverDays(), ['2026-12-14 x', '2026-12-17 y']);
+  });
+});
+
+test('[IB-106] the sign-in ran out while the phone was in the pocket, and there is no signal to renew it: the entry goes up later', async () => {
+  await phone({ prepare() { log('2026-12-14', 'before'); } }, async it => {
+    await it.synced();
+    server.signInExpired = true;
+    log('2026-12-17', 'gym');
+    await it.until(() => /^save failed/.test(it.status), 'the upload ends');
+    server.signInExpired = false;
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 before', '2026-12-17 gym']);
+  });
+});
+
+test('[IB-106] opened again without signal: the status still says that something is not synced yet', async () => {
+  await phone({}, async it => {
+    await it.synced();
+    server.line(false);
+    for (const [act, status] of [[() => {}, 'offline'], [() => log('2026-12-17', 'gym basement'), 'offline — not synced yet']]) {
+      await it.offline();
+      act();
+      await it.close();
+      await it.open();
+      await server.signIn('me');
+      await it.offline();
+      assertEq(it.status, status);
+    }
+  });
+});
+
+test('[IB-106] a copy that a newer version of the app has saved is left alone, and the status says why', async () => {
+  const newer = { version: 99, activePlanId: 'x', plans: {}, somethingNew: true };
+  await phone({ prepare() { log('2026-12-14', 'x'); server.write('me', newer); } }, async it => {
+    const stopped = () => /open it again to update/.test(it.status);
+    await it.until(stopped);
+    log('2026-12-17', 'y');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await sleep(60);
+    assertEq([server.read('me'), stopped()], [newer, true]);
+    // Also when the other device updates while this one is uploading.
+    server.write('me', Storage.raw());
+    document.dispatchEvent(new Event('visibilitychange'));
+    await it.synced();
+    server.onRead = () => server.write('me', newer);
+    log('2026-12-19', 'z');
+    await it.until(stopped);
+    await sleep(60);
+    assertEq([server.read('me'), daysOf(Storage.raw())], [newer, ['2026-12-14 x', '2026-12-17 y', '2026-12-19 z']]);
   });
 });
 
@@ -354,15 +409,58 @@ test('[IB-106] another account: nothing of the first one gets into it, not even 
     await server.signIn('me');
     await it.synced();
     c = stubConfirm(true);
+    const accounts = [], stop = Storage.onChange(() => accounts.push(localStorage.getItem('climb-planner:lastUid')));
     try {
       server.onRead = () => server.signIn('you');
       log('2026-12-17', 'mine too');
       await it.until(() => daysOf(Storage.raw()).includes('2026-12-15 theirs'));
+      assertEq(accounts, ['me', 'you'], 'the emptied device is the other account\'s, as far as another tab can see');
       await it.synced();
       await sleep(60);
       assertEq([daysOf(server.read('you')), daysOf(Storage.raw())], [['2026-12-15 theirs'], ['2026-12-15 theirs']]);
       assertEq(serverDays(), ['2026-12-14 mine']);
-    } finally { c.restore(); }
+    } finally { c.restore(); stop(); }
+  });
+});
+
+test('[IB-106] another account: the question says so if something has not been synced yet', async () => {
+  await phone({ prepare() { log('2026-12-14', 'mine'); } }, async it => {
+    await it.synced();
+    const asked = async () => { const c = stubConfirm(false); try { await server.signIn('you'); return c.asked[0]; } finally { c.restore(); await server.signIn('me'); } };
+    assert(!/not been synced/i.test(await asked()), 'all is synced');
+    await it.synced();
+    server.line(false);
+    await it.offline();
+    log('2026-12-17', 'gym basement');
+    assert(/not been synced/i.test(await asked()), 'the session is not');
+    server.line(true);
+    await it.synced();
+    await it.Sync.signOut();
+    log('2026-12-19', 'signed out');
+    assert(/not been synced/i.test(await asked()), 'nor is this one');
+  });
+});
+
+test('[IB-109] another tab changes the account: this one, which has not heard of it, mixes nothing', async () => {
+  const theirs = elsewhere(null, () => log('2026-12-15', 'theirs'));
+  const changeAccount = () => Object.entries({ 'climb-planner:lastUid': 'you', 'climb-planner:replaced': 'x', [KEY]: JSON.stringify(theirs) }).forEach(entry => localStorage.setItem(...entry));
+  await phone({ prepare() { log('2026-12-14', 'mine'); } }, async it => {
+    await it.synced();
+    changeAccount();
+    laptopSaves(() => log('2026-12-16', 'mine too'));
+    await sleep(60);
+    log('2026-12-17', 'theirs too');
+    await sleep(60);
+    assertEq([daysOf(Storage.raw()), serverDays()], [['2026-12-15 theirs', '2026-12-17 theirs too'], ['2026-12-14 mine', '2026-12-16 mine too']]);
+  });
+  // And in the middle of an upload.
+  await phone({ prepare() { log('2026-12-14', 'mine'); } }, async it => {
+    await it.synced();
+    server.onRead = changeAccount;
+    log('2026-12-16', 'mine too');
+    await it.until(() => !server.onRead, 'the upload');
+    await sleep(60);
+    assertEq([daysOf(JSON.parse(localStorage.getItem(KEY))), serverDays()], [['2026-12-15 theirs'], ['2026-12-14 mine']]);
   });
 });
 

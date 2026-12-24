@@ -465,7 +465,7 @@ export function readBackup(json) {
   if (!(data?.version >= 4) || !plans.length || !plans.every(plan => isObject(plan?.settings) && isObject(plan.days))) {
     throw new Error('This is not a backup of this app.');
   }
-  if (data.version > SCHEMA_VERSION) throw new Error('This backup is from a newer version of the app.');
+  if (Storage.isNewer(data)) throw new Error('This backup is from a newer version of the app.');
   return migrate(data);
 }
 
@@ -795,6 +795,9 @@ export const Storage = {
     this._save();
     return news || changed;
   },
+
+  // Was a copy of the state saved by a newer version of the app than this one?
+  isNewer(copy) { return copy?.version > SCHEMA_VERSION; },
 
   // Does this device have anything the synced copy lacks? The same merge, the other way round.
   hasNewsFor(remote) {
