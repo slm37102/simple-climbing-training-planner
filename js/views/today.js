@@ -95,11 +95,21 @@ function retestBenchmarkSection(session, date) {
   return `<div class="field" id="retestBenchmarkBox" style="${content ? '' : 'display:none'}">${content}</div>`;
 }
 
+function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
+  const ticked = key => !!dayLog.warmup?.[key];
+  return `<details data-fold="warm-up">
+      <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
+      <ul class="checklist">${warmup.map((t,i) =>
+        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
+      ${warmupDrillPickerHtml(skillDrills, dayLog.warmupDrill)}
+    </details>`;
+}
+
 // ADR-0012: post-goal retest offer (goal day +1..+7) — a small standalone
 // card, not the full weekly session UI (there's no phase/week context to
 // show; it's an out-of-cycle measurement). Reuses renderExercise and the
 // existing retest-benchmark save flow.
-function postGoalRetestCardHtml(session, date) {
+function postGoalRetestCardHtml(session, routine, date) {
   const dayLog = getDay(date) || {};
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
@@ -107,6 +117,7 @@ function postGoalRetestCardHtml(session, date) {
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
+    ${session.exercises.every(isOff) ? '' : warmupFoldHtml(routine, dayLog)}
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
       ${exercisesHtml(session, dayLog, [], date)}
     </div>
@@ -727,10 +738,10 @@ export function renderToday(root) {
     // be true in; it's false only when browsing before the cycle's start).
     // One exception: a retest that was logged before the comp, when the app still
     // offered it there (ADR-0028). It keeps its page, without the celebration.
-    const { content } = buildPage(activePlan, date), { session } = content;
+    const { content } = buildPage(activePlan, date), { session, routine } = content;
     if (session.isRetest) {
       const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
-      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, date);
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, routine, date);
       wireDateNav(root, date);
       wireTopBanners(root, env);
       wireCycleComplete(root);
@@ -764,7 +775,7 @@ export function renderToday(root) {
   const dayLog = getDay(date) || {};
   const readiness = dayLog.readiness || null;
   const { readiness: checkIn, readinessGateLabel, content } = buildPage(activePlan, date);
-  const { session, routine: { warmup, warmupKeys, cooldown, skillDrills } } = content;
+  const { session, routine } = content, { cooldown } = routine;
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === realToday ? Replan.detectGap(activePlan, realToday) : null;
 
@@ -835,15 +846,7 @@ export function renderToday(root) {
   </div>`;
 
   // Warm-up — collapsed
-  if (warmup.length) {
-    const ticked = key => !!dayLog?.warmup?.[key];
-    body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details data-fold="warm-up">
-      <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
-      <ul class="checklist">${warmup.map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
-      ${warmupDrillPickerHtml(skillDrills, dayLog?.warmupDrill)}
-    </details></div>`;
-  }
+  if (routine.warmup.length) body += `<div class="card" style="padding-top:6px;padding-bottom:6px">${warmupFoldHtml(routine, dayLog)}</div>`;
 
   // Exercises — accordion cards, first open. Comp day has none.
   if (session.exercises.length) {

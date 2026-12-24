@@ -213,7 +213,7 @@ test('[ADR-0012] isBuildRunStart: the first week of EACH Build run — both bloc
 });
 
 test('[ADR-0012] Warmup.forSession appends the micro-retest step only when opts.microRetest is true', () => {
-  const session = { sessionId: 'mon-hangboard-build' };
+  const session = { sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', name: 'Max-Weight 10s' }] };
   const withRetest = Warmup.forSession(session, { microRetest: true });
   assert(withRetest.warmup.some(w => /micro-retest/i.test(w) && /10\+ days without hangs.*RPE 8\.5/.test(w)), 'expected the micro-retest line in the warm-up, with the margin of the other tests');
   const without = Warmup.forSession(session, { microRetest: false });
@@ -676,6 +676,17 @@ test('[IB-013] in the next cycle the test replaces last cycle\'s loads: up when 
   assert(strongHang > 5 && strongPull > 14, `stronger: got ${strongHang} and ${strongPull}`);
   assert(weakHang < 5 * 0.85 && weakPull < 14 * 0.85, `weaker: below even the old load with its layoff cut, got ${weakHang} and ${weakPull}`);
 });
+
+test('[IB-137] the retest after the goal has a warm-up to tick, unless there is nothing to test', () => withToday('2026-07-29', () => {
+  const p = mountDay('2026-07-29'), fold = () => p.root.querySelector('[data-post-goal-retest] [data-fold="warm-up"]');
+  try {
+    const [first, ...others] = fold().querySelectorAll('input[data-warmup]');
+    first.click();
+    assertEq([Storage.getDay('2026-07-29').warmup, fold().querySelector('.count').textContent], [{ [first.dataset.warmup]: true }, `1/${1 + others.length}`]);
+    p.root.querySelector('[data-pain-pill][data-val="4"]').click();
+    assertEq(fold(), null, 'with pain both tests are off');
+  } finally { p.root.remove(); }
+}));
 
 test('[IB-013] after a post-goal retest that skipped the pull-up, the next cycle asks for the pull-up only', () => {
   const p = mountDay('2026-07-29'); // goal day + 3

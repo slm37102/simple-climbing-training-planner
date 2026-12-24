@@ -232,6 +232,18 @@ test('[IB-013] both forms of the start-of-cycle test get the hang build-up in th
   assertEq(retest, 3, 'fixture: the retest has the three build-up sets');
 });
 
+test('[IB-137] the hangs of a warm-up go with the hangs of the day: the retest after the goal has them, a test Monday whose hang is off has not', () => {
+  const plan = { focus: 'hybrid', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } };
+  const tweak = { history: [], fingerTweak: { armedAt: '2026-05-30', ceilingPct: 0.6, lastRampIso: null } };
+  const buildUp = (iso, bm = { history: [] }) => {
+    const session = Program.build(plan, iso, bm);
+    return [session.sessionId, Warmup.forSession(session).warmup.filter(w => /progressive hangs|@ 80%/.test(w)).length];
+  };
+  assertEq(buildUp('2026-07-28'), ['post-goal-retest', 3], 'a max hang');
+  assertEq([buildUp('2026-06-08'), buildUp('2026-06-08', tweak)], [['mon-retest', 3], ['mon-retest', 0]], 'the retest that ends Base, without and in a finger-tweak return');
+  assertEq(buildUp('2026-06-15', tweak), ['mon-hangboard-build', 3], 'the hangs of the return itself');
+});
+
 test('[IB-092] the short hang test in a warm-up waits for pain, and has no place on a light day', () => {
   const plan = { focus: 'boulder', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } };
   const monday = '2026-06-15', ctx = Program.resolveForSettings(plan.settings, monday); // opens Build

@@ -40,3 +40,9 @@ The retest slot was meant for "the days immediately after the goal/comp day". A 
 ## Addendum (2026-12-24) — a max that was typed in has a date of its own (IB-135)
 
 A max that was never tested took the date of the last save in Profile. So a new bodyweight made an old max count as fresh, and the Build-Monday micro-retest stayed away. Now it is the date of the max itself, which [ADR-0029](0029-sync-merges-before-it-writes.md) keeps for every number.
+
+## Addendum (2026-12-24) — a test comes with its warm-up (IB-137)
+
+The page of the post-goal retest showed a max hang and no warm-up. It has the same one now as every hangboard day: the general part, the light no-hangs of [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) and the three build-up steps of hangs. If pain has switched both tests off, there is none.
+
+The build-up hangs now go with the day's hangs instead of with the name of the session. So the retest that ends Base no longer asks for hangs at up to 80% during a finger-tweak return, where its hang test is off ([ADR-0017](0017-finger-tweak-return-state.md)).

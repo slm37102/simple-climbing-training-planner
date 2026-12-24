@@ -8,6 +8,7 @@ import { WARMUP_DRILLS } from './drills.js';
 import { buildPhasePattern, isBuildRunStart } from './program.js';
 import { daysBetween, localIso } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
+import { liftOf } from './max-tests.js';
 import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
@@ -67,12 +68,12 @@ export const Warmup = {
   forSession(session, opts = null) {
     if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
-    const isHangboard = id.startsWith('mon-hangboard') || id === 'mon-cycle-test' || id === 'mon-retest';
     const isGoalDay   = id === 'goal-day';
     const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-') || isGoalDay;
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
-    // By what the session holds: a finger-tweak return takes Thursday's hangs away again.
-    const hangsFirst = isClimbing && !!session.exercises?.some(ex => ex.kind === 'hangboard');
+    // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
+    const hasHangs = !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
+    const isHangboard = hasHangs && !isClimbing, hangsFirst = hasHangs && isClimbing;
 
     const steps = [...numbered(TWO_STAGE_WARMUP, 0), { key: 'light', text: LIGHT_NO_HANGS }];
     if (isHangboard) steps.push(...numbered(HANGBOARD_PROGRESSION, 4));
