@@ -320,6 +320,7 @@ export function renderLog(root) {
       if (!canvas('chartRpe')) return; // another tab was opened before this frame
       const plans = getFilteredPlans();
       const hbSeries = [], puSeries = [], rpeSeries = [];
+      let inCycle = false, before = false; // is there anything to draw in the current cycle, and in earlier ones?
 
       // Range window: keep only the most recent N weeks (relative to each plan's current week).
       const rangeWeeks = chartRange === 'all' ? null : parseInt(chartRange, 10);
@@ -343,9 +344,11 @@ export function renderLog(root) {
         const minWeek = rangeWeeks ? Math.max(1, curWeek - rangeWeeks + 1) : 1;
 
         for (const [date, entry] of Storage.listDays(plan.id)) {
-          if (!startISO) continue;
-          const ctx = Program.resolveForSettings(plan.settings, date);
-          if (!ctx || ctx.outOfCycle) continue;
+          const ctx = startISO && Program.resolveForSettings(plan.settings, date);
+          const isHere = !!ctx && !ctx.outOfCycle;
+          const hasPoint = !!entry.exercises?.some(({ kind, actual }) => (/^(hangboard|pullup)$/.test(kind) && actual?.kg != null) || isEffort(actual?.rpe));
+          if (isHere) inCycle = inCycle || hasPoint; else before = before || hasPoint;
+          if (!isHere) continue;
           const w = ctx.weekIdx;
           if (w < minWeek) continue;
 
@@ -379,9 +382,9 @@ export function renderLog(root) {
                        puSeries.every(s => !s.points.length) &&
                        rpeSeries.every(s => !s.points.length);
       if (allEmpty) {
-        const note = chartRange === 'all'
-          ? 'No data logged yet. Complete sessions to see charts.'
-          : `No data in the last ${chartRange}. Try a wider range.`;
+        const note = inCycle && chartRange !== 'all' ? `No data in the last ${chartRange}. Try a wider range.`
+          : before ? 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.'
+          : 'No data logged yet. Complete sessions to see charts.';
         document.querySelectorAll('#logContent .card').forEach(c => { c.remove(); });
         document.getElementById('logContent').insertAdjacentHTML('beforeend',
           `<p class="muted" style="padding:10px 0">${note}</p>`);
