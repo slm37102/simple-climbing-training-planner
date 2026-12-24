@@ -8,7 +8,7 @@ import { daysBetween } from './dates.js';
 // loads → monitoring and must stay that way.
 import { painCheckInSignal, isSoreOn } from './monitoring.js';
 import { armedOn, ceilingKg, checkIn } from './tweak-return.js';
-import { actualHasResult, isEffort, wasSurelyDone } from './exercise-inputs.js';
+import { actualHasResult, doneAs, isEffort, wasSurelyDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 import { BASE_REPEATERS } from './program.js';
 
@@ -398,10 +398,10 @@ export const Loads = {
       if (d >= dateISO) continue;
       const stored = carriesOnFrom(entry, { exercise, exerciseIndex, sessionId });
       if (!stored) continue;
-      const { actual } = stored, hasLoad = actual?.kg != null;
+      const actual = doneAs(stored), hasLoad = actual?.kg != null;
       const wasTooHard = this.autoAdjust(effortOf(actual ?? {}), exercise.rpeRange) < 1, isLight = !wasTooHard && this.isLighterDay(entry);
-      // Marked completed, or an effort without its kilos: no load to go on from, but no time off either.
-      // Only if that was too hard, the next one must not step up to the same load again.
+      // Marked completed without numbers, or an effort from before the page stored its kilos: no load to go
+      // on from, but no time off either. Only if that was too hard, the next one must not step up again.
       if (wasLifted(stored, d, list, bm) && (hasLoad || !wasTooHard)) lastTime ??= { date: d, isLight, kg: actual?.kg ?? stored.suggestedKg, actual: actual ?? {} };
       // A day that was opened (a check-in, "missed") but has no load says nothing about
       // the last load. Taking it for the last session restarted from the middle of the
@@ -521,7 +521,7 @@ export const Loads = {
 function carriesOnFrom(entry, { exercise, exerciseIndex, sessionId }) {
   if (exercise?.matchByName) {
     const same = (entry?.exercises || []).filter(e => e.name === exercise.name);
-    return same.find(e => e.actual?.kg != null) ?? same[0] ?? null;
+    return same.find(e => doneAs(e)?.kg != null) ?? same[0] ?? null;
   }
   const stored = entry?.sessionId === sessionId ? entry.exercises?.[exerciseIndex] : null;
   return stored && sameKind(stored, exercise) ? stored : null;

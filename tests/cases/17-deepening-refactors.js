@@ -214,8 +214,9 @@ test('[IB-154] a session marked completed without numbers is no time off, so the
   assertEq(['maxHang20mm', 'pullup1RM'].map(lift => Loads.daysWithout(lift, { days: sore, dateISO: '2026-07-20', benchmarks: { bodyweight: 70, history: [] } })), [35, 7]);
   assertEq(buildHang('2026-07-20', { ...Object.fromEntries(sore), '2026-07-19': { exercises: [], readiness: { pain: { value: 0 } } } }).suggestedKg, 8.5, 'as after any break of five weeks');
 
-  // No step up after a Lighter day, nor after an effort that was too hard, also without the kilos.
-  for (const [what, entry, why] of [['a Lighter day', { ...ticked, readiness: { sleep: 3, soreness: 3, fatigue: 3 } }, /first normal day after a Lighter one/], ['too hard', day('completed', { rpe: 10 }), /progression held/]]) {
+  // No step up after a Lighter day, nor after an effort that was too hard, also if nobody knows at how many kilos.
+  for (const [what, entry, why] of [['a Lighter day', { ...ticked, readiness: { sleep: 3, soreness: 3, fatigue: 3 } }, /first normal day after a Lighter one/],
+    ['too hard at the 14.5 kg it showed', day('completed', { rpe: 10 }), /RPE above target.*prev 14\.5kg/], ['too hard, from an older version', day('completed', { rpe: 10 }, { suggestedKg: undefined }), /progression held/]]) {
     const eff = at('2026-06-29', { '2026-06-22': entry });
     assert(eff.suggestedKg === 12.5 && why.test(trail(eff)), `${what}: ${eff.suggestedKg}, ${trail(eff)}`);
   }
@@ -613,7 +614,8 @@ test('[IB-181] a load that stays the same for want of an RPE says so, and only w
     ['you logged no sets last time. Log them to step up', 'you logged no sets and no RPE last time. Log both to step up', 'you logged no RPE last time. Log it to step up', undefined, undefined]);
   // The load that was only shown last time comes again, too (IB-154).
   const after = (kg, last) => /you logged no .*/.exec(newPhase('2026-09-28', { '2026-09-14': { ...rated(unrated(kg), 8.5), phase: 'build' }, '2026-09-21': last }).reason.join('\n'))?.[0];
-  assertEq([after(12.5, ticked(14.5)), after(12.5, ticked(14.5, { status: 'partial', actual: { sets: 2, reps: 4, rpe: 8.5 } }))], ['numbers', 'kilos'].map(what => `you logged no ${what} last time. Log them to step up`), 'only ticked, only an effort');
+  assertEq(after(12.5, ticked(14.5)), 'you logged no numbers last time. Log them to step up', 'only ticked');
+  assertEq(after(12.5, ticked(14.5, { status: 'partial', actual: { sets: 2, reps: 4, rpe: 8.5 } })), undefined, 'an effort stands for the kilos beside it (IB-149)');
   assertEq([after(16.5, ticked(16.5)), after(12.5, ticked(12.5, { readiness: { sleep: 2, soreness: 3, fatigue: 2 } }))], [undefined, undefined], 'at the top of the range, on a Lighter day');
 
   // Taken at its word: with an RPE on target in the log, that day has more kilos.
