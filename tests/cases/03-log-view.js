@@ -275,6 +275,28 @@ test('[IB-095] results from an old record, without a status or a session id, are
   assertEq(Replan.detectGap(plan, '2026-06-22'), null, 'and training, so there is no gap to make up for');
 });
 
+test('[IB-165] charts without a point say why: nothing logged at all, nothing in this cycle yet, or nothing in the last weeks', async () => {
+  const cycle = datesSnapToMonday(datesToday()), last = addIsoDays(cycle, -77), before = [last, addIsoDays(last, 7)];
+  const said = async (range, startDate, days) => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate, cycleWeeks: 12 });
+    for (const iso of days) Storage.setDay(iso, { status: 'completed', exercises: [{ name: 'Max hangs', kind: 'hangboard', actual: { kg: 10, rpe: 8 } }] });
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      renderLog(root);
+      root.querySelector('[data-log-tab="charts"]').click();
+      root.querySelector(`[data-chart-range="${range}"]`).click();
+      await nextFrames();
+      return root.querySelector('#logContent > p')?.textContent ?? null;
+    } finally { root.remove(); }
+  };
+  assertEq(await said('all', cycle, []), 'No data logged yet. Complete sessions to see charts.');
+  for (const range of ['all', '4w']) assertEq(await said(range, cycle, before), 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.', range);
+  assertEq(await said('4w', last, before), 'No data in the last 4w. Try a wider range.');
+  assertEq(await said('all', last, before), null, 'fixture: here they are drawn');
+  resetStorage();
+});
+
 // ─── IB-091 / ADR-0028: a plan that ends on the comp ──────────────────────
 
 // Renders Today and then the Log on `today`, with a 12-week plan. comp: null for a start date.
