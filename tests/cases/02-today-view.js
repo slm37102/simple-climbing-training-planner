@@ -921,6 +921,30 @@ test('[IB-153] Today: hangs logged before an answer about the belayer stay hangs
   });
 });
 
+test('[IB-154] Today: a session that is only marked completed is no time off, unless a note may say that it was skipped', () => {
+  const last = { sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', exercises: [{ name: 'Max-Weight 10s', kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 11, sets: 2, reps: 4, rpe: 8.5 } }] };
+  onDay('2026-06-22', { days: { '2026-06-15': last } }, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 24, pullup1RM: 30 });
+    const kgOn = iso => { setSelectedDate(iso); renderToday(root); return root.querySelector('#ex-0-kg').value; }, shown = kgOn('2026-06-22');
+    assert(+shown > 11, `fixture: a step up from 11, ${shown}`);
+    root.querySelector('#markCompleted').click();
+    assertEq(Storage.getDay('2026-06-22').exercises.map(ex => ex.suggestedKg ?? null).slice(0, 3), [+shown, +root.querySelector('#ex-1-kg').value, null]);
+    assertEq(kgOn('2026-06-29'), shown);
+    assert(/completed without numbers/.test(root.querySelector('[data-ex="0"]').textContent), 'and "Why … kg?" says so');
+    for (const field of ['[data-ex-notes="0"]', '#sessionNotes']) {
+      const note = text => {
+        setSelectedDate('2026-06-22');
+        renderToday(root);
+        Object.assign(root.querySelector(`textarea${field}`), { value: text }).dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      note('No hangs today');
+      assert(+kgOn('2026-06-29') < +shown, `${field}: ${kgOn('2026-06-29')}`);
+      note('');
+      assertEq(kgOn('2026-06-29'), shown, `${field} emptied`);
+    }
+  });
+});
+
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────
 
 // Opens Today on `iso` with a 12-week plan worked back from `compDate`.
