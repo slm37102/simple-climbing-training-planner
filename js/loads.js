@@ -295,13 +295,13 @@ export const Loads = {
       const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
       reason.push(`prev ${previousActualKg}kg${autoText} (RPE ${previousAvgRpe ?? '—'})`);
       if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
-      if (soreStart === 'unanswered') reason.push('because of pain, this phase\'s loads have not started yet. A check-in without pain starts them');
+      if (soreStart === 'unanswered') reason.push('that session was after a check-in with pain. One without pain starts this phase\'s loads');
     } else {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
       reason.push(`midpoint of range ${range[0]}–${range[1]}kg`);
       if (testedOn) reason.push(`you tested your max on ${testedOn}, after your last session like this (ADR-0025)`);
-      if (soreStart === 'over') reason.push('because of pain, this phase\'s loads had not started yet. They start now');
+      if (soreStart === 'over') reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
       const cut = this.layoffDecay(daysSincePrevious);
       if (cut < 1) {
         reason.push(`layoff decay ${kg < 0 ? `→ ${assistanceChange(cut)}` : `×${cut.toFixed(2)}`} (${daysSincePrevious} days since you last did this lift)`);
@@ -314,7 +314,7 @@ export const Loads = {
       const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut), isSore = isPain(holdProgression);
       if (most < kg) {
         kg = most;
-        reason.push(`${isSore ? holdProgressionReason(holdProgression) : 'your last check-in was with pain'}: no more than your last load, ${lastLoad.kg}kg${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}${isSore ? '' : '. One without pain starts this phase\'s loads'}`);
+        reason.push(`${isSore ? holdProgressionReason(holdProgression) : 'your last check-in was with pain'}: no more than your last load, ${lastLoad.kg}kg${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}${isSore || tweakCeiling ? '' : '. One without pain starts this phase\'s loads'}`);
       }
     }
 
@@ -322,7 +322,7 @@ export const Loads = {
     // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
     // still applies (rest has already returned). The line names no cause because
     // it also shows on a sore-finger day in an ordinary loading week.
-    if (holdProgression && readinessMultiplier > 1.0) {
+    if ((holdProgression || lastLoad) && readinessMultiplier > 1.0) {
       reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
       readinessMultiplier = 1.0;
     }
@@ -403,23 +403,25 @@ export const Loads = {
     // day without one says nothing.
     const isSoreOn = date => checkIn(list.findLast(([d, entry]) => d <= date && !(tested > d) && checkIn(entry))?.[1]) === 'flare';
     // Such days hold a phase back and say nothing about its load, so it starts as soon as the finger
-    // is fine (ADR-0014). Not if one of them felt too hard even so, and not in a finger-tweak return
-    // or after one, which goes step by step (ADR-0017).
-    const otherPhase = list.findLast(([d, { phase }]) => d < dateISO && phase && phase !== since[0]?.phase)?.[0];
-    const inPhase = since.filter(({ date }) => !(otherPhase > date)); // a long cycle has two Build blocks
-    const { armedAt } = bm?.fingerTweak || {}, hadReturn = armedAt <= dateISO && armedAt > inPhase.at(-1)?.date;
+    // is fine, and so does the next block of that phase (ADR-0014). Not if one of them felt too hard
+    // even so, or if the last one came within a step of the start. And after a finger-tweak return
+    // the phase goes on step by step (ADR-0017).
+    const otherPhase = iso => list.findLast(([d, { phase }]) => d < iso && phase && phase !== since[0].phase)?.[0];
+    const startsPhase = !since.length || otherPhase(dateISO) > since[0].date;
+    const blockFrom = since.length ? otherPhase(since[0].date) : null, block = since.filter(({ date }) => !(blockFrom > date)); // a long cycle has two Build blocks
+    const { armedAt } = bm?.fingerTweak || {}, hadReturn = !startsPhase && armedAt <= dateISO && armedAt > block.at(-1).date;
     const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
-    const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [];
+    const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isBelowStart = ({ kg }) => kg + LOAD_STEP * (bm.bodyweight + kg) < (lo + hi) / 2;
     const isSore = isPain(holdProgression), wasSore = isSoreOn(dateISO);
-    const heldBack = !isSore && !hadReturn && inPhase.length > 0 && inPhase.every(({ date, actual }) =>
-      isSoreOn(date) && !armedOn(bm, date) && actual.kg < (lo + hi) / 2 && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
-    const [prev, before] = heldBack && !wasSore ? [] : since;
+    const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
+      isSoreOn(date) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
+    const [prev, before] = heldBack && (startsPhase || !wasSore) ? [] : since;
     const prevActual = prev?.actual ?? {};
     const firstBack = !!before && this.layoffDecay(daysBetween(before.date, prev.date)) < 1;
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
     // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
     // no answer since the pain is no reason to start a phase.
-    const last = lastLoad(list, lift, dateISO), startsPhase = !inPhase.length;
+    const last = lastLoad(list, lift, dateISO);
     const isCapped = last && (isSore ? startsPhase || isSoreOn(last.date) : startsPhase && wasSore);
     return this.resolveEffective({
       exercise,
@@ -435,7 +437,7 @@ export const Loads = {
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
       testedOn,
       lastLoad: isCapped ? { kg: last.kg, daysOff } : null,
-      soreStart: heldBack ? (wasSore ? 'unanswered' : 'over') : null
+      soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
     });
   },
 
