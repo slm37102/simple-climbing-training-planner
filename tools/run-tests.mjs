@@ -141,6 +141,9 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 if (inWebKit) process.exit(await runInWebKit(`http://127.0.0.1:${port}/tests/`));
 
+// Once in some hundred runs Chromium itself hangs. Playwright's own time limit needs the page, and never ends then.
+sleep(120000).then(() => fail('The browser no longer answers. That is not a failure of a test: run it again.'));
+
 let browser;
 try {
   browser = await launchChromium(pw.chromium);
