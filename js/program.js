@@ -65,9 +65,10 @@ export const Program = {
   // `styleNote` anti-style cue. Omitted/unrecognised → no cue (back-compat default).
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
-  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, flagged }: a
-  // finger-tweak return is running on this date, and a red flag is open (ADR-0017). { thursdayWithoutHang }:
-  // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
+  // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn, openHand, flagged }: a
+  // finger-tweak return is running on this date, still without half-crimp, and a red flag is open
+  // (ADR-0017). { thursdayWithoutHang }: this week's Thursday was logged before it had hangs
+  // (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
@@ -255,6 +256,7 @@ export const Program = {
       painLately: hadPainLately(plan, dateISO),
       completed: isAllDone(day),
       tweakReturn,
+      openHand: tweakReturn && !(dateISO >= benchmarks.fingerTweak.crimpAt),
       flagged: flaggedOn(benchmarks, dateISO),
       checkedToday: checkedOn(benchmarks, dateISO),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
@@ -275,12 +277,14 @@ export const Program = {
 
   // ADR-0017: the two ends of a finger-tweak return's ceiling, both read off hang bands
   // the app already ships. It starts at the top of the Base intro band whatever the
-  // phase, and ends on meeting the top of the current phase's own band. Base's top IS
-  // the start value, which would end a return on the day it began, so Base aims for
-  // Build's: the next band the finger has to meet. Between cycles there is no phase to
-  // rejoin, so the highest band applies.
+  // phase, and meets the top of the current phase's own band: then half-crimp comes back.
+  // Base's top IS the start value, which would bring it back on the day the return began,
+  // so Base aims for Build's: the next band the finger has to meet. Between cycles there is
+  // no phase to rejoin, so the highest band applies. The days before the goal are no time to
+  // try a new grip, so in the taper it doesn't come back.
   TWEAK_START_PCT: BASE_MAX_INTRO.loadPctRange[1],
   tweakExitPct(ctx) {
+    if (ctx?.phase === 'taper') return Infinity;
     if (!ctx || ctx.outOfCycle) return HANGBOARD.peak.loadPctRange[1];
     return HANGBOARD[ctx.phase === 'base' ? 'build' : ctx.phase].loadPctRange[1];
   },

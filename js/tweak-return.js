@@ -6,15 +6,20 @@
 // Pure functions of the stored state and the day logs; callers persist what comes
 // back, in `globalBenchmarks.fingerTweak`:
 //
-//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, startedAt?, endedAt?, stoppedAt? }
+//   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, startedAt?, crimpAt?, endedAt?, stoppedAt? }
 //
 // These are ISO days. Only `startedAt` is a time: when it was started, or went on, last. It decides
 // between the copies of two devices that sync (ADR-0029).
 //
+// It has two stages. Hangs are open-hand until the ceiling meets the phase's own band. From
+// `crimpAt` on they have their usual grips again, under the ceiling as it was. Everything else
+// that is off stays off until two hang days in a row were free of pain (IB-045).
+//
 // null or absent means not armed, so no schema bump was needed. A return that is over
 // keeps its state, because its days keep their session and the loads go on from there. One
-// that has run its course gains `endedAt`, the day it finished, so that correcting
-// that day's check-in can bring it back. One that was stopped by hand gains `stoppedAt`. It
+// that has run its course gains `endedAt`, the first day without it. That is the day after the
+// check-in that finished it, so correcting that check-in can bring it back. One that was
+// stopped by hand gains `stoppedAt`. It
 // sits with the athlete, not the plan, on purpose: a plan-scoped state would vanish when a
 // new cycle starts mid-tweak and hand full load back to a sore finger.
 //
@@ -32,6 +37,7 @@
 // import program.js: program.js imports it.
 import { addDays, today } from './dates.js';
 import { painCheckInSignal } from './monitoring.js';
+import { wasSurelyDone } from './exercise-inputs.js';
 
 // APP CONVENTION, UNVALIDATED (KG-C7 posture): +1 percentage point of TOTAL load, at
 // most weekly. No finger-specific reload rate exists; return-from-tweak.md §3 only
@@ -39,6 +45,8 @@ import { painCheckInSignal } from './monitoring.js';
 // because ×1.025 of a small added load would stall (ADR-0017 §3).
 const RAMP_PCT = 0.01;
 const RAMP_DAYS = 7;
+// Hang days in a row without pain, with half-crimp back, before the return ends. Convention as well.
+export const CRIMP_DAYS = 2;
 
 const roundPct = p => Math.round(p * 100) / 100; // keeps 0.85 + 7 × 0.01 equal to 0.92
 
@@ -80,8 +88,10 @@ export function checkedOn(benchmarks, dateISO) {
 // The armed state on a date, or null. Days outside the return keep the session that was
 // really prescribed then.
 export function armedOn(benchmarks, dateISO) {
-  const state = benchmarks?.fingerTweak;
-  return hasBegun(state?.armedAt, dateISO) && !hasBegun(state.endedAt ?? state.stoppedAt, dateISO) ? state : null;
+  const state = benchmarks?.fingerTweak, { armedAt, endedAt, stoppedAt } = state ?? {};
+  // One that has run its course ends with that night, one that is stopped by hand at once.
+  const isOver = endedAt ? dateISO >= endedAt : hasBegun(stoppedAt, dateISO);
+  return hasBegun(armedAt, dateISO) && !isOver ? state : null;
 }
 
 // A share of total system load → added kg on the 20 mm edge (ADR-0013), rounded DOWN
@@ -129,13 +139,42 @@ export function withEveryPain(plan, plans) {
   return { ...plan, days };
 }
 
-// What the ceiling is waiting for on a date, as { status, nextIso, flareIso, nextPct }:
+const hasHung = day => !!day?.exercises?.some(ex => ex.kind === 'hangboard' && wasSurelyDone(day, ex));
+
+// How many hang days in a row were free of pain up to a date, since half-crimp came back or a
+// checked finger went on. Each takes a clear check-in on the day itself, so one without starts the
+// row again, but not today, and not once there were enough. Pain on any day always does. A day
+// without hangs says nothing. flareIso: the last pain, until a day counts again.
+function painFreeHangDays({ crimpAt, lastRampIso }, days, asOfIso) {
+  const since = lastRampIso > crimpAt ? lastRampIso : crimpAt, logs = new Map();
+  for (const [iso, day] of days || []) if (iso >= since && iso <= asOfIso) logs.set(iso, [...(logs.get(iso) || []), day]);
+  let row = [], flareIso = null;
+  for (const iso of [...logs.keys()].sort()) {
+    const found = logs.get(iso).map(checkIn);
+    if (found.includes('flare')) { row = []; flareIso = iso; }
+    else if (!logs.get(iso).some(hasHung)) continue;
+    else if (found.includes('clear')) { row.push(iso); flareIso = null; }
+    else if (iso < asOfIso && row.length < CRIMP_DAYS) row = [];
+  }
+  return { row, flareIso };
+}
+
+// What the return is waiting for on a date, as { status, nextIso, flareIso, nextPct }:
 //   'waiting'  — a week since the last step isn't up yet
 //   'held'     — pain since the last step pushed the next one out to a week after it
 //   'log-pain' — nothing but a clear check-in today
-// nextPct is where that step takes the ceiling, or null if it ends the return.
+// nextPct is where that step takes the ceiling, or null if it brings half-crimp back, or ends the
+// return once it is back. Until there were enough pain-free hang days for that, it is
+// { status: 'crimp', count, flareIso }, with how many there are.
 // days: Storage.listDays()-shaped entries, with the pain of every plan: it is the same finger.
 export function progress(state, { days, asOfIso, exitPct }) {
+  if (state.crimpAt) {
+    const { row, flareIso } = painFreeHangDays(state, days, asOfIso);
+    if (row.length < CRIMP_DAYS) return { status: 'crimp', count: row.length, flareIso };
+    // Not the same day: the next morning tells how the finger took it.
+    const nextIso = addDays(row[CRIMP_DAYS - 1], 1);
+    return { status: asOfIso >= nextIso ? 'log-pain' : 'waiting', nextIso, flareIso: null, nextPct: null };
+  }
   const since = state.lastRampIso || state.armedAt;
   let flareIso = null;
   for (const [iso, day] of days || []) {
@@ -145,7 +184,7 @@ export function progress(state, { days, asOfIso, exitPct }) {
   }
   const next = roundPct(state.ceilingPct + RAMP_PCT);
   const nextPct = next >= exitPct ? null : next;
-  // Peak → Taper lowers the band. A ceiling already level with it has nothing left to
+  // A new plan starts with a lower band. A ceiling already level with it has nothing left to
   // cap, so there is no week to wait out, only pain to be clear of. After a check-up there is one.
   let nextIso = addDays(flareIso || since, RAMP_DAYS);
   if (!flareIso && since !== startedOn(state) && state.ceilingPct >= exitPct) nextIso = asOfIso;
@@ -153,24 +192,30 @@ export function progress(state, { days, asOfIso, exitPct }) {
   return { status: flareIso ? 'held' : 'waiting', nextIso, flareIso, nextPct };
 }
 
-// The state after today's check-in: one step up, finished (`endedAt`), or unchanged.
-// Silence never moves it up — missing data must not argue for more load. Neither does anything
-// while a red flag is open.
+// The state after today's check-in: one step up, half-crimp back (`crimpAt`), finished
+// (`endedAt`), or unchanged. Silence never moves it up — missing data must not argue for more
+// load. Neither does anything while a red flag is open.
 export function advance(state, { days, asOfIso, exitPct, flagged = false }) {
-  const answers = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => checkIn(day));
+  const logs = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => day);
+  const answers = logs.map(checkIn), hasHungToday = logs.some(hasHung), tomorrow = addDays(asOfIso, 1);
   if (answers.includes('flare')) {
-    // A corrected mis-tap: this day's "clear" check-in earned a step it should not have.
-    // If that step finished the return, it is running again. The day the return starts
-    // carries the same date but has no step to undo.
+    // A corrected mis-tap: what this day's "clear" check-in brought goes away again. But half-crimp
+    // stays once it was hung with, because then the pain can come from that.
+    const { crimpAt, endedAt, ...rest } = state;
+    if (endedAt > asOfIso) return { ...rest, crimpAt };
+    if (crimpAt > asOfIso || (crimpAt === asOfIso && !hasHungToday)) return rest;
+    // The day the return starts carries the same date but has no step to undo.
     if (state.lastRampIso !== asOfIso || startedOn(state) === asOfIso) return state;
-    const { endedAt, ...running } = state;
-    return { ...running, ceilingPct: roundPct(state.ceilingPct - RAMP_PCT), lastRampIso: addDays(asOfIso, -RAMP_DAYS) };
+    return { ...rest, ceilingPct: roundPct(state.ceilingPct - RAMP_PCT), lastRampIso: addDays(asOfIso, -RAMP_DAYS) };
   }
   if (state.endedAt || flagged || !answers.includes('clear')) return state;
   const { status, nextPct } = progress(state, { days, asOfIso, exitPct });
   if (status !== 'log-pain') return state;
-  const stepped = { ...state, ceilingPct: roundPct(state.ceilingPct + RAMP_PCT), lastRampIso: asOfIso };
-  return nextPct == null ? { ...stepped, endedAt: asOfIso } : stepped;
+  // The check-in's own day still belongs to the return, so that no max test turns up on it.
+  if (state.crimpAt) return { ...state, endedAt: tomorrow };
+  // Hangs already done today were open-hand, so that day keeps its page and doesn't count.
+  if (nextPct == null) return { ...state, crimpAt: hasHungToday ? tomorrow : asOfIso };
+  return { ...state, ceilingPct: nextPct, lastRampIso: asOfIso };
 }
 
 // Stopped by hand. From this day on it is no longer armed.

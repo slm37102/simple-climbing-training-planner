@@ -4,7 +4,7 @@
 // live in js/tweak-return.js; this file shows them and saves what they return.
 import { Storage, stamp, startTime } from '../storage.js';
 import { Program } from '../program.js';
-import { TweakReturn, checkedOn, withEveryPain } from '../tweak-return.js';
+import { TweakReturn, CRIMP_DAYS, checkedOn, withEveryPain } from '../tweak-return.js';
 import { today } from '../dates.js';
 import { flash, openScreen, screenHtml, kgText } from '../ui.js';
 import { RED_FLAGS, guideButton } from './guides.js';
@@ -43,7 +43,7 @@ export function planToRead(plan = Storage.getActivePlan()) {
 export const daysOf = plan => Object.entries(plan.days).sort(([a], [b]) => a.localeCompare(b));
 
 // What the rules need to know about today. Every plan counts, for its log (the finger
-// doesn't start over when a new cycle does) and for where the return ends: the heaviest
+// doesn't start over when a new cycle does) and for where the cap stops: the heaviest
 // hang band asked for today, so switching to an easier plan can't uncap a harder one.
 function rampInputs(date) {
   const plans = Storage.listPlans();
@@ -53,6 +53,7 @@ function rampInputs(date) {
     days: daysOf(planToRead()),
     asOfIso: date,
     flagged: !!redFlagSince(),
+    isBetweenPlans: !running.length,
     exitPct: Math.max(...(running.length ? running : [null]).map(ctx => Program.tweakExitPct(ctx)))
   };
 }
@@ -61,16 +62,17 @@ function rampInputs(date) {
 // the loads on the page out of date. Only the real today counts: filling in an old day
 // must neither earn a step nor lose one.
 export function applyPainCheckIn(date) {
-  const state = Storage.get().benchmarks.fingerTweak;
-  // Running, or finished by a check-in earlier today that may be about to be corrected.
-  if (date !== today() || !(runningOn(date) || state?.endedAt === date)) return false;
+  const state = runningOn(date);
+  if (date !== today() || !state) return false;
   const next = TweakReturn.advance(state, rampInputs(date));
   if (next === state) return false;
   Storage.stepFingerTweak(next);
   if (redFlagSince()) return false; // the page has no hangs then, so nothing on it goes by the cap
   const cap = pctText(next.ceilingPct);
-  if (next.endedAt) flash('Finger-tweak return finished — normal hangs are back', 4000);
+  if (next.endedAt) flash('Finger-tweak return finished — normal hangs from tomorrow', 4000);
   else if (state.endedAt) flash(`Finger-tweak return running again — hang cap ${cap}`, 4000);
+  else if (next.crimpAt) flash(`Half-crimp is back${next.crimpAt > date ? ' from tomorrow' : ''}, under the same cap`, 4000);
+  else if (state.crimpAt) flash(`Hangs are open-hand again — hang cap ${cap}`, 4000);
   else flash(`Hang cap ${next.ceilingPct > state.ceilingPct ? 'raised' : 'back'} to ${cap}`, 2500);
   return true;
 }
@@ -84,8 +86,9 @@ function doesHtml() {
   const kg = TweakReturn.ceilingKg(Storage.get().benchmarks, Program.TWEAK_START_PCT);
   return `<ul class="tweak-does">
         <li>cap your hangs at ${pctText(Program.TWEAK_START_PCT)} of your max${kg == null ? '' : ` (${capText(kg)})`}, open-hand only</li>
-        <li>switch off campus, max-hang tests and Thursday's hangs</li>
+        <li>switch off campus and dynamic moves, max-hang tests and Thursday's hangs</li>
         <li>raise the cap by one point a week, as long as you keep logging clear pain check-ins</li>
+        <li>then bring half-crimp back first, and the rest after two hang Mondays in a row without pain</li>
         <li>leave your climbing and the number of sets alone, so keep those easy by feel</li>
       </ul>
       <p class="muted">The numbers are this app's convention, not a tested rule. This is not medical advice. ${guideLink()}</p>`;
@@ -200,9 +203,9 @@ export function wireTweakStart(root, onChange) {
 export function beforeTweakHtml(date) {
   const { benchmarks } = Storage.get();
   const state = TweakReturn.armedOn(benchmarks, today());
-  if (!state || runningOn(date) || redFlagSince()) return '';
-  const kg = TweakReturn.ceilingKg(benchmarks, state.ceilingPct);
-  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? Hang open-handed, capped at ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, max-hang tests, Thursday's hangs and hard crimps.</div>`;
+  if (!state || date >= state.armedAt || runningOn(date) || redFlagSince()) return '';
+  const kg = TweakReturn.ceilingKg(benchmarks, state.ceilingPct), how = state.crimpAt <= today() ? 'Cap your hangs at' : 'Hang open-handed, capped at';
+  return `<div class="deload-note" data-before-tweak>⚙ This day is from before your finger-tweak return, so it shows the normal session. Doing it late? ${how} ${pctText(state.ceilingPct)} of your max${kg == null ? '' : ` (${capText(kg)})`}, and skip campus, dynamic moves, max-hang tests, Thursday's hangs and hard crimps.</div>`;
 }
 
 // ===== Today's status card =====
@@ -211,21 +214,30 @@ export function beforeTweakHtml(date) {
 // is open there is no card: what it says about hangs would contradict "stop loading this finger".
 export function tweakCardModel(date) {
   const { benchmarks } = Storage.get();
-  if (date !== today() || redFlagSince()) return null;
-  if (benchmarks.fingerTweak?.endedAt === date) return { finished: true };
-  if (!runningOn(date)) return null;
-  const { ceilingPct } = benchmarks.fingerTweak;
+  const state = runningOn(date);
+  if (date !== today() || !state || redFlagSince()) return null;
+  if (state.endedAt) return { finished: true };
   const inputs = rampInputs(date);
   return {
-    ceilingPct,
-    kg: TweakReturn.ceilingKg(benchmarks, ceilingPct),
+    ceilingPct: state.ceilingPct,
+    crimpAt: state.crimpAt,
+    isOpenHand: !(state.crimpAt <= date),
+    kg: TweakReturn.ceilingKg(benchmarks, state.ceilingPct),
     exitPct: inputs.exitPct,
-    ...TweakReturn.progress(benchmarks.fingerTweak, inputs)
+    isBetweenPlans: inputs.isBetweenPlans,
+    ...TweakReturn.progress(state, inputs)
   };
 }
 
-function statusHtml({ status, nextIso, flareIso, nextPct }) {
-  const step = nextPct == null ? 'ends the return' : `raises the cap to ${pctText(nextPct)}`;
+function statusHtml({ status, nextIso, flareIso, nextPct, count, crimpAt, isOpenHand, isBetweenPlans }) {
+  if (status === 'crimp') {
+    const now = flareIso ? `Pain on ${prettyDate(flareIso)}, so the count starts again.` : `Half-crimp is back${isOpenHand ? ' from tomorrow' : ''}.`;
+    return `<p class="tweak-status">${now} So far ${count} of ${CRIMP_DAYS} pain-free hang Mondays in a row.</p>
+      <p>${isBetweenPlans
+        ? 'This step waits for the hang Mondays of your next plan. "Stop the return" ends it.'
+        : 'The rest comes back after the second one. Log your pain and the effort of your hangs on each hang Monday: only a clear check-in (0–2, not worse this morning) counts, and pain on any day starts the count again.'}</p>`;
+  }
+  const step = crimpAt ? 'ends the return' : nextPct == null ? 'brings half-crimp back, under the same cap' : `raises the cap to ${pctText(nextPct)}`;
   if (status === 'log-pain') {
     return `<p class="tweak-status">Log your pain to progress the return.</p>
       <p>A clear check-in today (0–2, not worse this morning) ${step}.</p>`;
@@ -241,23 +253,26 @@ export function tweakCardHtml(model, painRow = '') {
     return `<div class="card tweak-card" data-tweak-card>
       <h2>Finger-tweak return</h2>
       <p class="tweak-status">Finished today.</p>
-      <p>Normal hangs, campus and max-hang tests are back. Logged that pain by mistake? Correct it below and the return carries on.</p>
+      <p>From tomorrow your normal hangs are back, and so is everything else that was off. Logged that pain by mistake? Correct it below and the return carries on.</p>
       ${painRow}
     </div>`;
   }
-  const { ceilingPct, kg, exitPct } = model;
+  const { ceilingPct, kg, exitPct, nextPct, crimpAt, isOpenHand } = model;
+  const crimp = nextPct == null ? '' : ` Half-crimp comes back ${exitPct === Infinity ? 'after your goal' : `instead of the step to ${pctText(exitPct)}, which a new phase can change`}.`;
   return `<div class="card tweak-card" data-tweak-card>
     <h2>Finger-tweak return</h2>
     ${statusHtml(model)}
     ${painRow}
-    <p>Hangs are open-hand and capped at <b>${pctText(ceilingPct)} of your max</b>${
+    <p>Hangs ${isOpenHand ? 'are open-hand and' : 'have their usual grips, still'} capped at <b>${pctText(ceilingPct)} of your max</b>${
       kg == null ? '. Set your bodyweight and max hang in Profile to see that in kg' : ` (${capText(kg)})`
-    }. Campus, max-hang tests and Thursday's hangs are off.${ceilingPct < exitPct ? ` It ends on its own at ${pctText(exitPct)}, which a new phase can change.` : ''}</p>
+    }. Campus and dynamic moves, max-hang tests and Thursday's hangs are off.${
+      crimpAt ? '' : `${crimp} Two hang Mondays in a row without pain then bring back the rest.`}</p>
     <details class="muted" data-fold="tweak return">
       <summary>About these numbers</summary>
-      The ${pctText(Program.TWEAK_START_PCT)} start and the one-point weekly step are this app's convention, not a tested
-      rule: nobody has measured a safe reload rate for a tweaked finger. Going open-hand is the part with real evidence
-      behind it. Trust the finger over the numbers, and get it checked if it isn't settling.
+      The ${pctText(Program.TWEAK_START_PCT)} start, the one-point weekly step and the two Mondays are this app's
+      convention, not a tested rule: nobody has measured a safe reload rate for a tweaked finger. Going open-hand is the
+      part with real evidence behind it. A plan from your physio beats all of it. Trust the finger over the numbers, and
+      get it checked if it isn't settling.
     </details>
     <div class="row" data-tweak-actions>
       ${guideButton('finger-tweak', 'Read the guide')}
@@ -265,7 +280,7 @@ export function tweakCardHtml(model, painRow = '') {
       <button type="button" class="ghost" data-tweak-stop>Stop the return</button>
     </div>
     <div data-tweak-stop-ask hidden>
-      <p>Stop now? The cap comes off your hangs, and campus, max-hang tests and Thursday's hangs come back.</p>
+      <p>Stop now? The cap comes off your hangs, and campus, dynamic moves, max-hang tests and Thursday's hangs come back.</p>
       <div class="row">
         <button type="button" class="primary" data-tweak-stop-yes>Stop the return</button>
         <button type="button" class="ghost" data-tweak-stop-no>Keep it running</button>
