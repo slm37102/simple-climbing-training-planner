@@ -511,6 +511,8 @@ test('[IB-109] another tab changes the account: this one, which has not heard of
 // Today page, at the given time. Then they sync, in either order.
 const THU = '2026-12-10';
 const clone = state => JSON.parse(JSON.stringify(state));
+// Firestore sorts the keys, so a copy that comes from there has them in another order.
+const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
 const base = () => withToday('2026-11-30', () => elsewhere(null, () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' })));
 const page = {
   set: (sel, value) => root => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); },
@@ -1010,6 +1012,9 @@ test('[IB-107] the plan in use was deleted on the other device: the one in use t
   const phone = withPlans('c', '2026-12-10T10:00:00.000Z', ['a', 'b', 'c']);
   const laptop = withPlans('b', '2026-12-01T10:00:00.000Z', ['a', 'b'], { c: '2026-12-10T12:00:00.000Z' });
   assertEq(both(phone, laptop, plansOf).activePlanId, 'b');
+  // And each device deleted the one that the other uses: the plan that is left.
+  const [one, other] = ['bc', 'cb'].map(([uses, deleted]) => withPlans(uses, '2026-12-10T10:00:00.000Z', ['a', uses], { [deleted]: '2026-12-10T12:00:00.000Z' }));
+  assertEq(plansOf(both(one, other, plansOf)), ['a *']);
 });
 
 test('[IB-106] days saved by an older version, which has one date for the whole day', () => {
@@ -1045,6 +1050,16 @@ test('[IB-106] a value from before the app kept dates stays when the newer copy 
   assertEq(maxes(both(old, laptop, maxes)), [70, 30]);
 });
 
+test('[IB-106] two entries with the same date: both devices keep the same one, whatever order its keys come in', () => {
+  const [phone, laptop] = [{ armedAt: THU, ceilingPct: 0.9 }, { ceilingPct: 0.9, armedAt: '2026-12-09' }].map(fingerTweak => {
+    const state = base();
+    Object.assign(state.globalBenchmarks, { fingerTweak, updatedAt: '2026-12-10T10:00:00.000Z' });
+    return state;
+  });
+  const kept = [[phone, laptop], [laptop, phone]].map(([mine, theirs]) => { const all = clone(mine); mergeState(all, sorted(theirs)); return all.globalBenchmarks.fingerTweak.armedAt; });
+  assertEq(kept[0], kept[1]);
+});
+
 test('[IB-106] a clock that was wrong for a while does not make later entries look old', () => {
   const act = (state, iso, fn) => withToday(iso, () => elsewhere(state, fn));
   const ahead = act(base(), '2027-03-01', () => {
@@ -1070,7 +1085,6 @@ test('[IB-106] a clock that was wrong for a while does not make later entries lo
 // numbers from a seed, so a failure comes back: its number is in the message.
 test('[IB-106] 400 random histories: all devices end up the same, with the last entry of everything', () => {
   const DAYS = ['2026-12-07', THU];
-  const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
   const RealDate = Date;
   let seed, now, entries;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); };
@@ -1122,7 +1136,7 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
       seed = history * 7919; now = RealDate.parse('2026-12-10T08:00:00Z'); entries = new Map();
       let devices = [clone(start), clone(start), clone(start)];
       let copy = clone(start);
-      const sync = i => { mergeState(devices[i], clone(copy)); copy = sorted(clone(devices[i])); }; // Firestore sorts the keys
+      const sync = i => { mergeState(devices[i], clone(copy)); copy = sorted(clone(devices[i])); };
       for (let step = 5 + random(25); step > 0; step--) {
         const i = random(3);
         now += 60000;
