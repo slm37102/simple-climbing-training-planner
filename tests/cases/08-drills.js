@@ -167,6 +167,11 @@ test('[IB-009] Thursday warms up once for both: general, light hangs, hang build
   assertEq(lines('2026-06-18', 'hybrid', armed), sat);
 });
 
+test('[IB-160] the warm-up hangs say what their shares are of: "load" beside a field for added kilos reads as those', () => {
+  const lines = Warmup.forSession(warmDay('2026-06-15')).warmup.filter(line => /\d% /.test(line) && !/no-hangs/.test(line));
+  assertEq(lines.map(line => line.match(/\d+% [^·]*/)[0].trim()), [40, 60, 80].map(pct => `${pct}% of your max, bodyweight included`));
+});
+
 // Ticks are stored per line. Before ADR-0026 the key was the line's position, so a line
 // added in the middle would have moved every later tick onto its neighbour.
 test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
@@ -178,7 +183,7 @@ test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
   const mon = at('2026-06-15', { microRetest: true }), thu = at('2026-06-18'), sat = at('2026-06-20'), tue = at('2026-06-16');
   const before = [/cardio/, /joint circles/, /dynamic mobility/, /band routine/];
   for (const line of [mon, thu, sat, tue]) before.forEach((re, i) => assert(re.test(line(i)), `${i}: ${line(i)}`));
-  [/40% load/, /60% load/, /80% load/, /micro-retest/].forEach((re, i) => assert(re.test(mon(4 + i)), `Monday ${4 + i}: ${mon(4 + i)}`));
+  [/40% of/, /60% of/, /80% of/, /micro-retest/].forEach((re, i) => assert(re.test(mon(4 + i)), `Monday ${4 + i}: ${mon(4 + i)}`));
   for (const line of [thu, sat]) [/easy boulders/, /moderate problems/, /near working level/].forEach((re, i) => assert(re.test(line(4 + i)), `climbing ${4 + i}: ${line(4 + i)}`));
   assert(!tue(4), 'Tuesday had four lines');
 
@@ -195,7 +200,7 @@ test('[IB-009] ticks stored before the light no-hangs keep their line', () => {
     setSelectedDate('2026-06-22');
     renderToday(root);
     const [cardio, jug] = ticked();
-    assert(ticked().length === 2 && /cardio/.test(cardio) && /40% load/.test(jug), ticked().join(' | '));
+    assert(ticked().length === 2 && /cardio/.test(cardio) && /40% of/.test(jug), ticked().join(' | '));
     assertEq(count(), '2/8');
     const light = [...root.querySelectorAll('input[data-warmup]')].find(c => /light no-hangs/i.test(c.closest('label').textContent));
     light.checked = true; light.dispatchEvent(new Event('change', { bubbles: true }));
