@@ -663,18 +663,18 @@ function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, ga
 // What the banners decide from: the page's fixed facts plus the day's log and
 // signals, read fresh because the region also redraws by itself.
 function bannerEnv(page) {
-  const { date, ctx, session } = page, activePlan = planToRead(Storage.getPlan(page.activePlan.id)) ?? page.activePlan;
+  const { date, ctx } = page, activePlan = planToRead(Storage.getPlan(page.activePlan.id)) ?? page.activePlan;
   const dayLog = activePlan.days[date] || {};
   // ADR-0014: monitoring signals — same real-current-date restriction as the
   // gap banner; dismissed-today signals stay hidden until they re-fire.
-  const signals = session && date === todayIso()
+  const signals = date === todayIso()
     ? Monitoring.activeSignals({
         days: daysOf(activePlan),
         benchmarks: Storage.get().benchmarks,
         dayLog,
         asOfIso: date,
         ...fingerState(date),
-        ctx,
+        ctx: ctx ?? null, // a page between two plans has none
         settings: activePlan.settings
       })
     : null;
@@ -1687,6 +1687,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   function followEntry(control) {
     const isAnswered = root.querySelector('[data-readiness-swap-banner]') && wasTrained(getDay(date));
     if (isAnswered || isOutdated(page)) refresh(root, page, control);
+    // Its card counts the hang Mondays, once half-crimp is back (ADR-0017).
+    else if (tweakCardModel(date)?.crimpAt) keepUnderThumb(root, control, () => redrawBanners(root, page));
   }
 
   // After typing not at once, so that the tap that ended it still finds its button.
