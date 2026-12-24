@@ -1,5 +1,5 @@
-# Auto-deploy to Firebase Hosting on every push to main.
-# The site is fully static (no build step) — checkout + deploy is the whole job.
+# Auto-deploy to Firebase Hosting on every push to main, once the tests have passed.
+# The site is fully static (no build step) — checkout + tests + deploy is the whole job.
 #
 # Required repo secret (Settings → Secrets and variables → Actions):
 #   FIREBASE_SERVICE_ACCOUNT_SIMPLE_CLIMBING_PLANNER
@@ -45,6 +45,13 @@ jobs:
               exit 1
             fi
           fi
+      # A push goes live, so a failing test has to stop it here. Playwright is a tool of this job only,
+      # the app has no dependencies. The version is the one the suite was last checked with.
+      - name: Run the tests
+        run: |
+          npm install --global playwright@1.63.0
+          playwright install --with-deps --only-shell chromium
+          node tools/run-tests.mjs
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

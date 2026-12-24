@@ -23,5 +23,5 @@ To trigger a manual re-deploy instead of pushing to `main`, use the workflow's "
 
 ## Notes
 
-- No CI runs the test suite on push — the tests are the in-browser suite (see the `test` skill), so verify locally before pushing/deploying.
+- The workflow runs the test suite (`node tools/run-tests.mjs`, see the `test` skill) before it deploys, and a failing test stops the release. Once in some hundred runs Chromium itself hangs: the log then says to run it again ("Re-run jobs"). A manual `firebase deploy` runs no tests.
 - Use conventional-commit subjects + the `Co-authored-by` trailer for commits (check `git log` for the exact style used in this repo).
