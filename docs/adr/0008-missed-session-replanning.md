@@ -147,3 +147,9 @@ The short note always said "easing back in; suggested loads below account for th
 - **The days count from the last main session that was done**: marked completed, or with a result. A check-in still ends a gap, as decided above, so after check-ins the short note can name more days than the gap has.
 - **The offer to extend names the week the plan goes on in.** After "Keep original schedule" that is not the week the training stopped in, so "resume where you left off" was wrong.
 - **With more than one plan the note says "in this plan"**, because each plan counts its own gap.
+
+## Addendum (2026-12-24) — time off costs steps, and the banner offers fewer sets (ADR-0031)
+
+[ADR-0031](0031-time-off-in-steps-of-total-load.md) replaces the load decay above: the first day back gets the last load less one step of 2.5% of total load for every two weeks without the lift, four at most, whatever phase it is. From then on the loads rise one step a week at most, for as long as the break lasted. From 14 days on, the banner has a tick box for fewer sets in the first week back.
+
+Marked completed without numbers, a session still is no time off, and the next load goes on from the last one that was logged. ADR-0031's limits take the place of the one step above the load that it showed, and they count that load like a logged one. With a sore finger the last logged load counts too, if it is lower. What may have been skipped still counts for nothing: the first case above, and the hangs of a day with a sore finger. The others count as done now: the pull-ups of such a day, hangs in a finger-tweak return also with pain, a Lighter day by ADR-0031's rule for it, and an effort without its kilos. After one that was too hard there is no step up.

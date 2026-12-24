@@ -282,12 +282,15 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
     return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged${inPlan} for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session${inPlan}`} — ${advice}.</div>`;
   }
   const weeks = gap.shiftDays / 7;
+  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged.
+  const fewerSets = `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets checked> Fewer sets for the first week back. The loads usually rise a week later then.</label>`;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
     const { weekIdx } = Program.resolveForSettings({ ...activePlan.settings, ...Replan.extendPatch(activePlan, gap, date) }, date);
     return `<div class="gap-note major">
       <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to go on in week ${weekIdx}, or keep the original schedule.</p>
+      ${fewerSets}
       <div class="row" style="gap:8px;margin-top:8px">
         <button type="button" class="primary" data-gap-extend>Extend plan by ${weeks} week${weeks === 1 ? '' : 's'}</button>
         <button type="button" class="ghost" data-gap-ack>Keep original schedule</button>
@@ -296,6 +299,7 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   }
   return `<div class="gap-note major">
     <p>⏸ It's been ${time} (${missedTxt}). Your goal date is fixed, so the schedule can't shift — consider adjusting your cycle or peak settings.</p>
+    ${fewerSets}
     <div class="row" style="gap:8px;margin-top:8px">
       <button type="button" class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button>
       <button type="button" class="ghost" data-gap-ack>Got it</button>
@@ -402,19 +406,13 @@ function wireSignalsBanner(root, activePlan, date, signals) {
 }
 
 function wireGapBanner(root, activePlan, gap) {
-  if (!gap) return;
-  root.querySelectorAll('[data-gap-extend]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      setPlanSettings(Replan.extendPatch(activePlan, gap, todayIso()));
-      renderToday(root);
-    });
+  const answer = (selector, patch) => root.querySelector(selector)?.addEventListener('click', () => {
+    const cut = root.querySelector('[data-gap-fewer-sets]').checked && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
+    setPlanSettings({ ...patch(), ...cut });
+    renderToday(root);
   });
-  root.querySelectorAll('[data-gap-ack]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      setPlanSettings({ gapAcknowledgedThrough: todayIso() });
-      renderToday(root);
-    });
-  });
+  answer('[data-gap-extend]', () => Replan.extendPatch(activePlan, gap, todayIso()));
+  answer('[data-gap-ack]', () => ({ gapAcknowledgedThrough: todayIso() }));
 }
 
 // ADR-0014: pain check-in — distinct from generic soreness (0-10 finger/
@@ -709,7 +707,12 @@ function buildPage(activePlan, date) {
   const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog, days });
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
-  const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
+  const stored = storedOn(session, dayLog);
+  const loads = (session.exercises || []).map((ex, i) => {
+    const now = suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }), kg = dayLog.status === 'completed' ? stored[i]?.suggestedKg : null;
+    // A completed day keeps the load that it showed, because that one counts as done (ADR-0031).
+    return kg == null || kg === now?.suggestedKg ? now : { ...now, suggestedKg: kg, reason: ['what this page showed when you completed the day'] };
+  });
   const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
   const status = session.sessionId === 'post-goal-retest' ? null : dayLog.status || 'partial';
   return { readiness, gap, content: { session, routine, loads, status } };
@@ -1371,7 +1374,7 @@ function otherSessionHtml(session, day) {
 // page: what the banners and refresh() go by. The retest after a goal has none, and no loads either.
 function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   const saved = () => getDay(date) || {};
-  // The kilos on the page go with it, for a day that is only marked completed (ADR-0008).
+  // The kilos on the page go with it, for whoever does them without a note (ADR-0031).
   const asPlanned = i => ({ ...planned(session.exercises[i]), suggestedKg: loads[i]?.suggestedKg });
 
   // What is stored along with an entry: the session on this page, with what was logged in it so far.

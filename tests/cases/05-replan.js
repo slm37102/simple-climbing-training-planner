@@ -21,7 +21,7 @@ import { renderProfile } from '../../js/views/profile.js';
 
 // ─── ADR-0008: missed-session detection & replanning (closes KG-A3/KG-D3) ─
 // Fixed Monday anchor '2026-05-04' (already validated by earlier ADR tests).
-// Replan.detectGap/Program.effectiveStart/Loads.layoffDecay are all pure
+// Replan.detectGap/Program.effectiveStart/Loads.breakSteps are all pure
 // functions of their inputs — no Storage/resetStorage needed here.
 
 test('[ADR-0008] detectGap: fresh plan (createdAt=today) ignores a stale effectiveStart', () => {
@@ -156,26 +156,20 @@ test('[ADR-0008] effectiveStart: compDate mode ignores scheduleShiftDays entirel
   assertEq(withShift, '2026-05-04');
 });
 
-test('[ADR-0008] layoffDecay: full credit through the grace window, floored by ~5+ weeks off', () => {
-  assertEq(Loads.layoffDecay(null), 1.0);
-  assertEq(Loads.layoffDecay(0), 1.0);
-  assertEq(Loads.layoffDecay(10), 1.0);
-  const at17 = Loads.layoffDecay(17);
-  assert(Math.abs(at17 - 0.97) < 0.005, `expected ~0.97 at 17 days, got ${at17}`);
-  assertEq(Loads.layoffDecay(60), 0.85, 'well past the grace window should clamp to the 0.85 floor');
-  assertEq(Loads.layoffDecay(90), 0.85, 'floor should not go below 0.85');
+test('[ADR-0031] a break costs one step for every two weeks without the lift, four at most', () => {
+  assertEq([null, 0, 7, 10, 14].map(days => Loads.breakSteps(days)), [0, 0, 0, 0, 0], 'a missed weekly session costs no kilos');
+  assertEq([15, 28, 29, 42, 43, 56, 57, 400].map(days => Loads.breakSteps(days)), [1, 1, 2, 2, 3, 3, 4, 4]);
 });
 
-test('[ADR-0008] resolveEffective applies layoff decay to a stale previous-actual seed', () => {
-  const exercise = { kind: 'hangboard', loadPctRange: [0.5, 0.7], rpeRange: [8, 9] };
-  const benchmarks = { maxHang20mm: 20, bodyweight: 70 };
-  const fresh = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks });
-  assertEq(fresh.suggestedKg, 20, 'within the grace window, no decay applied (RPE mid-range → auto-adj ×1.0)');
-  assert(!fresh.reason.some(r => /layoff/i.test(r)), 'no layoff mention when within the grace window');
-
-  const stale = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 8.5, daysSincePrevious: 60, benchmarks });
-  assertEq(stale.suggestedKg, 17, '20kg × 0.85 floor × auto-adj 1.0 = 17kg');
-  assert(stale.reason.some(r => /layoff/i.test(r)), 'reason should mention the layoff decay');
+test('[ADR-0031] each step takes 2.5% of all that is held, so a light load gets lighter too', () => {
+  const exercise = { kind: 'hangboard', loadPctRange: [0.5, 0.9], rpeRange: [8, 9] };
+  const after = (kg, daysOff) => Loads.resolveEffective({ exercise, previousActualKg: kg, previousAvgRpe: 8.5, daysSincePrevious: daysOff, daysOff, benchmarks: { maxHang20mm: 20, bodyweight: 70 } });
+  const table = kg => [7, 21, 32, 60].map(days => after(kg, days).suggestedKg);
+  assertEq(table(11), [11, 9, 7, 3], 'one week, three, four and a half, eight and a half');
+  assertEq(table(0), [0, -1.5, -3.5, -7], 'bodyweight used to stay bodyweight after any break');
+  assertEq(table(-20), [-20, -21, -22.5, -25], 'help grows');
+  assert(after(11, 32).reason.includes('32 days without this lift → −5% of total load (ADR-0031)'), JSON.stringify(after(11, 32).reason));
+  assert(!after(11, 14).reason.some(r => /without this lift/.test(r)), 'no word of a break when it took nothing');
 });
 
 test('[IB-008] detectGap: answering "Belayer today?" is not training, so it does not hide a gap', () => {
@@ -495,6 +489,39 @@ test('[IB-125] the time-off note speaks of loads only on a page that suggests so
   assertEq(note('2026-05-16', '2026-05-26'), '⏸ 10 days since your last main session — ease back in.', 'a light Tuesday');
   // A check-in that takes the loads off the page takes the promise with them.
   note('2026-05-16', '2026-05-25', { '2026-05-25': { readiness: { sleep: 1, soreness: 1, fatigue: 1 } } });
+});
+
+test('[IB-090] fewer sets for the first week back: offered after two weeks off, ticked, and taken with either answer', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' };
+  const comp = { anchorMode: 'compDate', compDate: '2026-07-26', cycleWeeks: 12, peakType: 'comp' };
+  const trained = { '2026-05-16': { sessionId: 'sat-arc', status: 'completed', exercises: [{ name: 'ARC', kind: 'arc', actual: { reps: 20 } }] } };
+  const back = (settings, answer, tick, from = '2026-06-01') => {
+    let after;
+    onExtendedPlan({ focus: 'hybrid', settings, days: trained }, from, (root, id) => {
+      renderToday(root);
+      const box = root.querySelector('[data-gap-fewer-sets]');
+      assertEq([box.checked, box.closest('label').textContent.trim()], [true, 'Fewer sets for the first week back. The loads usually rise a week later then.']);
+      if (!tick) box.click();
+      root.querySelector(answer).click();
+      const { earlyVolumeCuts } = Storage.getActivePlan().settings;
+      const pageOn = iso => { openDay(root, iso); return { sets: Program.build(Storage.getActivePlan(), iso, EXT_BM).exercises.map(ex => ex.prescribedSets ?? 0), note: /First week back after a break — fewer sets/.test(root.textContent) }; };
+      after = { earlyVolumeCuts, now: pageOn(from), later: pageOn(addIsoDays(from, 7)) };
+    });
+    return after;
+  };
+  for (const [settingsOf, answer] of [[settings, '[data-gap-extend]'], [settings, '[data-gap-ack]'], [comp, '[data-gap-ack]']]) {
+    const cut = back(settingsOf, answer, true), full = back(settingsOf, answer, false);
+    assertEq(cut.earlyVolumeCuts, [{ from: '2026-06-01', to: '2026-06-08', afterBreak: true }]);
+    assertEq(full.earlyVolumeCuts, []);
+    assertEq([cut.now.note, cut.later.note, full.now.note], [true, false, false], answer);
+    assert(cut.now.sets.some((n, i) => n < full.now.sets[i]) && cut.now.sets.every((n, i) => n <= full.now.sets[i]), JSON.stringify([cut.now, full.now]));
+    assertEq(cut.later.sets, full.later.sets, 'a week later all of them are back');
+  }
+  // Nine days are no break.
+  onExtendedPlan({ focus: 'hybrid', settings, days: trained }, '2026-05-25', root => {
+    renderToday(root);
+    assertEq([flat(root.querySelector('.gap-note')), root.querySelector('[data-gap-fewer-sets]')], ['⏸ 9 days since your last main session — ease back in: start below the suggested loads.', null]);
+  });
 });
 
 test('[IB-164] after "Keep original schedule" the time off is still counted from the last session', () => {

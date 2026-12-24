@@ -155,7 +155,7 @@ test('[IB-014] armed can only ever reduce, whatever the rest of the chain does',
     }
   }
   const light = chain(armedBm(), { days: [['2026-06-08', { sessionId: 'mon-hangboard-build', exercises: [{ actual: { kg: 6, rpe: 8.5 } }] }]], readinessMultiplier: 0.85 });
-  assertEq(light.suggestedKg, 5, 'Lighter still takes the load below the ceiling');
+  assertEq(light.suggestedKg, 4, 'Lighter still takes the load below the ceiling');
   assert(!light.reason.some(r => /finger-tweak/i.test(r)), 'and the trail does not claim a cap that did not bind');
 });
 
