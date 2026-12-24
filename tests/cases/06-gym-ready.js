@@ -199,9 +199,9 @@ test('[IB-276] the cards, the checklist and the forms say what the plan does', (
   const goalWords = plan => cards(plan).filter(ex => /comp day/i.test(ex.text)).map(ex => ex.name);
   assertEq(goalWords({ ...plan('comp'), focus: 'boulder' }), []);
 
-  // Hang and pull-up are what the tests at both ends of a cycle have. The grade is a note at the end of Base.
-  const tests = iso => Program.build(plan('comp'), iso, { bodyweight: 70 }, null, iso).exercises.filter(ex => ex.kind === 'test').map(ex => ex.name);
-  assert(![...tests('2026-05-04'), ...tests('2026-07-27')].some(name => /grade/i.test(name)) && tests('2026-06-08').some(name => /grade/i.test(name)), 'fixture');
+  // The hang, the pull-up and the hardest climbs are what all tests of a cycle have.
+  const tests = iso => Program.build(plan('comp'), iso, { bodyweight: 70 }, null, iso).exercises.map(ex => ex.kind);
+  for (const iso of ['2026-05-04', '2026-06-08', '2026-07-27']) assert(['test', 'climbs'].every(kind => tests(iso).includes(kind)), `fixture: ${iso}`);
   const compare = /<li>(Compare[^]*?)<\/li>/.exec(GUIDES['cycle-review'].body)[1];
-  assert(/hang and pull-up/.test(compare) && /grade[^.]*end of Base/.test(compare), compare);
+  assert(/hang, pull-up and hardest climbs/.test(compare), compare);
 });
