@@ -71,7 +71,7 @@ Target `value`s are a single working number picked from each current range (roug
 
 ## 4. How-to text — hybrid authoring (Q4, confirmed)
 
-- A **per-`kind` default how-to template** provides the execution cues shared by every session of that kind (e.g. all `limit-boulder`: *"3–5 hard moves. One all-out go per attempt, rest fully between. Stop when power drops."*). Natural home: alongside `js/exercise-inputs.js` (already the per-kind source of truth for inputs) — add a `howto(kind)` map, or a sibling module.
+- A **per-`kind` default how-to template** provides the execution cues shared by every session of that kind (e.g. all `limit-boulder`: *"3–5 hard moves. One quality go per attempt, rest fully between. Stop when power drops."*). Natural home: alongside `js/exercise-inputs.js` (already the per-kind source of truth for inputs) — add a `howto(kind)` map, or a sibling module.
 - An **optional per-exercise `howto` override string** on the exercise object handles phase-specific nuance (taper "stay fresh, stop early"; ARC "just below pump, never a deep pump").
 - Resolution: `exercise.howto ?? howToTemplate[exercise.kind]`.
 

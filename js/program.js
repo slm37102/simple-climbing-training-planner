@@ -562,7 +562,8 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
       label: 'Projecting / technique boulders',
       energySystem: 'Skill / Strength',
       exercises: [
-        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' } }
+        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
+          howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
       ]
     };
   }
@@ -690,7 +691,8 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
           label: 'Boulder comp simulation (Peak)',
           energySystem: 'Strength / Power',
           exercises: [
-            { kind: 'limit-boulder', name: 'Unseen problems — comp rounds', prescribed: '4–5 unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' } }
+            { kind: 'limit-boulder', name: 'Unseen problems — comp rounds', prescribed: '4–5 unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' },
+              howto: 'Climb each problem like a comp round: read it, then use your few attempts well. Rest fully between rounds. Stop the session when power output drops.' }
           ]
         };
       }
@@ -700,7 +702,8 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
         energySystem: 'Strength / Power',
         exercises: [
           { kind: 'limit-boulder', name: 'Project attempts', prescribed: '1–3 hard problems · max 5 quality attempts each · 5+ min rest · stop when power drops', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'problems' } },
-          { kind: 'boulder', name: 'Flash/onsight attempts', prescribed: '3–5 problems at 1 grade below max · full rest between attempts', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'problems' } }
+          { kind: 'boulder', name: 'Flash/onsight attempts', prescribed: '3–5 problems at 1 grade below max · full rest between attempts', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'problems' },
+            howto: 'Pick problems you have not tried before, and go for the first try. Rest until fresh between attempts.' }
         ]
       };
     }
@@ -809,7 +812,8 @@ function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
     label: 'Sport route mileage',
     energySystem: 'Aerobic power',
     exercises: [
-      { kind:'route', name: 'Route mileage', prescribed: '6–10 routes 1–2 grades below redpoint, walking rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'routes' } }
+      { kind:'route', name: 'Route mileage', prescribed: '6–10 routes 1–2 grades below redpoint, walking rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'routes' },
+        howto: 'Stay clearly below your limit, and walk around between routes to recover.' }
     ]
   };
 }
