@@ -615,17 +615,6 @@ function wireTopBanners(root, env) {
   }
 }
 
-// ADR-0015 addendum (2026-08-06) / IB-058: no check-in reads Normal, not Lighter.
-// "No check-in" = NONE of sleep/soreness/fatigue tapped, which includes a
-// pain-only day: computeReadinessMultiplier pads missing pills with 3, so passing
-// that object on would read as a reported straight-3 (pain has its own gates,
-// ADR-0014). Deliberately looser than monitoring.js's readinessScore, which needs
-// all three; don't align them. That suits a 28-day baseline, but here it would
-// turn sleep 1 + soreness 1 with fatigue forgotten into Normal.
-function readinessForMultiplier(readiness) {
-  return ['sleep', 'soreness', 'fatigue'].some(k => readiness?.[k] != null) ? readiness : null;
-}
-
 const readinessLineHtml = ({ avg, label, multiplier }) =>
   `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
 
@@ -635,7 +624,7 @@ const readinessLineHtml = ({ avg, label, multiplier }) =>
 function buildPage(activePlan, date) {
   const dayLog = Storage.getDay(date) || {}, { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
-  const readiness = Loads.computeReadinessMultiplier(readinessForMultiplier(dayLog.readiness));
+  const readiness = Loads.computeReadinessMultiplier(dayLog.readiness);
   // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
   // adapter is Program's (IB-032) — it owns the label vocabulary its
   // readiness-gate pass matches on.

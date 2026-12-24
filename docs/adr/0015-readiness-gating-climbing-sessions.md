@@ -144,3 +144,11 @@ The decision is implemented as written. Most of the code comes from commit `e2e7
 ## Addendum (2026-12-24) — the planned session kept on a rest-level check-in has loads (IB-122)
 
 The decision above says that declining the swap "keeps the planned session with the Lighter levers applied". The volume did follow that, but the loads didn't: the multiplier stayed 0, so the hangs and pull-ups had no load beside them. They now show the loads of a Lighter day (×0.85). The same goes for a day on which something was logged before the check-in.
+
+## Addendum (2026-12-24) — an answer that is missing counts as 4, like a missing check-in (IB-087)
+
+The build note above left a half-filled check-in open. A pill that wasn't tapped counted as 3, so "sleep 4" on its own made the day Lighter, and "sleep 1" on its own suggested rest.
+
+**Decision:** a missing answer counts as 4, the neutral point of the scale. Silence then means the same for one question as for the whole check-in. A single 1 or 2 makes the day Lighter, a single 3, 4 or 5 leaves it Normal. **Push takes all three answers**, so that nobody trains harder than planned on two of them.
+
+This lives in `computeReadinessMultiplier`, which is also where "no check-in at all" and "pain only" now end up as Normal; the guard in the view is gone. The page shows an average only when all three are there.
