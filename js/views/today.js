@@ -622,7 +622,8 @@ function bannerEnv(page) {
         dayLog,
         asOfIso: date,
         tweakArmed: tweakArmed(date),
-        painOnly: Monitoring.isPainOnly(ctx)
+        ctx,
+        settings: activePlan.settings
       })
     : null;
   return { ...page, dayLog, signals };

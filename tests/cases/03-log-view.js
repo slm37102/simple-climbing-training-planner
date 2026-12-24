@@ -303,9 +303,9 @@ test('[IB-091] Log: comp day is listed by its name and has no offer to cut the w
     assert(/Comp day/.test(row) && !/goal-day/.test(row), row);
     assertEq(root.querySelector('[data-log-signal]'), null);
   });
-  onLogTab(addIsoDays(comp, 1), comp, tired, root => {
+  onLogTab(addIsoDays(comp, 14), comp, tired, root => {
     renderLog(root);
-    assert(root.querySelector('[data-log-signal-accept="readinessTrend"]'), 'fixture: the day before a comp still has it');
+    assert(root.querySelector('[data-log-signal-accept="readinessTrend"]'), 'fixture: two weeks before a comp it is there');
   });
 });
 
