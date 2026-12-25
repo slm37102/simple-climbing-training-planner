@@ -285,9 +285,12 @@ export const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(
 // The lift that this exercise tests, on or off, or null.
 const testLift = ex => (ex?.kind === 'test' || isOff(ex) ? liftOf({ ...ex, kind: 'test' }) : null);
 // The tests of the page this day was logged on. Every other Monday ends with the S&C block, and what
-// comes after that was logged on another device, in another session (ADR-0029).
+// comes after that was logged on another device, in another session (ADR-0029). The retest after a goal
+// has only the two tests, and with both off it was none.
 const testsOn = day => {
-  const list = day?.exercises || [], end = list.findIndex(ex => ex?.kind === 'antagonist-block');
+  const list = day?.exercises || [];
+  if (list.every(isOff)) return [];
+  const end = list.findIndex(ex => ex?.kind === 'antagonist-block');
   return list.slice(0, end < 0 ? list.length : end).map(testLift).filter(Boolean);
 };
 export const isSore = day => checkIn(day) === 'flare';
@@ -368,13 +371,13 @@ function testedLastMonday(plan, dateISO, sessionId) {
 const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name} — off`, prescribed });
 
 // The retest after the goal is on offer for a week, but a lift is tested once: another max hang on the next
-// day only costs the fingers (IB-199). lastTest: { lift: the day it was tested since the goal }, without one
-// that was tested on this very day, or whose max was taken out in Profile.
+// day only costs the fingers (IB-199). lastTest: { lift: the day it was tested since the goal, or in the two weeks
+// before this cycle }, without one that was tested on this very day, or whose max was taken out in Profile.
 export function applyRetested(session, { lastTest, logged }) {
   const exercises = session.exercises.map(ex => {
     const lift = liftOf(ex), day = lastTest?.[lift];
     if (!day || logged?.some(done => liftOf(done) === lift && actualHasResult(done.actual))) return ex;
-    return switchedOff(ex.name, `Already tested on ${new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}. To correct the result, open that day`);
+    return switchedOff(ex.name, `Already tested on ${new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. To correct the result, open that day`);
   });
   return { ...session, exercises };
 }
@@ -396,7 +399,9 @@ export function applySoreDay(session, { logged, completed }) {
   };
 }
 
-function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
+const PULLUPS_ONLY = 'pull-ups only, because you tested your max hang recently. Log your max';
+
+function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTest }) {
   if (which === 'sore') {
     // Once something is logged the day stays the usual Monday, so no test comes back. During a
     // finger-tweak return the hang test doesn't either.
@@ -410,18 +415,22 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
       exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
-      testNote: `Strength test: pull-ups only, because you tested your max hang recently. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
+      testNote: `Strength test: ${PULLUPS_ONLY}, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
   // A max is not scaled for readiness, so a Lighter note would claim what didn't happen.
   const { readinessNote, ...rest } = session, isHangOnly = which === 'hang';
-  return {
+  // What was logged keeps its place, so a hang that was tested recently keeps its own, too, but is off.
+  const page = applyRetested({
     ...rest, ...flags,
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
-    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
-    testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up recently. ' : ''}Check your bodyweight in Profile first.`
+    exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))]
+  }, { lastTest: { maxHang20mm: lastTest?.maxHang20mm }, logged });
+  return {
+    ...page,
+    testNote: `Strength test: ${isOff(page.exercises[0]) ? PULLUPS_ONLY : `log your ${isHangOnly ? 'max hang' : 'maxes'}`}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up recently. ' : ''}Check your bodyweight in Profile first.`
   };
 }
 

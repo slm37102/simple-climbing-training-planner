@@ -90,3 +90,10 @@ Unlike the start test, a retest that was skipped does not move to the next Monda
 ## Addendum (2026-12-24) — the retest that ends Base can follow a break too (IB-125)
 
 Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now, and so does the short hang test on the first Build Monday. The one after the goal doesn't, because the taper and the goal come right before it.
+
+## Addendum (2026-12-25) — a cycle that starts on the day of a retest (IB-259)
+
+The retest after a goal and the first Monday of the next cycle can be the same day. What was logged on the retest page keeps its place then, so that Monday stays a test page. Two things were wrong with it.
+
+- **The max hang came again** although it had been tested days before: saved on Saturday, the pull-up on Monday, and the next cycle started right after it. The hang is off now, as it was on the retest page ([ADR-0012](0012-benchmark-refresh-slots.md), IB-199), and the note says "pull-ups only". This holds for every Monday that has to stay a test page: a max hang from the two weeks before the cycle is not repeated, as in section 2. Its card gives the date, because two weeks have two Mondays. A hang with a result on that Monday keeps its field.
+- **A page with both tests off counted as a test page** once there was a note on it, and asked for both. They were off because both had been tested, or because of pain. Such a Monday is an ordinary one now. After pain, the test comes a week later.

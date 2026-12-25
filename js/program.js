@@ -8,7 +8,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
-import { lastTested, isRetestWeek, daysSinceGoal } from './max-tests.js';
+import { lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
 import {
@@ -234,8 +234,9 @@ export const Program = {
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
     const acceptRestSwap = logged ? wasLightDay(day)
       : readinessCtx?.label === 'suggestRest' && !!readinessCtx.acceptRestSwap;
-    const goal = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx)) : dateISO;
-    const sinceGoal = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > goal && day < dateISO);
+    // A lift is tested once: after a goal (IB-199), or in the two weeks before a cycle (ADR-0025).
+    const testsCountAfter = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx)) : start && addDays(start, -TEST_FRESH_DAYS - 1);
+    const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > testsCountAfter && day < dateISO);
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
@@ -252,7 +253,7 @@ export const Program = {
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
       retestOff: !!noRetest,
-      lastTest: { maxHang20mm: sinceGoal('maxHang20mm'), pullup1RM: sinceGoal('pullup1RM') }
+      lastTest: { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') }
     });
   },
 

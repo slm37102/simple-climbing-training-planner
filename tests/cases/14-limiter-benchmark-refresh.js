@@ -1819,7 +1819,7 @@ test('[IB-199] in the week after the goal, a lift that was tested is not asked f
     planInToday('startDate', '2026-08-10');
     p.open('2026-07-29');
     assertEq(cards(), [`${HANG} — offMonday`, `${PULLUP} — offTuesday`], 'with the next cycle planned');
-    assert(/Already tested on Monday\. To correct the result, open that day/.test(p.root.querySelector('[data-post-goal-retest]').textContent), 'a wrong result can only be corrected there');
+    assert(/Already tested on Monday,? \d+ \w+\. To correct the result, open that day/.test(p.root.querySelector('[data-post-goal-retest]').textContent), 'a wrong result can only be corrected there');
     p.open('2026-07-31');
     assertEq(cards(), [`${HANG} — offThursday`, `${PULLUP} — offTuesday`]);
     Storage.setGlobalBenchmarks({ maxHang20mm: null });

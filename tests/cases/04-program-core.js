@@ -770,6 +770,35 @@ test('[IB-013] a day with something logged keeps the session it was logged as', 
   assertEq(build(NEVER, lift('hangboard', '7/3 Repeaters')).sessionId, 'mon-cycle-test');
 });
 
+test('[IB-259] a retest page on which both tests were off brings no max test into the cycle that starts that day', () => {
+  const off = name => ({ kind: 'switched-off', name: `${name} — off`, actual: {}, notes: '' });
+  const days = { [CYCLE_START]: { status: 'partial', sessionId: 'post-goal-retest', exercises: [{ ...off('Max 10s hang on 20mm edge'), notes: 'felt strong' }, off('1RM weighted pull-up (optional)')] } };
+  const on = (benchmarks, iso = CYCLE_START) => Program.build(cyclePlan({}, days), iso, benchmarks, null, iso).sessionId;
+  assertEq(on(testedOn([-2, 20, null], [-1, null, 30])), 'mon-hangboard-base', 'tested on Saturday and Sunday, and on Monday only a note');
+  // Off because of pain: nothing was tested, and the test waits a week.
+  assertEq([CYCLE_START, WEEK2].map(iso => on(NEVER, iso)), ['mon-hangboard-base', 'mon-cycle-test']);
+});
+
+test('[IB-259] a max hang from the two weeks before a cycle is not asked for again, whatever was logged on its first Monday', () => {
+  const HANG = 'Max 10s hang on 20mm edge', PULL = '1RM weighted pull-up', test = (name, kg) => ({ kind: 'test', name, actual: kg ? { kg } : {}, notes: '' });
+  const off = { kind: 'switched-off', name: `${HANG} — off`, actual: {}, notes: '' }, core = { kind: 'core', name: 'Core', actual: {}, notes: 'done' };
+  const on = (sessionId, exercises, benchmarks, day = {}) => {
+    const s = Program.build(cyclePlan({}, { [CYCLE_START]: { status: 'partial', sessionId, exercises, ...day } }), CYCLE_START, benchmarks, null, CYCLE_START);
+    return [s.sessionId, ...s.exercises.slice(0, 2).map(ex => ex.name), s.testNote.match(/^Strength test: ([^.]*)/)?.[1]];
+  };
+  const isOff = ['mon-cycle-test', off.name, PULL, 'pull-ups only, because you tested your max hang recently'];
+  // The retest after a goal: the hang was saved on Saturday, the pull-up on Monday, and the cycle was started right after it.
+  const saturday = testedOn([-2, 20, null]), pulled = [off, test(PULL, 30)];
+  assertEq(on('post-goal-retest', pulled, saturday), isOff);
+  assertEq(on('mon-cycle-test', [...pulled, core], saturday, { status: 'completed' }), isOff, 'the rest of Monday was logged on the new page');
+  assertEq(on('mon-cycle-test', [test(HANG), test(PULL), core], saturday), isOff, 'the result of Saturday came later');
+  assertEq(on('mon-cycle-test', [test(HANG), test(PULL), core], testedOn([-14, 20, null])), isOff, 'two weeks ago');
+  const isOn = ['mon-cycle-test', HANG, PULL, 'log your maxes, then tap "Save as Benchmark" to set this cycle\'s loads'];
+  assertEq(on('mon-cycle-test', [test(HANG, 21), test(PULL), core], saturday), isOn, 'a result keeps its field');
+  assertEq(on('mon-cycle-test', [test(HANG), test(PULL), core], testedOn([-15, 20, null])), isOn, 'over two weeks ago');
+  assertEq(on('mon-cycle-test', [test(HANG), test(PULL), core], testedOn([0, 20, null])), isOn, 'saved today: that is this one');
+});
+
 test('[IB-013] on the test day a rest swap and an early volume cut still work, and Lighter scales nothing', () => {
   const on = (readiness, settings) => Program.build(cyclePlan(settings), CYCLE_START, NEVER, readiness);
   const plain = on(null);
