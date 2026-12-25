@@ -182,13 +182,13 @@ test('[IB-158] RPE drift is about now: two weeks in a row, of one phase, with no
   assertEq(on('2026-06-23', [hardDay('2026-06-15', { phase: 'build', kg: 17.5 }), hardDay('2026-06-22', { phase: 'base', kg: 8.5 })]), null, 'nor are two phases, which have a load each');
   for (const [kind, lift, other] of [['hangboard', 'maxHang20mm', 'pullup1RM'], ['pullup', 'pullup1RM', 'maxHang20mm']]) {
     const tested = (date, which) => !!on('2026-06-24', hardMondays({ kind }), [{ date, [which]: 24, [which === lift ? other : lift]: null }]);
-    assertEq([tested('2026-06-23', lift), tested('2026-06-18', lift), tested('2026-06-14', lift), tested('2026-06-23', other)], [false, false, true, true], `${kind}: a test of it since the first of the two`);
+    assertEq([tested('2026-06-23', lift), tested('2026-06-16', lift), tested('2026-06-15', lift), tested('2026-06-23', other)], [false, false, true, true], `${kind}: a test of it since the first of the two`);
     // The result of a micro-retest can only be typed in Profile, which adds no test to the history.
     const typed = (day, which, time = '18:00', asOfIso = '2026-06-24') => {
       const [updatedAt, entered] = [`${asOfIso}T18:00`, `${day}T${time}`].map(at => new Date(at).toISOString());
       return !!Monitoring.activeSignals({ days: hardMondays({ kind }), benchmarks: { maxHang20mm: 24, pullup1RM: 40, history: [], updatedAt, at: { updatedAt, '*': '', [which]: entered } }, asOfIso }).rpeDrift;
     };
-    assertEq([typed('2026-06-23', lift), typed('2026-06-14', lift), typed('2026-06-23', other), typed('2026-06-23', 'bodyweight')], [false, true, true, true], `${kind}: typed`);
+    assertEq([typed('2026-06-16', lift), typed('2026-06-15', lift), typed('2026-06-23', other), typed('2026-06-23', 'bodyweight')], [false, true, true, true], `${kind}: typed`);
     assertEq([typed('2026-06-23', lift, '00:30', '2026-06-22'), typed('2026-06-23', lift, '05:00', '2026-06-22')], [false, true], `${kind}: the evening lasts until 4 a.m.`);
   }
 });
@@ -201,7 +201,7 @@ test('[IB-161] the advice on pain holds on a day without hangs as well', () => {
 
 test('[IB-158] the advice to test the max is for a Monday without pain, and not for the taper', () => {
   const ctx = { phase: 'build', slot: 'rest' }, advice = (asOf, days, more) => Monitoring.activeSignals({ days, asOfIso: asOf, ctx, ...more }).rpeDrift;
-  assertEq(advice('2026-06-24', hardMondays()).action, 'Test your max hang on a Monday, when you are fresh, and enter the result in Profile before adjusting anything', 'it also shows on rest days, and is no work for one');
+  for (const [kind, max] of [['hangboard', 'max hang'], ['pullup', 'pull-up max']]) assertEq(advice('2026-06-24', hardMondays({ kind })).action, `Test your ${max} on a Monday, when you are fresh, and enter the result in Profile before adjusting anything`, 'it also shows on rest days, and is no work for one');
   // The finger counts as sore until a check-in without pain, for the loads and for this (ADR-0014).
   const sore = [hardDay('2026-06-15'), hardDay('2026-06-22', { readiness: { pain: { value: 6 } } })], next = pain => ['2026-06-23', { exercises: [], readiness: { pain } }];
   for (const [what, days, key] of [

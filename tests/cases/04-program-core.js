@@ -167,6 +167,17 @@ test('[ADR-0002] buildPhasePattern(24) switches to double-block', () => {
   assertEq(baseToBuildTransitions(p), 2, 'double-block has two base→build transitions');
 });
 
+test('[ADR-0004] every fourth week of a Base or a Build is a recovery week, in both blocks of a long plan, too', () => {
+  for (let weeks = MIN_CYCLE_WEEKS; weeks <= MAX_CYCLE_WEEKS; weeks++) for (const peakType of ['comp', 'trip', 'project']) {
+    let inPhase = 0;
+    buildPhasePattern(weeks, peakType).forEach(({ phase, deload, retest }, i, pattern) => {
+      inPhase = phase === pattern[i - 1]?.phase ? inPhase + 1 : 1;
+      const isDue = ['base', 'build'].includes(phase) && inPhase % 4 === 0 && !pattern[i + 1].retest; // the retest is one itself
+      assertEq(deload, isDue || retest, `${weeks}wk ${peakType}, wk${i + 1}`);
+    });
+  }
+});
+
 // IB-033 named the constants that were inlined in the phase-split derivation
 // (BUILD_FRACTION_OF_REMAINING) and in densityRest (the DENSITY_* cluster).
 // DOUBLE_BLOCK_THRESHOLD was already named but had no case at its boundary —

@@ -603,6 +603,8 @@ test('[IB-097][IB-281] an extension counts only inside the plan or right after i
   const extensions = [{ from: '2026-07-20', days: 14 }];
   assertEq([8, 9, 10, 11, 12, 13].map(cycleWeeks => holds(settings({ cycleWeeks, extensions }), `${cycleWeeks} weeks`)),
     ['2026-06-28', '2026-07-05', '2026-07-12', '2026-08-02', '2026-08-09', '2026-08-16']);
+  // Extended twice, the second time in a week that the plan only has because of the first.
+  assertEq(holds(settings({ extensions: [{ from: '2026-06-15', days: 21 }, { from: '2026-08-03', days: 7 }] }), 'twice'), '2026-08-23');
   // Left over from the cycle before: a device with an older version of the app started this one.
   const leftover = { from: '2026-03-16', days: 14 };
   for (const entry of [leftover, null, {}, 'x', { from: '2026-06-15' }, { days: 14 }, { from: null, days: 14 }, { from: '2026-06-15', days: '14' }]) {
