@@ -9,7 +9,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
-import { liftOf, lastTested, TEST_FRESH_DAYS } from './max-tests.js';
+import { liftOf, lastTested, isRetestWeek, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -1795,21 +1795,14 @@ export const Program = {
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
-      // ADR-0012: the post-goal retest window — goal day +1 through +7 — is
-      // the only out-of-cycle state with real behavior. diffDays/totalDays
-      // are only reliable when ctx actually came from resolveDate's
-      // out-of-cycle branch (both null-checked; a bare `{outOfCycle:true}`
-      // caller shape still falls through to the generic message below).
-      if (ctx && ctx.diffDays != null && ctx.totalDays != null) {
-        // Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One that
-        // was logged before the return started keeps its page.
-        const postGoalOffset = ctx.diffDays - ctx.totalDays; // 0-indexed: 0 = goal day +1
-        if (postGoalOffset >= 0 && postGoalOffset <= 6 && (!overrides?.tweakReturn || overrides.logged)) {
-          let retest = buildPostGoalRetestSession();
-          if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
-          if (overrides?.sore) retest = applySoreDay(retest, overrides);
-          return finishSession(retest, null);
-        }
+      // ADR-0012: the week of the retest after the goal is the only out-of-cycle state with real
+      // behavior. Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One
+      // that was logged before the return started keeps its page.
+      if (isRetestWeek(ctx) && (!overrides?.tweakReturn || overrides.logged)) {
+        let retest = buildPostGoalRetestSession();
+        if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
+        if (overrides?.sore) retest = applySoreDay(retest, overrides);
+        return finishSession(retest, null);
       }
       return finishSession({ sessionId: 'out-of-cycle', label: `Outside ${weeks}-week cycle`, exercises: [] }, null);
     }

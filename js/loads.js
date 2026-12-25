@@ -6,8 +6,8 @@ import { Storage, dateOf } from './storage.js';
 import { daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
 // loads → monitoring and must stay that way.
-import { painCheckInSignal } from './monitoring.js';
-import { armedOn, ceilingKg, checkIn } from './tweak-return.js';
+import { painCheckInSignal, isSoreOn } from './monitoring.js';
+import { armedOn, ceilingKg } from './tweak-return.js';
 import { hasNumber, isEffort, wasDone } from './exercise-inputs.js';
 import { liftOf, lastTested } from './max-tests.js';
 
@@ -398,12 +398,11 @@ export const Loads = {
     const lift = liftOf(exercise), tested = lastTested(bm, lift, dateISO);
     // The finger is sore from a check-in with pain until one without, or until a max is tested. A
     // day without one says nothing.
-    const isSoreOn = date => checkIn(list.findLast(([d, entry]) => d <= date && !(tested > d) && checkIn(entry))?.[1]) === 'flare';
     // Only marked completed, without a number: that is no time off, but no load to go on from (ADR-0008, IB-154). It
     // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
     // the loads down (a sore finger or elbow, a Lighter day).
     const wasTicked = (date, day, ex) => day.status === 'completed' && ex.suggestedKg != null && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
-      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(date);
+      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(list, date, tested);
     const done = [], ticks = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const [d, entry] = list[i];
@@ -429,9 +428,9 @@ export const Loads = {
     const { armedAt } = bm?.fingerTweak || {}, hadReturn = !startsPhase && armedAt <= dateISO && armedAt > block.at(-1).date;
     const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
     const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isBelowStart = ({ kg }) => kg + LOAD_STEP * (bm.bodyweight + kg) < (lo + hi) / 2;
-    const isSore = isPain(holdProgression), wasSore = isSoreOn(dateISO);
+    const isSore = isPain(holdProgression), wasSore = isSoreOn(list, dateISO, tested);
     const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
-      isSoreOn(date) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
+      isSoreOn(list, date, tested) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
     const [prev, before] = heldBack && (startsPhase || !wasSore) ? [] : since;
     const prevActual = prev?.actual ?? {};
     const tick = ticks[0]?.date > (done[0]?.date ?? '') && !(tested > ticks[0].date) ? ticks[0] : null;
@@ -443,7 +442,7 @@ export const Loads = {
     // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
     // no answer since the pain is no reason to start a phase.
     const last = lastLoad(list, lift, dateISO);
-    const isCapped = last && (isSore ? startsPhase || isSoreOn(last.date) : startsPhase && wasSore);
+    const isCapped = last && (isSore ? startsPhase || isSoreOn(list, last.date, tested) : startsPhase && wasSore);
     const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,

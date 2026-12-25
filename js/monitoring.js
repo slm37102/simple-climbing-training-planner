@@ -13,7 +13,7 @@
 // accept, the ADR-0008 banner idiom).
 import { daysBetween, addDays, dayOf, mondayDow } from './dates.js';
 import { isEffort } from './exercise-inputs.js';
-import { TEST_FRESH_DAYS, lastTested, liftOf } from './max-tests.js';
+import { TEST_FRESH_DAYS, lastTested, liftOf, isRetestWeek } from './max-tests.js';
 import { dateOf } from './storage.js';
 
 const READINESS_SHORT_WINDOW = 7;
@@ -105,7 +105,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
       const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
       const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
-        : isSore(days, asOfIso, todayPain, tested) ? 'while it hurts' : isTooLate ? 'this close to the goal' : null;
+        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? 'this close to the goal' : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
@@ -178,11 +178,33 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   return null; // green — no flag
 }
 
-// Sore from a check-in with pain until one without, or until a test that was saved since. That is how
-// the loads read it, too. A day without an answer says nothing (ADR-0014).
-function isSore(days, asOfIso, todayPain, tested) {
-  const pains = (days || []).filter(([iso]) => iso <= asOfIso && !(tested > iso)).map(([, day]) => day?.readiness?.pain);
-  return !!painCheckInSignal([...pains, todayPain].findLast(pain => painCheckInSignal(pain) || pain?.value != null));
+// The last answer about pain, as { iso, pain }: it counts until the next one, or until a test that was
+// saved since. A day without an answer says nothing, and a box that is not ticked is no answer (ADR-0014).
+function lastPain(days, asOfIso, todayPain, tested) {
+  const isAnswer = pain => !!painCheckInSignal(pain) || pain?.value != null;
+  if (isAnswer(todayPain)) return { iso: asOfIso, pain: todayPain };
+  const last = (days || []).findLast(([iso, day]) => iso <= asOfIso && !(tested > iso) && isAnswer(day?.readiness?.pain));
+  return last && { iso: last[0], pain: last[1].readiness.pain };
+}
+
+// Does a finger or elbow count as sore on that day? The loads ask it, too. days: Storage.listDays(),
+// tested: the day of the last max test.
+export const isSoreOn = (days, dateISO, tested) => !!painCheckInSignal(lastPain(days, dateISO, null, tested)?.pain);
+
+// Pain is easily forgotten the next day, but without an answer the finger still counts as sore. So it comes up
+// again until today has one (IB-184). A max hang since then is an answer, too. A pull-up test isn't: it says
+// nothing about a finger. The card of a finger-tweak return asks already. Outside the cycle, only the retest
+// after the goal loads a finger.
+function painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }) {
+  const { iso, pain } = lastPain(days, asOfIso, todayPain, lastTested(benchmarks, 'maxHang20mm', asOfIso)) ?? {};
+  if (!painCheckInSignal(pain) || tweakArmed || (isPainOnly(ctx) && !isRetestWeek(ctx))) return null;
+  const answer = [pain.value, pain.settledByMorning === false ? 'worse that morning' : null].filter(part => part != null).join(', ');
+  const [day, month, date] = new Date(iso + 'T00:00:00').toDateString().split(' '); // "Wed Jun 24 2026", in any language
+  return {
+    key: 'pain-unanswered',
+    message: `Your last pain check-in: ${answer} (${day} · ${Number(date)} ${month}). Nothing since.`,
+    action: "Log today's pain before you load your fingers or elbows"
+  };
 }
 
 // Aggregate entry point: everything a caller needs in one call.
@@ -191,7 +213,7 @@ export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArme
     readinessTrend: readinessTrendSignal(days, asOfIso),
     rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
     retestPlateau: retestTrajectorySignal(benchmarks?.history),
-    painCheckIn: painCheckInSignal(todayPain, { tweakArmed })
+    painCheckIn: painCheckInSignal(todayPain, { tweakArmed }) ?? painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks })
   };
 }
 

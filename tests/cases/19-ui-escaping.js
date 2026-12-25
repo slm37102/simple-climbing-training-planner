@@ -4,7 +4,7 @@
 // via Firestore, so an unescaped interpolation is not just self-XSS").
 // Cases register via test() from the harness; tests/index.html imports every
 // file in tests/cases/ (import order = display order) and runs the suite.
-import { test, assert, assertEq, resetStorage } from '../harness.js';
+import { test, assert, assertEq, resetStorage, withToday } from '../harness.js';
 import { Storage } from '../../js/storage.js';
 import { escHtml, safeColor } from '../../js/ui.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -146,6 +146,21 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
     const why = root.querySelector('[data-load-reason]');
     assert(why.textContent.includes(date), why.textContent);
     assert(!root.querySelector('img'), 'no element came out of it');
+  } finally { root.remove(); }
+});
+
+test('[IB-184] a stored pain answer is text in the question about it, whatever is in it', () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  try {
+    withToday('2026-05-21', () => {
+      resetStorage();
+      Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: '2026-05-04' });
+      Storage.setDay('2026-05-20', { readiness: { pain: { value: '<img src=x>', settledByMorning: false } } });
+      for (const draw of [renderToday, renderLog]) {
+        draw(root);
+        assert(/last pain check-in: <img src=x>, worse/.test(root.textContent) && !root.querySelector('img'), `${draw.name}: ${root.innerHTML.match(/last pain check-in.{0,40}/)}`);
+      }
+    });
   } finally { root.remove(); }
 });
 

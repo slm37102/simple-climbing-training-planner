@@ -317,7 +317,7 @@ function signalsBannerHtml(signals) {
       actionEl = `<span class="muted">→ ${sig.action}</span>`;
     }
     return `<div class="gap-note${major}" data-signal-banner="${key}">
-      <p>⚠ ${sig.message}</p>
+      <p>⚠ ${esc(sig.message)}</p>
       <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">
         ${actionEl}
         <button type="button" class="ghost" data-signal-dismiss="${key}">${Monitoring.signalHasAccept(sig) ? 'Not now' : 'Got it'}</button>
@@ -469,13 +469,19 @@ function wirePainOnly(root, env) {
 // focus on it. A banner or a note can appear above it, and the next tap of a quick pair
 // would otherwise land on another row. What was folded out stays that way.
 function keepUnderThumb(root, selector, redraw) {
-  const control = () => root.querySelector(selector);
-  const top = control().getBoundingClientRect().top;
+  const control = () => root.querySelector(selector), topOf = () => control().getBoundingClientRect().top;
+  const top = topOf();
   keepFolds(root, redraw);
   // Gone with what it was on: a drill that is taken back can end the light day. That is another
   // page then, so start at its top.
   if (!control()) return window.scrollTo(0, 0);
-  window.scrollBy(0, control().getBoundingClientRect().top - top);
+  window.scrollBy(0, topOf() - top);
+  // A page can't be scrolled above its top. There the place of a banner that went stays empty until
+  // the banners are drawn again.
+  if (topOf() < top - 1) {
+    const room = root.querySelector('[data-top-banners]').appendChild(document.createElement('div'));
+    room.style.marginTop = `${top - topOf()}px`;
+  }
   control().focus({ preventScroll: true });
 }
 
@@ -560,8 +566,10 @@ function afterPainCheckIn(root, page, control) {
   refresh(root, page, control, ceilingMoved);
   if (ceilingMoved) return;
   // The pain row sits well below the banners, so say where the advice went if the top of it
-  // is out of sight, or behind the app's header.
-  const advice = root.querySelector('[data-signal-banner="painCheckIn"]');
+  // is out of sight, or behind the app's header. With the tick taken back there may be none:
+  // the banner then asks for an answer again.
+  const isAdvice = Monitoring.painCheckInSignal(planToRead().days[page.date]?.readiness?.pain);
+  const advice = isAdvice && root.querySelector('[data-signal-banner="painCheckIn"]');
   const sightLine = document.querySelector('.app-header')?.offsetHeight ?? 0;
   if (advice && advice.getBoundingClientRect().top < sightLine) flash('Pain logged — see the advice at the top', 3000);
 }

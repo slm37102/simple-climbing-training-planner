@@ -1286,6 +1286,124 @@ test('[IB-162] what is saved in one plan stays without the pain of the other', (
   } finally { root.remove(); resetStorage(); }
 });
 
+// ─── IB-184: pain that nobody has answered since ──────────────────────────
+test('[IB-184] pain is asked about again until an answer or a max hang, in the words of the last answer', () => {
+  const [tuesday, wednesday, thursday] = ['2026-06-23', '2026-06-24', '2026-06-25'], worse = { settledByMorning: false }, unticked = { settledByMorning: true };
+  const signal = (pains, { today, tested, ctx = { phase: 'build', slot: 'thu-main' }, ...more } = {}) => Monitoring.activeSignals({
+    days: Object.entries(pains).map(([iso, pain]) => [iso, { readiness: { pain } }]), benchmarks: { history: tested }, dayLog: { readiness: { pain: today } }, asOfIso: thursday, ctx, ...more
+  }).painCheckIn;
+  const asks = (...args) => signal(...args)?.message ?? null, key = (...args) => signal(...args)?.key ?? null, sore = { [wednesday]: { value: 6, ...worse } };
+  const last = (answer, day = 'Wed · 24 Jun') => `Your last pain check-in: ${answer} (${day}). Nothing since.`;
+  assertEq([sore[wednesday], { value: 4 }, worse, { value: 0, ...worse }].map(pain => asks({ [wednesday]: pain })), ['6, worse that morning', '4', 'worse that morning', '0, worse that morning'].map(answer => last(answer)));
+  assertEq(signal(sore).action, "Log today's pain before you load your fingers or elbows");
+  assertEq(asks({ [tuesday]: { value: 3, ...unticked }, [wednesday]: unticked }, { today: unticked }), last('3', 'Tue · 23 Jun'), 'a box that is not ticked is no answer');
+  assertEq([asks({}), asks({ [tuesday]: { value: 9 }, [wednesday]: { value: 2 } }), asks({ '2026-06-26': { value: 9 } })], [null, null, null], 'the last answer was clear, or there is none');
+  assertEq(Array.from({ length: 11 }, (_, value) => key(sore, { today: { value } })), [...Array(3).fill(null), ...Array(3).fill('pain-amber'), ...Array(5).fill('pain-red')], 'any number is an answer');
+  assertEq(key(sore, { today: worse }), 'pain-red', 'and so is the tick');
+  const tested = (date, results) => ({ tested: [{ date, maxHang20mm: 25, pullup1RM: 40, ...results }] });
+  assertEq([tested(thursday), tested(wednesday), tested(thursday, { maxHang20mm: null })].map(more => !!asks(sore, more)), [false, true, true], 'a max hang after the pain says more, a pull-up test does not');
+  assertEq([{ tweakArmed: true }, { ctx: { phase: 'taper', slot: 'goal' } }, { ctx: { outOfCycle: true } }, { ctx: null }].map(more => asks(sore, more)), [null, null, null, null], 'a finger-tweak return, the comp day, outside the cycle');
+  assertEq([83, 84, 90, 91].map(diffDays => !!asks(sore, { ctx: { outOfCycle: true, diffDays, totalDays: 84 } })), [false, true, true, false], 'the seven days after the goal have a max test');
+  const gotIt = Monitoring.dismissPatch(null, 'painCheckIn', signal(sore));
+  assertEq([undefined, { value: 4 }, { value: 8 }, worse].map(pain => key(sore, { dayLog: { ...gotIt, readiness: { pain } } })), [null, 'pain-amber', 'pain-red', 'pain-red'], '"Got it" hides the question, never the advice on an answer');
+});
+
+test("[IB-184] Today and the Log ask for today's pain after a day with pain, and stop at the first answer", () => {
+  const root = document.body.appendChild(document.createElement('div')), $ = selector => root.querySelector(selector);
+  const banner = () => $('[data-signal-banner="painCheckIn"]')?.textContent, pill = v => $(`[data-pain-pill][data-val="${v}"]`), box = () => $('[data-pain-worse]');
+  const inLog = () => { renderLog(root); const row = $('[data-log-signal="painCheckIn"]')?.textContent; renderToday(root); return row; };
+  const isAsked = () => { const both = [banner(), inLog()].map(text => /Your last pain check-in: .*Nothing since\..*Log today's pain/s.test(text)); assertEq(both[0], both[1], 'Today and the Log say the same'); return both[0]; };
+  const twelveWeeks = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 };
+  const on = (iso, pains, fn, { benchmarks, settings } = {}) => withToday(iso, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { ...twelveWeeks, ...settings });
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 25, pullup1RM: 40, ...benchmarks });
+    for (const [day, pain] of Object.entries(pains)) Storage.setDay(day, { readiness: { pain } });
+    renderToday(root);
+    fn();
+  });
+  const [wednesday, thursday, friday] = ['2026-06-24', '2026-06-25', '2026-06-26'], sore = { value: 6, settledByMorning: false };
+  const clearToasts = () => document.querySelectorAll('.toast').forEach(el => el.remove());
+  try {
+    // Thursday's hard hangs, a rest day, and the Monday that asks for the max hang.
+    for (const [iso, dayBefore, page, date] of [[thursday, wednesday, /Max hangs/, 'Wed · 24 Jun'], [friday, thursday, /Recovery checklist/, 'Thu · 25 Jun'], ['2026-06-08', '2026-06-07', /Re-test/, 'Sun · 7 Jun']]) {
+      on(iso, { [dayBefore]: sore }, () => {
+        assertEq([page.test(root.textContent), isAsked(), banner().includes(`6, worse that morning (${date})`)], [true, true, true], iso);
+        pill(0).click();
+        assertEq([banner(), pill(0).classList.contains('active'), inLog()], [undefined, true, undefined], `${iso}: gone at once`);
+      });
+      on(iso, { [dayBefore]: sore }, () => {
+        pill(8).click();
+        assert(/Pain above the amber zone/.test(banner()) && $('[data-signal-accept="painCheckIn"]'), `${iso}: the advice takes its place`);
+      });
+    }
+    on(thursday, { [wednesday]: sore }, () => {
+      setSelectedDate(friday);
+      renderToday(root);
+      assertEq([$('[data-date-nav="today"]') != null, banner()], [true, undefined], 'only on the real today');
+      sessionStorage.removeItem('todaySelectedDate');
+      renderToday(root);
+      $('[data-signal-dismiss="painCheckIn"]').click();
+      assertEq([banner(), inLog()], [undefined, undefined], '"Got it"');
+      pill(4).click();
+      assert(/Pain in the amber zone/.test(banner()), 'hides no advice');
+    });
+    on(thursday, { [wednesday]: sore }, () => {
+      $('[data-signal-dismiss="painCheckIn"]').click();
+      withToday(friday, () => { renderToday(root); assert(/\(Wed · 24 Jun\)/.test(banner()) && isAsked(), 'and it counts for one day'); });
+    });
+    on(thursday, { [wednesday]: sore }, () => {
+      const second = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' });
+      Storage.setPlanSettings(second, twelveWeeks);
+      Storage.setActivePlan(second);
+      renderToday(root);
+      assert(isAsked(), 'in another plan too: it is the same finger');
+    });
+    on(thursday, { [wednesday]: sore }, () => assertEq([!!$('[data-tweak-card]'), isAsked()], [true, false], 'the card of a return asks already'), { benchmarks: { fingerTweak: { armedAt: wednesday, ceilingPct: 0.85, lastRampIso: wednesday } } });
+    // The last day before a comp, the comp, the retest after it, and a plan that has not begun.
+    for (const [iso, settings, asked] of [['2026-07-24', { anchorMode: 'compDate', compDate: '2026-07-25' }, true], ['2026-07-25', { anchorMode: 'compDate', compDate: '2026-07-25' }, false],
+      ['2026-07-28', { anchorMode: 'compDate', compDate: '2026-07-25' }, true], ['2026-08-02', { anchorMode: 'compDate', compDate: '2026-07-25' }, false], ['2026-07-24', { startDate: '2026-08-03' }, false]]) {
+      on(iso, { [addIsoDays(iso, -1)]: sore }, () => assertEq(isAsked(), asked, `${iso} ${JSON.stringify(settings)}`), { settings });
+    }
+    // A header over the whole screen: whatever comes up is out of sight, so a message points at it.
+    const header = document.body.appendChild(document.createElement('div'));
+    header.className = 'app-header';
+    header.style.cssText = 'position:absolute;height:9999px';
+    const saidAfterTap = () => { clearToasts(); box().click(); return [...document.querySelectorAll('.toast')].map(el => el.textContent); };
+    try {
+      on(thursday, { [wednesday]: sore }, () => {
+        assertEq([saidAfterTap(), isAsked()], [['Pain logged — see the advice at the top'], false], 'fixture');
+        assertEq([saidAfterTap(), isAsked()], [[], true], 'taking the tick back logs nothing');
+      });
+    } finally { header.remove(); }
+  } finally { root.remove(); clearToasts(); sessionStorage.removeItem('todaySelectedDate'); resetStorage(); }
+});
+
+test('[IB-184] Today: the pain row stays under the thumb when the question above it goes, also at the top of the page', () => {
+  // On a tall phone the row of a rest day is in sight without scrolling, and "Worse this morning" is often the next tap.
+  const root = document.body.appendChild(document.createElement('div')), pill = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`), top = () => pill(1).getBoundingClientRect().top;
+  root.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding-bottom:2000px';
+  const region = () => root.querySelector('[data-top-banners]'), edge = (el, side) => el.getBoundingClientRect()[side];
+  try {
+    withToday('2026-06-26', () => {
+      for (const missing of [Infinity, 7, 0]) { // how much of the way the page can't be scrolled: all, less than the gap, none
+        resetStorage();
+        Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+        Storage.setDay('2026-06-25', { readiness: { pain: { value: 6 } } });
+        renderToday(root);
+        const way = edge(region().nextElementSibling, 'top') - edge(region().previousElementSibling, 'bottom') - 14; // what the banner takes up
+        window.scrollTo(0, way - missing);
+        const before = top(), moved = () => Math.round(top() - before);
+        pill(1).click();
+        assertEq([way > 50, root.querySelector('[data-signal-banner]'), moved()], [true, null, 0], `${missing} missing`);
+        pill(8).click();
+        const gap = edge(region().nextElementSibling, 'top') - edge(region().firstElementChild, 'bottom');
+        assertEq([gap, moved()], [14, 0], `${missing} missing: the advice takes the place, and no room is left`);
+      }
+    });
+  } finally { root.remove(); window.scrollTo(0, 0); resetStorage(); }
+});
+
 // ─── IB-064 + IB-056: the taper hold stops the Push as well ───────────────
 // Neither change covers this alone: IB-056 makes a taper week a hold, IB-064
 // makes a hold stop the Push.

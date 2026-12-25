@@ -6,6 +6,9 @@
 // A test result counts as fresh for two weeks. An app convention, unvalidated (KG-C7 posture).
 export const TEST_FRESH_DAYS = 14;
 
+// The retest after the goal is on offer for seven days (ADR-0012). ctx: Program.resolveDate.
+export const isRetestWeek = ctx => !!ctx?.outOfCycle && ctx.diffDays >= ctx.totalDays && ctx.diffDays < ctx.totalDays + 7;
+
 // Every test has kind 'test', and a stored day keeps only name and kind, so the two are
 // told apart by name. Null for any other exercise.
 export function liftOf(ex) {
