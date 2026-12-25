@@ -1462,11 +1462,11 @@ const isLighter = env => ['lighter', 'suggestRest'].includes(env.overrides?.read
 const PRESCRIPTION_PASSES = [
   {
     name: 'anti-style-cue', // KG-A10
-    // Silent during a finger-tweak return when the anti-style is crimps/pockets: the
-    // return's own note says to skip them (ADR-0017). Slopers/pinches still show.
+    // Silent when the anti-style is crimps/pockets and the finger hurts (ADR-0014) or is in a
+    // finger-tweak return, whose own note says to skip them (ADR-0017). Slopers/pinches still show.
     when: (s, env) => (env.slot === 'thu-main' || env.slot === 'sat-main')
       && env.styleFlavor === 'boulder' && (env.phase === 'base' || env.phase === 'build')
-      && !(env.overrides?.tweakReturn && STYLE_OPPOSITES[env.benchmarks?.dominantStyle]?.includes('crimp')),
+      && !(STYLE_OPPOSITES[env.benchmarks?.dominantStyle]?.includes('crimp') && (env.overrides?.tweakReturn || env.overrides?.sore)),
     apply: (s, env) => attachStyleNote(s, env.benchmarks)
   },
   {

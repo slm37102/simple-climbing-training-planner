@@ -313,6 +313,13 @@ test('[IB-014] no cue points a tweaked finger at crimps or pockets; the open-han
   }
 });
 
+test('[IB-238] nor a finger that hurts that day', () => {
+  const THURSDAY = '2026-05-07', cue = (dominantStyle, value) => Program.build({ ...planOf(), days: { [THURSDAY]: { readiness: { pain: { value } } } } }, THURSDAY, { ...BM, dominantStyle, dominantAngle: 'steep' }).styleNote ?? '';
+  for (const value of [4, 7]) for (const style of ['sloper', 'pinch']) assertEq(cue(style, value), '', `${style}, pain ${value}`);
+  assert(/crimps\/pockets/.test(cue('sloper', 2)), 'clear again');
+  for (const style of ['crimp', 'pocket']) assertEq(cue(style, 7), cue(style, 0), `${style}: open-handed climbing stays`);
+});
+
 test('[IB-014] being injured can never hand back volume: the density guard still fires', () => {
   // Suppressing campus could drop Thursday below near-max and un-fire the guard.
   const iso = '2026-07-11'; // wk10 Sat, Peak
