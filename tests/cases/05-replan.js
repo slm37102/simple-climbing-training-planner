@@ -719,6 +719,41 @@ test('[IB-124] "Start New Cycle" proposes the next Monday, never one that is alr
   });
 });
 
+test('[IB-284] Profile: new dates for a running plan say which sessions they leave out, and which length keeps its start', () => {
+  const comp = { anchorMode: 'compDate', startDate: null, compDate: '2026-07-25' }; // twelve weeks from 4 May
+  const form = (plan, todayIso, change) => {
+    let hint;
+    onExtendedPlan(plan, todayIso, root => {
+      renderProfile(root);
+      root.querySelector('[data-action="edit"]').click();
+      const mode = root.querySelector('input[name="pf-anchor"]:checked').value;
+      change({
+        weeks: n => { const input = root.querySelector('#pf-cycleWeeks'); input.value = n; input.dispatchEvent(new Event('input', { bubbles: true })); },
+        date: iso => {
+          const cell = () => root.querySelector(`#pf-${mode}-picker [data-date="${iso}"]`);
+          for (let i = 0; i < 12 && !cell(); i++) root.querySelector(`#pf-${mode}-picker [data-dp-nav="1"]`).click();
+          cell().click();
+        }
+      });
+      hint = flat(root.querySelector(mode === 'compDate' ? '#pf-comp-hint' : '#pf-start-hint')).split('). ')[1] ?? '';
+    });
+    return hint;
+  };
+  const trained = settings => trainedUntil('2026-05-16', { settings }); // the first two weeks: six sessions
+  const leavesOut = n => `That leaves out ${n} session${n === 1 ? '' : 's'} you have logged.`;
+  for (const [msg, change, expected] of [
+    ['nothing changed', () => {}, 'Today is in week 3.'],
+    ['the comp is two weeks later', f => f.date('2026-08-08'), `${leavesOut(6)} With 14 weeks the plan keeps its start.`],
+    ['and the plan longer', f => { f.date('2026-08-08'); f.weeks(14); }, 'Today is in week 3.'],
+    ['one week later', f => f.date('2026-08-01'), `Today is in week 2. ${leavesOut(3)} With 13 weeks the plan keeps its start.`],
+    ['one week shorter', f => f.weeks(11), `Today is in week 2. ${leavesOut(3)} With 12 weeks the plan keeps its start.`],
+    ['four weeks longer', f => f.weeks(16), 'Today is in week 7. With 12 weeks the plan keeps its start.']
+  ]) assertEq(form(trained(comp), '2026-05-19', change), expected, msg);
+  assertEq(form(trained({}), '2026-05-19', f => f.date('2026-05-12')), `Today is in week 2. ${leavesOut(3)}`, 'a start date is the start, whatever the length');
+  assertEq(form({ focus: 'hybrid', days: {}, settings: comp }, '2026-05-19', f => f.date('2026-08-08')), '', 'nothing trained, nothing left out');
+  assertEq(form(trained({}), '2026-08-05', f => f.date('2026-08-10')), '', 'the plan is over, and this is the next one');
+});
+
 test('[IB-097] Profile: a changed start date is the date the plan starts, and other edits leave an extension alone', () => {
   const extensions = [{ from: '2026-06-15', days: 14 }];
   const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', scheduleShiftDays: 7, extensions } };
