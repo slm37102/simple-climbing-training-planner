@@ -1237,7 +1237,7 @@ test('[IB-177] Today: looking ahead past the end of a cycle that is still runnin
   const page = (date, today) => {
     let shown;
     onDay(date, { today }, root => {
-      shown = [/Cycle Complete/, /Post-goal retest/, /Outside cycle/, /has passed/].map(re => re.test(root.textContent));
+      shown = [/Cycle Complete/, /Post-goal retest/, /After your plan/, /has passed/].map(re => re.test(root.textContent));
     });
     return shown;
   };
@@ -1250,7 +1250,18 @@ test('[IB-177] Today: looking ahead past the end of a cycle that is still runnin
     ['2026-08-10', '2026-07-27', [true, false, false, false]],
     ['2026-07-24', '2026-07-27', [false, false, false, false]]
   ]) assertEq(page(date, today), expected, `${date}, seen on ${today}`);
-  onDay('2026-08-10', { today: '2026-05-10' }, root => assert(/Cycle window: 2026-05-04 → 2026-07-26/.test(root.textContent), root.textContent.slice(0, 300)));
+});
+
+test('[IB-216] Today: a day before or after the plan says so in words', () => {
+  const card = (date, today) => {
+    let shown;
+    onDay(date, { today }, root => { shown = [...root.querySelectorAll('.card')].map(el => el.textContent.replace(/\s+/g, ' ').trim()).join(' | '); });
+    return shown;
+  };
+  assertEq(card('2026-04-20', '2026-04-20'), 'Not started yet Your plan starts on Mon · 4 May. Change it in Profile');
+  assertEq(card('2026-05-03', '2026-04-20'), 'Not started yet Your plan starts on Mon · 4 May. Change it in Profile');
+  assertEq(card('2026-05-03', '2026-05-04'), 'Before your plan It started on Mon · 4 May. Change it in Profile', 'looking back');
+  assertEq(card('2026-08-10', '2026-05-10'), 'After your plan It ends on Sun · 26 Jul. Change it in Profile', 'looking ahead');
 });
 
 test('[IB-183] Today: the short hang test of Build says why it is due and where its result goes, and the page offers no setting that is not there', () => {

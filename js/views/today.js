@@ -769,9 +769,11 @@ export function renderToday(root) {
 
   const ctx = Program.resolveDay(activePlan, date);
   if (ctx?.outOfCycle) {
-    const outsideHtml = `<div class="card"><h2>Outside cycle</h2>
-      <p class="muted">${date} is outside the ${Program.cycleWeeksOf(activePlan.settings)}-week window. Cycle window: ${start} → ${esc(Program.effectiveEnd(activePlan.settings))}.</p>
-      <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
+    const [title, text] = date > start ? ['After your plan', `It ends on ${prettyDate(Program.effectiveEnd(activePlan.settings))}.`]
+      : realToday < start ? ['Not started yet', `Your plan starts on ${prettyDate(start)}.`] : ['Before your plan', `It started on ${prettyDate(start)}.`];
+    const outsideHtml = `<div class="card"><h2>${title}</h2>
+      <p class="muted">${text}</p>
+      <button class="ghost" onclick="location.hash='#profile'">Change it in Profile</button></div>`;
     // ADR-0012: the retest on days 1 to 7 after the goal, below the card of the cycle that is over.
     // Once the next one is planned, the card says when that is.
     // One exception: a retest that was logged before the comp, when the app still

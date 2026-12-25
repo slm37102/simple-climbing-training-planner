@@ -1623,13 +1623,13 @@ test('[IB-179] planning the next cycle again keeps the retest of the last one, a
 test('[IB-179] between two cycles the page of the retest works as it does without a next one, only the finished cycle is no longer on it', () => {
   const flat = el => el.textContent.replace(/\s+/g, ' ');
   const p = withToday('2026-07-27', () => { const page = mountDay('2026-07-27', { tested: [[0, 15, 25]] }); page.log(1, 31); planInToday('startDate', '2026-08-10'); return page; });
-  const outside = iso => `Outside cycle ${iso} is outside the 12-week window. Cycle window: 2026-08-10 → 2026-11-01.`;
+  const outside = 'Not started yet Your plan starts on Mon · 10 Aug.';
   try {
     withToday('2026-07-29', () => {
       const card = () => p.root.querySelector('[data-post-goal-retest]'), pain = v => card().querySelector(`[data-pain-pill][data-val="${v}"]`).click();
       Storage.setDay('2026-07-28', { readiness: { pain: { value: 4 } } });
       p.open('2026-07-29');
-      assert(!p.root.querySelector('[data-cycle-complete]') && flat(p.root).includes(outside('2026-07-29')), flat(p.root).slice(0, 300));
+      assert(!p.root.querySelector('[data-cycle-complete]') && flat(p.root).includes(outside), flat(p.root).slice(0, 300));
       const asks = () => /Your last pain check-in: 4 .*Nothing since/.test(flat(p.root));
       assertEq([asks(), (pain(1), asks())], [true, false], 'the reminder of a sore day, up to an answer');
       assert(card().querySelector('[data-fold="warm-up"]'), 'the warm-up');
@@ -1642,14 +1642,14 @@ test('[IB-179] between two cycles the page of the retest works as it does withou
       p.open('2026-07-27');
       assertEq([p.kg(0).value, p.kg(1).value], ['', '31'], 'what was logged before the next cycle was planned is still there');
       p.open('2026-08-03');
-      assert(!card() && flat(p.root).includes(outside('2026-08-03')), 'the eighth day');
+      assert(!card() && flat(p.root).includes(outside), 'the eighth day');
       p.open('2026-08-10');
       assert(!card() && /pull-up test/.test(p.title()), `the first Monday asks for the lift that wasn't tested: ${p.title()}`);
     });
     withToday('2026-07-30', () => {
       Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-07-30', ceilingPct: 0.7 } });
       p.open('2026-07-30');
-      assert(!p.root.querySelector('[data-post-goal-retest]') && p.root.querySelector('[data-pain-pill]') && flat(p.root).includes(outside('2026-07-30')), 'no max test during a finger-tweak return, only its card');
+      assert(!p.root.querySelector('[data-post-goal-retest]') && p.root.querySelector('[data-pain-pill]') && flat(p.root).includes(outside), 'no max test during a finger-tweak return, only its card');
     });
   } finally { p.root.remove(); }
 });
