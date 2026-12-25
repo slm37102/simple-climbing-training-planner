@@ -662,7 +662,7 @@ test('[IB-097] Profile: a changed start date is the date the plan starts, and ot
   const edit = change => onExtendedPlan(plan, '2026-06-20', (root, id) => {
     renderProfile(root);
     root.querySelector(`[data-action="edit"][data-pid="${id}"]`).click();
-    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 11 May → 16 Aug 2026 (12 wk + 2 missed)', 'the form shows the dates the plan has');
+    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 11 May → 16 Aug 2026 (12 wk + 2 missed). Today is in week 4.', 'the form shows the dates the plan has');
     change(root);
     root.querySelector('#pf-save').click();
   });
@@ -677,7 +677,7 @@ test('[IB-097] Profile: a changed start date is the date the plan starts, and ot
   assertEq([name, settings.startDate, settings.scheduleShiftDays, settings.extensions], ['Spring', EXT_START, 7, extensions]);
   edit(root => {
     root.querySelector('#pf-startDate-picker [data-date="2026-05-20"]').click(); // a Wednesday
-    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 18 May → 9 Aug 2026 (12 wk)');
+    assertEq(flat(root.querySelector('#pf-start-hint')), 'Cycle: 18 May → 9 Aug 2026 (12 wk). Today is in week 5.');
   });
   settings = Storage.getActivePlan().settings;
   assertEq([Program.effectiveStart(settings), Program.effectiveEnd(settings)], ['2026-05-18', '2026-08-09']);

@@ -188,11 +188,11 @@ test('[IB-154] a session marked completed without numbers is no time off, and th
   ]) {
     const eff = buildHang(iso, days);
     assertEq(eff.suggestedKg, 14.5, `${what}: ${trail(eff)}`);
-    assert(!/layoff|first time in/.test(trail(eff)) && /completed without numbers/.test(trail(eff)), `${what}: ${trail(eff)}`);
+    assert(!/layoff|no load logged/.test(trail(eff)) && /completed without numbers/.test(trail(eff)), `${what}: ${trail(eff)}`);
   }
   assertEq(buildHang('2026-07-06', { ...logged, '2026-06-22': ticked(), '2026-06-29': hung(14.5) }).suggestedKg, 16.5, 'the next step needs its numbers');
   assertEq(buildHang('2026-07-06', { '2026-06-08': hung(13.5), '2026-06-15': ticked(15.5), '2026-06-22': ticked(15.5), '2026-06-29': hung(12.5) }).suggestedKg, 14.5, 'and three weeks with only a tick are no break, after which the steps would stop at 13.5 first');
-  assert(/layoff decay ×0\.92 \(28 days since this session type\)/.test(trail(buildHang('2026-07-20', { ...logged, '2026-06-22': ticked() }))), 'time off after it costs what it did');
+  assert(/layoff decay ×0\.92 \(28 days since the last session that counts\)/.test(trail(buildHang('2026-07-20', { ...logged, '2026-06-22': ticked() }))), 'time off after it costs what it did');
 
   // Where the hangs may not have been done, the day counts for nothing, as if it had only been opened.
   const pullups = { kind: 'pullup', actual: { kg: 20, rpe: 8 } };

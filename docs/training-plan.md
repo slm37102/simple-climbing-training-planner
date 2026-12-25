@@ -477,7 +477,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
   - **30/30 intervals** — 30s all-out / 30s rest × 6 = 1 set · 3:50 between sets · deep pump expected, stop when movement degrades · RPE 9.5–10 · target: 2 sets (2–3)
 - **Fri** — Rest day
 - **Sat** — Lead comp simulation (Peak) *(Sport-specific)*
-  - **Unseen routes — single-attempt simulation** — unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one redpoint-style attempt each · full rest between routes · RPE 9–9.5 · target today: 1 route (cut from 2)
+  - **Unseen routes — single-attempt simulation** — unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one onsight-style attempt each · full rest between routes · RPE 9–9.5 · target today: 1 route (cut from 2)
 - **Sun** — Optional: easy open climb or rest *(Aerobic base)*
   - **Easy open climbing (optional)** — mileage well below max · RPE 4–6 · target: 60 min (45–60) · *(optional)*
 

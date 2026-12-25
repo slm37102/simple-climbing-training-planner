@@ -64,7 +64,7 @@ export function unitLabel(value, unit) {
 // none for 'boulder': flash problems, mileage and projecting have nothing in common.
 const HOWTO_BY_KIND = {
   route: 'Make every go count. Rest fully before the next one.',
-  circuit: 'Complete each set back-to-back as prescribed. Rest fully between sets.',
+  circuit: 'Climb each set back to back. Then rest only as long as it says: the short rest is part of the training.', // ADR-0006
   arc: 'Climb continuously, never stopping. Hold a mild, sustainable pump — never a deep pump.',
   'open-climb': 'Easy mileage. Move well, don\'t push grade.',
   'limit-boulder': 'One quality go per attempt. Rest fully between attempts. Stop the session when power output drops.',

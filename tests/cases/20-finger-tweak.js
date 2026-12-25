@@ -222,6 +222,9 @@ test('[IB-014] campus is switched off in place, so exercise positions and logged
   }
 });
 
+// Why a third hard day is cut, without the part about Monday and Thursday: they are not at full volume then (IB-276).
+const shorter = note => note.replace(', so only Mon/Thu (72h apart) carry full-volume maximal work', '');
+
 test('[IB-014] climbing sessions get an honest note and are otherwise unchanged', () => {
   const seen = new Set();
   for (const focus of ['boulder', 'sport', 'hybrid']) {
@@ -237,7 +240,7 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
       });
       assert(/finger-tweak return/i.test(armed.tweakNote || ''), `${iso} ${free.sessionId}: no note`);
       assert(/doesn't scale down/i.test(armed.tweakNote), 'the note must admit this session was not reduced');
-      assertEq(armed.notes.filter(n => n !== armed.tweakNote), free.notes, 'every other note survives, in order');
+      assertEq(armed.notes.filter(n => n !== armed.tweakNote), free.notes.map(shorter), 'every other note survives, in order');
       assertEq(armed.notes.filter(n => n === armed.tweakNote).length, 1);
     }
   }
@@ -285,8 +288,9 @@ test('[IB-009] no second hard fingerboard day while a return runs, and nothing l
   }
   // The guard counts the week as planned, so a sore finger can't hand Saturday its volume back.
   const sat = '2026-06-27'; // wk8, sport focus: the 4×4s
-  assertEq(Program.build(planOf({}, 'sport'), sat, armedBm()).densityNote, Program.build(planOf({}, 'sport'), sat, BM).densityNote);
-  assert(Program.build(planOf({}, 'sport'), sat, BM).densityNote, 'fixture: this Saturday is cut');
+  const [cut, armedCut] = [BM, armedBm()].map(bm => Program.build(planOf({}, 'sport'), sat, bm));
+  assert(cut.densityNote && cut.exercises[0].originalTarget, 'fixture: this Saturday is cut');
+  assertEq([armedCut.densityNote, armedCut.exercises], [shorter(cut.densityNote), cut.exercises]);
 });
 
 // Four texts list what a return switches off, and none of them reads it from the program.
@@ -329,7 +333,7 @@ test('[IB-014] being injured can never hand back volume: the density guard still
   const free = Program.build(planOf(), iso, BM);
   const armed = Program.build(planOf(), iso, armedBm());
   assert(free.densityNote, 'fixture: this Saturday must be the third near-max day');
-  assertEq(armed.densityNote, free.densityNote);
+  assertEq(armed.densityNote, shorter(free.densityNote));
   assertEq(armed.exercises, free.exercises);
 });
 
@@ -550,7 +554,7 @@ test('[IB-014] RPE drift does not send an armed athlete to a micro-retest', () =
     ['2026-06-08', { exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg: 6, rpe: 9.5 } }] }],
   ];
   const drift = tweakArmed => Monitoring.activeSignals({ days, benchmarks: null, dayLog: {}, asOfIso: A, tweakArmed }).rpeDrift;
-  assert(/with a micro-retest/i.test(drift(false).action), 'unarmed wording unchanged');
+  assert(/^Test your max hang/.test(drift(false).action), drift(false).action);
   assert(drift(true), 'the drift itself is still worth knowing');
   assert(/no max test/i.test(drift(true).action), drift(true).action);
 });

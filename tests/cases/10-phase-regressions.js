@@ -7,6 +7,7 @@ import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday }
 import { Storage, newer } from '../../js/storage.js';
 import { uploadRetryDelay } from '../../js/sync.js';
 import { Program } from '../../js/program.js';
+import { TweakReturn } from '../../js/tweak-return.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
@@ -315,6 +316,9 @@ test('[ADR-0016] Peak Saturday is volume-cut with intensity held (third near-max
   assert(ex.prescribedTarget.value < ex.originalTarget.value, 'volume must be cut');
   assertEq(ex.rpeRange[1], 9.5, 'intensity (RPE band) must be HELD, not capped');
   assert(sat.notes.some(n => /third hard finger day/.test(n)), 'density note must reach session.notes[]');
+  // In a finger-tweak return Thursday's hangs are off and Monday's have a cap, so neither is at full volume (IB-276).
+  const inReturn = Program.build(densityPlan(), dayOfWeekN(11, 5), { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, fingerTweak: TweakReturn.arm(dayOfWeekN(11, 0), 0.8) }).densityNote;
+  assertEq([sat.densityNote, inReturn].map(note => /72h apart/.test(note)), [true, false], inReturn);
 });
 
 test('[ADR-0016] the guard leaves Monday and Thursday untouched (they are the 72h pair)', () => {
