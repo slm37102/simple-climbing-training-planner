@@ -54,7 +54,7 @@ Base and Build weeks now hold two hang sessions, each with its own load ([ADR-00
 
 - **With amber or red pain, a phase starts no heavier than the last load of that lift**, whatever session that was in. The heaviest set of the latest day that has one counts, and a max test doesn't. After a break the layoff cut ([ADR-0008](0008-missed-session-replanning.md)) comes on top. In a long cycle with two Build blocks the second one is a new phase, too. While the finger stays sore, the next sessions carry on from the last sore one, whatever a good Thursday in between was, and none gets more than the sore one before it.
 - **Such days say nothing about the load of the phase**, so the first clear check-in (0–2, not worse this morning) starts it in the middle of the range, as if the phase had begun that day. Otherwise one sore Monday would have cost weeks of small steps. The next block of the same phase, like the Build of the next cycle, starts there as well when the last one only had such days. If the last such day came within one step of the start it counts like any other, because "no pain" must not cost kilos. A phase in which nothing was logged isn't seen, so the blocks before and after it count as one.
-- **No check-in is no answer.** The finger counts as sore until a clear check-in, on any day, or a new max test. Until then a phase starts at the last load at most, without the extra of a Push, and goes up step by step, because missing data must not argue for more load. The page says what is missing.
+- **No check-in is no answer.** The finger counts as sore until a clear check-in, on any day, or a new max test. Until then a phase starts at the last load at most, without the extra of a Push, and goes up step by step, because missing data must not argue for more load. The page says what is missing. *(Since 2026-12-25, IB-186, it doesn't go up at all until then: see below.)*
 - **A sore day that felt too hard does say something.** The next load is one step below it, with or without pain.
 - A finger-tweak return is gone through and left step by step ([ADR-0017](0017-finger-tweak-return-state.md)), also when it was stopped by hand or nothing was hung during it. That goes by the last session of the same kind: a phase that starts after the return, and the first Thursday hangs after it, still start in the middle of their range (IB-133). And a recovery week keeps the load of its phase, because it cuts sets and not kilos.
 
@@ -79,4 +79,23 @@ The finger counts as sore until a clear check-in (2026-12-24, above), but the pa
 - **As long as the last answer was amber or red, Today and the Log ask for today's.** The reminder names that answer and its day. The first answer of the day ends it, any number or the tick, but a box that is not ticked is no answer. A max hang that was saved since ends it as well. A pull-up test alone doesn't: it says nothing about a finger, and the loads of the hangs don't take it for an answer either.
 - **It is a second form of the pain check-in signal, with a key of its own** (`pain-unanswered`). So "Got it" hides it for that day only, and never the advice on an answer.
 - **It isn't shown** during a finger-tweak return, whose card asks already, nor on the goal day and outside the cycle. The seven days after the goal have it, because their retest is a max hang.
-- **It changes no load and no session.** Whether a day without an answer should be held like a sore one is still open.
+- **It changes no load and no session.** Whether a day without an answer is held like a sore one is IB-186, below.
+
+## Addendum (2026-12-25) — after pain nothing goes up until a check-in without it (IB-186)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+The advice on a sore day is "Nothing heavier or harder while it hurts", but in two ways a load still went up:
+
+- **Without an answer.** After pain the finger counts as sore until a check-in without it, and since IB-121 no new phase starts before that. Within a phase the loads went on rising all the same. With pain 4 on a Thursday of Build and no answer after it, the hangs went from 11 to 13 kg on the next Monday, for an athlete of 70 kg with a max of +20.
+- **After an easy session.** The ×1.05 for a low effort still counted on a sore day: 17 kg after 16.
+
+Now a day without an answer reads like a day with pain, everywhere. **Until a check-in without pain (0–2, not worse this morning) or a new max, no load goes up:** no step, no Push and no ×1.05. This holds for the hangs and the pull-ups, because the question is about finger and elbow. A load that was too hard still goes down.
+
+- **One tap ends it**, on any day, rest days included. The page says what is missing: "Why … kg?" names the hold, and Today reminds of the question.
+- **It doesn't run out by itself.** A date can't say that a finger is fine. Whoever never answers keeps the same loads, which costs progress and no more.
+- **For pain only, this departs from [ADR-0019](0019-hold-weeks-clamp-readiness-push.md)**, which keeps the ×1.05 on a hold because it leads back to the load of the plan. In a recovery or taper week that is right, and it stays so there. With pain the plan's load is not the target.
+
+That rising loads don't suit a finger that may still be sore is the safe reading, not a finding (KG-C7 posture).
+
+Pinned by the `[IB-186]` case in `tests/cases/17-deepening-refactors.js`.
