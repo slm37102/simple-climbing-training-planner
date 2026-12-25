@@ -573,11 +573,13 @@ function refresh(root, page, control, isOld = false) {
   });
 }
 
-// The banners, and the numbers on the card of a finished cycle. The form on that card may be open.
+// The banners, the line under the check-in, and the numbers on the card of a finished cycle. The form
+// on that card may be open.
 function redrawBanners(root, page) {
-  const env = bannerEnv(page), stats = root.querySelector('[data-cycle-stats]');
+  const env = bannerEnv(page), line = root.querySelector('[data-readiness-summary]'), stats = root.querySelector('[data-cycle-stats]');
   root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
   wireTopBanners(root, env);
+  if (line) line.innerHTML = readinessLineHtml(env);
   if (stats) stats.innerHTML = cycleStatsHtml(env.activePlan);
 }
 
@@ -695,8 +697,17 @@ function wireTopBanners(root, env) {
   }
 }
 
-const readinessLineHtml = ({ avg, label, multiplier }) =>
-  `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
+// What the check-in does to this page. The factor is for loads in kg. All that a Push does is raise them
+// (ADR-0015), so it is none where they may not go up (ADR-0019), and on a page without any.
+function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised }) {
+  const { avg, label, multiplier, key } = Loads.computeReadinessMultiplier(dayLog.readiness), isHeld = key === 'push' && !isPushed;
+  let detail = '';
+  if (hasLoads && isHeld) {
+    const cause = Loads.holdProgressionFor({ ctx, dayLog, session });
+    detail = `no Push: ${cause ? Loads.heldBecause(cause) : 'your last check-in was with pain'}`;
+  } else if (hasLoads && multiplier) detail = key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
+  return `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${isHeld ? 'Normal' : label}</b>${detail && ` (${detail})`}`;
+}
 
 // How the athlete marked a day. A first save fills in "partial", so that one takes a tap to count.
 const markOf = day => (day.status === 'partial' && !dateOf(day, 'status', day.status) ? undefined : day.status);
@@ -813,6 +824,8 @@ export function renderToday(root) {
   const env = bannerEnv({
     activePlan, date, ctx, gap, session, content: JSON.stringify(content),
     hasLoads: content.loads.some(load => load?.suggestedKg != null),
+    isPushed: content.loads.some(load => load?.isPushed),
+    isRaised: content.loads.some(load => load?.isRaised),
     isEased: content.loads.some(load => load?.isEased),
     painOnly: session.isRest ? { sessionId: 'rest', label: session.label, status: 'rest' } : null
   });
@@ -868,7 +881,7 @@ export function renderToday(root) {
       ${readinessRow('sleep', 'poor', 'great')}
       ${readinessRow('soreness', 'very sore', 'not sore')}
       ${readinessRow('fatigue', 'very tired', 'fresh')}
-      <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(checkIn)}</p>
+      <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(env)}</p>
       <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
         The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
@@ -1505,7 +1518,6 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const r = { ...saved().readiness, [key]: val };
       const readiness = Loads.computeReadinessMultiplier(r);
       persist({ readiness: r });
-      root.querySelector('[data-readiness-summary]').innerHTML = readinessLineHtml(readiness);
       // IB-058: the check-in must reach the session below, not just this line. Targets, the RPE
       // cap, the pre-filled kg and the rest-swap banner are all built at render. A check-in that
       // reads the same as before can still complete a trend, and that is a banner.

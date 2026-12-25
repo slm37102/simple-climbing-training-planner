@@ -174,6 +174,8 @@ export const Loads = {
     if (session?.deloadNote) return 'early-cut';
     return null;
   },
+  // That cause in a few words.
+  heldBecause: cause => holdProgressionReason(cause).split(' — ')[0],
 
   // ===== Finger-tweak ceiling (ADR-0017) =====
   // The added-kg cap a running finger-tweak return puts on this exercise, as
@@ -378,7 +380,7 @@ export const Loads = {
       reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
     }
 
-    return { suggestedKg: round(kg), ...shown, isMost, reason };
+    return { suggestedKg: round(kg), ...shown, isMost, isPushed: readinessMultiplier > 1, reason };
   },
 
   // History-aware resolve: owns the "what did the athlete last do for this
@@ -473,7 +475,9 @@ export const Loads = {
       load.reason.push(short ? `last time had ${short}${missing.length ? `, and ${unlogged}` : ''}. Do them all${missing.length ? ` and log ${both || `the ${missing[0]}`}` : ''} to step up`
         : `${unlogged} last time. Log ${both || (missing[0] === 'sets' ? 'them' : 'it')} to step up`);
     }
-    return load && { ...load, isEased: load.suggestedKg < suggestedKg };
+    // A Push can also end at the cap of a step, at the max or in the rounding. Then no kilo comes from it (IB-233).
+    const isRaised = !!load?.isPushed && load.suggestedKg > this.resolveEffective({ ...options, readinessMultiplier: 1 }).suggestedKg;
+    return load && { ...load, isRaised, isEased: load.suggestedKg < suggestedKg };
   }
 };
 

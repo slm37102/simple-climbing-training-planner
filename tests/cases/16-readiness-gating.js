@@ -514,6 +514,42 @@ test('[ADR-0014] the check-in that completes a falling trend shows its advice, a
   }));
 });
 
+test('[IB-233] the line under the check-in says what it does to this page: no factor without loads, and no Push where nothing may go up', () => {
+  const lineOn = (date, answers, act) => {
+    let line;
+    withToday(date, {}, root => { checkIn(root, ...answers); act?.(root); line = readinessLine(root); });
+    return line;
+  };
+  const fresh = [5, 5, 5], tired = [3, 3, 3], deloadMonday = '2026-05-25', pain = root => root.querySelector('[data-pain-pill][data-val="4"]').click();
+  assertEq([lineOn('2026-06-15', fresh), lineOn('2026-06-15', tired)], ['Avg 5.0 → Push (×1.05)', 'Avg 3.0 → Lighter (×0.85)'], 'hangs and pull-ups');
+  assertEq([lineOn('2026-05-09', fresh), lineOn('2026-05-09', tired)], ['Avg 5.0 → Normal', 'Avg 3.0 → Lighter'], 'flash pyramid: a Push only raises loads (ADR-0015), and here are none');
+  assertEq(lineOn('2026-07-20', fresh), 'Avg 5.0 → Normal (no Push: taper week)');
+  assertEq(lineOn('2026-07-23', fresh), 'Avg 5.0 → Normal', 'the taper again, without a load');
+  assertEq(lineOn('2026-06-08', tired), 'Avg 3.0 → Lighter', 'nor are there any on a test day');
+  assertEq([lineOn(deloadMonday, fresh), lineOn(deloadMonday, tired)], ['Avg 5.0 → Normal (no Push: deload week)', 'Avg 3.0 → Lighter (×0.85)']);
+  onRealDate('2026-06-15', () => {
+    const decline = root => root.querySelector('[data-readiness-swap-decline]').click();
+    assertEq(lineOn('2026-06-15', [1, 1, 1], decline), 'Avg 1.0 → Suggest rest / mobility only', 'the loads are those of a Lighter day, but that is not what was advised');
+  });
+  assertEq(lineOn('2026-06-15', fresh, pain), 'Avg 5.0 → Normal (no Push: pain amber)', 'at once, on the page that is open');
+});
+
+test('[IB-233] a Push that ends at the cap of a step raises no load, and the line says so', () => {
+  onRealDate('2026-06-22', () => withToday('2026-06-22', {}, root => {
+    const last = (kg, rpe, pull, pullRpe) => Storage.setDay('2026-06-15', { sessionId: 'mon-hangboard-build', phase: 'build', week: 7, status: 'completed', exercises: [
+      { name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg, sets: 2, reps: 4, rpe } }, { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: pull, sets: 5, reps: 3, rpe: pullRpe } }] });
+    const look = (...answers) => { renderToday(root); checkIn(root, ...answers); return [readinessLine(root), ...[0, 1].map(i => root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/[\d.]+ kg/)[0])]; };
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    last(9, 8.5, 14.5, 9);
+    const [, ...normal] = look(4, 4, 4);
+    assertEq(look(5, 5, 5), ["Avg 5.0 → Push (adds nothing to today's loads)", ...normal], 'both take their step, and nothing goes on top of one');
+    last(9, 9, 14.5, 9.5);
+    const [, ...same] = look(4, 4, 4), [line, ...pushed] = look(5, 5, 5);
+    assertEq(line, 'Avg 5.0 → Push (×1.05)');
+    assert(parseFloat(pushed[1]) > parseFloat(same[1]), 'without a step the Push raises them');
+  }));
+});
+
 test('[IB-058] a tapped straight-3 still reads Lighter (thresholds untouched)', () => {
   withToday('2026-05-09', {}, root => {
     checkIn(root, 3, 3, 3);
