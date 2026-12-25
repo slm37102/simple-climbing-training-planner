@@ -283,7 +283,7 @@ function applyDensityGuard(session, isTweakReturn) {
 // Was this Monday, Thursday or Saturday swapped for a light day (ADR-0015)? Not if there are
 // numbers on it: the app used to store the swap over a session that was already logged.
 export const wasLightDay = day => day?.sessionId === 'readiness-rest-swap' && !(day.exercises || []).some(ex => hasNumber(ex?.actual));
-// The lift that this exercise tests, on or off, or null.
+// The lift that this exercise tests, on or off, or null. "Weighted pull-ups — off" is no test.
 const testLift = ex => (ex?.kind === 'test' || isOff(ex) ? liftOf({ ...ex, kind: 'test' }) : null);
 // The tests of the page this day was logged on. Every other Monday ends with the S&C block, and what
 // comes after that was logged on another device, in another session (ADR-0029). The retest after a goal
@@ -300,7 +300,7 @@ export const isSore = day => checkIn(day) === 'flare';
 // for an ordinary Monday. 'sore' is an ordinary Monday too, but one that would have been a test.
 // todayISO is the real date. Without it the answer is the plan as scheduled, which has
 // the test in week 1 and nowhere else.
-export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }) {
+export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }) {
   if (ctx?.slot !== 'mon-main' || ctx.weekIdx > 2) return null;
 
   // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
@@ -311,7 +311,8 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
   const wasTested = lift => tests.some(ex => testLift(ex) === lift && !isOff(ex) && wasDone(first, ex));
   const fresh = lift => wasTested(lift)
     || (lastTested(benchmarks, lift, addDays(dateISO, -1)) ?? '') >= addDays(start, -TEST_FRESH_DAYS);
-  const withHang = fresh('pullup1RM') ? 'hang' : 'full'; // the same exercises in the same places
+  const isToday = lift => lastTest[lift] === dateISO; // in another plan (IB-295)
+  const withHang = fresh('pullup1RM') && !isToday('pullup1RM') ? 'hang' : 'full'; // the same exercises in the same places
 
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as, whatever has been tested or started since.
@@ -338,7 +339,8 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
     if (!isPutOff && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
   }
 
-  const due = !fresh('maxHang20mm') ? withHang : !fresh('pullup1RM') ? 'pullup' : null;
+  const isDue = lift => !fresh(lift) && !isToday(lift);
+  const due = isDue('maxHang20mm') ? withHang : isDue('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
   return due && isSore(day) ? 'sore' : trained ? null : due;
 }
@@ -374,14 +376,33 @@ const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name
 
 // The retest after the goal is on offer for a week, but a lift is tested once: another max hang on the next
 // day only costs the fingers (IB-199). lastTest: { lift: the day it was tested since the goal, or in the two weeks
-// before this cycle or this retest }, without one that was tested on this very day, or whose max was taken out in Profile.
-export function applyRetested(session, { lastTest, logged }) {
+// before this cycle or this retest }, without one that was tested on this very page, or whose max was taken out in Profile.
+// hasTestField(day, lift): is there still a field on that day to correct the result in?
+export function applyRetested(session, { lastTest, logged, hasTestField }) {
   const exercises = session.exercises.map(ex => {
-    const lift = liftOf(ex), day = lastTest?.[lift];
-    if (!day || logged?.some(done => liftOf(done) === lift && actualHasResult(done.actual))) return ex;
-    return switchedOff(ex.name, `Already tested on ${new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}. To correct the result, open that day`);
+    const lift = liftOf(ex), day = lastTest?.[lift], isTest = ex.kind === 'test';
+    // A test also has its result under another name, like the optional one's.
+    const isSame = done => (isTest ? liftOf(done) === lift : done.name === ex.name);
+    if (!day || logged?.some(done => isSame(done) && actualHasResult(done.actual))) return ex;
+    const why = isTest ? `Already tested on ${new Date(`${day}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}`
+      : `Off today: your ${lift === 'pullup1RM' ? 'pull-up' : 'max hang'} is already tested`;
+    return switchedOff(ex.name, `${why}. To correct the result, ${hasTestField?.(day, lift) ? 'open that day' : 'change your max in Profile'}`);
   });
   return { ...session, exercises };
+}
+
+// A lift that was tested that day in another plan is done for the day, whatever this page has for it (IB-295).
+function applyTestedToday(session, overrides) {
+  const out = applyRetested(session, { ...overrides, lastTest: overrides.testedToday });
+  return { ...out, label: labelWithoutOff(out) };
+}
+
+// "Max hangs + Limit Bouldering", or "Hangboard (build) + S&C", would promise what the session no longer has.
+function labelWithoutOff({ label, exercises }) {
+  const has = kind => exercises.some(ex => ex.kind === kind);
+  if (!has('campus')) label = label.replace(' + Campus', '');
+  if (has('hangboard')) return label;
+  return label.replace(THURSDAY_HANG_LABEL, '').replace(/^Hangboard (\(\w+\) \+ )(.)/, (_, phase, next) => (has('pullup') ? `Pull-ups ${phase}${next}` : next.toUpperCase()));
 }
 
 // Pain that a test itself brought on is often logged before its result, and takes the fields away.
@@ -403,7 +424,7 @@ export function applySoreDay(session, { logged, completed }) {
 
 const PULLUPS_ONLY = 'pull-ups only, because you tested your max hang recently. Log your max';
 
-function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTest }) {
+function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTest, hasTestField }) {
   if (which === 'sore') {
     // Once something is logged the day stays the usual Monday, so no test comes back. During a
     // finger-tweak return the hang test doesn't either.
@@ -429,10 +450,13 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTe
     label: 'Strength test + S&C',
     energySystem: 'Test',
     exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))]
-  }, { lastTest: { maxHang20mm: lastTest?.maxHang20mm }, logged });
+  }, { lastTest: isHangOnly ? { maxHang20mm: lastTest?.maxHang20mm } : lastTest, logged, hasTestField });
+  const [hangOff, pullupOff] = page.exercises.map(isOff);
+  // During a finger-tweak return there is no hang test either.
+  if (pullupOff && (hangOff || tweakReturn)) return { ...page, testNote: `${hangOff ? 'Both maxes are' : 'Your pull-up is'} already tested, so today is only the rest of the session.` };
   return {
     ...page,
-    testNote: `Strength test: ${isOff(page.exercises[0]) ? PULLUPS_ONLY : `log your ${isHangOnly ? 'max hang' : 'maxes'}`}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up recently. ' : ''}Check your bodyweight in Profile first.`
+    testNote: `Strength test: ${hangOff ? PULLUPS_ONLY : `log your ${isHangOnly || pullupOff ? 'max hang' : 'maxes'}`}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up recently. ' : ''}Check your bodyweight in Profile first.`
   };
 }
 
@@ -459,6 +483,7 @@ const TWEAK_RETURN_GRIP = 'open-hand';
 export function applyTweakReturn(session, { logged, sore, completed, isRedDay }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
+    if (isOff(ex)) return ex;
     const hasResult = actualHasResult(logged?.[i]?.actual);
     if (isThursdayHang(ex) && !hasResult) return off(ex.name, ' · one hard hang day a week until it has finished');
     if (ex.kind === 'hangboard') {
@@ -473,7 +498,6 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
     if (ex.edgeTest) return off(ex.optional ? 'Forearm repeater test' : 'Max-hang test', ' · retest once it has finished · your saved max stands until then');
     return ex;
   });
-  const has = kind => exercises.some(ex => ex.kind === kind);
   let tweakNote = null;
   // Thursday's hangs are only here if they are done. What is to come there is the climbing.
   if (exercises.some(ex => ex.kind === 'hangboard' && !isThursdayHang(ex))) {
@@ -490,11 +514,7 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
     tweakNote = `Finger-tweak return — it doesn't scale down your climbing. ${isRedDay ? 'Leave out what loads the finger today, because of your pain check-in.'
       : 'Stay open-handed, skip hard crimps, and stop early if the finger gets sore.'}`;
   }
-  // "Limit Bouldering + Campus" would promise what the session no longer has.
-  let { label } = session;
-  if (!has('campus')) label = label.replace(' + Campus', '');
-  if (!has('hangboard')) label = label.replace(THURSDAY_HANG_LABEL, '');
-  return tweakNote ? { ...session, label, exercises, tweakNote } : session;
+  return { ...session, label: labelWithoutOff({ ...session, exercises }), exercises, ...(tweakNote && { tweakNote }) };
 }
 
 // ============== Prescription pipeline ==============
@@ -511,7 +531,8 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
 //     So a cut always scales the authored template. The readiness gate runs
 //     after every volume pass, mirroring where the kg chain applies its own
 //     readiness multiplier; the start-of-cycle test is laid over the result
-//     (ADR-0025); the finger-tweak guard runs after that, mirroring where the
+//     (ADR-0025), and what was tested in another plan that day goes off
+//     (IB-295); the finger-tweak guard runs after that, mirroring where the
 //     kg chain applies its ceiling (ADR-0017). Pain comes last: it switches off
 //     what is left of a test, and takes the cue to fall away.
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
@@ -615,6 +636,11 @@ export const PRESCRIPTION_PASSES = [
     name: 'cycle-start-test',
     when: (s, env) => !!env.overrides?.cycleTest && s.sessionId.startsWith('mon-hangboard'),
     apply: (s, env) => applyCycleTest(s, env.overrides)
+  },
+  {
+    name: 'tested-today-guard',
+    when: (s, env) => s.exercises.some(ex => env.overrides?.testedToday?.[liftOf(ex)]),
+    apply: (s, env) => applyTestedToday(s, env.overrides)
   },
   {
     // ADR-0017: finger-tweak return. Cuts no volume, so the one-cut rule above is

@@ -872,7 +872,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       // What was logged in another session comes after the exercises of this page.
       exercises: [...session.exercises.map((ex, i) => {
         const was = stored[i];
-        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(hasEntry(was) && { actual: was.actual, notes: was.notes }) };
+        return hasEntry(was) && isOff(was) === isOff(ex) ? was : { ...asPlanned(i), ...(was && { actual: was.actual ?? {}, notes: was.notes }) };
       }), ...logged.filter(ex => hasEntry(ex) && !stored.includes(ex))]
     };
   }

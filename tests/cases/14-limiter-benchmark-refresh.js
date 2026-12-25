@@ -901,6 +901,26 @@ function mountDay(iso, { start = '2026-05-04', benchmarks = {}, tested = [], day
   };
 }
 
+test('[IB-295] a saved test whose number was wrong is typed again where it was, also after a restart or a sore spell', () => {
+  const pain = (p, v) => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), field = p => [!!p.kg(0), p.kg(0)?.value];
+  const saved = () => { const { maxHang20mm, history } = Storage.get().benchmarks; return [maxHang20mm, ...history.map(test => [test.date, test.maxHang20mm])]; };
+  // The first Monday, the retest at the end of Base, and the one after the goal.
+  for (const iso of ['2026-05-04', '2026-06-08', '2026-07-27']) for (const [what, between] of Object.entries({
+    restart: () => Storage.init(),
+    pain: p => { pain(p, 4); pain(p, 0); }
+  })) {
+    const p = mountDay(iso, { days: iso === '2026-05-04' ? {} : { '2026-05-04': { status: 'completed', phase: 'base', sessionId: 'mon-cycle-test', exercises: [] } } });
+    p.log(0, 40); p.save().click();
+    assertEq(saved(), [40, [iso, 40]], 'fixture');
+    p.log(0, '');
+    between(p); p.open(iso);
+    assertEq(field(p), [true, ''], `${iso}, ${what}`);
+    p.log(0, 20); p.save().click();
+    assertEq(saved(), [20, [iso, 20]], 'the dated test is corrected, too');
+    p.root.remove();
+  }
+});
+
 test('[IB-013] the first Monday is a test page: saving both results sets the maxes and next Monday\'s loads', () => {
   const p = mountDay('2026-05-04');
   try {
@@ -1640,9 +1660,10 @@ test('[IB-197] a result saved on a day still to come counts as no newer test, an
       Storage.setGlobalBenchmarks({ maxHang20mm: crafted });
       p.open('2026-07-28');
       assert(box().endsWith(`a max hang of ${crafted} kg.`), box());
+      Storage.setDay('2026-07-30', { sessionId: 'post-goal-retest', exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 20 } }] });
       Storage.saveRetestBenchmarks({ maxHang20mm: crafted }, '2026-07-30');
       p.open('2026-07-30');
-      p.log(0, 20); p.log(0, '');
+      p.log(0, '');
       assert(box().includes(`max hang ${crafted} kg`) && !p.root.querySelector('[data-crafted]'), box());
     });
   } finally { p.root.remove(); }

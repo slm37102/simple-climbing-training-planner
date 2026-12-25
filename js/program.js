@@ -8,7 +8,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
-import { lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
+import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 import { isSoreOn } from './monitoring.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
@@ -239,7 +239,14 @@ export const Program = {
     // a retest week, which a cycle can begin in if its comp is close.
     const testsCountAfter = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx))
       : ctx?.retest ? addDays(dateISO, -TEST_FRESH_DAYS) : start && addDays(start, -TEST_FRESH_DAYS - 1);
-    const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > testsCountAfter && day < dateISO);
+    // One of the same day counts if there was never a result on this page: then it was tested in another plan (IB-295).
+    // Of a number that was taken out, to be typed again, only the date is left: at['exercises/Max 10s hang …/kg'].
+    const testsOf = (exercises, lift) => (exercises ?? []).filter(ex => ex.kind === 'test' && liftOf(ex) === lift);
+    const { exercises: stored, at: dates } = plan?.days?.[dateISO] ?? {};
+    const entered = Object.keys(dates ?? {}).filter(path => path.endsWith('/kg')).map(name => ({ kind: 'test', name }));
+    const isHere = lift => testsOf(stored, lift).some(ex => ex.actual?.kg != null) || testsOf(entered, lift).length > 0;
+    const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)]
+      .find(day => day > testsCountAfter && (day < dateISO || !isHere(lift)));
     const lastTest = { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') };
     const noRetest = retestOff({ plan, ctx, dateISO, lastTest });
     // Results are matched to exercises by position, so once something is logged the day stays
@@ -262,9 +269,11 @@ export const Program = {
       isTomorrowEasier: tweakReturn || isCut(addDays(dateISO, 1)),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
+      cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }),
       retestOff: !!noRetest,
-      lastTest
+      lastTest,
+      testedToday: Object.fromEntries(Object.entries(lastTest).filter(([, iso]) => iso === dateISO)),
+      hasTestField: (iso, lift) => iso < dateISO && testsOf(this.build(plan, iso, benchmarks, null, todayISO).exercises, lift).length > 0
     });
   },
 

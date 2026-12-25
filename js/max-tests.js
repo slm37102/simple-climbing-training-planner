@@ -16,7 +16,7 @@ export const isRetestWeek = ctx => daysSinceGoal(ctx) >= 1 && daysSinceGoal(ctx)
 export function liftOf(ex) {
   const test = ex?.kind === 'test' ? String(ex.name || '') : '';
   if (ex?.kind === 'hangboard' || /\bhang\b/i.test(test)) return 'maxHang20mm';
-  if (ex?.kind === 'pullup' || /pull[\s-]?up/i.test(test)) return 'pullup1RM';
+  if (ex?.kind === 'pullup' || /pull[\s-]?up\b/i.test(test)) return 'pullup1RM';
   return null;
 }
 
