@@ -1103,6 +1103,17 @@ test('[IB-014] a retest that tested no hang does not make the hang benchmark loo
   assert(!due({ maxHang20mm: 21 }), 'last week tested the hang too');
 });
 
+test('[IB-295] a return that starts with a new plan, and a pull-up that is tested already: the page asks for no max', () => {
+  const page = (days, history) => Program.build({ ...planOf(), days }, START, armedBm({}, { ...BM, history }), null, START), tested = [{ date: START, pullup1RM: 30 }];
+  const s = page({}, tested), usual = page({}, []);
+  assertEq([s.sessionId, s.testNote, s.exercises.map(ex => ex.name)], [usual.sessionId, undefined, usual.exercises.map(ex => ex.name + (ex.kind === 'pullup' ? ' — off' : ''))]);
+  assertEq(s.tweakNote, usual.tweakNote, 'the hangs of the return are there');
+  // Work that was logged on the page of the tests, before the return was started.
+  const day = { sessionId: 'mon-cycle-test', status: 'partial', exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: {} }, { name: '1RM weighted pull-up', kind: 'test', actual: {} }, { name: 'Core', kind: 'core', actual: { done: true } }] }, logged = page({ [START]: day }, tested);
+  assertEq([logged.sessionId, logged.exercises.map(ex => ex.kind).slice(0, 2)], ['mon-cycle-test', ['switched-off', 'switched-off']], 'fixture');
+  assertEq(logged.testNote, 'Your pull-up is already tested, so today is only the rest of the session.');
+});
+
 test('[IB-014] Log: the signals panel opens the same screen', () => {
   const thursday = addIsoDays(BUILD_MON, 3);
   onDay(thursday, {}, root => {

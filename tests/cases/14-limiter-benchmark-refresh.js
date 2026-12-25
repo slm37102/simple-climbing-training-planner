@@ -1640,9 +1640,10 @@ test('[IB-197] a result saved on a day still to come counts as no newer test, an
       Storage.setGlobalBenchmarks({ maxHang20mm: crafted });
       p.open('2026-07-28');
       assert(box().endsWith(`a max hang of ${crafted} kg.`), box());
+      Storage.setDay('2026-07-30', { sessionId: 'post-goal-retest', exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 20 } }] });
       Storage.saveRetestBenchmarks({ maxHang20mm: crafted }, '2026-07-30');
       p.open('2026-07-30');
-      p.log(0, 20); p.log(0, '');
+      p.log(0, '');
       assert(box().includes(`max hang ${crafted} kg`) && !p.root.querySelector('[data-crafted]'), box());
     });
   } finally { p.root.remove(); }

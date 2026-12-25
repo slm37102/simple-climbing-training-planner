@@ -614,6 +614,46 @@ test('[IB-285] "Go on with it" after a plan that took longer: no week is over be
   for (const [now, isThere] of [['2026-10-18', true], ['2026-10-19', false]]) waits(comp, (id, old) => cardOf(old, now, $ => assertEq(!!$('[data-cycle-next]'), isThere, now)));
 });
 
+test('[IB-295] tested on the page of the old plan and gone on the same Monday: the new plan does not ask for the maxes again', () => {
+  nextPlanFrom('2026-07-27', ({ old }) => cardOf(old, '2026-07-27', ($, root) => {
+    const type = (i, kg) => { const el = root.querySelector(`#ex-${i}-kg`); el.value = kg; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    type(0, 12); type(1, 22);
+    root.querySelector('[data-retest-benchmark]').click();
+    const tests = () => { const { maxHang20mm, pullup1RM, history } = Storage.get().benchmarks; return [maxHang20mm, pullup1RM, history.map(({ date }) => date)]; };
+    assertEq(tests(), [12, 22, ['2026-07-27']], 'fixture');
+    $('[data-cycle-next]').click();
+    const kinds = Program.build(Storage.getActivePlan(), '2026-07-27', Storage.get().benchmarks).exercises.map(ex => ex.kind);
+    assertEq([!!root.querySelector('.acc .acc-title'), !!root.querySelector('#ex-0-kg, #ex-1-kg, #ex-2-kg, [data-retest-benchmark]'), kinds.some(kind => /hangboard|pullup|test/.test(kind))], [true, false, false]);
+    root.querySelector('#markCompleted').click();
+    assertEq([Storage.getDay('2026-07-27').sessionId, tests()], ['mon-hangboard-base', [12, 22, ['2026-07-27']]]);
+    // A week later they still count.
+    assertEq(Program.build(Storage.getActivePlan(), '2026-08-03', Storage.get().benchmarks, null, '2026-08-03').sessionId, 'mon-hangboard-base');
+  }));
+});
+
+test('[IB-295] a check-in on the page of one plan does not keep a test open there that is then done in the other plan', () => {
+  const type = (root, i, kg) => { const el = root.querySelector(`#ex-${i}-kg`); el.value = kg; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const fields = root => [0, 1].map(i => !!root.querySelector(`#ex-${i}-kg`)), MONDAY = '2026-07-27', at = (id, root) => { Storage.setActivePlan(id); renderToday(root); };
+  for (const isNewFirst of [true, false]) nextPlanFrom(MONDAY, ({ old, made }) => cardOf(old, MONDAY, ($, root) => {
+    const [first, then] = isNewFirst ? [made.id, old] : [old, made.id], msg = isNewFirst ? 'on the new one first' : 'on the old one first';
+    at(first, root);
+    root.querySelector('[data-pain-pill][data-val="0"]').click();
+    assertEq([fields(root), !!Storage.getDay(first, MONDAY).exercises], [[true, true], true], `fixture: ${msg}`);
+    at(then, root);
+    type(root, 0, 12); type(root, 1, 22);
+    root.querySelector('[data-retest-benchmark]').click();
+    assertEq(fields(root), [true, true], `${msg}: here they can be corrected`);
+    at(first, root);
+    assertEq(fields(root), [false, false], msg);
+    // Where it was tested, a number that is taken out can be typed again, also after another entry.
+    at(then, root);
+    type(root, 0, '');
+    root.querySelector('[data-pain-pill][data-val="1"]').click();
+    at(then, root);
+    assertEq(fields(root), [true, true], `${msg}: taken out`);
+  }));
+});
+
 test('[IB-285] a plan that was given up leaves no retest behind in the one that waited for it', () => {
   nextPlanFrom('2026-08-10', ({ made, old }) => {
     const offers = () => ['2026-07-27', '2026-07-29', '2026-08-02'].filter(iso => Program.build(Storage.getPlan(made.id), iso).sessionId === 'post-goal-retest').length;
