@@ -358,8 +358,8 @@ test('[IB-121] the first check-in without pain starts the phase, as if it had be
 
   // Silence is no answer.
   const silent = next({ '2026-09-14': sore(5), '2026-09-21': {} });
-  assertEq(silent.suggestedKg, 7, 'no check-in: one step up from the last load');
-  assert(/that session was after a check-in with pain\. One without pain starts this phase's loads/.test(trail(silent)), trail(silent));
+  assertEq(silent.suggestedKg, 5, 'no check-in: the last load');
+  assert(/no check-in without pain yet — progression held/.test(trail(silent)), trail(silent));
   assertEq(newPhase('2026-09-28', { ...ENDED_BASE, '2026-09-14': sore(5), '2026-09-21': hung(7), '2026-09-28': fine }).suggestedKg, 14.5, 'and the phase starts with the first answer');
   assertEq(newPhase('2026-09-28', { ...ENDED_BASE, '2026-09-14': sore(5), '2026-09-21': { ...hung(7), ...fine }, '2026-09-28': fine }).suggestedKg, 9, 'a light first day without pain, as above');
   assertEq(next({ '2026-09-14': sore(5), '2026-09-17': fine, '2026-09-21': {} }).suggestedKg, 14.5, 'the last answer was that it is fine');
@@ -368,7 +368,7 @@ test('[IB-121] the first check-in without pain starts the phase, as if it had be
   assertEq(next({ '2026-09-14': hung(5) }).suggestedKg, 7, 'a light first day without pain: one step up');
   assertEq(next({ '2026-09-14': sore(5, { value: 2 }) }).suggestedKg, 7, 'green pain does not hold a load');
   assertEq(next({ '2026-09-14': sore(15) }).suggestedKg, 16.5, 'pain, but the full load was done');
-  assertEq([fine, {}].map(today => next({ '2026-09-14': sore(13), '2026-09-21': today }).suggestedKg), [15, 15], 'or nearly: the answer "no pain" must not cost kilos');
+  assertEq([fine, {}].map(today => next({ '2026-09-14': sore(13), '2026-09-21': today }).suggestedKg), [15, 13], 'or nearly: the answer "no pain" must not cost kilos');
   assertEq(newPhase('2026-09-28', { ...ENDED_BASE, '2026-09-14': hung(14), '2026-09-21': sore(14), '2026-09-28': fine }).suggestedKg, 16, 'the phase had begun already');
   for (const over of [{ endedAt: '2026-09-20' }, { stoppedAt: '2026-09-20' }]) {
     const fingerTweak = { armedAt: '2026-09-10', ceilingPct: 0.8, lastRampIso: '2026-09-10', ...over };
@@ -383,11 +383,78 @@ test('[IB-121] the first check-in without pain starts the phase, as if it had be
   assertEq([null, running].map(fingerTweak => next({ '2026-09-14': { ...sore(5), ...sorePullups } }, null, { fingerTweak, history: [] }, pullups).suggestedKg), [21, 14], 'the pull-ups too');
 });
 
+test('[IB-186] after pain nothing goes up until a check-in without pain, however long that takes', () => {
+  const pain = value => ({ readiness: { pain: { value } } }), first = { ...ENDED_BASE, '2026-09-14': hung(14.5) };
+  const on = (iso, days, ...rest) => newPhase(iso, { ...first, ...days }, ...rest);
+  assertEq(on('2026-09-21', {}).suggestedKg, 16.5, 'fixture: without pain a step');
+  const silent = on('2026-09-21', { '2026-09-17': pain(3) });
+  assertEq([silent.suggestedKg, silent.isMost], [14.5, true], 'pain on Thursday, no answer on Monday');
+  assert(/no check-in without pain yet — progression held \(ADR-0014\)/.test(trail(silent)), trail(silent));
+  assertEq(on('2026-09-21', { '2026-09-17': { readiness: { pain: { settledByMorning: false } } } }).suggestedKg, 14.5, 'worse this morning');
+  const weeks = { '2026-09-17': pain(3), '2026-09-21': hung(14.5), '2026-09-28': hung(14.5) };
+  assertEq(on('2026-10-05', weeks).suggestedKg, 14.5, 'three weeks later');
+  assertEq(on('2026-10-05', { ...weeks, '2026-10-05': fine }).suggestedKg, 16.5, 'one tap, and the step comes');
+  assertEq(on('2026-10-05', { ...weeks, '2026-10-01': pain(2) }).suggestedKg, 16.5, 'on any day');
+  assertEq(on('2026-09-21', { '2026-09-17': pain(3) }, 'deload').reason.filter(r => /held/.test(r)), ['no check-in without pain yet — progression held (ADR-0014)'], 'the pain comes first, also in a recovery week');
+
+  // An easy session raises nothing either, with a sore finger today or without an answer.
+  const easy = rpe => ({ '2026-09-14': rated(hung(16), rpe) }), sored = { '2026-09-21': pain(4) };
+  assertEq(on('2026-09-21', easy(7)).suggestedKg, 17, 'fixture: it does without pain');
+  for (const cause of ['pain-amber', 'pain-red']) {
+    const eff = on('2026-09-21', { ...easy(7), ...sored }, cause);
+    assertEq(eff.suggestedKg, 16, cause);
+    assert(/progression held/.test(trail(eff)) && /prev 16kg/.test(trail(eff)), trail(eff));
+  }
+  assertEq(on('2026-09-21', { ...easy(7), '2026-09-17': pain(4) }).suggestedKg, 16, 'no answer');
+  const [set] = hung(16).exercises, noSets = { '2026-09-14': { ...hung(16), exercises: [{ ...set, actual: { kg: 16, rpe: 7 } }] } };
+  const held = [{}, { '2026-09-17': pain(4) }].map(more => on('2026-09-21', { ...noSets, ...more }));
+  assertEq(held.map(eff => [eff.suggestedKg, eff.reason.filter(r => /progression held/.test(r)).length]), [[17, 0], [16, 1]], 'also said where only the effort would have raised it');
+  const normal = { '2026-09-14': { ...hung(16), exercises: [{ ...set, actual: { kg: 16, rpe: 8.5 } }] } };
+  const pushed = [{}, { '2026-09-17': pain(4) }].map(more => on('2026-09-21', { ...normal, ...more }, null, {}, BUILD_HANG, 1.05));
+  assertEq(pushed.map(eff => [eff.suggestedKg, eff.reason.filter(r => /held/.test(r))]), [[17, []], [16, ['no check-in without pain yet — progression held (ADR-0014)', 'readiness Push held — ×1.05 not applied (ADR-0019)']]], 'nor does a Push');
+  assertEq(on('2026-09-21', normal, 'deload', {}, BUILD_HANG, 1.05).reason.filter(r => /held/.test(r)), ['readiness Push held — ×1.05 not applied (ADR-0019)'], 'a recovery week is on the page anyway');
+  const twice = newPhase('2026-09-21', { ...ENDED_BASE, '2026-09-14': { ...sore(5), phase: 'build' }, '2026-09-17': { ...hung(4, 'thu-limit'), phase: 'build', ...pain(4) } });
+  assertEq([twice.suggestedKg, twice.reason.filter(r => /progression held/.test(r))], [4, ['no check-in without pain yet — progression held (ADR-0014): no more than your last load, 4kg']], 'and said once');
+  assertEq(on('2026-09-21', easy(7), 'deload').suggestedKg, 17, 'in a recovery week without pain an easy load still comes back up (ADR-0019)');
+  assertEq(on('2026-09-21', { ...easy(9.5), '2026-09-17': pain(4) }).suggestedKg, 14, 'a load that was too hard still goes down');
+  // Help on an assisted load is held as well.
+  const assisted = { ...easy(7), '2026-09-14': rated(hung(-10), 7) };
+  assertEq([null, 'pain-red'].map(cause => on('2026-09-21', { ...assisted, ...(cause ? sored : {}) }, cause, { maxHang20mm: -4 }).suggestedKg), [-9.5, -10]);
+  // The pull-ups go the same way, and a max tested since is an answer.
+  const pullups = { kind: 'pullup', loadPctRange: [0.8, 0.85], rpeRange: [8, 9], prescribedSets: 4, prescribedReps: 4 }, pulled = { exercises: [{ kind: 'pullup', actual: { kg: 14, rpe: 8.5, sets: 4, reps: 4 } }] };
+  assertEq([{}, { '2026-09-17': pain(4) }].map(more => on('2026-09-21', { '2026-09-14': { ...hung(14.5), ...pulled }, ...more }, null, { history: [] }, pullups).suggestedKg), [16, 14]);
+  assertEq(on('2026-09-21', { '2026-09-17': pain(3) }, null, { history: [hangTest('2026-09-19')] }).suggestedKg, 14.5, 'mid-range of the new max');
+});
+
+test('[IB-186] after pain a session that was done without its kilos counts with the load it showed', () => {
+  const pain = value => ({ readiness: { pain: { value } } }), inBuild = (...hang) => ({ ...hung(...hang), phase: 'build' }), first = { ...ENDED_BASE, '2026-09-14': inBuild(14.5) };
+  const on = days => newPhase('2026-09-28', { ...first, ...days }), lighter = { '2026-09-21': ticked(12.5, { readiness: { sleep: 3, soreness: 3, fatigue: 2 } }) };
+  assertEq(on(lighter).suggestedKg, 14.5, 'fixture: without pain a Lighter day only counts for itself');
+  const held = on({ ...lighter, '2026-09-24': pain(4) });
+  assertEq(held.suggestedKg, 12.5, trail(held));
+  assertEq(held.reason.filter(r => /held/.test(r)), ['no check-in without pain yet — progression held (ADR-0014): no more than your last load, 12.5kg']);
+  assertEq(on({ ...lighter, '2026-09-24': inBuild(15, 'thu-limit'), '2026-09-26': pain(4) }).suggestedKg, 12.5, 'also with another session in between');
+  assertEq(on({ ...lighter, '2026-09-24': pain(4), '2026-09-26': pain(1) }).suggestedKg, 14.5, 'a clear answer ends it');
+  assertEq(on({ '2026-09-16': ticked(9), '2026-09-21': inBuild(14.5), '2026-09-24': pain(4) }).suggestedKg, 14.5, 'a load logged since then says more');
+  const skipped = { '2026-09-21': { ...ticked(12.5), status: 'partial' } };
+  assertEq(on({ ...skipped, '2026-09-24': pain(4) }).suggestedKg, 14.5, 'and a session that was only opened says nothing');
+  assertEq(newPhase('2026-09-28', { ...first, ...lighter, '2026-09-24': inBuild(15, 'thu-limit'), '2026-09-26': pain(4) }, null, { history: [hangTest('2026-09-22')] }).suggestedKg, 14.5, 'nor does one from before a max test: mid-range of the new max');
+});
+
+test('[IB-186] with pain the reasons always name it, once', () => {
+  const only = (kg, iso = '2026-09-14') => ({ [iso]: { ...sore(kg), exercises: [{ kind: 'hangboard', actual: { kg } }] } });
+  const lines = (days, cause, ...rest) => { const eff = newPhase('2026-09-21', { ...ENDED_BASE, ...days }, cause, ...rest); return [eff.suggestedKg, eff.reason.filter(r => /held/.test(r))]; };
+  assertEq(lines(only(5)), [5, ['no check-in without pain yet — progression held (ADR-0014)']], 'a phase that waits, and only the kilos were logged');
+  assertEq(lines(only(5), 'pain-amber'), [5, ['pain amber — progression held (ADR-0014)']]);
+  assertEq(lines({ ...only(5), '2026-09-21': fine }), [14.5, []], 'and it starts with a clear answer');
+  assertEq(lines({}, 'pain-red'), [5, ['pain red — progression held (ADR-0014): no more than your last load, 5kg, less 14 days off']], 'the last load of Base');
+});
+
 test('[IB-121] after a day with pain, a phase does not start on a day without a check-in', () => {
   const pain = value => ({ readiness: { pain: { value } } }), on = (iso, days, ...rest) => newPhase(iso, { ...ENDED_BASE, ...days }, ...rest);
   const skipped = on('2026-09-21', { '2026-09-14': pain(6) });
   assertEq(skipped.suggestedKg, 5, 'the hangs of the sore Monday were skipped: the last load of Base');
-  assert(/last check-in was with pain: no more than your last load, 5kg, less 14 days off. One without pain starts this phase's loads/.test(trail(skipped)), trail(skipped));
+  assert(/no check-in without pain yet — progression held \(ADR-0014\): no more than your last load, 5kg, less 14 days off$/.test(trail(skipped)), trail(skipped));
   assertEq(on('2026-09-17', { '2026-09-14': { ...hung(7, 'thu-limit'), ...pain(4) } }).suggestedKg, 7, 'another session was the sore one');
   const pushed = on('2026-09-17', { '2026-09-14': { ...hung(10, 'thu-limit'), ...pain(4) } }, null, {}, BUILD_HANG, 1.05);
   assertEq(pushed.suggestedKg, 10, `a Push adds nothing to the last load: ${trail(pushed)}`);
@@ -446,10 +513,11 @@ test('[IB-121] REGRESSION: after a Build with a sore finger, the next one does n
   assert(/midpoint/.test(trail(first)) && !/with pain/.test(trail(first)), `nothing was held back in this phase: ${trail(first)}`);
   assertEq(next('2026-09-21', { '2026-09-14': inPhase('build', { ...hung(14.5), ...fine }) }).suggestedKg, 16.5, 'and goes on from there');
   assertEq(next('2026-09-14', {}, { fingerTweak: { armedAt: '2026-07-21', ceilingPct: 0.87, lastRampIso: '2026-08-04', stoppedAt: '2026-08-11' } }).suggestedKg, 14.5, 'also with a finger-tweak return in between');
-  // Sore again just before it, and no answer today.
-  const unanswered = next('2026-09-14', { '2026-09-07': inPhase('base', hung(12, 'thu-limit')), '2026-09-10': { readiness: { pain: { value: 4 } } } });
-  assertEq(unanswered.suggestedKg, 12, 'the last load');
-  assert(/no more than your last load, 12kg. One without pain starts this phase's loads/.test(trail(unanswered)), trail(unanswered));
+  // Sore again just before it: no answer today counts like pain today, and then nothing starts.
+  const sored = { '2026-09-07': inPhase('base', hung(12, 'thu-limit')), '2026-09-10': { readiness: { pain: { value: 4 } } } };
+  const [unanswered, pain] = [null, 'pain-amber'].map(cause => newPhase('2026-09-14', { ...days, ...sored }, cause, { history: [] }));
+  assertEq([unanswered.suggestedKg, pain.suggestedKg], [8.5, 8.5], 'no more than the last load, and no more than in the first block');
+  assert(/no check-in without pain yet — progression held \(ADR-0014\)/.test(trail(unanswered)), trail(unanswered));
 });
 
 test('[IB-201] a load that stays the same because last time had fewer sets or reps says so, like after a recovery week', () => {
