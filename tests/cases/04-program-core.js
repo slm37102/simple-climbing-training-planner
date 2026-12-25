@@ -1101,8 +1101,9 @@ test('[IB-092] a retest Monday with something logged keeps the session it was lo
   assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
 });
 
-test('[IB-092] in every plan shape pain takes away the tests, and from other sessions only how far a target may go and the drills with falls', () => {
+test('[IB-092] in every plan shape pain takes away the tests, and from other sessions only the extra volume, how far a target may go and the drills with falls', () => {
   const sore = { readiness: { pain: { value: 4 } } };
+  const withoutRamp = s => ({ ...s, exercises: s.exercises.map(({ rampedFrom, ...ex }) => (rampedFrom ? { ...ex, prescribedTarget: rampedFrom } : ex)) });
   for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
     const plan = cyclePlan({ cycleWeeks, peakType });
     let retests = 0;
@@ -1110,7 +1111,12 @@ test('[IB-092] in every plan shape pain takes away the tests, and from other ses
       const s = Program.build(plan, iso, NEVER), withPain = Program.build({ ...plan, days: { [iso]: sore } }, iso, NEVER);
       const msg = `${cycleWeeks}wk ${peakType}, ${iso}`;
       const soreOf = ({ targetRange, ...ex }) => (ex.drills ? { ...ex, drills: ex.drills.filter(d => !d.falls) } : ex); // IB-260, IB-274
-      if (!s.isRetest) { assertEq(withPain, { ...s, exercises: s.exercises?.map(soreOf) }, msg); continue; }
+      if (!s.isRetest) {
+        const { rampNote, notes } = withPain, asIs = { ...s, exercises: s.exercises?.map(soreOf) };
+        assertEq(withPain, s.rampNote ? { ...withoutRamp(asIs), rampNote, notes } : asIs, msg);
+        assertEq(/but no more volume/.test(rampNote), !!s.rampNote, msg);
+        continue;
+      }
       if (s.sessionId === 'mon-retest') retests++;
       assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
     }
