@@ -850,7 +850,7 @@ export function renderToday(root) {
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
       cb.addEventListener('change', () => save({ recovery: { ...getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked } }));
     });
-    root.querySelector('#sessionNotes').addEventListener('change', e => save({ sessionNotes: e.target.value }));
+    root.querySelector('#sessionNotes').addEventListener('change', e => save({ sessionNotes: e.target.value.trim() }));
     wireDateNav(root, date);
     wireCycleComplete(root);
     wireTopBanners(root, env);
@@ -1730,7 +1730,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   });
 
   // ===== Notes per-exercise =====
-  root.querySelectorAll('textarea[data-ex-notes]').forEach(inp => inp.addEventListener('change', () => saveExercise(+inp.dataset.exNotes, () => ({ notes: inp.value }))));
+  root.querySelectorAll('textarea[data-ex-notes]').forEach(inp => inp.addEventListener('change', () => saveExercise(+inp.dataset.exNotes, () => ({ notes: inp.value.trim() }))));
 
   // ===== Warmup / cooldown =====
   root.querySelectorAll('input[data-warmup]').forEach(cb => cb.addEventListener('change', () => {
@@ -1754,7 +1754,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
 
   // ===== Session-level =====
   const notes = root.querySelector('#sessionNotes');
-  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value }));
+  notes?.addEventListener('change', () => persist({ sessionNotes: notes.value.trim() }));
 
   // Missed lives here now that the Log tab is a read-only feed — the
   // Calendar's missed-dot depends on this status being settable somewhere.

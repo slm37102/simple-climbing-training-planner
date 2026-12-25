@@ -1072,8 +1072,10 @@ test('[IB-154] Today: a session that is only marked completed is no time off, un
       };
       note('No hangs today');
       assert(+kgOn('2026-06-29') < +shown, `${field}: ${kgOn('2026-06-29')}`);
-      note('');
-      assertEq(kgOn('2026-06-29'), shown, `${field} emptied`);
+      for (const nothing of ['', ' \n']) {
+        note(nothing);
+        assertEq(kgOn('2026-06-29'), shown, `${field} emptied, or with nothing but spaces in it`);
+      }
     }
   });
 });

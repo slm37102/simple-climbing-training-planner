@@ -472,6 +472,15 @@ test('[IB-152] Log: a day without a load shows the effort and what was trained',
   });
 });
 
+test('[IB-235] Log: a closed row says that there is a note, on the session or on an exercise', () => {
+  const hung = (sessionNotes, notes) => ({ status: 'completed', sessionNotes, exercises: [{ name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 5, rpe: 8 }, notes }, { name: 'Core' }] });
+  onLogTab(null, '2026-05-24', { '2026-05-04': hung('Ring finger felt odd', ''), '2026-05-11': hung('', 'half-crimp only'), '2026-05-18': hung('', '') }, root => {
+    renderLog(root);
+    const says = iso => root.querySelector(`[data-log-toggle$=":${iso}"] [role="img"]`)?.getAttribute('aria-label') ?? '';
+    assertEq(['2026-05-04', '2026-05-11', '2026-05-18'].map(says), ['with a note', 'with a note', '']);
+  });
+});
+
 // The Log's row of a day, opened: its line and what is below it.
 function openRow(root, iso) {
   renderLog(root);

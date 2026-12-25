@@ -249,6 +249,7 @@ export function renderLog(root) {
         ${phase ? `<span class="badge ${esc(phase)}">${esc(phase)}</span>` : ''}
         ${e.isDeload ? '<span class="badge deload">Deload</span>' : ''}
         ${statusDot}
+        ${e.sessionNotes || e.exercises?.some(x => x.notes) ? '<span role="img" aria-label="with a note">📝</span>' : ''}
         <span class="log-row-arrow" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
         <span class="muted">${isMixed ? `${esc(plan.name)} · ` : ''}${lineOf(row)}</span>
       </button>`;
