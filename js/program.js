@@ -8,6 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
+import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
@@ -1236,10 +1237,20 @@ const testsOn = day => {
   const list = day?.exercises || [], end = list.findIndex(ex => ex?.kind === 'antagonist-block');
   return list.slice(0, end < 0 ? list.length : end).map(testLift).filter(Boolean);
 };
-const isSore = day => checkIn(day) === 'flare';
+
+// Is a finger or elbow sore on that day? 'sore' by its own check-in, 'unanswered' if the last one before it was
+// with pain and there was no answer since, nor a max hang: the loads wait for one, too (ADR-0014). Ahead of
+// today the plan counts.
+function sorenessOn(dateISO, { plan, benchmarks, todayISO }) {
+  const own = checkIn(plan?.days?.[dateISO]);
+  if (own) return own === 'flare' ? 'sore' : null;
+  if (!todayISO || dateISO > todayISO) return null;
+  const days = Object.entries(plan?.days || {}).sort(([a], [b]) => a.localeCompare(b));
+  return isSoreOn(days, dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO)) ? 'unanswered' : null;
+}
 
 // What this Monday tests: 'full' (both lifts), 'hang' (the pull-up is optional), 'pullup', or null
-// for an ordinary Monday. 'sore' is an ordinary Monday too, but one that would have been a test.
+// for an ordinary Monday. 'sore' and 'unanswered' are ordinary Mondays too, but would have been a test.
 // todayISO is the real date. Without it the answer is the plan as scheduled, which has
 // the test in week 1 and nowhere else.
 function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }) {
@@ -1276,29 +1287,29 @@ function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakRe
     // day was completed was not. Otherwise a test page is done with one of its two tests, and an
     // ordinary Monday with either lift.
     const completed = first?.status === 'completed';
-    const isPutOff = isSore(first) || wasLightDay(first) || (completed && tests.some(isOff));
+    const isPutOff = sorenessOn(start, { plan, benchmarks, todayISO }) || wasLightDay(first) || (completed && tests.some(isOff));
     if (!isPutOff && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
   }
 
   const due = !fresh('maxHang20mm') ? withHang : !fresh('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
-  return due && isSore(day) ? 'sore' : trained ? null : due;
+  return (due && sorenessOn(dateISO, { plan, benchmarks, todayISO })) || (trained ? null : due);
 }
 
 // Why the retest is off on the Monday of a retest week, or null if it is on. Off means
 // the usual Monday of a recovery week.
 //   'done'   — it was already done the Monday before (ADR-0028)
-//   'sore'   — pain, as for the test that opens a cycle: a max test is the opposite of
-//              holding the load (ADR-0025)
+//   'sore', 'unanswered' — pain, as for the test that opens a cycle: a max test is the
+//              opposite of holding the load (ADR-0025)
 //   'logged' — the day already holds work from a usual Monday
-function retestOff({ plan, ctx, dateISO }) {
+function retestOff({ plan, ctx, dateISO, benchmarks, todayISO }) {
   if (!ctx?.retest || ctx.slot !== 'mon-main') return null;
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as.
   const day = plan?.days?.[dateISO], trained = wasTrained(day);
   if (trained && (day.sessionId === 'mon-retest' || testsOn(day).length)) return null;
   if (testedLastMonday(plan, dateISO, 'mon-retest')) return 'done';
-  return isSore(day) ? 'sore' : trained ? 'logged' : null;
+  return sorenessOn(dateISO, { plan, benchmarks, todayISO }) || (trained ? 'logged' : null);
 }
 
 // A plan worked back from a comp date can have moved a week since its last test Monday
@@ -1315,27 +1326,31 @@ const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name
 
 // Pain that a test itself brought on is often logged before its result, and takes the fields away.
 const ALREADY_DONE = 'Already done? Clear the pain check-in (0, no tick), enter the result, then log the pain again.';
+const NOTHING_SINCE = 'your last check-in was with pain, and there is none since.';
+const ANSWER_FIRST = 'Log today\'s pain first. With 0–2 and no tick, you can test.';
 
 // Pain on a test page that has to stay: something is logged on it, or it is the one after a goal.
 // The tests without a result go off then (ADR-0025). What was marked as completed counts as done,
 // except a test that was already off by that time.
-function applySoreDay(session, { logged, completed }) {
+function applySoreDay(session, { logged, completed, sore }) {
   const isDone = ex => (completed ? !isOff(ex) : actualHasResult(ex?.actual));
   const goesOff = (ex, i) => ex.kind === 'test' && !isDone(logged?.[i]);
   if (!session.exercises.some(goesOff)) return session;
   return {
     ...session,
-    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, 'Off today, because of your pain check-in') : ex)),
-    testNote: `The max tests without a result are off today, because of your pain check-in. ${ALREADY_DONE}`
+    exercises: session.exercises.map((ex, i) => (goesOff(ex, i) ? switchedOff(ex.name, sore === 'sore' ? 'Off today, because of your pain check-in' : 'Off until you have logged today\'s pain') : ex)),
+    testNote: `The max tests without a result are off${sore === 'sore' ? ` today, because of your pain check-in. ${ALREADY_DONE}` : `: ${NOTHING_SINCE} ${ANSWER_FIRST}`}`
   };
 }
 
 function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
-  if (which === 'sore') {
+  if (which === 'sore' || which === 'unanswered') {
     // Once something is logged the day stays the usual Monday, so no test comes back. During a
     // finger-tweak return the hang test doesn't either.
-    const alreadyDone = logged ? '' : ` ${tweakReturn ? ALREADY_DONE.replace('Already', 'Pull-up test already') : ALREADY_DONE}`;
-    return { ...session, testNote: `No strength test today, because of your pain check-in.${alreadyDone}` };
+    const [why, how] = which === 'sore'
+      ? ['today, because of your pain check-in.', tweakReturn ? ALREADY_DONE.replace('Already', 'Pull-up test already') : ALREADY_DONE]
+      : [`yet: ${NOTHING_SINCE}`, tweakReturn ? ANSWER_FIRST.replace('test.', 'test your pull-up.') : ANSWER_FIRST];
+    return { ...session, testNote: `No strength test ${why}${logged ? '' : ` ${how}`}` };
   }
   const flags = { isRetest: true, cycleStart: true };
   if (which === 'pullup') {
@@ -1547,13 +1562,13 @@ const PRESCRIPTION_PASSES = [
     // ADR-0025: pain on a test page that has to stay. After the return, whose reason for
     // switching off the hang test says more.
     name: 'sore-test-guard',
-    when: (s, env) => !!env.overrides?.sore && !!s.isRetest,
+    when: (s, env) => !!s.isRetest && !!env.overrides?.sore,
     apply: (s, env) => applySoreDay(s, env.overrides)
   },
   {
     // "Nothing heavier or harder while it hurts" (ADR-0014), so no climbing until you fall either (IB-193).
     name: 'sore-cue',
-    when: (s, env) => !!env.overrides?.sore && !s.isRest,
+    when: (s, env) => !!s.exercises?.some(ex => ex.howto?.includes(UNTIL_YOU_FALL)) && !!env.overrides?.sore,
     apply: s => ({ ...s, exercises: s.exercises.map(ex => (ex.howto ? { ...ex, howto: ex.howto.replace(UNTIL_YOU_FALL, '') } : ex)) })
   }
 ];
@@ -1811,9 +1826,9 @@ export const Program = {
   // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
-  // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
+  // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
-  // { sore, completed }: a day with an amber or red pain check-in, or marked as completed.
+  // { sore, completed }: a day with pain (see sorenessOn), or marked as completed.
   // { retestOff }: a retest week whose Monday is not a retest.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -1970,7 +1985,7 @@ export const Program = {
     // the week's own Monday, because the slot comes from the calendar weekday too.
     const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     const tweakReturn = !!armedOn(benchmarks, dateISO);
-    const noRetest = retestOff({ plan, ctx, dateISO });
+    const noRetest = retestOff({ plan, ctx, dateISO, benchmarks, todayISO });
     // Results are matched to exercises by position, so once something is logged the day stays
     // what it was logged as, whatever the check-in says next. `logged` is its exercises.
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
@@ -1983,12 +1998,12 @@ export const Program = {
       acceptRestSwap,
       restOffered: !!readinessCtx?.restOffered,
       logged,
-      sore: isSore(day),
+      get sore() { return sorenessOn(dateISO, { plan, benchmarks, todayISO }); }, // read only where it matters, because it goes through the log
       completed: isAllDone(day),
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
+      cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
       retestOff: !!noRetest
     });
   },

@@ -694,7 +694,7 @@ function buildPage(activePlan, date) {
   // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
-  const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog });
+  const microRetest = Warmup.isMicroRetestDue({ ctx, benchmarks, dateISO: date, dayLog, days });
   // Only surface a gap on the real current date — not while browsing history (ADR-0008).
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));

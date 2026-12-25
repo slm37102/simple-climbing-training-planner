@@ -741,7 +741,7 @@ test('[IB-013] no max test on a sore finger or elbow: the usual Monday, and the 
 
   const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 }, notes: '' };
   const tested = { kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: 22 }, notes: '' };
-  assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, hangs) }).sessionId, 'mon-cycle-test', 'trained on a sore finger: the test is still to come');
+  assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, hangs), [WEEK2]: log({ value: 0 }) }).sessionId, 'mon-cycle-test', 'trained on a sore finger: the test is still to come');
   assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, hangs), [WEEK2]: log({ value: 4 }) }).sessionId, 'mon-hangboard-base', 'still sore');
   assertEq(on(WEEK2, { [CYCLE_START]: log({ value: 4 }, tested) }).sessionId, 'mon-hangboard-base', 'sore after the test: it was done');
   assertEq(on(CYCLE_START, { [CYCLE_START]: log({ value: 4 }, tested) }).sessionId, 'mon-cycle-test', 'a logged test stays on its page');
@@ -797,6 +797,50 @@ test('[IB-092] no retest on a sore finger or elbow: the usual Monday of a recove
     }
     assertEq(on(retestLog({ value: 2 }, 'mon-retest')), retest, 'green pain does not stop it');
   }
+});
+
+test('[IB-196] after pain a max test waits for an answer: until then the usual Monday, and the page says what it needs', () => {
+  const pain = (value, more) => ({ readiness: { pain: { value, ...more } } }), [thursday, friday, saturday] = [-4, -3, -2].map(days => addIsoDays(RETEST, days));
+  const on = (days, { benchmarks = JUST_TESTED, today = RETEST, iso = RETEST, plan = cyclePlan() } = {}) => Program.build({ ...plan, days }, iso, benchmarks, null, today);
+  const retest = on({}), usual = on({ [RETEST]: pain(4) }), first = 'Log today\'s pain first. With 0–2 and no tick, you can test.';
+  assertEq([retest.sessionId, usual.sessionId], ['mon-retest', 'mon-hangboard-base'], 'fixture');
+  for (const sore of [pain(3), pain(8), pain(1, { settledByMorning: false }), { readiness: { pain: { settledByMorning: false } } }]) {
+    const { testNote, notes, ...rest } = on({ [thursday]: sore }), { testNote: ownNote, notes: ownNotes, ...restOfUsual } = usual;
+    assertEq([rest, testNote], [restOfUsual, `No strength test yet: your last check-in was with pain, and there is none since. ${first}`]);
+    assertEq(notes, [rest.deloadNote, testNote]);
+  }
+  const sore = { [thursday]: pain(4) };
+  assertEq(on({ ...sore, [RETEST]: pain(0) }), retest, 'an answer today');
+  assertEq(on({ ...sore, [friday]: pain(2) }), retest, 'or on any day since');
+  assertEq(on({ ...sore, [friday]: { readiness: { pain: { settledByMorning: true } } } }).sessionId, usual.sessionId, 'a box that is not ticked is none');
+  assertEq(on({ ...sore, [RETEST]: pain(5) }).testNote, usual.testNote, 'with pain today the page says so');
+  const [maxHang, maxPull] = [[33, 20, null], [33, null, 30]].map(entry => testedOn([-3, 20, 30], entry)); // that Saturday
+  assertEq([maxHang, maxPull].map(benchmarks => on(sore, { benchmarks }).sessionId), ['mon-retest', usual.sessionId], 'a max hang since says more, a pull-up nothing about a finger');
+  assertEq([friday, null].map(today => on(sore, { today })), [retest, retest], 'ahead of time the plan counts');
+  // Something logged on the usual Monday: no test comes back there, so nothing asks for the answer first.
+  const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 } };
+  assertEq(on({ ...sore, [RETEST]: { status: 'partial', sessionId: 'mon-hangboard-base', exercises: [hangs] } }).testNote, 'No strength test yet: your last check-in was with pain, and there is none since.');
+});
+
+test('[IB-196] the test that opens a cycle, the one after the goal and the cue to fall wait for that answer, too', () => {
+  const pain = value => ({ readiness: { pain: { value } } }), build = (plan, iso, days, today = iso) => Program.build({ ...plan, days }, iso, NEVER, null, today);
+  const sunday = addIsoDays(CYCLE_START, -1), hangs = { status: 'partial', sessionId: 'mon-hangboard-base', exercises: [{ kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 } }] };
+  // The Sunday before is in the days if the pain was entered in another plan.
+  const start = build(cyclePlan(), CYCLE_START, { [sunday]: pain(4) });
+  assertEq([start.sessionId, /^No strength test yet/.test(start.testNote)], ['mon-hangboard-base', true]);
+  assertEq(build(cyclePlan(), CYCLE_START, { [sunday]: pain(4), [CYCLE_START]: pain(1) }).sessionId, 'mon-cycle-test');
+  const next = days => build(cyclePlan(), WEEK2, { [sunday]: pain(4), [CYCLE_START]: hangs, ...days }).sessionId;
+  assertEq([next({}), next({ [addIsoDays(CYCLE_START, 2)]: pain(0) })], ['mon-hangboard-base', 'mon-cycle-test'], 'trained on a Monday without a test, so it comes a week later');
+  assertEq(build(cyclePlan(), WEEK2, { [CYCLE_START]: hangs }).sessionId, 'mon-hangboard-base', 'fixture: without pain that Monday was no test, and none is due');
+
+  const goal = addIsoDays(CYCLE_START, 83), after = days => build(cyclePlan(), addIsoDays(goal, 2), days);
+  const off = after({ [goal]: pain(6) }), exercises = s => s.exercises.map(ex => [ex.kind, ex.prescribed]);
+  assertEq(exercises(off), Array(2).fill(['switched-off', 'Off until you have logged today\'s pain']));
+  assertEq(off.testNote, 'The max tests without a result are off: your last check-in was with pain, and there is none since. Log today\'s pain first. With 0–2 and no tick, you can test.');
+  assertEq(after({ [goal]: pain(6), [addIsoDays(goal, 1)]: pain(1) }), after({}));
+
+  const saturday = addIsoDays(CYCLE_START, 68), lead = days => build({ ...cyclePlan(), focus: 'sport' }, saturday, { [saturday]: { belayer: true }, ...days }).exercises.some(ex => /until you fall/.test(ex.howto));
+  assertEq([lead({}), lead({ [addIsoDays(saturday, -2)]: pain(4) })], [true, false]);
 });
 
 test('[IB-092] a retest Monday with something logged keeps the session it was logged as', () => {

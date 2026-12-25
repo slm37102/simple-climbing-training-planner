@@ -94,6 +94,7 @@ Now a day without an answer reads like a day with pain, everywhere. **Until a ch
 
 - **One tap ends it**, on any day, rest days included. The page says what is missing: "Why … kg?" names the hold, and Today reminds of the question.
 - **It doesn't run out by itself.** A date can't say that a finger is fine. Whoever never answers keeps the same loads, which costs progress and no more.
+- **A max test waits for that answer, too** ([ADR-0025](0025-cycle-start-strength-test.md), IB-196).
 - **For pain only, this departs from [ADR-0019](0019-hold-weeks-clamp-readiness-push.md)**, which keeps the ×1.05 on a hold because it leads back to the load of the plan. In a recovery or taper week that is right, and it stays so there. With pain the plan's load is not the target.
 
 That rising loads don't suit a finger that may still be sore is the safe reading, not a finding (KG-C7 posture).

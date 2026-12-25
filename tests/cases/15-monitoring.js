@@ -1325,8 +1325,8 @@ test("[IB-184] Today and the Log ask for today's pain after a day with pain, and
   const [wednesday, thursday, friday] = ['2026-06-24', '2026-06-25', '2026-06-26'], sore = { value: 6, settledByMorning: false };
   const clearToasts = () => document.querySelectorAll('.toast').forEach(el => el.remove());
   try {
-    // Thursday's hard hangs, a rest day, and the Monday that asks for the max hang.
-    for (const [iso, dayBefore, page, date] of [[thursday, wednesday, /Max hangs/, 'Wed · 24 Jun'], [friday, thursday, /Recovery checklist/, 'Thu · 25 Jun'], ['2026-06-08', '2026-06-07', /Re-test/, 'Sun · 7 Jun']]) {
+    // Thursday's hard hangs, a rest day, and the Monday whose max hang waits for the answer (IB-196).
+    for (const [iso, dayBefore, page, date] of [[thursday, wednesday, /Max hangs/, 'Wed · 24 Jun'], [friday, thursday, /Recovery checklist/, 'Thu · 25 Jun'], ['2026-06-08', '2026-06-07', /No strength test yet/, 'Sun · 7 Jun']]) {
       on(iso, { [dayBefore]: sore }, () => {
         assertEq([page.test(root.textContent), isAsked(), banner().includes(`6, worse that morning (${date})`)], [true, true, true], iso);
         pill(0).click();
