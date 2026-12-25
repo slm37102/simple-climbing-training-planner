@@ -849,7 +849,7 @@ test('[IB-092] a retest Monday with something logged keeps the session it was lo
   assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
 });
 
-test('[IB-092] in every plan shape pain takes away the tests, and from other sessions only how far a target may go', () => {
+test('[IB-092] in every plan shape pain takes away the tests, and from other sessions only how far a target may go and the drills with falls', () => {
   const sore = { readiness: { pain: { value: 4 } } };
   for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
     const plan = cyclePlan({ cycleWeeks, peakType });
@@ -857,7 +857,8 @@ test('[IB-092] in every plan shape pain takes away the tests, and from other ses
     for (const iso of Program.planDays(plan.settings)) {
       const s = Program.build(plan, iso, NEVER), withPain = Program.build({ ...plan, days: { [iso]: sore } }, iso, NEVER);
       const msg = `${cycleWeeks}wk ${peakType}, ${iso}`;
-      if (!s.isRetest) { assertEq(withPain, { ...s, exercises: s.exercises?.map(({ targetRange, ...ex }) => ex) }, msg); continue; } // IB-260
+      const soreOf = ({ targetRange, ...ex }) => (ex.drills ? { ...ex, drills: ex.drills.filter(d => !d.falls) } : ex); // IB-260, IB-274
+      if (!s.isRetest) { assertEq(withPain, { ...s, exercises: s.exercises?.map(soreOf) }, msg); continue; }
       if (s.sessionId === 'mon-retest') retests++;
       assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
     }

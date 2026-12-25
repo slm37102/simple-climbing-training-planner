@@ -159,3 +159,7 @@ Today and the Log told `Program.build` about the day's check-in, the Cycle tab d
 ## Addendum (2026-12-25) — Sunday's optional climb is not scaled (IB-242)
 
 "Scale climbing `prescribedTarget` ×0.85" never reached Sunday, and neither do the cuts of recovery weeks, the taper and an early cut. That is on purpose: the climb is optional, at RPE 4–6, and leaving it out is always fine.
+
+## Addendum (2026-12-25) — the drills with falls follow the same rule (IB-274)
+
+Two of the 19 drills have falls in them: falling practice and the no-take lap. They were on offer on the light day after "rest suggested" and with any pain, where the cards had already lost "climb until you fall" (IB-172, IB-193). They are now left out on a Lighter day, after a rest swap and with pain. Their texts name the condition that [ADR-0027](0027-lead-or-bouldering-by-belayer.md) puts before every cue to commit: the fall is clean.

@@ -1,6 +1,7 @@
 // Technique-drill catalog (KG-A9 addendum — docs/specs/technique-drill-library-spec.md).
 // Single source of truth for both the Tuesday light-day picker (all 19 drills,
 // grouped by category) and the Thu/Sat warm-up picker (WARMUP_DRILLS subset).
+// falls: not offered with pain or after a low check-in (finishSession in js/session-rules.js).
 export const DRILL_CATEGORIES = [
   { key: 'footwork', name: 'Footwork & balance' },
   { key: 'positioning', name: 'Body positioning' },
@@ -46,12 +47,12 @@ export const SKILL_DRILLS = [
   { key: 'continuous-breathing', name: 'Continuous breathing', category: 'pacing', contexts: ['tuesday', 'warmup'],
     focus: 'Climb an easy route breathing steadily and audibly the whole way — exhale on hard pulls. Caught holding your breath? Pause, reset with one slow breath, continue.' },
 
-  { key: 'falling-practice', name: 'Falling practice (lead)', category: 'mental', contexts: ['tuesday'],
-    focus: 'With a spotter or top-rope backup, practice controlled falls a few bolts up on steep terrain. Builds fall confidence for lead climbing.' },
+  { key: 'falling-practice', name: 'Falling practice (lead)', category: 'mental', contexts: ['tuesday'], falls: true,
+    focus: 'Only where the fall is clean: a few bolts up on steep terrain, with a belayer who is ready for it, or on top-rope. Practice controlled falls there. Builds fall confidence for lead climbing.' },
   { key: 'centering-breath', name: 'Pre-climb centering breath', category: 'mental', contexts: ['tuesday', 'warmup'],
     focus: 'Before every attempt, stand at the base and box-breathe — in for 4, hold 4, out 4 — until your shoulders drop. Same ritual, every climb.' },
-  { key: 'no-take-lap', name: 'No-take commitment lap', category: 'mental', contexts: ['tuesday'],
-    focus: "Pick an easy lead and ban the word 'take': you climb to the anchor or fall trying — no grabbing draws, no hanging to think." },
+  { key: 'no-take-lap', name: 'No-take commitment lap', category: 'mental', contexts: ['tuesday'], falls: true,
+    focus: "Pick an easy lead and ban the word 'take'. When the fall is clean, climb until you reach the anchor or fall — no grabbing draws, no hanging to think." },
 ];
 
 // Thu/Sat warm-up picker subset — narrowed to pure-movement categories only

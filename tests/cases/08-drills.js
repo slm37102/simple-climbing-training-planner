@@ -367,3 +367,32 @@ test('[IB-091] comp day has the climbing warm-up, light no-hangs included, but n
   assertEq(comp.warmup.filter(line => /light no-hangs/i.test(line)).length, 1);
   assert(saturday.skillDrills && !comp.skillDrills, 'drills are practice');
 });
+
+test('[IB-274] the two drills with falls say when falling is safe, and stay away with pain or after a low check-in', () => {
+  const falls = SKILL_DRILLS.filter(d => /\bfall/i.test(d.focus));
+  assertEq(falls.map(d => d.key), ['falling-practice', 'no-take-lap'], 'fixture');
+  // ADR-0027: every cue to commit has this condition. A spotter is no help a few bolts up.
+  for (const { key, focus } of falls) assert(/the fall is clean/i.test(focus) && !/spotter/i.test(focus), `${key}: ${focus}`);
+
+  resetStorage();
+  Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+  const root = document.body.appendChild(document.createElement('div')), keys = SKILL_DRILLS.map(d => d.key), safe = keys.filter(key => !falls.some(d => d.key === key));
+  const offered = (iso, readiness, more) => {
+    Storage.setDay(iso, { readiness, ...more });
+    setSelectedDate(iso);
+    renderToday(root);
+    return [...root.querySelectorAll('[data-drill-pill][data-drill-slug="1"]')].map(b => b.dataset.drillPill);
+  };
+  try {
+    const [tuesday, thursday] = ['2026-05-05', '2026-05-07'], low = { sleep: 1, soreness: 1, fatigue: 1 };
+    for (const [what, readiness, drills] of [
+      ['no check-in', undefined, keys],
+      ['a good day', { sleep: 4, soreness: 4, fatigue: 4, pain: { value: 2, settledByMorning: true } }, keys],
+      ['pain', { pain: { value: 3 } }, safe],
+      ['worse this morning', { pain: { settledByMorning: false } }, safe],
+      ['a Lighter day', { sleep: 3, soreness: 3, fatigue: 3 }, safe],
+      ['rest suggested', low, safe]
+    ]) assertEq(offered(tuesday, readiness), drills, what);
+    assertEq(offered(thursday, low, { acceptedReadinessSwap: true }), safe, 'a Thursday that was swapped for a light day');
+  } finally { root.remove(); resetStorage(); }
+});
