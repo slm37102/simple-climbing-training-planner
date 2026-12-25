@@ -96,3 +96,11 @@ None of the corrections changes the decision. Three fix claims this ADR made; th
 **Still open, on both signs:** because the chain works on added kg (§2), every lever shrinks as the load nears bodyweight. Below 10 kg the targets-hit step is under a quarter of a kilo and rounds away. The back-off levers fade too: from `−4 kg`, a 60-day layoff adds only 0.5 kg of help. That is the added-versus-total question IB-086 ([#85](https://github.com/slm37102/simple-climbing-training-planner/issues/85)) asks about progression, and it is left to that decision.
 
 **Half settled the same day by [ADR-0023](0023-progression-step-of-total-load.md):** the targets-hit step and the too-hard back-off are now shares of total load, so the numbers above for those two no longer hold (from `−20`, targets-hit gives `−19`). The reflection stays for every other lever. The cuts for a break and a Lighter day still fade near bodyweight, which is now IB-090.
+
+## Addendum (2026-12-25) — a max above the bodyweight is asked about, too (IB-217)
+
+A max hang of `95` for somebody who weighs 70 kg is hardly ever 95 kg on top of that. More likely it is the total load, typed where the app wants the added weight, or a lost decimal point. Every load by it would be far too heavy, and any number was accepted. So the three places of §4 now ask when a max goes above the bodyweight as well: "This is only the weight you add, and it is more than the 70 kg you weigh. Is that right?" Without a bodyweight they ask above 100 kg. Both limits are an app convention, not a norm, and all they do is ask.
+
+In Profile a changed bodyweight can put a stored max above it, so that asks as well. There "no" means that the bodyweight is the mistake, and nothing is saved: 37 typed for 73 must not cost two maxes. Only with the first bodyweight ever does the max go. It was typed with nothing to compare it with, and every load would go by it. Profile then says which max was taken out.
+
+The rest is as in §4: one question when the value gets there, none while it stays there, and "no" never saves it. `confirmBelowZero` is now `confirmMax`. The wizard checks the bodyweight first, since it stands on the same page.

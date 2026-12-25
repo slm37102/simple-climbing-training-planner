@@ -4,7 +4,7 @@ import { Storage, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, addedKgRange } from '../ui.js';
+import { flash, escHtml, safeColor, PLAN_COLORS, MAXES, isOddMax, confirmMax, checkBodyweight, addedKgRange, addStep } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding, gradeList } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -60,7 +60,7 @@ function pullupRange() {
 }
 
 export function renderProfile(root) {
-  let benchEditing = false, justDeclined = null;
+  let benchEditing = false, justDeclined = [];
   let editId = null, planForm = null; // the open form of an existing plan. A redraw puts the same one back, with what was typed in it
   let pickerState = { startDate: null, compDate: null, startMonth: null, compMonth: null };
   let formOpened = null; // what the plan form showed when it was opened
@@ -71,21 +71,35 @@ export function renderProfile(root) {
   }
 
   // ── Benchmarks card ─────────────────────────────────────────────────────
-  // While editing, each value is saved as soon as it is entered, like on Today. A below-zero max that
-  // the athlete says is a mistake goes back to the stored one. If the tap that ended the typing was
-  // on "Done", the editor stays open to retype it. On a stepper it does not count on from there.
+  // While editing, each value is saved as soon as it is entered, like on Today. An odd max that the
+  // athlete says is a mistake goes back to the stored one. If the tap that ended the typing was on
+  // "Done", the editor stays open to retype it. On a stepper it does not count on from there. A changed
+  // bodyweight can make a stored max odd. "No" then means that the bodyweight is the mistake. Only the first
+  // bodyweight ever is kept, and the max is taken out, because loads would go by it.
   function saveBench(field, value) {
-    if (document.hidden && value < 0 && !(Storage.get().benchmarks[field] < 0)) { // the phone was locked, and nobody could answer
+    const before = Storage.get().benchmarks, after = { ...before, [field]: value }, maxes = Object.keys(MAXES);
+    if (document.hidden && maxes.some(max => isOddMax(max, before, after))) { // the phone was locked, and nobody could answer
       document.addEventListener('visibilitychange', () => saveBench(field, value), { once: true });
       return;
     }
-    if (field !== 'bodyweight' && !confirmBelowZero(field, Storage.get().benchmarks[field], value)) {
-      flash('Below-zero value not saved');
-      justDeclined = field;
-      setTimeout(() => { justDeclined = null; }, 500);
-    } else if (field !== 'bodyweight' || checkBodyweight(value)) Storage.setGlobalBenchmarks({ [field]: value });
-    const input = root.querySelector(`[data-bench-input="${field}"]`);
-    if (input) input.value = Storage.get().benchmarks[field] ?? '';
+    const isMax = maxes.includes(field), isNo = max => !confirmMax(max, before, after);
+    let wrong = []; // whose number the athlete calls a mistake
+    if (isMax || checkBodyweight(value)) {
+      if (isMax || before.bodyweight) wrong = maxes.some(isNo) ? [field] : [];
+      else wrong = maxes.filter(isNo);
+      if (!wrong.includes(field)) Storage.setGlobalBenchmarks({ [field]: value, ...Object.fromEntries(wrong.map(max => [max, null])) });
+      else if (isMax) flash('Not saved.');
+      else flash('Not saved. If that bodyweight is right, correct the max first.', 4000);
+      for (const max of wrong.filter(max => max !== field)) flash(`${MAXES[max].name} was taken out. Enter only the weight you add.`, 4000);
+    }
+    if (wrong.length) {
+      justDeclined = wrong;
+      setTimeout(() => { justDeclined = []; }, 500);
+    }
+    for (const shown of [field, ...wrong]) {
+      const input = root.querySelector(`[data-bench-input="${shown}"]`);
+      if (input) input.value = Storage.get().benchmarks[shown] ?? '';
+    }
   }
 
   function benchRow(field, name, unitLabel, step) {
@@ -577,17 +591,17 @@ export function renderProfile(root) {
   function wire() {
     // Benchmarks
     document.querySelector('[data-bench-toggle]')?.addEventListener('click', () => {
-      if (justDeclined) return;
+      if (benchEditing && justDeclined.length) return;
       benchEditing = !benchEditing;
       render();
     });
     root.querySelectorAll('[data-bench-step]').forEach(btn => {
       btn.addEventListener('click', () => {
         const field = btn.dataset.benchField;
-        if (justDeclined === field) return;
+        if (justDeclined.includes(field)) return;
         const amount = parseFloat(btn.dataset.stepAmount);
         const dir = btn.dataset.benchStep === '+' ? 1 : -1;
-        saveBench(field, (Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0) + dir * amount);
+        saveBench(field, addStep(Number(root.querySelector(`[data-bench-input="${field}"]`).value) || 0, dir * amount));
       });
     });
     root.querySelectorAll('[data-bench-input]').forEach(inp => {

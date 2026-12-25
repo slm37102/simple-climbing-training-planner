@@ -112,6 +112,38 @@ test('[IB-084] the new-plan wizard asks before a max goes below zero, and a decl
   } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
 });
 
+test('[IB-217] the wizard asks about a max above the bodyweight on the same page', () => {
+  const c = stubConfirm(false, false, false, true, false);
+  try {
+    const w = openAtMaxes({ bodyweight: 90, maxHang20mm: 10, pullup1RM: 20 });
+    w.set('hangAddKg', 82);
+    w.next();
+    assertEq([c.asked.length, w.step()], [0, '4'], 'less than the 90 kg');
+    w.back();
+    w.set('bodyKg', 70);
+    w.set('pullMaxKg', 95);
+    w.next();
+    assert(/^1RM weighted pull-up: 95 kg\s+This is only the weight you add, and it is more than the 70 kg you weigh/.test(c.asked[1]), JSON.stringify(c.asked));
+    assertEq([c.asked.length, c.asked[0].split('\n')[0]], [2, 'Max-hang added load: 82 kg'], 'fine with 90 kg, but not with 70');
+    assertEq([w.step(), w.input('hangAddKg').value, w.input('pullMaxKg').value], ['3', '82', '20']);
+    w.set('pullMaxKg', 95);
+    w.next();
+    assertEq([c.asked.length, w.step()], [4, '3'], 'a max that is not right does not get through by tapping "Next" again');
+    w.set('hangAddKg', 12);
+    w.next();
+    assertEq([c.asked.length, w.step()], [4, '4'], 'and the pull-up is asked about once');
+    w.back();
+    w.set('bodyKg', 64.1);
+    w.click('[data-max-step="-"][data-field="bodyKg"]');
+    assertEq(w.input('bodyKg').value, '63.1', 'no long decimals');
+    w.click('[data-ob="back"]');
+    document.querySelector('.wizard').remove();
+    const first = openAtMaxes({ maxHang20mm: 95, pullup1RM: 20 });
+    first.next();
+    assertEq([c.asked.length, first.step()], [5, '3'], 'the maxes came before the bodyweight');
+  } finally { c.restore(); document.querySelector('.wizard')?.remove(); }
+});
+
 test('[IB-084] the wizard asks once per crossing: not again on Back → Next, and never about a benchmark that is already assisted', () => {
   const c = stubConfirm(true);
   try {

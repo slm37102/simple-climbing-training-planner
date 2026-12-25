@@ -40,18 +40,26 @@ export function keepFolds(root, redraw) {
 }
 
 // ADR-0021 §4: a max-hang or pull-up benchmark below zero means assistance, and
-// -10 is one keystroke from 10. A mistyped one builds a coherent assisted plan
-// that looks like any other, so every place that writes a benchmark checks it
-// here. Asks only when the value goes from unset or ≥0 to below zero, so a real
-// assisted athlete is asked once. False means they said it's a mistake: don't save it.
-const BELOW_ZERO = {
+// -10 is one keystroke from 10. One above the bodyweight is often the total load,
+// typed instead of the added weight. Either one builds a coherent plan that looks
+// like any other, so every place that writes a benchmark checks it here, with all of
+// them as they were and as they would be. Asks only when a max gets there, so whoever
+// really has such a max is asked once. False means they said it's a mistake.
+export const MAXES = {
   maxHang20mm: { name: 'Max-hang added load',  need: 'hold the edge' },
   pullup1RM:   { name: '1RM weighted pull-up', need: 'do a single pull-up' },
 };
-export function confirmBelowZero(field, before, after) {
-  if (!(after < 0) || before < 0) return true;
-  const { name, need } = BELOW_ZERO[field];
-  return confirm(`${name}: ${after} kg\n\nBelow zero means assisted — you need help to ${need}. Is that right?`);
+const oddness = ({ bodyweight, ...maxes }, field) => (maxes[field] < 0 ? 'below' : maxes[field] > (bodyweight || 100) ? 'above' : null);
+export function isOddMax(field, before, after) {
+  const odd = oddness(after, field);
+  return odd !== null && odd !== oddness(before, field);
+}
+export function confirmMax(field, before, after) {
+  if (!isOddMax(field, before, after)) return true;
+  const { name, need } = MAXES[field];
+  const why = after[field] < 0 ? `Below zero means assisted — you need help to ${need}.`
+    : `This is only the weight you add, and it is more than ${after.bodyweight ? `the ${after.bodyweight} kg you weigh` : '100 kg'}.`;
+  return confirm(`${name}: ${after[field]} kg\n\n${why} Is that right?`);
 }
 
 // False means it is not a climber's bodyweight: don't save it.
@@ -60,6 +68,9 @@ export function checkBodyweight(kg) {
   flash('Not saved: check your bodyweight.');
   return false;
 }
+
+// One tap on a stepper, without the long decimals of 16.1 − 1.
+export const addStep = (value, step) => Math.round((value + step) * 100) / 100;
 
 // Loads are weight added to the body, so one below zero is help.
 export const kgText = kg => (kg < 0 ? `${-kg} kg of assistance` : `${kg} kg`);

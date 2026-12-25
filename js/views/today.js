@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange, rpeText } from '../ui.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKgRange, addStep, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import {
@@ -1555,7 +1555,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const cur = parseFloat(inp.value);
       // An empty effort field can't count from 0: + starts it at 1, − at 10.
       const first = targetId.endsWith('-rpe') ? (dir > 0 ? 1 : 10) : dir * amount;
-      inp.value = isNaN(cur) ? first : cur + dir * amount;
+      inp.value = isNaN(cur) ? first : addStep(cur, dir * amount);
       clearDefaultFlag(inp);
       inp.dispatchEvent(new Event('change', { bubbles: true }));
       // At once, so that the next of some quick taps lands on the new button.
@@ -1728,11 +1728,10 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     // The tap may also have ended the typing that took the button away.
     if (!e.target.closest('[data-retest-benchmark]')?.isConnected) return;
     const { kg: values } = testResults(session, date);
-    const { benchmarks } = Storage.get();
+    const before = Storage.get().benchmarks, after = { ...before, ...values };
     // ADR-0021 §4. Declining either one saves neither, so that a mistyped kg can be
     // corrected first.
-    if (!confirmBelowZero('maxHang20mm', benchmarks.maxHang20mm, values.maxHang20mm)
-      || !confirmBelowZero('pullup1RM', benchmarks.pullup1RM, values.pullup1RM)) return;
+    if (!confirmMax('maxHang20mm', before, after) || !confirmMax('pullup1RM', before, after)) return;
     // ADR-0014: the retest-save path appends a dated history snapshot
     // (feeding the retest-trajectory monitoring signal) rather than the
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.

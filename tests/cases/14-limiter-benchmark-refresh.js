@@ -724,6 +724,124 @@ test('[IB-084] the retest save asks before a benchmark goes below zero, and decl
   } finally { p.restore(); pullRoot.remove(); }
 });
 
+test('[IB-217] a max above bodyweight is asked about once, like one below zero: it may be the total load', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 10, pullup1RM: 20 }), c = stubConfirm(false, true, false, true), max = () => Storage.get().benchmarks.maxHang20mm;
+  try {
+    p.saveEdit({ maxHang20mm: 70 });
+    assertEq([c.asked.length, max()], [0, 70], 'as much as the body weighs');
+    p.saveEdit({ maxHang20mm: 82 });
+    assert(/^Max-hang added load: 82 kg\s+This is only the weight you add, and it is more than the 70 kg you weigh\. Is that right\?$/.test(c.asked[0]), c.asked[0]);
+    assertEq([max(), p.root.querySelector('[data-bench-input="maxHang20mm"]').value], [70, '70'], 'declined');
+    p.toggle();
+    p.saveEdit({ maxHang20mm: 82 });
+    p.saveEdit({ maxHang20mm: 84 });
+    assertEq([c.asked.length, max()], [2, 84], 'accepted, and then old news');
+    Storage.setGlobalBenchmarks({ bodyweight: null, maxHang20mm: null });
+    p.saveEdit({ maxHang20mm: 100 });
+    assertEq(c.asked.length, 2);
+    p.saveEdit({ maxHang20mm: 1000 });
+    assert(/more than 100 kg\. Is that right\?$/.test(c.asked[2]), `without a bodyweight: ${c.asked[2]}`);
+    assertEq(max(), 100);
+  } finally { c.restore(); p.root.remove(); }
+
+  const root = mountRetest({ maxHang20mm: 20, pullup1RM: 25 }, 22, 75), q = stubConfirm(false);
+  try {
+    root.querySelector('[data-retest-benchmark]').click();
+    assert(q.asked.length === 1 && /^1RM weighted pull-up: 75 kg\s+This is only the weight you add, and it is more than the 70 kg you weigh/.test(q.asked[0]), JSON.stringify(q.asked));
+    assertEq(savedMaxes(), [20, 25, 0], 'on a test page, declining saves neither');
+  } finally { q.restore(); root.remove(); }
+});
+
+test('[IB-217] a bodyweight that comes after the maxes: the ones that are above it now are asked about, too', async () => {
+  const p = mountProfile({ bodyweight: null, maxHang20mm: 95, pullup1RM: 40 }), c = stubConfirm(false, true), input = field => p.root.querySelector(`[data-bench-input="${field}"]`).value;
+  const stored = () => { const { bodyweight, maxHang20mm, pullup1RM } = Storage.get().benchmarks; return [bodyweight, maxHang20mm, pullup1RM]; };
+  const isLocked = locked => Object.defineProperty(document, 'hidden', { configurable: true, get: () => locked });
+  try {
+    p.saveEdit({ bodyweight: 7 });
+    assertEq([c.asked.length, stored()], [0, [null, 95, 40]], 'not a bodyweight');
+    p.toggle();
+    // The phone is locked right after the typing: nobody could answer, so it waits.
+    isLocked(true);
+    p.saveEdit({ bodyweight: 70 });
+    assertEq([c.asked.length, stored()], [0, [null, 95, 40]]);
+    isLocked(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    assert(c.asked.length === 1 && /^Max-hang added load: 95 kg\s+This is only the weight you add, and it is more than the 70 kg you weigh\. Is that right\?$/.test(c.asked[0]), JSON.stringify(c.asked));
+    assertEq(stored(), [70, null, 40], 'a wrong max gives no loads');
+    p.toggle();
+    assertEq([input('maxHang20mm'), input('bodyweight')], ['', '70']);
+    assert(/Max-hang added load was taken out\. Enter only the weight you add\./.test(document.querySelector('.toasts').textContent), document.querySelector('.toasts').textContent);
+    p.saveEdit({ maxHang20mm: 25, bodyweight: 39 });
+    assertEq([c.asked.length, stored()], [2, [39, 25, 40]], 'somebody who really pulls that much');
+    p.saveEdit({ bodyweight: 38 });
+    assertEq(c.asked.length, 2, 'is asked once');
+  } finally { delete document.hidden; c.restore(); p.root.remove(); }
+
+  // The tap that ended the typing of the bodyweight was on "Done", or on a stepper of the max that was taken out.
+  const q = mountProfile({ bodyweight: null, maxHang20mm: 95, pullup1RM: 40 }), d = stubConfirm(false), $ = sel => q.root.querySelector(sel);
+  try {
+    q.saveEdit({ bodyweight: 70 });
+    assert(d.asked.length === 1 && $('[data-bench-input="maxHang20mm"]')?.value === '', 'the editor stays open, with an empty field for the right one');
+    $('[data-bench-step="+"][data-bench-field="maxHang20mm"]').click();
+    assertEq(Storage.get().benchmarks.maxHang20mm, null);
+    $('[data-bench-step="+"][data-bench-field="bodyweight"]').click();
+    assertEq(Storage.get().benchmarks.bodyweight, 70.5, 'the bodyweight itself is fine');
+  } finally { d.restore(); q.root.remove(); }
+});
+
+test('[IB-217] a slip in the bodyweight itself: "no" saves nothing and leaves the maxes alone', () => {
+  const p = mountProfile({ bodyweight: 73, maxHang20mm: 40, pullup1RM: 45 }), c = stubConfirm(false, false, false, true, true), $ = sel => p.root.querySelector(sel);
+  const now = () => { const { bodyweight, maxHang20mm, pullup1RM } = Storage.get().benchmarks; return [bodyweight, maxHang20mm, pullup1RM, $('[data-bench-input="bodyweight"]')?.value]; };
+  const step = dir => $(`[data-bench-step="${dir}"][data-bench-field="bodyweight"]`).click();
+  try {
+    p.saveEdit({ bodyweight: 37 }); // 73
+    assert(c.asked.length === 1 && /^Max-hang added load: 40 kg\s+This is only the weight you add, and it is more than the 37 kg you weigh\. Is that right\?$/.test(c.asked[0]), `once, and it shows the slip: ${JSON.stringify(c.asked)}`);
+    assertEq(now(), [73, 40, 45, '73'], 'and the editor stays open');
+    assert(/Not saved\. If that bodyweight is right, correct the max first\./.test(document.querySelector('.toasts').textContent), document.querySelector('.toasts').textContent);
+    step('-');
+    assertEq(now(), [73, 40, 45, '73'], 'the tap that ended the typing was on the stepper');
+  } finally { p.root.remove(); }
+
+  const q = mountProfile({ bodyweight: 45.5, maxHang20mm: 20, pullup1RM: 45 }), tap = (field, dir) => q.root.querySelector(`[data-bench-step="${dir}"][data-bench-field="${field}"]`).click();
+  const maxes = () => { const { bodyweight, pullup1RM } = Storage.get().benchmarks; return [bodyweight, pullup1RM]; };
+  try {
+    q.toggle();
+    tap('bodyweight', '-');
+    assertEq([c.asked.length, maxes()], [1, [45, 45]], 'as much as the bodyweight is fine');
+    tap('bodyweight', '-');
+    assertEq([c.asked.length, maxes()], [2, [45, 45]], 'no');
+  } finally { c.restore(); q.root.remove(); }
+});
+
+test('[IB-217] a max typed just before the phone is locked is asked about when it is unlocked', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 40 }), c = stubConfirm(false), max = () => Storage.get().benchmarks.maxHang20mm;
+  try {
+    p.toggle();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    p.saveEdit({ maxHang20mm: 94.5 });
+    assertEq([c.asked.length, max()], [0, 20]);
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+    assertEq([c.asked.length, max()], [1, 20]);
+  } finally { delete document.hidden; c.restore(); p.root.remove(); }
+});
+
+test('[IB-217] the steppers count without long decimals', () => {
+  const p = mountProfile({ bodyweight: 64.1, maxHang20mm: 16.1, pullup1RM: 20 });
+  const step = (field, dir) => { p.root.querySelector(`[data-bench-field="${field}"][data-bench-step="${dir}"]`).click(); return p.root.querySelector(`[data-bench-input="${field}"]`).value; };
+  try {
+    p.toggle();
+    assertEq([step('maxHang20mm', '-'), step('maxHang20mm', '-'), step('bodyweight', '+')], ['15.1', '14.1', '64.6']);
+    assertEq(Storage.get().benchmarks.maxHang20mm, 14.1);
+  } finally { p.root.remove(); }
+  const day = mountDay('2026-06-15'), kg = day.kg(0);
+  try {
+    day.log(0, 64.1);
+    day.root.querySelector(`[data-target="${kg.id}"][data-step="-"]`).click();
+    assertEq(day.kg(0).value, '63.6', 'on Today');
+  } finally { day.root.remove(); }
+});
+
 test('[IB-084] REGRESSION: one tap on Save as Benchmark saves once and asks once, however often Today re-rendered', () => {
   // The listener sat on the view root, which outlives every re-render, so it
   // stacked: after four renders one tap wrote four history entries (and a retest

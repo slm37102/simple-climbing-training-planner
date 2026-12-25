@@ -8,7 +8,7 @@ import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { V_GRADES } from '../limiter.js';
-import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg, skipDoubleTap } from '../ui.js';
+import { flash, PLAN_COLORS, confirmMax, checkBodyweight, escHtml, addedKg, addStep, skipDoubleTap } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
@@ -157,7 +157,7 @@ export function openOnboarding({ onDone } = {}) {
   // ADR-0021 §4, on leaving the maxes step. Compared with the last value that got
   // through, not the stored benchmark, so Back → Next doesn't ask again; a declined
   // value goes back to it. False keeps the athlete on the step.
-  const checkedMax = { ...state.draft };
+  const checkedMax = { ...state.draft }, passed = { hangAddKg: bm, pullMaxKg: bm }; // each max with the bodyweight it got through with
   function maxesConfirmed() {
     let ok = true;
     const check = (key, isRight) => {
@@ -166,9 +166,14 @@ export function openOnboarding({ onDone } = {}) {
       if (isNumber && isRight(kg)) checkedMax[key] = kg;
       else { state.draft[key] = checkedMax[key]; ok = false; }
     };
-    check('hangAddKg', kg => confirmBelowZero('maxHang20mm', checkedMax.hangAddKg, kg));
-    check('pullMaxKg', kg => confirmBelowZero('pullup1RM', checkedMax.pullMaxKg, kg));
+    const checkMax = (key, field) => check(key, kg => {
+      const now = { [field]: kg, bodyweight: checkedMax.bodyKg }, isRight = confirmMax(field, passed[key], now);
+      if (isRight) passed[key] = now;
+      return isRight;
+    });
     check('bodyKg', checkBodyweight);
+    checkMax('hangAddKg', 'maxHang20mm');
+    checkMax('pullMaxKg', 'pullup1RM');
     return ok;
   }
 
@@ -412,7 +417,7 @@ export function openOnboarding({ onDone } = {}) {
       const f = btn.dataset.field;
       const amount = parseFloat(btn.dataset.stepAmount);
       const dir = btn.dataset.maxStep === '+' ? 1 : -1;
-      state.draft[f] = (state.draft[f] ?? checkedMax[f]) + dir * amount;
+      state.draft[f] = addStep(state.draft[f] ?? checkedMax[f], dir * amount);
       const inp = overlay.querySelector(`[data-max-input="${f}"]`);
       if (inp) inp.value = state.draft[f];
     }));
