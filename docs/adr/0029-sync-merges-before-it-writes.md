@@ -54,3 +54,4 @@ Pinned by the `[IB-106]`, `[IB-107]` and `[IB-108]` cases in `tests/cases/21-syn
 ## Addendum (2026-12-25) — what two devices could still lose
 
 - **The empty first plan** (point 8, IB-245) is deleted as it was last seen here, not as of now. If the other device has given it dates or logged in it since, it comes back with that, beside the plan from the wizard.
+- **What the new-plan wizard starts from** (points 5 and 10, IB-246): +10 kg, +20 kg, 70 kg and V6 or 7a+ are suggestions while nothing is stored. They are kept with the plan, but only one that was changed there is an entry.

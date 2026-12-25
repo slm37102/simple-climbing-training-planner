@@ -133,6 +133,7 @@ export function openOnboarding({ onDone } = {}) {
   // One that was not changed here stays as it is stored: another device may have sent a newer one.
   const benchmarks = () => Object.fromEntries([['maxHang20mm', 'hangAddKg'], ['pullup1RM', 'pullMaxKg'], ['bodyweight', 'bodyKg']]
     .map(([key, field]) => [key, (state.draft[field] === maxes[field] ? Storage.get().benchmarks[key] : null) ?? state.draft[field]]));
+  const shown = { ...benchmarks(), ...grades };
 
   // What Today will suggest the first time the plan trains a lift. Worked out there, because
   // the program takes shares of the total load: 70% of a +20 kg pull-up is not +14 (ADR-0013).
@@ -486,8 +487,11 @@ export function openOnboarding({ onDone } = {}) {
     const newId = Storage.addPlan({ name, focus, color });
     // It takes over from the plan that is still in use here, whose cycle may just be over.
     Storage.setPlanSettings(newId, { ...d.settings, ...Program.newStart(Storage.getActivePlan().settings, today()) });
-    const key = gradeKey(), stays = state.target[key] === grades[key] && Storage.get().benchmarks[key];
-    Storage.setGlobalBenchmarks({ ...benchmarks(), ...(!stays && { [key]: state.target[key] }) }); // benchmarks are global
+    // Benchmarks are global. One the wizard only suggested, because none was stored, is no entry (ADR-0029): the
+    // other device may have the real one.
+    const key = gradeKey(), { globalBenchmarks: stored } = Storage.raw(), stays = state.target[key] === grades[key] && stored[key];
+    const values = { ...benchmarks(), ...(!stays && { [key]: state.target[key] }) };
+    Storage.setGlobalBenchmarks(Object.fromEntries(Object.entries(values).filter(([k, value]) => stored[k] || value !== shown[k])), values);
     Storage.setActivePlan(newId);
     for (const plan of Storage.listPlans().filter(isPlaceholder)) Storage.deletePlan(plan.id);
 

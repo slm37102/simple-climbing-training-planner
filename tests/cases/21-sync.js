@@ -1116,6 +1116,16 @@ test('[IB-245] the wizard clears away the empty first plan, but not the sessions
   assertEq(plansOf(both(start, laptop, plansOf)), ['Hybrid 12wk *'], 'unused on both, it stays away');
 });
 
+test('[IB-246] the maxes and the grade that the wizard starts from do not replace the ones the other device has', () => {
+  const start = unused(), maxes = state => { const { maxHang20mm, pullup1RM, bodyweight, boulderGrade } = state.globalBenchmarks; return [maxHang20mm, pullup1RM, bodyweight, boulderGrade]; };
+  const phone = at(start, '18:00', () => Storage.setGlobalBenchmarks({ maxHang20mm: 27, pullup1RM: 36, bodyweight: 64, boulderGrade: 'V8' }));
+  // The laptop has not heard of those. In its wizard only the pull-up is typed.
+  const laptop = inProfile(start, '19:00', start, ...newPlan(page.set('[data-max-input="pullMaxKg"]', '33')));
+  assertEq(maxes(laptop), [10, 33, 70, 'V6'], 'fixture');
+  assertEq(maxes(both(phone, laptop, maxes)), [27, 33, 64, 'V8']);
+  assertEq(maxes(both(start, laptop, maxes)), maxes(laptop), 'and with nothing entered anywhere the new plan keeps them');
+});
+
 test('[IB-107] each device deleted the plan that the other one kept: both plans stay', () => {
   const start = withPlans('a', '2026-12-01T10:00:00.000Z', ['a', 'b']), names = state => plansOf(state).map(name => name[0]);
   const phone = at(start, '10:00', () => Storage.deletePlan('b')), laptop = at(start, '12:00', () => { Storage.setActivePlan('b'); Storage.deletePlan('a'); });

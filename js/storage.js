@@ -787,9 +787,10 @@ export const Storage = {
     this.setGlobalBenchmarks(patch);
   },
 
-  setGlobalBenchmarks(patch) {
+  // `filledIn`: as in setDay.
+  setGlobalBenchmarks(patch, filledIn) {
     const s = this._current();
-    s.globalBenchmarks = enter(s.globalBenchmarks, changesIn(s.globalBenchmarks, patch));
+    s.globalBenchmarks = enter(s.globalBenchmarks, changesIn(s.globalBenchmarks, patch), filledIn);
     this._save(); emit();
   },
 
