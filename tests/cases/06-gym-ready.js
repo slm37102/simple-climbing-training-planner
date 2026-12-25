@@ -19,6 +19,7 @@ import { renderToday } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
+import { GUIDES } from '../../js/views/guides.js';
 
 // ─── Gym-ready prescription format (map #8, docs/specs/gym-ready-prescription-format-spec.md) ──
 // Fixed anchor 2026-05-04 (Mon), 12-wk cycle, comp peakType unless noted:
@@ -182,4 +183,25 @@ test('[IB-231] no text of a session carries a code of this project\'s documents,
     const [code] = JSON.stringify(session).match(/[^"]*\b(ADR|KG|IB)-[^"]*/) || [];
     assert(!code, `${focus} ${iso}, ${what}: ${code}`);
   }
+});
+
+test('[IB-276] the cards, the checklist and the forms say what the plan does', () => {
+  const plan = (peakType, more) => ({ focus: 'sport', settings: { startDate: '2026-05-04', cycleWeeks: 12, peakType, ...more }, days: {} });
+  const cards = plan => Array.from({ length: 84 }, (_, day) => Program.build(plan, addIsoDays('2026-05-04', day)).exercises ?? []).flat().map(ex => ({ ...ex, text: `${ex.prescribed ?? ''} ${howto(ex)}` }));
+  const all = ['boulder', 'sport', 'hybrid'].flatMap(focus => ['comp', 'trip'].flatMap(peakType => cards({ ...plan(peakType), focus })));
+  // The rests of the intervals and the 4×4s are short on purpose (ADR-0006).
+  const circuits = all.filter(ex => ex.kind === 'circuit');
+  assertEq([...new Set(circuits.map(ex => ex.name))].sort(), ['30/30 intervals', '4×4 circuits', '60/60 intervals', 'Boulder triples (4×4)'], 'fixture');
+  for (const { name, text } of circuits) assert(!/rest fully|fully rested|full rest/i.test(text), `${name}: ${text}`);
+  // Nobody redpoints a route they have never seen.
+  for (const { name, text } of all.filter(ex => /unseen/i.test(ex.name))) assert(!/redpoint/i.test(text), `${name}: ${text}`);
+  // Without a date there is no comp day to stay fresh for (IB-228).
+  const goalWords = plan => cards(plan).filter(ex => /comp day/i.test(ex.text)).map(ex => ex.name);
+  assertEq(goalWords({ ...plan('comp'), focus: 'boulder' }), []);
+
+  // Hang and pull-up are what the tests at both ends of a cycle have. The grade is a note at the end of Base.
+  const tests = iso => Program.build(plan('comp'), iso, { bodyweight: 70 }, null, iso).exercises.filter(ex => ex.kind === 'test').map(ex => ex.name);
+  assert(![...tests('2026-05-04'), ...tests('2026-07-27')].some(name => /grade/i.test(name)) && tests('2026-06-08').some(name => /grade/i.test(name)), 'fixture');
+  const compare = /<li>(Compare[^]*?)<\/li>/.exec(GUIDES['cycle-review'].body)[1];
+  assert(/hang and pull-up/.test(compare) && /grade[^.]*end of Base/.test(compare), compare);
 });

@@ -258,7 +258,7 @@ export function renderProfile(root) {
           ${[
             ['boulder', 'Boulder', 'Max strength, power, limit bouldering'],
             ['sport',   'Sport',   'Power-endurance, route mileage'],
-            ['hybrid',  'Hybrid',  'Balanced — alternates weekly'],
+            ['hybrid',  'Hybrid',  'Both. Build is mostly bouldering, unless you have a belayer'], // ADR-0010, ADR-0027
           ].map(([val, lbl, desc]) => `
           <label class="focus-option">
             <input type="radio" name="pf-focus" value="${val}" ${focus === val ? 'checked' : ''}>
@@ -281,7 +281,7 @@ export function renderProfile(root) {
       <div class="field">
         <label for="pf-peakType">Peaking for</label>
         <select id="pf-peakType">
-          <option value="comp" ${peakType === 'comp' ? 'selected' : ''}>Comp — 1-wk taper + rest day before</option>
+          <option value="comp" ${peakType === 'comp' ? 'selected' : ''}>Comp — 1-wk taper</option>
           <option value="trip" ${peakType === 'trip' ? 'selected' : ''}>Trip — 2-wk taper</option>
           <option value="project" ${peakType === 'project' ? 'selected' : ''}>Project — 2-wk taper (open window)</option>
         </select>
@@ -449,6 +449,12 @@ export function renderProfile(root) {
     });
   }
 
+  // Where today is in these dates, if that is not their first week.
+  function todayIn(settings) {
+    const { weekIdx } = Program.resolveForSettings(settings, today()) ?? {};
+    return weekIdx > 1 ? ` Today is in week ${weekIdx}.` : Program.effectiveEnd(settings) < today() ? ' These dates are already over.' : '';
+  }
+
   function refreshHints() {
     const startHint = document.getElementById('pf-start-hint');
     const compHint  = document.getElementById('pf-comp-hint');
@@ -467,19 +473,11 @@ export function renderProfile(root) {
     if (startHint) {
       const next = formSettings('startDate'), start = Program.effectiveStart(next);
       const missed = Program.missedWeeks(next);
-      startHint.textContent = start ? `Cycle: ${prettyRange(start, Program.effectiveEnd(next))} (${weeks} wk${missed ? ` + ${missed} missed` : ''})` : '';
+      startHint.textContent = start ? `Cycle: ${prettyRange(start, Program.effectiveEnd(next))} (${weeks} wk${missed ? ` + ${missed} missed` : ''}).${todayIn(next)}` : '';
     }
     if (compHint) {
       const v = pickerState.compDate;
-      if (v) {
-        const start = Program.computeStartFromComp(v, weeks);
-        const diff  = daysBetween(today(), start);
-        const warn  = diff < 0
-          ? ` ⚠ cycle started ${-diff} day${diff === -1 ? '' : 's'} ago — early weeks already passed.` : '';
-        compHint.textContent = `Cycle: ${prettyRange(start, v)} (${weeks} wk).${warn}`;
-      } else {
-        compHint.textContent = '';
-      }
+      compHint.textContent = v ? `Cycle: ${prettyRange(Program.computeStartFromComp(v, weeks), v)} (${weeks} wk).${todayIn(formSettings('compDate'))}` : '';
     }
   }
 
