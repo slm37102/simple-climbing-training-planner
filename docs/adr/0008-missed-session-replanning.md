@@ -101,7 +101,7 @@ Three things follow from that:
 - **A new start date is the date the plan starts on.** Starting a new cycle, or changing the start date in Profile, used to keep the old shift: after a two-week extension, a cycle set to start on 10 August started on the 24th. A new date now clears both fields.
 - **An early volume cut stays with its week.** The Base ramp skips the week a cut was taken in ([ADR-0022](0022-forced-cut-on-a-ramped-week.md)). When the plan moved, that week was lost, and the ramp stepped up as if nothing had been cut. If the break came in that same week, the week runs again after it, and the second run counts as not cut.
 
-An extension counts only if it begins inside the plan. It drops out when the plan is made shorter in Profile and ends before the break. The same goes for one left over from an earlier cycle, which a second device with an older version of the app can cause.
+An extension counts only if it begins inside the plan (2026-12-25: or on the Monday right after it, IB-281). It drops out when the plan is made shorter in Profile and ends before the break. The same goes for one left over from an earlier cycle, which a second device with an older version of the app can cause.
 
 A session logged on the day of the tap stays the session it was logged as. The plan itself goes on from the week it is in after the extension.
 
@@ -151,3 +151,11 @@ The short note always said "easing back in; suggested loads below account for th
 ## Addendum (2026-12-25) — when the cut reaches its floor (IB-273)
 
 "Floored at ×0.85 (~5 weeks off)" above counts the five weeks after the grace. The formula, which is right, reaches ×0.85 after 45 days without the session, about six and a half weeks. After five weeks the factor is ×0.89.
+
+## Addendum (2026-12-25) — the week after the plan has the offer, too (IB-281)
+
+The offer to extend ended with the plan's last day. Whoever came back from three weeks off on the Monday after it found "Cycle Complete!" and the retest, and no way to make up the weeks they had missed.
+
+A gap of 14 days or more now has the same offer in the seven days in which the app also offers the retest ([ADR-0012](0012-benchmark-refresh-slots.md)). A plan with a comp date still has none, because its comp is over. The offer ends with the next session, and the retest is one on any weekday, once it has a result. A shorter gap has no note there: that one is about easing back into the suggested loads, and the page has none.
+
+Such an extension begins on the Monday after the last week, so all weeks keep their dates, the missed ones too. That is why an extension now also counts if it begins there. An older version of the app leaves it out and shows the plan as over.

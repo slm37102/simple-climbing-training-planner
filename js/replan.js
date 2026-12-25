@@ -7,6 +7,7 @@ import { Program } from './program.js';
 import { Storage } from './storage.js';
 import { daysBetween, addDays, snapToMonday } from './dates.js';
 import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
+import { isRetestWeek } from './max-tests.js';
 
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
@@ -25,7 +26,10 @@ export const Replan = {
     const start = Program.effectiveStart(settings);
     if (!start) return null;
     const ctx = Program.resolveForSettings(settings, todayISO);
-    if (!ctx || ctx.outOfCycle || ctx.slot === 'goal') return null; // comp day: nothing left to replan
+    // In the week after its last one a plan can still be extended, unless a comp ended it. On comp
+    // day there is nothing left to replan.
+    const canShift = settings.anchorMode !== 'compDate', isOver = !!ctx?.outOfCycle;
+    if (!ctx || ctx.slot === 'goal' || (isOver && !(canShift && isRetestWeek(ctx)))) return null;
 
     // Anchor = the latest signal that the schedule was on track: last touched
     // main-slot day, cycle start, plan creation (a fresh plan whose computed
@@ -39,12 +43,15 @@ export const Replan = {
     const days = plan.days || {};
     // Marked "Missed" is the athlete saying it was not done, unless results say otherwise.
     const touched = d => !!days[d] && !isAnswerOnly(days[d]) && (days[d].status !== 'missed' || wasTrained(days[d]));
-    const mainDays = Object.keys(days).filter(d => d < todayISO && isMainDow(d) && touched(d)).sort(), lastMain = mainDays.at(-1);
+    // The retest after a plan counts on any weekday, once it is done. Its page asks for a pain check-in first.
+    const counts = d => (days[d].sessionId === 'post-goal-retest' ? isSessionDone(days[d]) : isMainDow(d) && touched(d));
+    const mainDays = Object.keys(days).filter(d => d < todayISO && counts(d)).sort(), lastMain = mainDays.at(-1);
     if (lastMain > anchor) anchor = lastMain;
     const lastDone = mainDays.findLast(d => isSessionDone(days[d]));
 
     const gapDays = daysBetween(anchor, todayISO);
-    if (gapDays < SOFT_GAP_DAYS) return null;
+    // After the plan there is no load to ease back in with, only weeks to make up.
+    if (gapDays < (isOver ? MAJOR_GAP_DAYS : SOFT_GAP_DAYS)) return null;
 
     // Main-slot days inside the gap with no log entry — for the banner copy only.
     let missedCount = 0;
@@ -58,7 +65,7 @@ export const Replan = {
       anchor,
       daysOff: lastDone ? daysBetween(lastDone, todayISO) : null,
       severity: gapDays >= MAJOR_GAP_DAYS ? 'major' : 'soft',
-      canShift: settings.anchorMode !== 'compDate',
+      canShift,
       // Whole weeks, rounded DOWN. Must never exceed gapDays: shiftDays is added
       // to effectiveStart, so shiftDays > gapDays would push the new start past
       // today itself (outOfCycle) whenever the anchor is the raw cycle start —

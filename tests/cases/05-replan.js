@@ -138,6 +138,49 @@ test('[ADR-0008] detectGap: null when the resolved "today" is out-of-cycle', () 
   assertEq(Replan.detectGap(plan, addIsoDays('2026-05-04', 100)), null, 'out-of-cycle "today" should not flag a gap');
 });
 
+test('[IB-281] detectGap: in the week after the plan the missed weeks can still be made up, unless its goal had a date', () => {
+  // Twelve weeks to 26 July. The last session was on the Monday of week 10.
+  const planOf = (settings, days = { '2026-07-06': arcDay }) => ({ createdAt: EXT_START, days, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, ...settings } });
+  const on = (iso, ...plan) => { const gap = Replan.detectGap(planOf(...plan), iso); return gap && [gap.severity, gap.canShift, gap.gapDays, gap.missedCount, gap.shiftDays]; };
+  assertEq([on('2026-07-26'), on('2026-07-27'), on('2026-08-02')], [['major', true, 20, 7, 14], ['major', true, 21, 7, 21], ['major', true, 27, 7, 21]]);
+  assertEq(on('2026-08-03'), null, 'the week is over');
+  assertEq(on('2026-07-27', {}, { '2026-07-16': arcDay }), null, '11 days off are no missed weeks, and there is no load to ease back in with');
+  assertEq(on('2026-07-28', {}, { '2026-07-06': arcDay, '2026-07-27': { sessionId: 'post-goal-retest', status: 'completed', exercises: [] } }), null, 'tested, so the plan is over');
+  assertEq(on('2026-07-28', { gapAcknowledgedThrough: '2026-07-27' }), null, 'answered');
+  assertEq(on('2026-07-27', { anchorMode: 'compDate', compDate: '2026-07-26' }), null, 'the comp is over');
+  assertEq(on('2026-07-27', { startDate: '2026-08-10', previousEnd: '2026-07-26' }), null, 'the next cycle is planned');
+});
+
+test('[IB-281] Today: back in the week after the plan, "Extend plan" goes on where it stopped', () => {
+  const plan = { focus: 'hybrid', days: { '2026-07-06': arcDay }, settings: { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 } };
+  const cards = root => ['[data-gap-extend]', '[data-cycle-complete]', '[data-post-goal-retest]'].map(card => !!root.querySelector(card));
+  for (const [back, week] of [['2026-07-27', 10], ['2026-07-29', 10], ['2026-08-01', 10]]) {
+    onExtendedPlan(plan, back, root => {
+      renderToday(root);
+      assertEq(cards(root), [true, true, true], back);
+      assert(new RegExp(`It's been ${daysBetween('2026-07-06', back)} days since your last main session \\(7 main sessions missed\\)\\. Extend the plan to go on in week ${week}`).test(flat(root)), flat(root).slice(0, 300));
+      root.querySelector('[data-gap-extend]').click();
+      assertEq([/Week (\d+)/.exec(root.querySelector('.eyebrow').textContent)[1], ...cards(root)], [String(week), false, false, false], back);
+      const { settings, days } = Storage.getActivePlan();
+      assertEq([Program.effectiveStart(settings), Program.effectiveEnd(settings), Program.resolveDay({ settings, days }, '2026-07-06').weekIdx], [EXT_START, '2026-08-16', 10], 'what was trained stays where it was');
+    });
+    onExtendedPlan(plan, back, root => {
+      renderToday(root);
+      root.querySelector('[data-gap-ack]').click();
+      assertEq(cards(root), [false, true, true], 'or it is over');
+    });
+  }
+  // The retest was done before the tap: its day stays the retest, and the plan goes on from there.
+  const retest = { week: null, phase: 'post-goal', sessionId: 'post-goal-retest', status: 'completed', exercises: [{ name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 24 }, notes: '' }] };
+  onExtendedPlan({ ...plan, days: { ...plan.days, '2026-07-28': retest } }, '2026-07-28', root => {
+    renderToday(root);
+    root.querySelector('[data-gap-extend]').click();
+    assertEq([cards(root), Storage.getDay('2026-07-28').status], [[false, false, true], 'completed']);
+    openDay(root, '2026-07-30');
+    assert(/Week 10/.test(root.querySelector('.eyebrow').textContent), root.querySelector('.eyebrow').textContent);
+  });
+});
+
 test('[ADR-0008] effectiveStart: scheduleShiftDays=14 shifts start by 14 days, stays Monday', () => {
   const start = Program.effectiveStart({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, scheduleShiftDays: 14 });
   assertEq(start, addIsoDays('2026-05-04', 14));
@@ -279,10 +322,12 @@ function extendOn(plan, todayIso) {
 test('[IB-097] REGRESSION: an extended plan keeps every trained day where it was, and carries on with the weeks it had left', () => {
   const page = (plan, iso) => [Program.resolveDay(plan, iso).weekIdx, Program.build(plan, iso, EXT_BM)];
   const later = days => days.map(d => addIsoDays(EXT_START, d));
-  let tried = 0;
-  for (const focus of ['hybrid', 'sport']) for (const lastDay of later([5, 21, 35, 61])) for (let off = MAJOR_GAP_DAYS; off <= 24; off++) {
+  let tried = 0, afterTheEnd = 0;
+  for (const focus of ['hybrid', 'sport']) for (const lastDay of later([5, 21, 35, 61, 68])) for (let off = MAJOR_GAP_DAYS; off <= 24; off++) {
     const plan = trainedUntil(lastDay, { focus }), back = addIsoDays(lastDay, off);
-    if (!Replan.detectGap(plan, back)) continue; // back after the last week: nothing left to extend
+    const isAfter = daysBetween(Program.effectiveEnd(plan.settings), back);
+    if (isAfter > 7) continue; // the week for it is over
+    if (isAfter > 0) afterTheEnd++;
     tried++;
     const [after, shift] = extendOn(plan, back), msg = `${focus}, trained to ${lastDay}, back on ${back}`;
     for (const [iso, day] of Object.entries(plan.days)) {
@@ -301,7 +346,7 @@ test('[IB-097] REGRESSION: an extended plan keeps every trained day where it was
     assertEq([Program.effectiveStart(after.settings), Program.effectiveEnd(after.settings), Program.planDays(after.settings).length],
       [EXT_START, addIsoDays(Program.effectiveEnd(plan.settings), shift), 84 + shift], msg);
   }
-  assert(tried > 80, `fixture: ${tried} breaks tried`);
+  assert(tried > 80 && afterTheEnd > 5, `fixture: ${tried} breaks tried, ${afterTheEnd} of them past the last day of the plan`);
 });
 
 test('[IB-097] a plan extended by the older version: what was logged before it opens as it was logged', () => {
@@ -387,17 +432,17 @@ test('[IB-097] REGRESSION: "Extend plan" leaves the ramp around an early cut as 
   assertEq(target(trainedUntil('2026-05-11', { ...sport, settings: { earlyVolumeCuts: [{ from: '2026-05-16', to: '2026-05-23' }] } }), '2026-05-14'), 10);
 });
 
-test('[IB-097] an extension counts only while it lies inside the plan, and entries that make no sense are left out', () => {
+test('[IB-097][IB-281] an extension counts only inside the plan or right after it, and entries that make no sense are left out', () => {
   const settings = more => ({ anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp', ...more });
   const holds = (s, msg) => {
     const days = Program.planDays(s), out = iso => Program.resolveForSettings(s, iso).outOfCycle;
     assert(days.every(iso => !out(iso)) && out(addIsoDays(days.at(-1), 1)), `${msg}: the plan's days run from the first to the last without a hole`);
     return days.at(-1);
   };
-  // Extended in week 12, then the plan was made shorter in Profile.
+  // Extended in week 12, then the plan was made shorter in Profile. With 11 weeks it is one extended right after its last week (IB-281).
   const extensions = [{ from: '2026-07-20', days: 14 }];
   assertEq([8, 9, 10, 11, 12, 13].map(cycleWeeks => holds(settings({ cycleWeeks, extensions }), `${cycleWeeks} weeks`)),
-    ['2026-06-28', '2026-07-05', '2026-07-12', '2026-07-19', '2026-08-09', '2026-08-16']);
+    ['2026-06-28', '2026-07-05', '2026-07-12', '2026-08-02', '2026-08-09', '2026-08-16']);
   // Left over from the cycle before: a device with an older version of the app started this one.
   const leftover = { from: '2026-03-16', days: 14 };
   for (const entry of [leftover, null, {}, 'x', { from: '2026-06-15' }, { days: 14 }, { from: null, days: 14 }, { from: '2026-06-15', days: '14' }]) {

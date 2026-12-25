@@ -631,14 +631,15 @@ export function renderToday(root) {
 
   // Pages with no session still show a running finger-tweak return: it belongs to
   // the athlete, and a new or finished cycle must not hide it (ADR-0017).
-  const noSessionEnv = bannerEnv({ activePlan, date, painOnly: { sessionId: 'out-of-cycle' } });
+  const noSessionEnv = more => bannerEnv({ activePlan, date, painOnly: { sessionId: 'out-of-cycle' }, ...more });
 
   if (!start) {
-    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Set up your cycle</h2>
+    const env = noSessionEnv();
+    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + `<div class="card"><h2>Set up your cycle</h2>
       <p class="muted">Configure your active plan with a start date or comp date.</p>
       <button class="primary" onclick="location.hash='#profile'">Go to Profile</button></div>`;
     wireDateNav(root, date);
-    wireTopBanners(root, noSessionEnv);
+    wireTopBanners(root, env);
     wireCycleComplete(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
@@ -655,9 +656,9 @@ export function renderToday(root) {
     // Once the next one is planned, the card says when that is.
     // One exception: a retest that was logged before the comp, when the app still
     // offered it there (ADR-0028). It keeps its page, without a card.
-    const { content } = buildPage(activePlan, date), { session, routine } = content;
+    const { gap, content } = buildPage(activePlan, date), { session, routine } = content;
     if (session.isRetest) {
-      const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
+      const env = bannerEnv({ activePlan, date, ctx, gap, session, content: JSON.stringify(content) });
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + (date < start ? outsideHtml : completionHtml) + postGoalRetestCardHtml(session, routine, date, env.dayLog);
       wireDateNav(root, date);
       wireTopBanners(root, env);
@@ -667,9 +668,10 @@ export function renderToday(root) {
       wireTweakStart(root, () => renderToday(root));
       return;
     }
-    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + (completionHtml || outsideHtml);
+    const env = noSessionEnv({ gap });
+    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + (completionHtml || outsideHtml);
     wireDateNav(root, date);
-    wireTopBanners(root, noSessionEnv);
+    wireTopBanners(root, env);
     wireCycleComplete(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
