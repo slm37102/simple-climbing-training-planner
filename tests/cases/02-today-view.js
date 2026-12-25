@@ -1247,7 +1247,7 @@ test('[IB-177] Today: looking ahead past the end of a cycle that is still runnin
   onDay('2026-08-10', { today: '2026-05-10' }, root => assert(/Cycle window: 2026-05-04 → 2026-07-26/.test(root.textContent), root.textContent.slice(0, 300)));
 });
 
-test('[IB-177] Today: the short hang test of Build says why it is due, and the page offers no setting that is not there', () => {
+test('[IB-183] Today: the short hang test of Build says why it is due and where its result goes, and the page offers no setting that is not there', () => {
   const line = benchmarks => {
     let text;
     onDay('2026-06-15', { today: '2026-06-15' }, root => {
@@ -1260,7 +1260,7 @@ test('[IB-177] Today: the short hang test of Build says why it is due, and the p
   };
   const none = line({ bodyweight: 70, maxHang20mm: null, pullup1RM: 30 }), old = line({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, history: [{ date: '2026-05-04', maxHang20mm: 20, pullup1RM: 30 }] });
   assert(/ — you have no saved max: enter the result in Profile$/.test(none), none);
-  assert(/ — your last benchmark is 4\+ weeks old \(ADR-0012\)$/.test(old), old);
+  assert(/ — your last benchmark is 4\+ weeks old: enter the result in Profile$/.test(old), old);
 });
 
 // ─── IB-113: a day lasts until 4 a.m. ─────────────────────────────────────
