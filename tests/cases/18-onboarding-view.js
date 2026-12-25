@@ -366,6 +366,34 @@ test('[IB-179] a new plan made in the week after the goal still offers the retes
   });
 });
 
+test('[IB-232] the card at the end of a cycle also leads to a new plan, for another focus, length or goal', () => withToday('2026-07-27', () => {
+  resetStorage();
+  const old = Storage.activeId(), wizard = sel => document.querySelector(`.wizard ${sel}`), root = document.body.appendChild(document.createElement('div'));
+  Storage.updatePlan(old, { name: 'Summer', focus: 'boulder' });
+  Storage.setPlanSettings(old, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+  Storage.setDay('2026-07-23', { status: 'completed', exercises: [] });
+  try {
+    renderToday(root);
+    assert(/keeps this plan's focus, length and taper/.test(root.querySelector('[data-cycle-complete]').textContent), 'what the button beside it does');
+    root.querySelector('[data-cycle-new-plan]').click();
+    wizard('[data-ob="next"]').click();
+    wizard('[data-disc="sport"]').click();
+    for (let i = 0; i < 2; i++) wizard('[data-ob="next"]').click();
+    if (!wizard('[data-cal-date="2026-08-03"]')) wizard('[data-cal-nav="1"]').click();
+    wizard('[data-cal-date="2026-08-03"]').click();
+    for (let i = 0; i < 2; i++) wizard('[data-ob="next"]').click();
+    assert(!document.querySelector('.wizard'), 'fixture: the wizard is done');
+    const plan = Storage.getActivePlan();
+    assertEq([plan.focus, plan.settings.startDate, plan.settings.previousEnd], ['sport', '2026-08-03', '2026-07-26']);
+    assertEq([Storage.getPlan(old).name, Storage.getPlan(old).settings.startDate, Object.keys(Storage.getPlan(old).days)], ['Summer', '2026-05-04', ['2026-07-23']], 'the finished one stays as it is');
+    assert(/Mon.*3 Aug/.test(root.textContent) && /Week 1/.test(root.textContent), root.textContent.replace(/\s+/g, ' ').slice(0, 200));
+  } finally {
+    document.querySelector('.wizard')?.remove();
+    root.remove();
+    sessionStorage.removeItem('todaySelectedDate');
+  }
+}));
+
 test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
   withToday('2026-05-01', () => {
     const w = openAtMaxes({ bodyweight: 70 });

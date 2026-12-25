@@ -12,6 +12,7 @@ import { liftOf, lastTested } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKgRange, addStep, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
+import { openOnboarding } from './onboarding.js';
 import {
   tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
   tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText, planToRead, daysOf
@@ -198,7 +199,11 @@ function cycleCompleteHtml(plan) {
       <p class="muted" style="margin:0 0 8px;font-size:.85rem">Did your tests move, and what holds you back now? A few questions, so that the next cycle isn't this one again with new numbers.</p>
       ${guideButton('cycle-review', 'Open the checklist')}
     </div>
-    <button class="primary" type="button" data-cycle-open>Start New Cycle</button>
+    <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
+      <button class="primary" type="button" data-cycle-open>Start New Cycle</button>
+      <button class="ghost" type="button" data-cycle-new-plan>New plan</button>
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:.85rem">A new cycle keeps this plan's focus, length and taper. A new plan asks for them.</p>
     <div data-cycle-form hidden style="margin-top:16px;text-align:left;max-width:420px;margin-left:auto;margin-right:auto">
       <div class="field">
         <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font:500 13px 'Archivo';color:var(--text)"><input type="radio" name="cycleAnchorMode" value="startDate" checked> Start from date</label>
@@ -952,6 +957,13 @@ function wirePlanSwitcher(root, container) {
   });
 }
 
+// The first day of the cycle that was just started, or today if that is later.
+function showStart(root) {
+  const start = Program.effectiveStart(Storage.getActivePlan().settings), now = todayIso();
+  setSelectedDate(start > now ? start : now);
+  renderToday(root);
+}
+
 function wireCycleComplete(root) {
   const openBtn = root.querySelector('button[data-cycle-open]');
   const form = root.querySelector('[data-cycle-form]');
@@ -992,6 +1004,8 @@ function wireCycleComplete(root) {
   radios.forEach(radio => radio.addEventListener('change', syncMode));
   syncMode();
 
+  root.querySelector('[data-cycle-new-plan]').addEventListener('click', () => openOnboarding({ onDone: () => showStart(root) }));
+
   root.querySelector('[data-cycle-start]')?.addEventListener('click', () => {
     const anchorMode = selectedMode();
     const startDate = anchorMode === 'startDate' ? (startInput?.value || null) : null;
@@ -1009,13 +1023,10 @@ function wireCycleComplete(root) {
     // It starts in the plan on the page, which another device may have put out of use.
     // With a comp less than a cycle away it began in the past. The weeks before today were not missed.
     const now = todayIso();
-    if (setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.newStart(Storage.getPlan(planId)?.settings, now) })) {
-      Storage.setActivePlan(planId);
-      const start = Program.effectiveStart(Storage.getPlan(planId).settings);
-      setSelectedDate(start > now ? start : now);
-      reopenRetests(planId);
-    }
-    renderToday(root);
+    if (!setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.newStart(Storage.getPlan(planId)?.settings, now) })) return renderToday(root);
+    Storage.setActivePlan(planId);
+    reopenRetests(planId);
+    showStart(root);
   });
 }
 
