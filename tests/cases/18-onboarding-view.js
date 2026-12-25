@@ -378,6 +378,74 @@ test('[IB-099] a plan name with quotes survives Back and Next', () => {
   });
 });
 
+test('[IB-210] the wizard says where the dates come to something else than what was picked', () => {
+  const at = (mode, picks, weeks = 0) => withToday('2026-12-10', () => { // a Thursday
+    const w = openAtMaxes({ bodyweight: 70 }), cell = iso => w.wiz.querySelector(`[data-cal-date="${iso}"]`);
+    try {
+      w.next();
+      w.click(`[data-schmode="${mode}"]`);
+      for (let i = 0; i < Math.abs(weeks); i++) w.click(`[data-weeks="${Math.sign(weeks)}"]`);
+      for (const iso of picks) {
+        for (let i = 0; i < 14 && !cell(iso); i++) w.click(`[data-cal-nav="${iso < '2026-12' ? -1 : 1}"]`);
+        cell(iso).click();
+      }
+      const notes = () => w.wiz.querySelector('[data-dates-note]')?.textContent ?? null, here = notes(), canGoOn = !w.wiz.querySelector('[data-ob="next"]').disabled;
+      if (canGoOn) { w.next(); assertEq(notes(), here, 'also on the review page'); }
+      return canGoOn ? here : [here];
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+  const over = (n, held = '') => `${held}The first ${n > 1 ? `${n} weeks are` : 'week is'} already over: you would start in week ${n + 1}.`, held = start => `A plan takes 8 to 40 weeks, so this one starts on ${start}.`;
+  const monday = start => `Plans start on a Monday, so this one starts on ${start}.`;
+  for (const [what, args, expected] of [
+    ['next Monday', ['start-weeks', ['2026-12-14']], null],
+    ['this week', ['start-weeks', ['2026-12-07']], null],
+    ['last week', ['start-weeks', ['2026-11-30']], over(1)],
+    ['a Wednesday', ['start-weeks', ['2026-12-02']], over(1, `${monday('Mon 30 Nov 2026')} `)],
+    ['a Thursday, which is moved back', ['start-weeks', ['2026-12-17']], monday('Mon 14 Dec 2026')],
+    ['or on, if the end says so', ['start-end', ['2026-12-17', '2027-03-20']], monday('Mon 21 Dec 2026')],
+    ['all of it in the past', ['start-weeks', ['2026-09-07']], 'These dates are already over.'],
+    ['a comp that is far enough away', ['end-weeks', ['2027-03-06']], null],
+    ['one that is not', ['end-weeks', ['2027-01-30']], over(4)],
+    ['with a shorter plan it is', ['end-weeks', ['2027-01-30'], -4], null],
+    ['12 weeks between the two', ['start-end', ['2026-12-14', '2027-03-06']], null],
+    ['only four', ['start-end', ['2026-12-14', '2027-01-09']], over(3, `${held('Mon 16 Nov 2026')} `)],
+    ['more than a year', ['start-end', ['2026-12-14', '2027-12-18']], held('Mon 15 Mar 2027')],
+    ['the end before the start', ['start-end', ['2026-12-14', '2026-12-11']], ['The end has to come after the start.']],
+    ['the end on the next day', ['start-end', ['2026-12-14', '2026-12-15']], over(7, `${held('Mon 19 Oct 2026')} `)],
+    ['no end yet', ['start-end', ['2026-12-14']], [null]]
+  ]) assertEq(at(...args), expected, what);
+});
+
+test('[IB-210] once the start is picked, the next date is the end, until there is one', () => {
+  withToday('2026-12-10', () => {
+    const w = openAtMaxes({ bodyweight: 70 }), fields = () => [...w.wiz.querySelectorAll('[data-activefield]')].map(el => el.textContent + (el.getAttribute('aria-pressed') === 'true' ? ' *' : ''));
+    try {
+      w.next();
+      w.click('[data-schmode="start-end"]');
+      assertEq(fields(), ['Start *', 'End']);
+      w.click('[data-cal-date="2026-12-14"]');
+      assertEq(fields(), ['Start · 14 Dec', 'End *']);
+      w.click('[data-cal-date="2026-12-31"]');
+      assertEq(fields(), ['Start · 14 Dec', 'End · 31 Dec *']);
+      w.click('[data-activefield="start"]');
+      w.click('[data-cal-date="2026-12-21"]');
+      assertEq(fields(), ['Start · 21 Dec *', 'End · 31 Dec'], 'another start leaves the end alone');
+      // A date that was picked in another mode counts, too.
+      w.click('[data-schmode="start-weeks"]');
+      w.click('[data-schmode="start-end"]');
+      assertEq(fields(), ['Start · 21 Dec *', 'End · 31 Dec']);
+    } finally { document.querySelector('.wizard')?.remove(); }
+    const again = openAtMaxes({ bodyweight: 70 });
+    try {
+      again.next();
+      again.click('[data-cal-date="2026-12-14"]');
+      again.click('[data-schmode="start-end"]');
+      again.click('[data-cal-date="2026-12-31"]');
+      assertEq([...again.wiz.querySelectorAll('[data-activefield]')].map(el => el.textContent), ['Start · 14 Dec', 'End · 31 Dec']);
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+});
+
 test('[IB-208] the first plan from the wizard takes the place of the empty one that a new device starts with', () => {
   const names = () => Storage.listPlans().map(plan => plan.name).sort();
   const create = before => { onReview({ name: 'Winter', benchmarks: { bodyweight: 70 } }, ({ w }) => { before?.(); w.next(); }); return names(); };

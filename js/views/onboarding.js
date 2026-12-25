@@ -74,12 +74,10 @@ export function openOnboarding({ onDone } = {}) {
   // (a plan always starts on a Monday), and the value that follows from the two picked.
   function derived() {
     const { schedMode, startDate, endDate } = state;
-    let weeks = state.draft.weeks;
     // Both dates: anchor on the comp date so the plan ends on it. The engine rounds to the
     // nearest week too, so a chosen Monday start is the start (ADR-0028).
-    if (schedMode === 'start-end') {
-      weeks = startDate && endDate > startDate ? Program.clampCycleWeeks(Math.round((daysBetween(startDate, endDate) + 1) / 7)) : null;
-    }
+    const between = schedMode === 'start-end' && startDate && endDate > startDate ? Math.max(1, Math.round((daysBetween(startDate, endDate) + 1) / 7)) : null;
+    const weeks = schedMode !== 'start-end' ? state.draft.weeks : between && Program.clampCycleWeeks(between);
     const settings = {
       ...(schedMode === 'start-weeks'
         ? { anchorMode: 'startDate', startDate, compDate: null }
@@ -93,7 +91,16 @@ export function openOnboarding({ onDone } = {}) {
       'end-weeks': ['Cycle starts', pretty(start)],
       'start-end': ['Duration', weeks ? `${weeks} weeks` : '—']
     }[schedMode];
-    return { settings, weeks, start, end, derivedLabel, derivedValue };
+    // What nobody picked, and only the calendar would show.
+    const now = today(), { weekIdx } = (start && Program.resolveForSettings(settings, now)) || {};
+    const note = [
+      schedMode === 'start-end' && startDate && endDate && !weeks && 'The end has to come after the start.',
+      between !== weeks && schedMode === 'start-end' ? `A plan takes ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} weeks, so this one starts on ${prettyDay(start)}.`
+        : start && schedMode !== 'end-weeks' && start !== startDate && `Plans start on a Monday, so this one starts on ${prettyDay(start)}.`,
+      end < now && end && 'These dates are already over.',
+      weekIdx > 1 && `The first ${weekIdx > 2 ? `${weekIdx - 1} weeks are` : 'week is'} already over: you would start in week ${weekIdx}.`
+    ].filter(Boolean).join(' ');
+    return { settings, weeks, start, end, derivedLabel, derivedValue, noteHtml: note && `<div class="wiz-sub" data-dates-note style="flex-basis:100%;margin:0">${note}</div>` };
   }
 
   // One that was not changed here stays as it is stored: another device may have sent a newer one.
@@ -289,6 +296,7 @@ export function openOnboarding({ onDone } = {}) {
       </div>` : ''}
       <div class="callout" style="margin-top:0">
         <span class="k">${d.derivedLabel}</span><span class="v">${d.derivedValue}</span>
+        ${d.noteHtml}
       </div>
     </div>`;
   }
@@ -316,6 +324,7 @@ export function openOnboarding({ onDone } = {}) {
         <div class="rr"><span class="rk">Starts</span><span class="rv">${prettyDay(d.start)}</span></div>
         <div class="rr"><span class="rk">${d.settings.compDate ? 'Comp / end' : 'Ends'}</span><span class="rv">${prettyDay(d.end)}</span></div>
       </div>
+      ${d.noteHtml}
       <div class="card" style="background:linear-gradient(135deg,rgba(95,212,232,.078),rgba(95,212,232,.012));border-color:rgba(95,212,232,.2)">
         <div class="section-label" style="color:var(--accent);margin-bottom:10px">Starting loads from your maxes</div>
         <div style="display:grid;gap:7px">
@@ -402,7 +411,7 @@ export function openOnboarding({ onDone } = {}) {
     }));
     overlay.querySelectorAll('[data-schmode]').forEach(el => el.addEventListener('click', () => {
       state.schedMode = el.dataset.schmode;
-      state.activeField = 'start';
+      state.activeField = state.startDate && !state.endDate ? 'end' : 'start'; // of a date picked before
       render();
     }));
     overlay.querySelectorAll('[data-activefield]').forEach(el => el.addEventListener('click', () => {
@@ -422,8 +431,11 @@ export function openOnboarding({ onDone } = {}) {
       const iso = cell.dataset.calDate;
       if (state.schedMode === 'start-weeks') state.startDate = iso;
       else if (state.schedMode === 'end-weeks') state.endDate = iso;
-      else if (state.activeField === 'start') state.startDate = iso;
-      else state.endDate = iso;
+      else if (state.activeField === 'end') state.endDate = iso;
+      else {
+        state.startDate = iso;
+        if (!state.endDate) state.activeField = 'end'; // the next tap is about the other date
+      }
       render();
     }));
     overlay.querySelectorAll('[data-weeks]').forEach(btn => btn.addEventListener('click', () => {
