@@ -19,6 +19,7 @@ import { renderToday } from '../../js/views/today.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
+import { cycleStatsHtml } from '../../js/views/cycle-complete.js';
 
 // ─── Calendar view ────────────────────────────────────────────────────────
 
@@ -180,6 +181,26 @@ test('[IB-013] Cycle: a 1RM test counts as the heaviest pull, not as a hang', ()
   renderCalendar(root);
   const text = root.querySelector('[data-cycle-summary]').textContent.replace(/\s+/g, ' ');
   assert(/Heaviest hang ?21 kg/.test(text) && /Heaviest pull ?34 kg/.test(text), text);
+});
+
+test('[IB-279] Cycle: a comp date that a plan with a start date still has is no goal', () => {
+  const inPlan = '2026-07-08', marks = anchorMode => {
+    let seen;
+    onCycleTab(inPlan, '2026-07-01', root => {
+      root.querySelector(`.cyc-cell[data-date="${inPlan}"]`)?.click();
+      seen = [root.querySelectorAll('.cyc-cell .comp-mark').length, /Goal/.test(root.querySelector('.phase-legend').textContent), /🏆/.test(root.textContent)];
+    }, {}, { anchorMode, startDate: '2026-05-04' });
+    return seen;
+  };
+  assertEq([marks('compDate'), marks('startDate')], [[1, true, true], [0, false, false]]);
+});
+
+test('[IB-279] the heaviest lifts read the same on Today and on Cycle, as they were typed', () => {
+  const kg = [21.25, 34.05], day = { exercises: [{ name: HANG_TEST, kind: 'test', actual: { kg: kg[0] } }, { name: PULL_TEST, kind: 'test', actual: { kg: kg[1] } }] };
+  const lifts = text => [.../Heaviest hang ?(\S+ kg) *Heaviest pull ?(\S+ kg)/.exec(text.replace(/\s+/g, ' ')) ?? []].slice(1);
+  let onCycle;
+  onCycleTab('2026-07-25', '2026-07-26', (root, text) => { onCycle = lifts(text); }, { '2026-05-04': day });
+  assertEq([lifts(new DOMParser().parseFromString(cycleStatsHtml(Storage.getActivePlan()), 'text/html').body.textContent), onCycle], [['21.25 kg', '34.05 kg'], ['21.25 kg', '34.05 kg']]);
 });
 
 test('[IB-013] Cycle: the first Monday opens as the strength test, and the next one only if that was missed', () => {
