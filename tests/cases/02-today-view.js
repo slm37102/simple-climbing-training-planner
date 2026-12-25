@@ -384,7 +384,7 @@ test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
   } finally { root.remove(); }
 });
 
-test('Today: retest benchmark button only shows when both test kg values are logged', () => {
+test('Today: the Save as Benchmark button shows as soon as a test has a result (IB-178)', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
@@ -401,17 +401,18 @@ test('Today: retest benchmark button only shows when both test kg values are log
   document.body.appendChild(root);
   try {
     renderToday(root);
-    assert(root.querySelector('[data-retest-benchmark]'), 'Save as Benchmark button should show when both test kg values exist');
-
-    Storage.setDay('2026-06-08', {
-      sessionId: 'mon-retest',
-      exercises: [
-        { name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 18 } },
-        { name: '1RM weighted pull-up', kind: 'test', actual: {} }
-      ]
-    });
-    renderToday(root);
-    assert(!root.querySelector('[data-retest-benchmark]'), 'button should hide when either benchmark test is missing kg');
+    assert(root.querySelector('[data-retest-benchmark]'), 'both');
+    for (const [hang, pullup] of [[{ kg: 18 }, {}], [{}, { kg: 32 }], [{ rpe: 9 }, {}]]) {
+      Storage.setDay('2026-06-08', {
+        sessionId: 'mon-retest',
+        exercises: [
+          { name: 'Max 10s hang on 20mm edge', kind: 'test', actual: hang },
+          { name: '1RM weighted pull-up', kind: 'test', actual: pullup }
+        ]
+      });
+      renderToday(root);
+      assertEq(!!root.querySelector('[data-retest-benchmark]'), 'kg' in hang || 'kg' in pullup, JSON.stringify([hang, pullup]));
+    }
   } finally { root.remove(); }
 });
 

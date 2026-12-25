@@ -227,16 +227,21 @@ test('[IB-136] on an iPhone, the tap on a button counts what was typed just befo
   await openApp({ at: '2026-11-30T19:00' }, async it => {
     await it.drawn();
     it.asOnIphone();
-    // The first Monday tests both maxes. The hang is corrected at the last moment.
+    // The first Monday tests both maxes. The pull-up is typed at the last moment, then the hang is
+    // corrected, and then it is taken back. Below the button a line comes and goes (IB-178).
+    it.$('[data-ex="1"]').open = true;
     it.set('#ex-0-kg', '20');
-    it.set('#ex-1-kg', '30');
+    it.typeOver('#ex-1-kg', '30');
+    it.$('[data-retest-benchmark]').click();
+    assertEq(maxes().slice(0, 2), [20, 30], 'the results of a test day');
+    it.set('#ex-1-kg', '31');
     it.typeOver('#ex-0-kg', '22');
     it.$('[data-retest-benchmark]').click();
-    assertEq(maxes().slice(0, 2), [22, 30], 'the results of a test day');
-    it.set('#ex-1-kg', '31');
+    assertEq(maxes().slice(0, 2), [22, 31]);
+    it.set('#ex-1-kg', '32');
     it.typeOver('#ex-0-kg', '');
     it.$('[data-retest-benchmark]').click();
-    assertEq(maxes().slice(0, 2), [22, 30], 'half a test is not saved');
+    assertEq(maxes().slice(0, 2), [22, 32], 'only the pull-up has a result now');
 
     await it.tab('profile');
     it.$('#new-plan-btn').click();
@@ -967,6 +972,21 @@ test('[IB-145] "Save as Benchmark" with flat results brings the warning at once,
     it.set('#ex-0-kg', '21');
     it.$('[data-retest-benchmark]').click();
     assertEq(warning(), null, 'corrected to a better result');
+  });
+});
+
+test('[IB-178] the line below "Save as Benchmark" comes and goes, and the button stays under the thumb', async () => {
+  await openApp({ at: '2026-11-30T19:00' }, async it => { // the first Monday tests both maxes
+    await it.drawn();
+    it.doc.documentElement.style.overflowAnchor = 'none'; // Safari does not keep the place by itself
+    const box = it.$('#retestBenchmarkBox'), top = () => Math.round(box.getBoundingClientRect().top), save = () => it.$('[data-retest-benchmark]').click();
+    it.set('#ex-0-kg', '20');
+    it.win.scrollTo(0, 99999); // the end of the page, where everything moves down if the page gets shorter
+    const before = top();
+    for (const [act, line] of [[() => it.set('#ex-1-kg', '30'), false], [() => it.set('#ex-1-kg', ''), true], [save, false]]) {
+      act();
+      assertEq([/No pull-up result yet/.test(box.textContent), top()], [line, before], String(act));
+    }
   });
 });
 

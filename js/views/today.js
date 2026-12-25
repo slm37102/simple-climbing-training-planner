@@ -60,40 +60,40 @@ function asActualObj(a) {
 
 function n(v) { return v == null || v === '' ? '' : v; }
 
-// The test results on a page: kg per benchmark, and what is still missing before they can
-// be saved. That takes every lift the page tests, except one it calls optional, like the
-// pull-up after the goal (ADR-0012). What it tests varies: a finger-tweak return switches
-// the hang off (ADR-0017), and a cycle can open with the pull-up alone (ADR-0025).
+// The test results on a page: kg per benchmark, and the lift that has none yet. One that the
+// page calls optional, like the pull-up after the goal (ADR-0012), is not missing. What a page
+// tests varies: a finger-tweak return switches the hang off (ADR-0017), and a cycle can open
+// with the pull-up alone (ADR-0025).
 function testResults(session, date) {
   const logged = storedOn(session, getDay(date));
-  const kg = { maxHang20mm: null, pullup1RM: null }, missing = [];
+  const kg = { maxHang20mm: null, pullup1RM: null };
+  let missing = null;
   session.exercises.forEach((ex, i) => {
     const lift = ex.kind === 'test' ? liftOf(ex) : null;
     if (!lift) return;
     const value = asActualObj(logged[i]?.actual).kg;
     if (Number.isFinite(value)) kg[lift] = value;
-    else if (!ex.optional) missing.push(lift);
+    else if (!ex.optional) missing = lift;
   });
   return { kg, missing };
 }
 
-function retestBenchmarkBtn(session, date, saved = false) {
-  if (saved) {
-    // As tall as the button it takes the place of, or the end of the page would move.
-    return '<div class="muted" style="padding:13px 0;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>';
-  }
+// One result is enough to save. The other lift can follow later that day.
+function retestBenchmarkContent(session, date, saved = false) {
   const { kg, missing } = testResults(session, date);
-  if (kg.maxHang20mm == null && kg.pullup1RM == null) return '';
-  if (missing.length) {
-    return `<p class="muted" style="margin:0">Add your ${missing[0] === 'maxHang20mm' ? 'max hang' : 'pull-up max'} to save this as your benchmark.</p>`;
-  }
-  return '<button class="primary" type="button" data-retest-benchmark>📊 Save as Benchmark</button>';
+  if (kg.maxHang20mm == null && kg.pullup1RM == null) return { button: '', line: '' };
+  // As tall as the button it takes the place of, or the end of the page would move.
+  if (saved) return { button: '<div class="muted" style="padding:13px 0;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>', line: '' };
+  return {
+    button: '<button class="primary" type="button" data-retest-benchmark>📊 Save as Benchmark</button>',
+    line: missing ? `No ${missing === 'pullup1RM' ? 'pull-up' : 'max hang'} result yet. You can save without it.` : ''
+  };
 }
 
 function retestBenchmarkSection(session, date) {
   if (!session?.isRetest) return '';
-  const content = retestBenchmarkBtn(session, date);
-  return `<div class="field" id="retestBenchmarkBox" style="${content ? '' : 'display:none'}">${content}</div>`;
+  const { button, line } = retestBenchmarkContent(session, date);
+  return `<div class="field" id="retestBenchmarkBox" style="${button ? '' : 'display:none'}"><div>${button}</div><p class="muted" style="margin:8px 0 0">${line}</p></div>`;
 }
 
 function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
@@ -1578,16 +1578,20 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     inp.setAttribute('data-default', '1');
     inp.closest('.stepper').classList.add('stepper-default');
   }
-  // Only when it changes: a tap on its button also ends the edit of a field, and would miss a
+  // The button only when it changes: a tap on it also ends the edit of a field, and would miss a
   // button that is drawn again at that moment.
-  let boxContent = retestBenchmarkBtn(session, date);
+  let buttonDrawn = retestBenchmarkContent(session, date).button;
   function refreshRetestBenchmarkBox(saved = false) {
     const box = root.querySelector('#retestBenchmarkBox');
-    const content = retestBenchmarkBtn(session, date, saved);
-    if (!box || content === boxContent) return;
-    boxContent = content;
-    box.style.display = content ? '' : 'none';
-    box.innerHTML = content;
+    if (!box) return;
+    const { button, line } = retestBenchmarkContent(session, date, saved), [top, below] = box.children;
+    // The line keeps its place when it goes, or at the end of the page the button moves away from the tap.
+    below.style.minHeight = `${below.offsetHeight}px`;
+    below.textContent = line;
+    if (button === buttonDrawn) return;
+    buttonDrawn = button;
+    box.style.display = button ? '' : 'none';
+    top.innerHTML = button;
   }
 
   // Only this field: another device may have changed the others since the page was drawn. An empty
@@ -1706,8 +1710,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     if (!e.target.closest('[data-retest-benchmark]')?.isConnected) return;
     const { kg: values } = testResults(session, date);
     const { benchmarks } = Storage.get();
-    // ADR-0021 §4. Declining either one saves neither: a retest is a single
-    // history entry, and saving half of it now would add a second one later.
+    // ADR-0021 §4. Declining either one saves neither, so that a mistyped kg can be
+    // corrected first.
     if (!confirmBelowZero('maxHang20mm', benchmarks.maxHang20mm, values.maxHang20mm)
       || !confirmBelowZero('pullup1RM', benchmarks.pullup1RM, values.pullup1RM)) return;
     // ADR-0014: the retest-save path appends a dated history snapshot
@@ -1715,9 +1719,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     // plain overwrite setGlobalBenchmarks does for ad-hoc Profile edits.
     Storage.saveRetestBenchmarks({
       // A lift not tested today is left out: its saved max stands, and the history
-      // entry reads null (not tested), not a repeat of the old max. That is the hang
-      // during a finger-tweak return (ADR-0017) or when it is still fresh (ADR-0025),
-      // and the pull-up when it was skipped after the goal (ADR-0012).
+      // entry reads null (not tested), not a repeat of the old max.
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
     }, date, { cycleStart: !!session.cycleStart });
