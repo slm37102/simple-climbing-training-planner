@@ -202,8 +202,7 @@ export const Loads = {
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
-  // preBreakKg (ADR-0023): the load from before a break, when the previous session was
-  // the first one back from it.
+  // preBreakKg (ADR-0023): the load from before a break that no session has repeated since.
   // tweakCeiling (ADR-0017): { pct, kg } from tweakCeilingFor, or null.
   // testedOn (ADR-0025): the day of a max test that set the previous actual aside, or
   // null. Only the trail reads it; the caller has already dropped the actual.
@@ -324,6 +323,9 @@ export const Loads = {
       if (!holdProgression) reason.push(`you marked your last session like this completed without numbers${canStep ? '. Log them to step up' : ''}`);
     }
 
+    // Nothing goes past the load from before a break until a session has repeated it (ADR-0023): no Push, and no easy session.
+    if (preBreakKg != null && preBreakKg < cap?.kg) cap = { kg: preBreakKg, text: `${kgText(preBreakKg)}, the load before your break` };
+
     // A new phase is no reason to load a sore finger with more than last time (ADR-0014).
     if (lastLoad) {
       const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut), isSore = isPain(holdProgression);
@@ -434,13 +436,16 @@ export const Loads = {
     const isSore = isPain(holdProgression), wasSore = isSoreOn(list, dateISO, tested);
     const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
       isSoreOn(list, date, tested) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
-    const [prev, before] = heldBack && (startsPhase || !wasSore) ? [] : since;
+    const [prev] = heldBack && (startsPhase || !wasSore) ? [] : since;
     const prevActual = prev?.actual ?? {};
     const tick = ticks[0]?.date > (done[0]?.date ?? '') && !(tested > ticks[0].date) ? ticks[0] : null;
     // Without a logged load to go on from, the load comes from the max. The one that the tick showed came from the old max.
     const isNewMax = !prev && dateOf(bm, lift, bm?.[lift]) > tick?.at;
-    const gapFrom = before && (ticks.find(({ date }) => date > before.date && date < prev.date) ?? before).date;
-    const firstBack = !!before && this.layoffDecay(daysBetween(gapFrom, prev.date)) < 1;
+    // Steps lead back to the load from before a break until a session has repeated it (ADR-0023). A long break takes more than one.
+    // The page shows half kilos, so 42 repeats a 42.2 that was typed in.
+    const loads = [...since.map(({ date, actual }) => ({ date, kg: round(actual.kg) })), ...ticks.filter(({ date }) => !(tested > date))].sort((a, b) => b.date.localeCompare(a.date));
+    const beforeBreak = prev && loads.find(({ date, kg }, i) =>
+      i > 0 && this.layoffDecay(daysBetween(date, loads[i - 1].date)) < 1 && loads.slice(0, i).every(later => later.kg < kg));
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
     // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
     // no answer since the pain is no reason to start a phase.
@@ -453,7 +458,7 @@ export const Loads = {
       previousActualReps: prevActual.reps ?? null,
       lastTick: isNewMax ? null : tick,
       daysSincePrevious: prev ? daysBetween((tick ?? prev).date, dateISO) : daysOff,
-      preBreakKg: firstBack ? before.actual.kg : null,
+      preBreakKg: beforeBreak?.kg ?? null,
       readinessMultiplier,
       benchmarks,
       holdProgression,

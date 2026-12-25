@@ -365,6 +365,71 @@ test('[IB-086] after a break, steps lead back to the load from before it, and on
   assert(loadsAfter(56, 4.5)[2].why.includes('targets hit → +2.5% of total load'), 'and stops naming it once it is passed');
 });
 
+// Weighted pull-ups, one session a week, range 39–45.5 kg. Each is logged as `facts` say, or on target.
+const pullWeeks = (days, first, ...facts) => facts.map((fact, i) => {
+  const dateISO = addIsoDays(first, 7 * i), { holdProgression = false, ticked, push, ...actual } = fact;
+  const r = Loads.resolveForDay({ exercise: { ...STEP_HANG, kind: 'pullup', loadPctRange: [0.84, 0.89] }, exerciseIndex: 0, sessionId: 's', dateISO, days: Object.entries(days).sort(), benchmarks: { pullup1RM: 60, bodyweight: 70 }, holdProgression, readinessMultiplier: push ? 1.05 : 1 });
+  days[dateISO] = ticked ? { sessionId: 's', status: 'completed', exercises: [{ kind: 'pullup', suggestedKg: r.suggestedKg, actual: {} }] } : pulled(r.suggestedKg, actual);
+  return ticked === 'why' ? r.reason : r.suggestedKg;
+});
+const pulled = (kg, actual) => ({ sessionId: 's', exercises: [{ kind: 'pullup', actual: { kg, rpe: 8.5, sets: 2, reps: 4, ...actual } }] });
+
+test('[IB-256] after a break no step goes past the load from before it, until a session has repeated that load', () => {
+  const OLD = '2026-02-16', BACK = '2026-03-16', all = {}, back = (...facts) => pullWeeks({ [OLD]: pulled(42.5) }, BACK, ...facts);
+  assertEq(back(all, all, all, all), [39, 41.5, 42.5, 45.5], 'four weeks off cost more than one step (the third was 44.5)');
+  assertEq(back({ sets: 1 }, all, all, all), [39, 39, 41.5, 42.5], 'not every set on the first day back');
+  assertEq(back({ rpe: 9 }, all, all, all), [39, 39, 41.5, 42.5], 'at the top of the effort target');
+  assertEq(back(all, { holdProgression: 'deload' }, all, all, all), [39, 39, 41.5, 42.5, 45.5], 'a recovery week in between');
+  assertEq(back({ rpe: 9.5 }, all, all, all), [39, 36.5, 39, 41.5], 'too hard: a step back');
+  assertEq(back({ kg: 42.5, sets: 1 }, all), [39, 42.5], 'the old load again on the first day');
+  assertEq(back({ kg: 42.5 }, all), [39, 45.5], 'on target');
+
+  // Away twice: to the load from before the second break, then to the one from before the first.
+  const twice = { [OLD]: pulled(42.5), [BACK]: pulled(39) };
+  assertEq(pullWeeks(twice, '2026-04-13', all, all, all, all, all), [36, 38.5, 39, 41.5, 42.5]);
+});
+
+test('[IB-256] on the way back neither a Push nor an easy session goes past the load from before the break', () => {
+  const back = (kg, ...facts) => pullWeeks({ '2026-03-02': pulled(kg) }, '2026-03-16', ...facts), all = {};
+  assertEq(back(42.5, { sets: 1 }, { push: true }, all), [42, 42.5, 45.5], 'a Push on the second day back (was 44)');
+  assertEq(back(42.5, { rpe: 7 }, all, all), [42, 42.5, 45.5], 'an easy first day back (was 44)');
+  assertEq(back(42.5, { rpe: 7 }, { ticked: 'why', push: true })[1].slice(-2), ['readiness ×1.05', 'capped at 42.5kg, the load before your break']);
+  assertEq(back(42.5, all, { sets: 1 }, { push: true }), [42, 42.5, 44.5], 'once a session has repeated it, a Push counts as usual');
+});
+
+test('[IB-256] a load that is no half kilo is repeated by the one that the page can show', () => {
+  const back = kg => pullWeeks({ '2026-03-02': pulled(kg) }, '2026-03-16', {}, {}, {});
+  assertEq([42.2, 42.3].map(back), [[41.5, 42, 45], [41.5, 42.5, 45.5]], '42.2 stopped at 42 for the rest of the phase');
+});
+
+test('[IB-256] sessions that were only marked completed lead back the same way', () => {
+  const OLD = '2026-02-16', BACK = '2026-03-16', all = {}, tick = { ticked: true };
+  assertEq(pullWeeks({ [OLD]: pulled(42.5) }, BACK, tick, tick, tick, tick), [39, 41.5, 42.5, 45.5], 'the first days back');
+  assertEq(pullWeeks({ [OLD]: pulled(42.5) }, BACK, tick, all, all), [39, 41.5, 42.5]);
+  // Two weeks off are less than a step.
+  const short = { '2026-03-02': pulled(42.5) }, why = pullWeeks({ ...short, [BACK]: { sessionId: 's', status: 'completed', exercises: [{ kind: 'pullup', suggestedKg: 42, actual: {} }] } }, '2026-03-23', { ticked: 'why' })[0];
+  assertEq(pullWeeks(short, BACK, tick, all, all), [42, 42.5, 45.5]);
+  assertEq(why.at(-1), 'capped at 42.5kg, the load before your break');
+  // A max tested since then starts the loads anew, whatever a page showed before it.
+  const tested = Loads.resolveForDay({ exercise: { ...STEP_HANG, kind: 'pullup', loadPctRange: [0.84, 0.89] }, exerciseIndex: 0, sessionId: 's', dateISO: '2026-03-23', benchmarks: { pullup1RM: 60, bodyweight: 70, history: [{ date: '2026-03-14', pullup1RM: 60 }] },
+    days: [['2026-02-16', { sessionId: 's', status: 'completed', exercises: [{ kind: 'pullup', suggestedKg: 42.5, actual: {} }] }], [BACK, pulled(41)]] });
+  assertEq([tested.suggestedKg, tested.reason.some(line => /break/.test(line))], [44, false]);
+  // The last session before the break was the ticked one.
+  assertEq(pullWeeks({ '2026-02-09': pulled(40), [OLD]: { sessionId: 's', status: 'completed', exercises: [{ kind: 'pullup', suggestedKg: 42.5, actual: {} }] } }, BACK, all, all, all, all), [37, 39.5, 42, 42.5]);
+});
+
+test('[IB-257] on the first day back after a break a Push adds nothing, or it would take back the cut', () => {
+  const push = { readinessMultiplier: 1.05 };
+  for (const daysSincePrevious of [11, 14, 21, 60]) eachLoad(kg => {
+    const [usual, pushed] = [{}, push].map(over => stepFrom(kg, { ...over, daysSincePrevious }));
+    assertEq(pushed.suggestedKg, usual.suggestedKg, `${kg} kg after ${daysSincePrevious} days`);
+    assert(pushed.reason.includes('readiness Push held — ×1.05 not applied (ADR-0019)'), JSON.stringify(pushed.reason));
+  });
+  const fromMax = over => buildFrom(null, { ...push, previousActualSets: null, previousActualReps: null, previousAvgRpe: null, ...over }).suggestedKg;
+  assertEq([7, 28].map(daysSincePrevious => fromMax({ daysSincePrevious })), [11.5, 10], 'the same where the load comes from the max alone');
+  assertEq(stepFrom(12, { ...push, ...MISSED_A_SET, daysSincePrevious: 10 }).suggestedKg, 12.5, 'inside the 10 days it counts as usual');
+});
+
 test('[IB-086] REGRESSION: a Monday that was opened but not logged does not wipe the last load', () => {
   const log = actual => ({ sessionId: 's', exercises: [{ actual }] });
   const next = days => Loads.resolveForDay({ exercise: { ...STEP_HANG, loadPctRange: [0.87, 0.92] }, exerciseIndex: 0, sessionId: 's', dateISO: '2026-06-22', days, benchmarks: { maxHang20mm: 20, bodyweight: 70 } }).suggestedKg;

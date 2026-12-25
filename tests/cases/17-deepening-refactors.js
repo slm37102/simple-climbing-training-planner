@@ -232,9 +232,9 @@ test('[IB-154] after a session with only a tick the load is at most one step abo
     days[iso] = ticked(suggestedKg, readinessMultiplier > 1 ? { readiness: { sleep: 5, soreness: 5, fatigue: 5 } } : {});
     return suggestedKg;
   });
-  // Five weeks off and one Monday with a tick: 11, and then not 14.5 at once.
-  assertEq(walk({ '2026-06-15': hung(12.5) }), [11, 13, 14.5, 14.5]);
-  assert(/one step above the 11kg shown on 2026-07-20/.test(trail(buildHang('2026-07-27', { '2026-06-15': hung(12.5), '2026-07-20': ticked(11) }))));
+  // Five weeks off and one Monday with a tick: 11, and then not 14.5 at once. First the 12.5 again (IB-256).
+  assertEq(walk({ '2026-06-15': hung(12.5) }), [11, 12.5, 14.5, 14.5]);
+  assert(/one step above the 11kg shown on 2026-07-20/.test(trail(buildHang('2026-07-27', { '2026-06-15': hung(15), '2026-07-20': ticked(11) }))));
   assertEq(walk({ '2026-06-08': ticked(), '2026-06-15': ticked() }), [12.5, 14.5, 14.5, 14.5], 'never a number: from the middle of the range, and back to it');
   // The loads under the ceiling of a finger-tweak return were lower too (ADR-0017).
   const back = { armedAt: '2026-06-20', ceilingPct: 0.85, lastRampIso: '2026-06-20', redFlagsAckAt: '2026-06-20' }, days = { '2026-06-15': hung(12.5), '2026-06-22': ticked(9.5) };

@@ -119,3 +119,17 @@ Pinned by the `[IB-181]` cases in `tests/cases/17-deepening-refactors.js` and, o
 ## Addendum (2026-12-25) — a session with fewer sets is named, too (IB-201)
 
 The first week after a recovery week repeats its load, because the step goes by today's sets and the week before had fewer ([ADR-0009](0009-intra-phase-progression.md)). Nothing said so. "Why 5.5 kg?" now adds "last time had 1 of today's 2 sets. Do them all to step up", and the same for reps. Whatever was not logged is named as well, because the step needs all of it: "…, and you logged no RPE. Do them all and log the RPE to step up". The rules are those of the line above: only where all of them on target would mean more kilos today. A session that was too easy goes up without them, so it says nothing there, except on a light load, where 5% of the added kilos rounds to nothing. No load changed.
+
+## Addendum (2026-12-25) — the way back can take more than one step (IB-256), and a Push is no way around it (IB-257)
+
+Point 6 leads back to the load from before a break first, and only then past it. The app kept to that on the second session only. Where the way back took longer, a later step went past the old load before any session had repeated it: weighted pull-ups at 42.5 kg, four weeks off, then 39, 41.5 and 44.5 kg. The same happened where the first day back had a set missing, was at the very top of its effort target, or was followed by a recovery week. Now the steps stop at the old load until a session has repeated it, however long that takes: 39, 41.5, 42.5 and then 45.5 kg. After two breaks, the load from before the second one comes first, then the one from before the first. The page shows half kilos, so 42 kg repeats a 42.2 that was typed in.
+
+On the way there the +5% for an easy session and a Push stop at the old load as well. The step was held for that reason, and either of them went past it: 42 kg on the second day back, and then 44.
+
+A session that was only marked completed counts here with the load that its page showed ([ADR-0008](0008-missed-session-replanning.md)). Five weeks off after 12.5 kg now give 11, 12.5 and 14.5 kg. Before, the second of those days gave 13.
+
+A Push check-in took back the cut of a short break: 20.5 kg, two weeks off, and then 21 kg, under a line that said "progression held". On the first day back it is now held like the step, for the same reason. The line under the check-in reads "Normal (no Push: first time in over 10 days)".
+
+Both were found by a second program that was written from these documents alone. With the two rules above it gets the same load as the app in all 51,640 cases without pain that it compared.
+
+Pinned by the `[IB-256]` and `[IB-257]` cases in `tests/cases/11-loads-taper.js` and `tests/cases/16-readiness-gating.js`.
