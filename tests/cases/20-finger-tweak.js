@@ -20,6 +20,7 @@ import { setSelectedDate } from '../../js/views/today-day.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';
+import { GUIDES } from '../../js/views/guides.js';
 
 // ─── fixtures ─────────────────────────────────────────────────────────────
 // 2026-05-04 is a Monday. 12-wk comp cycle: Base wk1–6 (wk4 deload, wk6 retest),
@@ -396,6 +397,11 @@ test('[IB-014] no max-hang test while armed: retest Monday, the post-goal retest
   const ctx = Program.resolveForSettings(planOf().settings, BUILD_MON);
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: BM, dateISO: BUILD_MON }), 'fixture: normally due');
   assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: armedBm(), dateISO: BUILD_MON }));
+});
+
+test('[IB-290] the checklist before the next cycle asks for the retest of the week after the plan, and says that a finger return has none', () => {
+  const asked = /<li>(Have you done the retest[^]*?)<\/li>/.exec(GUIDES['cycle-review'].body)[1];
+  assert(/finger-tweak return/.test(asked) && /none/.test(asked), asked);
 });
 
 // ─── the ramp ─────────────────────────────────────────────────────────────
