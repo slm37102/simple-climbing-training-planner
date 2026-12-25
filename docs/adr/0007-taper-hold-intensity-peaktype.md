@@ -12,7 +12,7 @@ The taper before this decision **dropped intensity**: `HANGBOARD.taper.loadPctRa
 
 - **Hold intensity:** raise taper `loadPctRange` to a near-peak band (below Peak but well above "light") and RPE toward 8.5–9; keep sets/reps low. Intensity lives entirely in the prescription (no taper multiplier in `Loads.resolveEffective`). [verified 522, 530]
 - **Cut volume via a step cut**, reusing `applyDeloadVolume`. For the app's short (<10-day, 2–6-session) taper windows the literature prefers **step / fast-decay**, not progressive [new-verified 244; web]. A 41–60% load reduction with intensity held matches the deload machinery already in place [new-verified 242].
-- **Mandatory full rest day before the goal/send day** [new-verified 250], and one early strength touch, then freshness only (only one touch fits a 1–2-week window anyway).
+- **Mandatory full rest day before the goal/send day** [new-verified 250], and one early strength touch, then freshness only (only one touch fits a 1–2-week window anyway). *Note, 2026-12-25:* the two-week taper of a trip or project plan has two Mondays, and both have the near-max hangs at the same load (IB-056 below). One touch is right for a comp.
 - **`settings.peakType` length lever:**
   - `comp` — 1-week step taper + rest day before the comp.
   - `trip` — 2-week taper (rides the ~1-month peak window [new-verified 249]; rest day before each outdoor day).
