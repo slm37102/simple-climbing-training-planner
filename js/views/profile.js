@@ -9,7 +9,7 @@ import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.
 import { openOnboarding, gradeList, prettyRange } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { reopenRetests } from '../replan.js';
-import { isAnswerOnly } from '../exercise-inputs.js';
+import { isAnswerOnly, isSessionDone } from '../exercise-inputs.js';
 
 
 // Climbing-style personalization (IB-015). The prescription reads
@@ -455,6 +455,17 @@ export function renderProfile(root) {
     return weekIdx > 1 ? ` Today is in week ${weekIdx}.` : Program.effectiveEnd(settings) < today() ? ' These dates are already over.' : '';
   }
 
+  // A comp date is worked back from, so a new one, or another length, moves the start of a running plan. What
+  // was logged before the new start is no longer part of it, and the weeks to come are other ones.
+  function movedStart(next) {
+    const { settings, days } = Storage.getPlan(editId) ?? {}, from = Program.effectiveStart(settings), start = Program.effectiveStart(next);
+    if (!from || !start || start === from || Program.effectiveEnd(settings) < today()) return '';
+    const done = Program.sessionDays(settings).filter(iso => isSessionDone(days[iso])), n = done.filter(iso => iso < start).length;
+    const lengths = Array.from({ length: Program.MAX_CYCLE_WEEKS + 1 }, (_, weeks) => weeks).slice(Program.MIN_CYCLE_WEEKS);
+    const weeks = done.length && Program.goalDateOf(next) && lengths.find(weeks => Program.computeStartFromComp(next.compDate, weeks) === from);
+    return (n ? ` That leaves out ${n} session${n === 1 ? '' : 's'} you have logged.` : '') + (weeks ? ` With ${weeks} weeks the plan keeps its start.` : '');
+  }
+
   function refreshHints() {
     const startHint = document.getElementById('pf-start-hint');
     const compHint  = document.getElementById('pf-comp-hint');
@@ -473,11 +484,11 @@ export function renderProfile(root) {
     if (startHint) {
       const next = formSettings('startDate'), start = Program.effectiveStart(next);
       const missed = Program.missedWeeks(next);
-      startHint.textContent = start ? `Cycle: ${prettyRange(start, Program.effectiveEnd(next))} (${weeks} wk${missed ? ` + ${missed} missed` : ''}).${todayIn(next)}` : '';
+      startHint.textContent = start ? `Cycle: ${prettyRange(start, Program.effectiveEnd(next))} (${weeks} wk${missed ? ` + ${missed} missed` : ''}).${todayIn(next)}${movedStart(next)}` : '';
     }
     if (compHint) {
-      const v = pickerState.compDate;
-      compHint.textContent = v ? `Cycle: ${prettyRange(Program.computeStartFromComp(v, weeks), v)} (${weeks} wk).${todayIn(formSettings('compDate'))}` : '';
+      const v = pickerState.compDate, next = formSettings('compDate');
+      compHint.textContent = v ? `Cycle: ${prettyRange(Program.computeStartFromComp(v, weeks), v)} (${weeks} wk).${todayIn(next)}${movedStart(next)}` : '';
     }
   }
 
