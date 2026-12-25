@@ -38,7 +38,7 @@ export function datesNote(settings, startDate) {
 }
 // "4 May → 26 Jul 2026", with both years only if there are two
 export const prettyRange = (from, to) => `${from.slice(0, 4) === to.slice(0, 4) ? pretty(from).slice(0, -5) : pretty(from)} → ${pretty(to)}`;
-const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00'))]} ${pretty(iso)}` : '—');
+export const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00'))]} ${pretty(iso)}` : '—');
 
 export function openOnboarding({ onDone } = {}) {
   const bm = Storage.get().benchmarks || {};
@@ -137,6 +137,12 @@ export function openOnboarding({ onDone } = {}) {
       start && datesNote(settings, schedMode !== 'end-weeks' && !isHeld && startDate)
     ].filter(Boolean).join(' ');
     return { settings, weeks, start, end, derivedLabel, derivedValue, noteHtml: note && `<div class="wiz-sub" data-dates-note style="flex-basis:100%;margin:0">${note}</div>` };
+  }
+
+  // The plan in use if it isn't over yet, and whether it stays in use: one made early, for the time after it, waits.
+  function inUseNow() {
+    const { name, settings } = Storage.getActivePlan(), end = Program.effectiveEnd(settings);
+    return end >= today() ? { name, end, stays: derived().start > end } : null;
   }
 
   // One that was not changed here stays as it is stored: another device may have sent a newer one.
@@ -342,7 +348,7 @@ export function openOnboarding({ onDone } = {}) {
   }
 
   function s4Html() {
-    const d = derived();
+    const d = derived(), used = inUseNow();
     const focus = focusOf();
     const loadRow = (label, kind) => `<div style="display:flex;justify-content:space-between;font:600 13px 'Archivo'"><span style="color:var(--text2)">${label}</span><span style="font-variant-numeric:tabular-nums" data-first-load>${firstLoad(kind)}</span></div>`;
     const defaultName = `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
@@ -363,6 +369,7 @@ export function openOnboarding({ onDone } = {}) {
         <div class="rr"><span class="rk">${d.settings.compDate ? 'Comp / end' : 'Ends'}</span><span class="rv">${prettyDay(d.end)}</span></div>
       </div>
       ${d.noteHtml}
+      ${used ? `<div class="wiz-sub" data-in-use style="margin:0">${used.stays ? `"${escHtml(used.name)}" stays in use until it ends on ${prettyDay(used.end)}.` : `It takes the place of "${escHtml(used.name)}", which runs until ${prettyDay(used.end)}.`}</div>` : ''}
       <div class="card" style="background:linear-gradient(135deg,rgba(95,212,232,.078),rgba(95,212,232,.012));border-color:rgba(95,212,232,.2)">
         <div class="section-label" style="color:var(--accent);margin-bottom:10px">Starting loads from your maxes</div>
         <div style="display:grid;gap:7px">
@@ -486,7 +493,7 @@ export function openOnboarding({ onDone } = {}) {
   }
 
   function create() {
-    const d = derived();
+    const d = derived(), used = inUseNow();
     const focus = focusOf();
     const name = (state.planName || overlay.querySelector('#ob-name')?.value || '').trim()
       || `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
@@ -494,17 +501,18 @@ export function openOnboarding({ onDone } = {}) {
     const color = COLORS.find(c => !usedColors.includes(c)) || COLORS[0];
 
     const newId = Storage.addPlan({ name, focus, color });
-    // It takes over from the plan that is still in use here, whose cycle may just be over.
-    Storage.setPlanSettings(newId, { ...d.settings, ...Program.newStart(Storage.getActivePlan().settings, today()) });
+    // It takes over from the plan that is still in use here, whose cycle may just be over, or will be by then.
+    Storage.setPlanSettings(newId, { ...d.settings, ...Program.newStart(Storage.getActivePlan().settings, used?.stays ? used.end : today()) });
     // Benchmarks are global. One the wizard only suggested, because none was stored, is no entry (ADR-0029): the
     // other device may have the real one.
     const key = gradeKey(), { globalBenchmarks: stored } = Storage.raw(), stays = state.target[key] === grades[key] && stored[key];
     const values = { ...benchmarks(), ...(!stays && { [key]: state.target[key] }) };
     Storage.setGlobalBenchmarks(Object.fromEntries(Object.entries(values).filter(([k, value]) => stored[k] || value !== shown[k])), values);
-    Storage.setActivePlan(newId);
+    if (!used?.stays) Storage.setActivePlan(newId);
     for (const plan of Storage.listPlans().filter(isPlaceholder)) Storage.deletePlan(plan.id);
 
-    flash('Plan created.');
+    if (used?.stays) flash(`Plan created. "${used.name}" stays in use until it ends.`, 4000);
+    else flash('Plan created.');
     close(true);
   }
 

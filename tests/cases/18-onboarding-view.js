@@ -396,6 +396,73 @@ test('[IB-232] the card at the end of a cycle also leads to a new plan, for anot
   }
 }));
 
+// The wizard on 6 July, from the last week of a plan that runs from 4 May to 26 July (IB-285).
+function nextPlanFrom(startDate, fn, inUse = { startDate: '2026-05-04' }) {
+  withToday('2026-07-06', () => {
+    const w = openAtMaxes({ bodyweight: 70 }), old = Storage.activeId();
+    try {
+      Storage.updatePlan(old, { name: 'Summer "26" <b>' });
+      Storage.setPlanSettings(old, { anchorMode: 'startDate', cycleWeeks: 12, ...inUse });
+      w.next(); // maxes → schedule
+      for (let i = 0; i < 4 && !w.wiz.querySelector(`[data-cal-date="${startDate}"]`); i++) w.click('[data-cal-nav="1"]');
+      w.click(`[data-cal-date="${startDate}"]`);
+      w.next();
+      const line = w.wiz.querySelector('[data-in-use]')?.textContent ?? null;
+      w.next();
+      const made = Storage.listPlans().find(plan => plan.id !== old);
+      fn({ line, old, made, toast: document.querySelector('#toasts, .toasts')?.lastChild?.textContent ?? [...document.querySelectorAll('.toast')].at(-1)?.textContent });
+    } finally { document.querySelector('.wizard')?.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+  });
+}
+
+test('[IB-285] a plan made early, for the time after the one in use, waits until that one is over', () => {
+  const ends = 'Sun 26 Jul 2026', summer = '"Summer "26" <b>"';
+  for (const [startDate, inUse, stays, line] of [
+    ['2026-07-27', undefined, true, `${summer} stays in use until it ends on ${ends}.`],
+    ['2026-08-10', undefined, true, `${summer} stays in use until it ends on ${ends}.`],
+    ['2026-07-20', undefined, false, `It takes the place of ${summer}, which runs until ${ends}.`],
+    ['2026-08-10', { startDate: '2026-04-06' }, false, null], // over since 28 June
+    ['2026-08-10', { startDate: null }, false, null]
+  ]) nextPlanFrom(startDate, ({ line: said, old, made, toast }) => {
+    const msg = `${startDate}, ${JSON.stringify(inUse)}`;
+    assertEq([said, Storage.activeId() === old], [line, stays], msg);
+    assertEq([made.settings.startDate, made.settings.previousEnd], [startDate, stays ? '2026-07-26' : inUse?.startDate ? '2026-06-28' : null], msg);
+    assertEq(toast, stays ? `Plan created. ${summer} stays in use until it ends.` : 'Plan created.', msg);
+  }, inUse);
+});
+
+test('[IB-285] the card at the end of a cycle leads to the plan that was made for the time after it', () => {
+  let waiting, summer;
+  nextPlanFrom('2026-08-03', ({ made, old }) => { [waiting, summer] = [made.id, old]; Storage.updatePlan(waiting, { name: 'Autumn <i>' }); });
+  const card = (now, fn) => withToday(now, () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    Storage.setActivePlan(summer);
+    try { renderToday(root); fn(root, sel => root.querySelector(`[data-cycle-complete] ${sel}`)); } finally { root.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+  });
+  const solid = root => [...root.querySelectorAll('[data-cycle-complete] button.primary')].filter(btn => btn.offsetParent).map(btn => btn.textContent.trim());
+  const says = el => el?.textContent.replace(/\s+/g, ' ').trim();
+  card('2026-07-26', (root, $) => {
+    assertEq([says($('[data-cycle-next-line]')), solid(root)], ['Your next plan, "Autumn <i>", starts on Mon 3 Aug 2026.', ['Go on with it']]);
+    $('[data-cycle-open]').click();
+    assertEq(solid(root), ['Start'], 'one solid button, also with the form open');
+  });
+  card('2026-08-05', (root, $) => assertEq(says($('[data-cycle-next-line]')), 'Your next plan, "Autumn <i>", started on Mon 3 Aug 2026.'));
+  // Not one that is over, or archived, or was trained already.
+  card('2026-10-26', (root, $) => assertEq($('[data-cycle-next]'), null));
+  Storage.updatePlan(waiting, { archived: true });
+  card('2026-07-27', (root, $) => assertEq([$('[data-cycle-next]'), solid(root)], [null, ['Start New Cycle']]));
+  Storage.updatePlan(waiting, { archived: false });
+  // The plan was extended by a week in the meantime: its retest is in the week after its real end.
+  Storage.setPlanSettings(summer, { extensions: [{ from: '2026-07-20', days: 7 }] });
+  card('2026-08-03', (root, $) => {
+    $('[data-cycle-next]').click();
+    const plan = Storage.getActivePlan();
+    assertEq([plan.id === waiting, plan.settings.previousEnd, /Week 1/.test(root.textContent)], [true, '2026-08-02', true]);
+  });
+  Storage.setDay(waiting, '2026-08-03', { status: 'completed', exercises: [] });
+  card('2026-08-05', (root, $) => assertEq([$('[data-cycle-next]'), !!$('[data-cycle-open]')], [null, true]));
+});
+
 test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
   withToday('2026-05-01', () => {
     const w = openAtMaxes({ bodyweight: 70 });
