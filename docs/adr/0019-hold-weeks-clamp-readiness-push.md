@@ -102,3 +102,5 @@ The clamp is written as one condition, `if (holdProgression && readinessMultipli
 ## Addendum (2026-12-25): the check-in line says it too (IB-233)
 
 The line under the check-in went on saying "Push (×1.05)" on days that hold it, in a recovery week as well as right after a pain score of 4. Only the fold "Why … kg?" said that nothing goes up. It now reads "Normal (no Push: deload week)", with the cause from `holdProgressionFor`. And it names a factor only on a page with loads in kg, because on a climbing day or a test day there is nothing it could apply to.
+
+**With a sore finger or elbow the thermostat raises nothing any more** ([ADR-0014](0014-monitoring-model.md), addendum of 2026-12-25). In the other hold weeks it runs as described here.
