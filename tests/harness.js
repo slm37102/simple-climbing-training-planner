@@ -2,8 +2,8 @@
 // shared fixtures, and the runner. Case files live in tests/cases/*.js; each
 // imports { test, … } from here and registers at module-eval time, and
 // tests/index.html imports the case files (import order = display order)
-// then calls runAll(). Still no framework, no CLI runner (see the `test`
-// skill) — this file is the whole harness.
+// then calls runAll(). Still no framework: this file is the whole harness, and
+// tools/run-tests.mjs only opens the page (see the `test` skill).
 import './own-storage.js'; // before anything reads the storage
 import { Storage } from '../js/storage.js';
 

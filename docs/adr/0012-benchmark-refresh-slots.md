@@ -8,7 +8,7 @@ The only benchmark measurement closes Base (week 6 of 12). Build/Peak percentage
 
 ## Decision
 
-Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no history array — same posture as today):
+Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (a dated history came with ADR-0014):
 
 1. **Post-goal retest slot (unconditional).** In the days immediately after the goal/comp day (the out-of-cycle window), the Today tab offers an end-of-cycle retest session — max hang, optionally pull-up 1RM while fresh. Maximum-validity measurement (tapered, peaked, zero training cost since the cycle is over); captures Build+Peak gains; hands cycle N+1 an honest starting benchmark; feeds the end-of-cycle review checklist (KG-D7, ticket #43) and the inter-cycle progression question (KG-A8).
 2. **Build-Monday micro-retest (staleness-gated).** The first Build Monday's warm-up includes a 15-minute max-hang-only micro-retest **only when the stored benchmark is older than ~4 weeks**. Silent at the default 12-week shape (the week-6 retest just ran); fires on long single-block cycles, the second block of double-block cycles, and any cycle where the retest week was skipped. Gate threshold is an app convention (unvalidated — KG-C7 posture).
@@ -21,7 +21,7 @@ Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no hist
 
 ## Consequences
 
-- The out-of-cycle state gains its first real behavior (today it renders an empty "Outside cycle" session) — implementation defines the post-goal window (proposal: goal day +1 through +7).
+- The out-of-cycle state gains its first real behavior (until then an empty "Outside cycle" session) — implementation defines the post-goal window (proposal: goal day +1 through +7).
 - Micro-retest needs a "benchmark age" lookup (benchmarks carry `updatedAt` already).
 - W14's layoff-decay-floor question (out of the current map's scope) noted: a forced re-benchmark after long layoffs could reuse this same micro-retest slot machinery when it's eventually decided.
 

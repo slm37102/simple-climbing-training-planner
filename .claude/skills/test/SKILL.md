@@ -37,11 +37,11 @@ The same suite in WebKitGTK, driven without Playwright. It needs Linux and `apt-
 
 ## Running a single test
 
-There's no filter flag — comment out the other `import './cases/…'` lines in `tests/index.html` to run one file, or temporarily filter the `tests` array in `tests/harness.js`, then reload.
+There's no filter flag. For one file, comment out the others in `tests/index.html`, but not `22-app.js` (nothing runs without it), or filter `tests` in `tests/harness.js`, then reload.
 
 ## When to add a case
 
-Add a test case before or after any bug fix or input/storage change, so the regression can't silently come back. Put it in the matching `tests/cases/` file (each carries the same import block, so moving cases between files is trivial); a genuinely new area gets a new numbered file plus an `import` line in `tests/index.html`.
+Add a test case before or after any bug fix or input/storage change, so the regression can't silently come back. Put it in the matching `tests/cases/` file (when you move a case, check its file's import block: they differ); a genuinely new area gets a new numbered file plus an `import` line in `tests/index.html`.
 
 ## End-to-end checks with Playwright MCP
 

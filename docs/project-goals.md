@@ -8,7 +8,7 @@ A **personal training tool for one climber (the owner)**. Not a product, not a p
 
 ## The athlete
 
-One intermediate climber: currently **V5–V6 boulder / ~7a sport**, ~3 years of experience, training **3×/week**, climbing both disciplines. Current numeric benchmarks (max hang, pull-up 1RM, bodyweight) live in the app's Settings, not here — this document describes the profile class, not the values.
+One intermediate climber: currently **V5–V6 boulder / ~7a sport**, ~3 years of experience, training **3×/week**, climbing both disciplines. Current numeric benchmarks (max hang, pull-up 1RM, bodyweight) live in the app's Profile, not here — this document describes the profile class, not the values.
 
 ## Definition of success — the three goals
 

@@ -6,7 +6,7 @@
 
 The deep audit's finding was framed as *"the antagonist block is pull-dominant — one pressing movement, no vertical/scapular press,"* and the backlog carried it as **P1 / G3**. The grill's first job was to test that framing against the code and the evidence, because the two disagree.
 
-### What the app does today, verified against source
+### What the app did then, verified against source
 
 The Monday block `ANTAGONIST_BLOCK` (`js/program.js`) and the Tuesday subset `TUE_ANTAGONIST_BLOCK`:
 
@@ -26,7 +26,7 @@ The finding's verifier was explicit, and it is the spine of this decision:
 - **The highest-evidence prehab is already present.** Rotator-cuff external rotation is covered twice over — band cactus (both blocks) and the Y-T-W warm-up on every climbing day. So the gap is specifically *pressing/scapular strength*, not the cuff.
 - Therefore adding a vertical press "forgoes a modestly-and-weakly-evidenced addition rather than creating a hazard." This is **program completeness and balance, not a safety fix.**
 
-The block is also labelled honestly already: `training-philosophy.md:57` calls antagonist work *"coaching consensus; no controlled trial in climbers."*
+The block is also labelled honestly already: `training-philosophy.md` calls antagonist work *"coaching consensus; no controlled trial in climbers."*
 
 So the decision is taken on the **`project-goals.md` "does it improve outcomes for this one athlete" axis, not the G3 durability axis** — and it is taken narrowly, because every item added is permanent surface area (the "simple over clever" ongoing-complexity cost) and the evidence is consensus-only.
 
@@ -78,7 +78,7 @@ The display label `"S&C antagonist block"` → **`"S&C / press & shoulder block"
 
 ### 7. Evidence posture
 
-The *direction* (train a pressing pattern this pull-heavy plan omits) is coaching-consensus, and this must be labelled so — in the same honest register as `training-philosophy.md:57`. There is **no G3 claim**: the code comment and the KG row state plainly that this is balanced-development completeness, not injury prevention, and that the RCT-adjacent prehab (cuff ER) was already covered and is what carries the durability weight. No new numeric constants enter the load chain (the reps/RIR live in a prose `prescribed` string, like every block item).
+The *direction* (train a pressing pattern this pull-heavy plan omits) is coaching-consensus, and this must be labelled so — in the same honest register as `training-philosophy.md`. There is **no G3 claim**: the code comment and the KG row state plainly that this is balanced-development completeness, not injury prevention, and that the RCT-adjacent prehab (cuff ER) was already covered and is what carries the durability weight. No new numeric constants enter the load chain (the reps/RIR live in a prose `prescribed` string, like every block item).
 
 ## Alternatives considered
 
@@ -98,13 +98,13 @@ The *direction* (train a pressing pattern this pull-heavy plan omits) is coachin
 - **The G3 tag on IB-024 is retired.** The finding was verified down to consensus-level completeness; the KG-B16 row and the code comment must both say so, so the tag does not drift back.
 - **`TUE_ANTAGONIST_BLOCK` stays a clean prehab subset** — the design intent behind the Monday-full / Tuesday-subset split (KG-A7) is preserved.
 - **Build touch-points:** `ANTAGONIST_BLOCK` array + its display label in `js/program.js`, then `node tools/generate-sw.mjs`, then a smoke-test pass. No schema/migration, no load-chain change.
-- **`training-philosophy.md:57`** stays accurate — it already frames antagonist work as consensus; this decision does not over-claim past it.
+- **`training-philosophy.md`** stays accurate — it already frames antagonist work as consensus; this decision does not over-claim past it.
 
 ## Sources
 
 - [`deep-audit.md` §26 / recommendation #10](../deep-audit.md) — the finding and its verifier's evidence calibration (weak injury-prevention premise; cuff ER already covered; Medium priority, coaching-consensus basis).
 - [`coach-review.md`](../coach-review.md) — the S&C footprint review; elbow-tendinopathy as top residual risk addressed by the *forearm/cuff* prehab (KG-A7), distinct from the pressing gap.
-- `training-philosophy.md:57` — antagonist work labelled "coaching consensus; no controlled trial in climbers."
+- `training-philosophy.md` — antagonist work labelled "coaching consensus; no controlled trial in climbers."
 - [ADR-0001](0001-soften-peak-phase-for-intermediate-athlete.md) (connective-tissue conservatism for this cohort), [ADR-0005](0005-base-build-hangboard-protocols.md) (phase-shaping precedent, deliberately *not* applied here).
 - KG-A7 ([#40](https://github.com/slm37102/simple-climbing-training-planner/issues/40)) — the 2×/week antagonist dosing decision and the Monday-full / Tuesday-subset design this decision preserves.
 - Grill record: [#61](https://github.com/slm37102/simple-climbing-training-planner/issues/61).

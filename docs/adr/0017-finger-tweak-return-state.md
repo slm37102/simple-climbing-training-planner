@@ -13,7 +13,7 @@ The deep audit's §5 finding was framed as *"no injury-history intake — finger
 
 Only (b) was adopted. The reasoning for dropping (a) is under *Alternatives* below.
 
-### What the app does today, verified against source
+### What the app did then, verified against source
 
 | Channel | Trigger | Teeth? |
 |---|---|---|
@@ -203,7 +203,7 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 **Known limits.**
 
 - ~~The state travels with the benchmarks, which sync as one object, last write wins (§6). A benchmark edit on a second device that hasn't synced yet can therefore overwrite a return, or bring back one that was stopped.~~ Fixed 2026-12-24 by [ADR-0029](0029-sync-merges-before-it-writes.md): the return has its own date, so only a later change of the return itself replaces it.
-- Every change to the state counts as a benchmark edit. With no retest on record, the Build micro-retest is timed from the last such edit, so after a return it can come later than it would have. That is the safe direction, so it was left.
+- ~~With no retest on record, a return could make the Build micro-retest come later.~~ Fixed 2026-12-24 (IB-135): it goes by the date of the max itself ([ADR-0012](0012-benchmark-refresh-slots.md)).
 
 ## Addendum (2026-12-23) — Thursday's hangs are off too (IB-009)
 

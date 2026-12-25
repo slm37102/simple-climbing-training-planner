@@ -7,9 +7,8 @@ subtopic (29 claims, 3-vote check per claim — see the dated batch in
 plus two supplementary single-pass gathers (pull-up norms; independent finger-strength tables) that have
 **not** yet been through the 3-vote process — flagged inline wherever used.
 
-This is reference material for a human to read, not something the app consumes. It is the prerequisite
-for [KG-D2](knowledge-gaps.md#lens-d--feature-gaps) (an in-app "likely limiter" readout), which remains
-unbuilt — see [Should this become a feature?](#should-this-become-a-feature) below.
+This is reference material for a human to read. The app uses its finger table and its pull-up ceiling in Profile's
+"Likely limiter" card (`js/limiter.js`, [KG-D2](knowledge-gaps.md#lens-d--feature-gaps), closed).
 
 ## Read this first: two incompatible units are in circulation
 
@@ -43,7 +42,7 @@ added kg  = bodyweight_kg × (ADDED %BW ÷ 100)
 This is *nearly* — but **not exactly** — the measurement this app's `maxHang20mm` benchmark tracks. Both
 are two-arm added kg on a 20mm edge in half-crimp or open, but the **hang durations differ**: the Lattice
 table above is a **7-second** hang, while the app tests a **10-second** hold ("Max 10s hang on 20mm edge",
-`js/program.js:710`/`:724`; labelled "best 10s hang on 20mm" in Profile and onboarding). An earlier version
+`HANG_TEST` in program.js; labelled "best 10s hang on 20mm" in Profile and onboarding). An earlier version
 of this line claimed the two were the same measurement; that was wrong, and `js/limiter.js` compares them
 directly with **no 7s↔10s conversion** (**IB-020**).
 
@@ -164,7 +163,7 @@ in-app "likely limiter" readout). Given the R² finding above, the honest scope 
   main limiter" rather than a confident diagnosis.
 - **What it cannot say:** which of endurance or technique is the limiter (the app tracks no benchmark for
   either), or anything precise, given ~17% R² even for the strength half of the question.
-- **Recommendation:** if built, keep it to a single static comparison (current benchmark vs. this table,
+- **Recommendation:** keep it to a single static comparison (current benchmark vs. this table,
   recomputed only when benchmarks are retested) with the uncertainty stated in the UI copy itself — not a
   trend engine or an automated program-changer. See KG-D2 for the implementation-sizing discussion.
 

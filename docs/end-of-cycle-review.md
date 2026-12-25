@@ -1,10 +1,10 @@
 # End-of-cycle review checklist
 
-A short, human-run review the athlete walks through once a macrocycle's Taper/goal day has passed and before Cycle N+1's settings are locked in. Closes the checklist half of [KG-A8](knowledge-gaps.md#kg-a8--no-inter-cycle-progression-model-p2-g1) ([KG-D7](knowledge-gaps.md#lens-d--feature-gaps)) — see that entry for why this stays a manual walkthrough rather than an automated readout. It's a page you read with the Log tab open.
+A short, human-run review the athlete walks through once a macrocycle's Taper/goal day has passed and before Cycle N+1's settings are locked in. Closes the checklist half of [KG-A8](knowledge-gaps-archive.md#kg-a8--no-inter-cycle-progression-model-p2-g1) ([KG-D7](knowledge-gaps.md#lens-d--feature-gaps)) — see that entry for why this stays a manual walkthrough rather than an automated readout. It's a page you read with the Log tab open.
 
 **The app shows a short form of this page** ("Open the checklist" on the Cycle Complete card, and the signal for two flat retests). Its text is in `js/views/guides.js`, because `docs/` is not on the site. A change here belongs there too.
 
-Answer every line. Where a line names a source, that's a verified finding or a shipped ADR; where it doesn't, it's this doc's judgment call, not literature — treat it as a starting heuristic to revise from your own data (per [KG-C7](knowledge-gaps.md#kg-c7--the-autoregulation-constants-are-uncited-p3)).
+Answer every line. Where a line names a source, that's a verified finding or a shipped ADR; where it doesn't, it's this doc's judgment call, not literature — treat it as a starting heuristic to revise from your own data (per [KG-C7](knowledge-gaps-archive.md#kg-c7--the-autoregulation-constants-are-uncited-p3)).
 
 ## 1. Retest trajectory
 
@@ -15,15 +15,15 @@ Answer every line. Where a line names a source, that's a verified finding or a s
 
 ## 2. Protocol rotation
 
-- Has any single hangboard/pull-up protocol (e.g. Base repeaters+intro-max-hangs, Build weighted max-hangs 2×4) run for 2+ consecutive cycles unchanged? → the app's own session library is static cycle-to-cycle by design ([KG-A8](knowledge-gaps.md#kg-a8--no-inter-cycle-progression-model-p2-g1)); rotating edge depth, hang duration, or repeater cadence is a judgment call this checklist exists to prompt, not something backed by an RCT ([training-philosophy.md](training-philosophy.md#peer-reviewed-support-and-gaps) has no head-to-head trial on protocol rotation cadence either).
+- Has any single hangboard/pull-up protocol (e.g. Base repeaters+intro-max-hangs, Build weighted max-hangs 2×4) run for 2+ consecutive cycles unchanged? → the app's own session library is static cycle-to-cycle by design ([KG-A8](knowledge-gaps-archive.md#kg-a8--no-inter-cycle-progression-model-p2-g1)); rotating edge depth, hang duration, or repeater cadence is a judgment call this checklist exists to prompt, not something backed by an RCT ([training-philosophy.md](training-philosophy.md#peer-reviewed-support-and-gaps) has no head-to-head trial on protocol rotation cadence either).
 - Has the power-endurance stimulus (Build 60/60 threshold, Peak 30/30 lactic — [ADR-0006](adr/0006-power-endurance-two-band-model.md)) felt routine rather than hard by the end of Build? → consider the top of the prescribed range (30 minutes of 60/60, 3 sets of 30/30) or shifting the aerobic/anaerobic split, still within the two verified energy-system bands — don't invent a third band. Leave the rests as they are: shorter ones would push the 30/30 the wrong way (ADR-0006, addendum of 2026-08-06).
 - Has the same handful of anti-style/technique drills been picked every cycle ([KG-A9](knowledge-gaps-archive.md#kg-a9--no-techniqueskill-programming-p2-g1), 19-drill catalog)? → force a rotation through an unpicked category next cycle; the picker doesn't do this for you.
 
 ## 3. Phase-ratio shift toward the evolving limiter
 
 - Per [`benchmark-norms.md`](benchmark-norms.md)'s grade-anchored table, is finger strength, pulling strength, or neither still trailing the athlete's current grade? → this table only explains ~17% of grade variance at this tier (finger) and ~8–12% (pulling), so treat it as a sanity check, not a diagnosis ([KG-C6](knowledge-gaps-archive.md#kg-c6--norms-data-provenance-p2)); the limiter card in Profile ([ADR-0011](adr/0011-limiter-readout.md)) shows the same comparison, with the same caveat.
-- Has the limiter changed since last cycle (e.g. fingers were behind, now pulling is)? → if so, this is the point to lengthen Base relative to Build by a week or two, or bias Base's anti-style problems ([KG-A10](knowledge-gaps-archive.md#kg-a10--styleweakness-individualization-unused-p3-g1)) toward the new gap. `settings.cycleWeeks` and the phase split are configurable per-cycle for exactly this ([ADR-0002](adr/0002-configurable-cycle-length.md)) — use that lever rather than editing session templates.
-- Is bouldering or sport specifically lagging relative to the other? → hybrid flavor-alternation halves the dose of each discipline by construction (coach-review, "systemic problem" #2) — a limiter on one discipline may just mean that discipline needs a single-flavor cycle instead of hybrid.
+- Has the limiter changed since last cycle (e.g. fingers were behind, now pulling is)? → if so, this is the point to lengthen the cycle by a week or two, or bias Base's anti-style problems ([KG-A10](knowledge-gaps-archive.md#kg-a10--styleweakness-individualization-unused-p3-g1)) toward the new gap. The lever is `settings.cycleWeeks` ([ADR-0002](adr/0002-configurable-cycle-length.md)): added weeks go to Base and Build, by a split that can't be set.
+- Is bouldering or sport specifically lagging relative to the other? → hybrid shares the climbing days, in Build 3:1 for bouldering ([ADR-0010](adr/0010-hybrid-within-week-mixing.md)) — a limiter on one discipline may just mean that discipline needs a single-flavor cycle instead of hybrid.
 
 ## 4. Peak aggressiveness ratchet
 
@@ -34,6 +34,6 @@ Answer every line. Where a line names a source, that's a verified finding or a s
 ## 5. Next cycle's flavor and focus
 
 - Given sections 1–4 above, should Cycle N+1 be hybrid, boulder-only, or sport-only? → pick the flavor that serves the lagging discipline/limiter, not just "whatever's next."
-- Is there a fixed goal date (comp/trip) driving `anchorMode: 'compDate'` next cycle, or is this an open-ended `startDate` cycle? → confirms which `peakType` (`comp`/`trip`/`project`, [ADR-0007](adr/0007-taper-hold-intensity-peaktype.md)) and taper length apply before you lock Settings.
+- Is there a fixed goal date (comp/trip) driving `anchorMode: 'compDate'` next cycle, or is this an open-ended `startDate` cycle? → confirms which `peakType` (`comp`/`trip`/`project`, [ADR-0007](adr/0007-taper-hold-intensity-peaktype.md)) and taper length apply before you save the plan.
 - Does `settings.cycleWeeks` need to change (longer Base for a lagging limiter, shorter overall for a sooner goal, or crossing the 20-week double-block threshold, [ADR-0002](adr/0002-configurable-cycle-length.md))? → set it deliberately here, not by inertia from last cycle's value.
 - Write one sentence naming Cycle N+1's focus (e.g. "fingers lagging, boulder-only, 16 weeks, no fixed date") and save it somewhere you'll see it on day one of the new cycle.

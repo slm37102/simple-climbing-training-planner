@@ -4,7 +4,7 @@
 
 ## Context
 
-The current taper **drops intensity**: `HANGBOARD.taper.loadPctRange` and `pullupPrescription('taper')` are both `[0.50, 0.60]` — a ~30–45% intensity cut vs Peak's `[0.85, 0.95]`. Every credible source says the opposite: hold intensity, cut only volume/frequency. Cutting intensity 30–60% costs **20–30% of performance** [new-verified 243]. This is a genuine code/evidence conflict and the highest-priority item in the taper — the current taper actively sheds the fitness the whole cycle built.
+The taper before this decision **dropped intensity**: `HANGBOARD.taper.loadPctRange` and `pullupPrescription('taper')` were both `[0.50, 0.60]` — a ~30–45% intensity cut vs Peak's `[0.85, 0.95]`. Every credible source says the opposite: hold intensity, cut only volume/frequency. Cutting intensity 30–60% costs **20–30% of performance** [new-verified 243]. This is a genuine code/evidence conflict and the highest-priority item in the taper — that taper actively shed the fitness the whole cycle built.
 
 ## Decision
 

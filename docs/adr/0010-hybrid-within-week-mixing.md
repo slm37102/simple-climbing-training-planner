@@ -19,8 +19,8 @@ Scope and boundaries:
 
 1. **Base + Build only.** Peak (2 wk) and Taper keep the existing weekly alternation — they express fitness rather than build it, the below-adaptation-threshold argument doesn't bite in a ≤2-week window, and this avoids colliding with the comp-format templates (KG-A13, ticket #39) that replace comp-peak Saturdays wholesale.
 2. **The 60/60 threshold session moves from Build-Thursday (sport weeks) to Build-Saturday (even weeks).** ADR-0006's band-1/band-2 design and the goal-anchored density progression (`densityRest`) ride along unchanged — only the slot moves.
-3. **Build-Monday campus ladders stay fortnightly** (tied to boulder-format weeks, unchanged). Limit bouldering just went from fortnightly to weekly in Build — a real increase in high-intensity finger exposure — so stacking weekly campus on top of it spends G3 budget for no clear return from a sub-max primer (ADR-0001 posture).
-4. **`weekFlavor` survives with narrowed semantics:** it picks the *format* inside a fixed-system slot (and the Monday campus appendix), no longer the identity of the whole week. Non-hybrid focus modes (`boulder`/`sport`) are untouched.
+3. **No campus ladders on hybrid Build Mondays** (boulder-focus plans have them every week). Limit bouldering just went from fortnightly to weekly in Build — a real increase in high-intensity finger exposure — so stacking weekly campus on top of it spends G3 budget for no clear return from a sub-max primer (ADR-0001 posture).
+4. **`weekFlavor` survives with narrowed semantics:** it picks the *format* inside a fixed-system slot, no longer the identity of the whole week. Non-hybrid focus modes (`boulder`/`sport`) are untouched.
 
 ## Considered and rejected
 

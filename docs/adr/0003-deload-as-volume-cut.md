@@ -4,13 +4,13 @@ The original deload implementation in `js/loads.js` multiplied prescribed load (
 
 We now:
 
-- **Hold intensity (kg) constant** on deload weeks. `resolveEffective()` no longer applies an intensity multiplier; it just appends `"deload: intensity held, volume cut"` to the prescription reasoning chain.
-- **Cut volume ~40%** via `applyDeloadVolume(session)` in `js/program.js`, applied during `prescribeForContext` when `ctx.deload && !ctx.retest`. This:
+- **Hold intensity (kg) constant** on deload weeks. `resolveEffective()` no longer applies an intensity multiplier. (It then only added `"deload: intensity held, volume cut"` to the reasoning. Since [ADR-0009](0009-intra-phase-progression.md)'s second addendum such a week also holds the step up.)
+- **Cut volume ~40%** via `applyDeloadVolume(session)` in `js/program.js`, applied during `prescribeForContext` (not on the retest Monday). This:
   - Multiplies any numeric `exercise.prescribedSets` by `0.6` (floor, min 1).
   - Appends `" · Deload: drop ~40% volume"` to any string-based prescription text.
   - Sets `session.deloadNote = "Deload week — volume cut ~40%, intensity held."` so the UI can surface a clear banner.
 
-Retest weeks are exempt — they have their own structure (single max attempts at benchmark exercises) and should not be diluted further.
+Only the retest Monday is exempt (single max attempts). Since KG-B10 its Thursday and Saturday are cut like any deload week's.
 
 ## Why this matters
 
@@ -22,8 +22,8 @@ Lattice Training documents this rule explicitly in their public coaching content
 
 - **Pro:** matches consensus practice — much easier to reason about and consistent with the cited research.
 - **Pro:** the retest at the end of Base remains valid as a true assessment because the preceding deload preserved strength, not just volume.
-- **Con:** the volume cut ripples through to UI strings — the prescribed text on a hangboard session still reads `"5 hangs × 2 sets"` with `"Deload: drop ~40% volume"` appended, rather than rewriting to `"5 hangs × 1 set"`. The current implementation prefers the appended note (athlete reads it and adjusts) to avoid rewriting all prescription text generators. The `prescribedSets` numeric field IS cut for exercises that use it (e.g. weighted pull-ups: 5 → 3 sets), so the Today tab's set counter reflects the deload directly.
-- **Con:** the `isDeload` arg on `Loads.resolveEffective` is still accepted but ignored, kept only for call-site compatibility. Future cleanup could remove it.
+- **Con:** the volume cut ripples through to UI strings — the prescribed text on a hangboard session read `"5 hangs × 2 sets"` with `"Deload: drop ~40% volume"` appended, rather than rewriting to `"5 hangs × 1 set"`. The appended note (athlete reads it and adjusts) avoids rewriting all prescription text generators. The `prescribedSets` numeric field IS cut for exercises that use it (e.g. weighted pull-ups: 5 → 3 sets), so the Today tab's set counter reflects the deload directly.
+- **Con:** the `isDeload` arg on `Loads.resolveEffective` stayed for a while, accepted but ignored. It is gone now.
 
 ## Sources
 

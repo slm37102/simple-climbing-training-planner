@@ -15,7 +15,7 @@ A **single periodised training block** with a configurable length (8–40 weeks,
 - **Peak** (fixed 2 weeks) — max-intensity expression
 - **Taper** (1–2 weeks by peak type) — sharpen into the comp / send window: volume cut ~40%, intensity **held** near peak (see `docs/adr/0007`)
 
-For cycles longer than 20 weeks the schedule switches to a **double block** (two base → build cycles, then a single peak + taper) because empirically single-block adaptations plateau. See `docs/adr/0002-configurable-cycle-length.md`.
+For cycles longer than 20 weeks the schedule switches to a **double block** (two base → build cycles, then a single peak + taper) by coaching convention, not measured data. See `docs/adr/0002-configurable-cycle-length.md`.
 
 The macrocycle is anchored either by a chosen **start date** or by a **competition date**. With a start date it ends on the Sunday of its last week. With a comp date it ends on the comp, whatever weekday that is (`docs/adr/0028`): its last week is the one whose Sunday is nearest, so a comp from Thursday to Sunday falls in the taper week, which ends with it, and one from Monday to Wednesday comes right after that week. The day before the end is always a **forced rest day** (`rest-pre-goal`), whatever weekday it lands on.
 
@@ -43,7 +43,7 @@ A **declared, pain-gated state** for a finger that is sore but not injured (`doc
 
 ## Tweak ceiling
 
-The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. The return ends when it reaches the current phase's own hang band (with several plans running, the heaviest one's). It can only ever lower a suggested load.
+The most a hang may load during a finger-tweak return, as a percentage of **total system load** (see below). It starts at 85% and goes up one point at most once a week, only on a clear pain check-in. It ends at the top of the phase's hang band (in Base: of Build's; with several plans: the heaviest one's). It can only ever lower a suggested load.
 
 ## Load percentage (hangboard / pull-up)
 
@@ -61,7 +61,7 @@ One of the seven weekly slots, determined by day-of-week (not cycle day index):
 
 - `mon-main` — Hangboard + S&C (a hard fingerboard day)
 - `tue-light` — mobility / skill drills
-- `wed`, `fri` — rest
+- `rest` — Wed, Fri
 - `thu-main`, `sat-main` — climbing session (boulder or sport flavor, or lead with a belayer). In Base and Build, Thursday opens with max hangs and is a hard fingerboard day too
 - `sun-optional` — open climbing, on easy lead routes when there is a belayer
 
@@ -81,15 +81,15 @@ Each week is biased toward either **boulder** or **sport** climbing. The plan's 
 
 - `focus: 'boulder'` → all Thu/Sat sessions are boulder-flavored
 - `focus: 'sport'` → all Thu/Sat sessions are sport-flavored
-- `focus: 'hybrid'` → odd weeks boulder, even weeks sport (alternating) — **in Peak and Taper only**
+- `focus: 'hybrid'` → odd weeks boulder, even weeks sport (alternating) — **except in Build**
 
 This affects what Thu/Sat climb. The hangs, Monday's and Thursday's, are determined by phase, not flavor.
 
-**In Base and Build, hybrid mixes within the week instead (ADR-0010):** the energy system is fixed per slot and `weekFlavor` just picks the format alternating inside it, not the identity of the whole week. Base needs no special case (its Thu/Sat templates already alternate two aerobic-appropriate formats every week). In Build, Thursday is always limit bouldering (`thu-limit`); Saturday alternates boulder triples (odd weeks) with the 60/60 threshold session (even weeks, `sat-6060-threshold` — the same content that serves sport-focus Thursday). `sat-4x4-build` (route 4×4) no longer appears in hybrid mode at all.
+**In Build, hybrid mixes within the week instead (ADR-0010):** the energy system is fixed per slot and `weekFlavor` just picks Saturday's format, not the identity of the whole week. Base needs no special case (its Saturdays alternate two aerobic formats anyway). In Build, Thursday is always limit bouldering (`thu-limit`); Saturday alternates boulder triples (odd weeks) with the 60/60 threshold session (even weeks, `sat-6060-threshold` — the same content that serves sport-focus Thursday). `sat-4x4-build` (route 4×4) no longer appears in hybrid mode at all.
 
 ## Belayer answer
 
-The athlete's yes or no to **"Belayer today?"** on a Thursday or Saturday (`docs/adr/0027-lead-or-bouldering-by-belayer.md`). Yes makes the day a **lead session**, no a bouldering session, whatever the week flavor or the Build mix says. An unanswered day follows the plan. The answer belongs to that one day, locks once something is logged on it, and does not exist in boulder-focus plans.
+The athlete's yes or no to **"Belayer today?"** on a Thursday or Saturday (`docs/adr/0027-lead-or-bouldering-by-belayer.md`). Yes makes the day a **lead session**, no a bouldering session, whatever the week flavor or the Build mix says. An unanswered day follows the plan. The answer belongs to that one day, locks once its climbing is logged, and does not exist in boulder-focus plans.
 
 ## Lead session
 

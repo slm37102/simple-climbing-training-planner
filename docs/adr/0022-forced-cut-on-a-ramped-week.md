@@ -67,7 +67,7 @@ So the resume-from-recovery jump is the app's normal deload shape, is not introd
 ## Mechanism
 
 - `hardPhasePos(pattern, weekIdx, isCutWeek)` returns `null` when the week is forced-cut, and skips forced-cut weeks when counting the position.
-- `build()` derives the set of cut week indices from `plan.settings.earlyVolumeCuts` and passes it through `overrides`; today `env` carries only a per-day `forceVolumeCut` boolean, which cannot answer "was an *earlier* week cut?".
+- `build()` derives the set of cut week indices from `plan.settings.earlyVolumeCuts` and passes it through `overrides`; then `env` carried only a per-day `forceVolumeCut` boolean, which cannot answer "was an *earlier* week cut?".
 - **No `PRESCRIPTION_PASSES` guard changes.** `applyBaseVolumeRamp` already returns the session untouched when `pos == null` (`js/program.js:885`), so a null position is sufficient to suppress the ramp and its note.
 - **Straddling ranges.** `monitoring.js` writes `{from: asOfIso, to: asOfIso + 7d}`, so an accepted cut spans two cycle weeks unless accepted on a Monday. The week containing the range's **start** date is the cut week — exactly one per acceptance. Days on either side of the boundary still receive the cut itself (their own `forceVolumeCut` is true); only the ramp-position bookkeeping uses the start-week rule.
 - Callers that do not pass the set degrade to today's counting behaviour, and the current week's ramp is still suppressed via the existing boolean.

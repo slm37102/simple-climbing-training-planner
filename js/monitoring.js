@@ -146,7 +146,7 @@ export function retestTrajectorySignal(history) {
 }
 
 // Silbernagel pain-monitoring model (EXTRAPOLATION from Achilles tendinopathy
-// — see docs/return-from-tweak.md): green ≤3 / amber 3-5 (hold progression) /
+// — see docs/return-from-tweak.md): green <3 / amber 3-5 (hold progression) /
 // red >5 or worse-next-morning (skip finger loading today).
 //
 // Red offers to start a finger-tweak return (ADR-0017). Once one is running there is

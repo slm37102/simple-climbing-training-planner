@@ -152,7 +152,7 @@ In Build and Peak, Saturday is usually the week's third hard finger day. Then it
 
 ## "Belayer today?" — Lead Sessions
 
-In hybrid and sport plans, Today asks this on Thursdays and Saturdays (`adr/0027-lead-or-bouldering-by-belayer.md`). **Yes** gives the lead session below, **no** the boulder-flavor session above. Leave it open and the day follows the plan. Once something is logged, the answer is locked.
+In hybrid and sport plans, Today asks this on Thursdays and Saturdays (`adr/0027-lead-or-bouldering-by-belayer.md`). **Yes** gives the lead session below, **no** the boulder-flavor session above. Leave it open and the day follows the plan. Logging the climbing locks the answer.
 
 | Phase | Thursday | Saturday |
 |-------|----------|----------|
@@ -233,7 +233,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 
 While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day and on the first session after more than 10 days away, because it would cancel the cut. After a break, the next steps go back to the load from before it first, and only then past it (`adr/0023`).
 
-Base-phase aerobic climbing sessions (route pyramid, ARC) additionally **ramp their volume target ×1.1 per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
+Base-phase aerobic sessions (route and flash pyramid, ARC) **add 10% of the template's volume per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
 Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/program.js`, see the Deload Rules above).
 

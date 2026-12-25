@@ -17,7 +17,7 @@ Hosting URL: <https://simple-climbing-planner.web.app>.
 
 ## Auto-deploy
 
-Every push to `origin/main` (repo: <https://github.com/slm37102/simple-climbing-training-planner>) deploys automatically via GitHub Actions (`.github/workflows/firebase-deploy.yml`). This needs the `FIREBASE_SERVICE_ACCOUNT_SIMPLE_CLIMBING_PLANNER` repo secret (a service-account JSON with Firebase Hosting Admin) to be present.
+Every push to `origin/main` (repo: <https://github.com/slm37102/simple-climbing-training-planner>) deploys the site, not the rules, via `.github/workflows/firebase-deploy.yml`. This needs the `FIREBASE_SERVICE_ACCOUNT_SIMPLE_CLIMBING_PLANNER` repo secret (a service-account JSON with Firebase Hosting Admin) to be present.
 
 To trigger a manual re-deploy instead of pushing to `main`, use the workflow's "Run workflow" button in GitHub Actions, or run the CLI command above.
 

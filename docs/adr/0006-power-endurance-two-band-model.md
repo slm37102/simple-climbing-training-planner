@@ -18,11 +18,11 @@ Hörst and Lattice describe **two different energy-system bands**, and both fram
 
 **Target (brief "Option B" + "Option C" flavor split):**
 
-1. **Build phase = aerobic-power/capacity block** (~6–8 week-equivalent): 60/60 threshold intervals (RPE 7–8.5) and 4×4 capacity (RPE 8.5–9.5), near-failure [verified 237], little density change. Adds the threshold rung the app currently lacks between Base ARC and Build 4×4.
+1. **Build phase = aerobic-power/capacity block** (~6–8 week-equivalent): 60/60 threshold intervals (RPE 7–8.5) and 4×4 capacity (RPE 8.5–9.5), near-failure [verified 237], little density change. Adds the threshold rung the app lacked between Base ARC and Build 4×4.
 2. **Final 2–4 weeks / Peak = lactic sharpening micro-block**, anchored to `compDate`: 30/30 and short high-end PE (RPE 9.5–10), density-progressed via 5s/week rest cuts [verified :459], then taper.
 3. **Flavor split:** boulder weeks bias anaerobic-capacity, sport weeks bias aerobic-power [new-verified 233]; each session trains a **single** system [new-verified 241] rather than the current mixed circuit+open-climb pairing.
 
-**Guardrails (apply to whatever ships):** ≤1 dedicated lactic (band-2) session/week during the micro-block, with ≥72h between high-intensity power sessions, so the 3-slot athlete's aggregate stays inside injury caps; long-PE overtraining caution is explicit in the corpus [new-verified 239]; the micro-block/retest weeks stay exempt from the `applyDeloadVolume` cut.
+**Guardrails (apply to whatever ships):** ≤1 dedicated lactic (band-2) session/week during the micro-block, with ≥72h between high-intensity power sessions, so the 3-slot athlete's aggregate stays inside injury caps; long-PE overtraining caution is explicit in the corpus [new-verified 239]; the retest Monday stays exempt from the `applyDeloadVolume` cut.
 
 > **Amended 2026-07-25 by [ADR-0016](0016-weekly-finger-density-guard.md) — the ≥72h clause as written was unenforceable and unenforced.** On the fixed Mon/Thu/Sat skeleton the gaps are 72h/48h/48h, so ≥72h between *three* hard days is arithmetically impossible; no code ever checked it. The clause is therefore **replaced, not met**: at most **two _full-volume_ near-maximal finger/power days per week, those two 72h apart** (Mon + Thu) — a third would-be near-max day (Saturday, the only slot 48h from both neighbours) gets its volume cut with intensity held, so it remains a high-RPE session at reduced volume. The ≤1-lactic-per-week clause above was already honored in code (30/30 is confined to Peak Thursday) and is unchanged.
 
@@ -53,7 +53,7 @@ A climbing-kind prescription review ([wayfinder map #8](https://github.com/slm37
 
 **Clarification (the taxonomy was never self-contradictory):** "2–4 grades below max" is the *per-problem grade*; "near-failure" [verified 237] is the *cumulative effort* across all 16 climbs. A 4×4 works precisely because submaximal problems accumulate into near-failure — the two describe different axes, not a conflict. Running each problem at 1–2 below max instead makes the format overlap the athlete's dedicated Thursday limit bouldering (losing the distinct anaerobic-capacity/power-endurance adaptation) and adds injury exposure for no new stimulus.
 
-**Decision (2026-07-10):** the boulder-triples 4×4 per-problem grade target is **2–3 grades below max** — a one-notch-harder narrowing of the published 2–4 band, biased for this intermediate athlete who already gets limit work elsewhere, but kept clearly submaximal so the "engine" stays distinct from the limit stimulus. RPE 8.5–9.5 and the 3–4-set / back-to-back structure are unchanged. Tracked as [KG-B7](../knowledge-gaps-archive.md#kg-b7--4×4-boulder-triples-grade-too-hard-p2-g1g3). **Implementation deferred** — this map produces the decision; the `js/program.js` edit is a separate hand-off.
+**Decision (2026-07-10):** the boulder-triples 4×4 per-problem grade target is **2–3 grades below max** — a one-notch-harder narrowing of the published 2–4 band, biased for this intermediate athlete who already gets limit work elsewhere, but kept clearly submaximal so the "engine" stays distinct from the limit stimulus. RPE 8.5–9.5 and the 3–4-set / back-to-back structure are unchanged. Tracked as [KG-B7](../knowledge-gaps-archive.md#kg-b7--44-boulder-triples-grade-too-hard-p2-g1g3). **Implemented 2026-07-10.**
 
 ## Addendum (2026-08-06) — the density progression is deliberately mild; the "shifts band 1 toward band 2" framing overstates it
 

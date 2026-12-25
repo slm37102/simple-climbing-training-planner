@@ -17,22 +17,22 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
 2. Open the URL in a browser.
 3. On the auth gate, click **"Use locally only"**.
 4. A 5-step onboarding wizard walks a new plan through goal (discipline + target grade), current maxes, and schedule (anchor mode, calendar, cycle length). Or fill in **Benchmarks** (bodyweight, max 10s hang on 20mm, 1RM weighted pull-up, target grade, dominant style/angle) directly on the **Profile** tab. Estimates will do: the first Monday is a strength test that measures both maxes.
-5. The **Today** tab is your default view. Each main day (Mon/Thu/Sat) gets a session with calculated load ranges and an explicit suggested kg. Use the ◀ / ▶ arrows above the session card to log a day you missed; tap **Jump to today** to return. Today is read/write; **Log** is a read-only feed of past days — to correct a past entry, navigate Today to that date instead.
+5. The **Today** tab is your default view. Each main day (Mon/Thu/Sat) gets a session; hangs and pull-ups show a load range and a suggested kg. Use the ◀ / ▶ arrows above the session card to log a day you missed; tap the date to return. Today is read/write; **Log** is a read-only feed of past days — to correct a past entry, navigate Today to that date instead.
 6. The **Cycle** tab shows the whole macrocycle as a month-grouped week grid with phase colors, deload hatching, and a comp-day marker. Tap any day for its session detail, then open it in Today. Benchmarks, plans, and app settings live in the **Profile** tab, which also shows the limiter readout (how your strength benchmarks compare to norms for your target grade) when enough data is present.
 
 ## Smoke tests
 
-Open `http://127.0.0.1:8765/tests/` to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no test framework), or run it from a terminal with `node tools/run-tests.mjs` (needs Playwright). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. The tests have a storage of their own (IB-150), so they touch no plans and sessions. The page is online with the app too, at `/tests/`, for a phone for example.
+Open `/tests/` at the same address to run the in-browser smoke suite (`tests/index.html`, cases under `tests/cases/*.js`, one file per domain area — no test framework), or run it from a terminal with `node tools/run-tests.mjs` (needs Playwright). It covers storage round-trips, Today input persistence, the optional-exercise Done checkbox, `Program.resolveDate`/phase math, replan/gap detection, the technique-drill library, progression templates, the Calendar view, total-load kg math, style cues, hybrid-mode mixing, the limiter readout, benchmark-refresh slots, monitoring signals, and readiness gating. The tests have a storage of their own (IB-150), so they touch no plans and sessions. The page is online with the app too, at `/tests/`, for a phone for example.
 
 ## Enable Firebase sync
 
 1. Create a Firebase project at <https://console.firebase.google.com>. Enable:
    - **Authentication** → Sign-in method → Google.
    - **Firestore Database** → Production mode.
-2. Copy the web app config into `firebase-config.js` (replacing the `REPLACE_ME` placeholders).
+2. Copy the web app config into `firebase-config.js` (replacing the values there).
 3. Deploy `firestore.rules` (in this repo) — they restrict each user to their own document:
    ```
-   match /users/{uid}/{document=**} { allow read,write: if request.auth.uid == uid; }
+   match /users/{uid}/state/main { allow read, write: if request.auth.uid == uid; }
    ```
 4. Reload the app. Click **"Sign in with Google"**. Your data will sync to `users/{uid}/state/main`.
 
@@ -52,7 +52,7 @@ Any static host works:
 - GitHub Pages: push to a repo and enable Pages on the branch.
 - Netlify / Vercel: drag-and-drop the folder.
 
-The service worker requires the app to be served over **https** (or localhost) to work. `sw.js` is generated, not hand-edited — see `tools/generate-sw.mjs` and the `deploy` skill.
+The service worker requires the app to be served over **https** (or localhost) to work. Its `SHELL` list and `CACHE` key are generated: run `node tools/generate-sw.mjs`.
 
 ## How the program is built
 
@@ -62,7 +62,7 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Weekly schedule**: Mon/Thu/Sat main, Wed/Fri rest, Tue/Sun light/optional. 3 days/week that train the fingers (within Hörst's ≤4 cap, with 48–72h tendon recovery between hard days), plus light no-hangs as a warm-up every day but the one before the goal (`docs/adr/0026`). At most **two** carry *full-volume* near-maximal work (RPE ≥9), 72h apart (Mon/Thu); a third near-max day keeps its intensity but has its volume cut (`docs/adr/0016`).
 - **Hangboard protocols by phase**: 7/3 Repeaters + intro max-hangs (Base) → Max-Weight 10s, 2×4 @ RPE 8–9 (Build) → 7-53 (Peak) → near-max taper touch, all on Monday. Base and Build have a second hard hang day: Thursday opens with 2×3 max hangs in the same load band, on their own load history (`docs/adr/0026`). Drawn from the Hörst / López / Lattice protocol families — see `docs/training-philosophy.md` and `docs/adr/0005`.
 - **Power-endurance** runs a two-band model (`docs/adr/0006`): 60/60 threshold intervals in Build (sport weeks), 30/30 lactic sharpening only in the final ≤4 weeks, with interval rest tightening 5s/week toward the goal.
-- **Hybrid focus mixes within the week, not across it**, in Base/Build (`docs/adr/0010`) — e.g. Saturday alternates a boulder format with a sport format week to week rather than the whole week flipping identity.
+- **Hybrid focus mixes within the week in Build** (`docs/adr/0010`): Thursday is always limit bouldering, Saturday alternates a boulder with a sport format. In the other phases the whole week alternates.
 - **Lead or bouldering, day by day** (`docs/adr/0027`): in hybrid and sport plans, Today asks "Belayer today?" on Thursdays and Saturdays. Yes gives a lead session, no a bouldering one, and an unanswered day follows the plan. Sunday's optional climb can be a third, easy lead day.
 - **Loads are % of total system load** (bodyweight + benchmark), not added weight alone (`docs/adr/0013`) — a set bodyweight benchmark is required before hangboard/pull-up kg can be computed.
 - **Start-of-cycle strength test** (`docs/adr/0025`): the first Monday of a cycle tests the max hang and the 1RM pull-up instead of training them. A lift tested in the two weeks before is skipped, a missed test moves to the second Monday, and there is none on a sore finger or during a finger-tweak return. **The newest test sets the loads**: the next session of that kind starts mid-range from the new max instead of carrying on from an old load.
@@ -71,9 +71,9 @@ The service worker requires the app to be served over **https** (or localhost) t
 - **Finger-tweak return** (`docs/adr/0017`): a red pain check-in offers a state that caps hangs at 85% of max total load, open-hand, and switches campus, max-hang tests and Thursday's hangs off. The cap rises one point a week while pain check-ins stay clear. A red-flag check comes first, and it can also be started by hand.
 - **Press & shoulder block** (push-ups / pike push-ups / band cactus / wrist extensors / farmer's carry — `docs/adr/0018`) plus a standalone **Core** exercise on Monday main days; volume-cut, not dropped, during deloads.
 - **Campus board** work is in Peak boulder weeks only; a boulder-focus plan also has a few light ladders on Build Mondays. **ARC** sessions appear on sport-emphasis Saturdays during Base.
-- **Technique drills** (19, across footwork/positioning/reading/pacing/mental) back both the Tuesday light-day picker and the Thu/Sat warm-up picker — see `js/drills.js`.
+- **Technique drills** (19, in five groups) back the Tuesday light-day picker, and 8 of the 10 on footwork and positioning the Thu/Sat warm-up picker — see `js/drills.js`.
 - **Benchmark retests** append to a dated history (`docs/adr/0014`) rather than overwriting, feeding a stalled-progress monitoring signal; the **limiter readout** (`docs/adr/0011`, Profile tab) is a separate, purely informational comparison of current benchmarks against grade-anchored norms — it never changes a prescription.
-- **Optional exercises** (e.g. optional skill drills, easy open climbing, optional forearm repeater test) render as a single "Done ✓" checkbox instead of numeric inputs — no need to log sets/reps/kg for things that aren't prescribed loads.
+- **Optional exercises** (e.g. easy open climbing, optional forearm repeater test) render as a single "Done ✓" checkbox instead of numeric inputs — no need to log sets/reps/kg for things that aren't prescribed loads.
 
 ## Sync model
 
