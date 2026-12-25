@@ -16,7 +16,7 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
    ```
 2. Open the URL in a browser.
 3. On the auth gate, click **"Use locally only"**.
-4. A 5-step onboarding wizard walks a new plan through goal (discipline + target grade), current maxes, and schedule (anchor mode, calendar, cycle length). Or fill in **Benchmarks** (bodyweight, max 10s hang on 20mm, 1RM weighted pull-up, grades, dominant style/angle) directly on the **Profile** tab. Estimates will do: the first Monday is a strength test that measures both maxes.
+4. A 5-step onboarding wizard walks a new plan through goal (discipline + target grade), current maxes, and schedule (anchor mode, calendar, cycle length). Or fill in **Benchmarks** (bodyweight, max 10s hang on 20mm, 1RM weighted pull-up, target grade, dominant style/angle) directly on the **Profile** tab. Estimates will do: the first Monday is a strength test that measures both maxes.
 5. The **Today** tab is your default view. Each main day (Mon/Thu/Sat) gets a session with calculated load ranges and an explicit suggested kg. Use the ◀ / ▶ arrows above the session card to log a day you missed; tap **Jump to today** to return. Today is read/write; **Log** is a read-only feed of past days — to correct a past entry, navigate Today to that date instead.
 6. The **Cycle** tab shows the whole macrocycle as a month-grouped week grid with phase colors, deload hatching, and a comp-day marker. Tap any day for its session detail, then open it in Today. Benchmarks, plans, and app settings live in the **Profile** tab, which also shows the limiter readout (how your strength benchmarks compare to norms for your target grade) when enough data is present.
 

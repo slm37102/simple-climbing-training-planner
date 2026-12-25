@@ -6,7 +6,7 @@ import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
 import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweight, addedKgRange } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
-import { openOnboarding } from './onboarding.js';
+import { openOnboarding, gradeList } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { reopenRetests } from '../replan.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
@@ -106,6 +106,17 @@ export function renderProfile(root) {
     </div>`;
   }
 
+  // What the wizard asks for: the boulder grade, or the sport grade in a sport plan.
+  function gradeRowHtml(key, scale, use = '') {
+    const stored = Storage.get().benchmarks[key] ?? '';
+    return `<div class="bench-row" data-target-grade>
+      <div><div class="b-name">Target grade</div><div class="b-unit">${scale}${use}</div></div>
+      ${benchEditing
+        ? `<select data-bench-grade="${key}" aria-label="Target grade, ${scale}" style="width:auto">${gradeList(key, stored).map(grade => `<option value="${escHtml(grade)}" ${grade === stored ? 'selected' : ''}>${escHtml(grade || '—')}</option>`).join('')}</select>`
+        : `<div class="b-val">${escHtml(stored || '—')}</div>`}
+    </div>`;
+  }
+
   // Anti-style personalization block (IB-015). Read-only shows the current
   // grip+angle; editing shows pill selectors.
   function stylePillGroup(kind, choices, current) {
@@ -146,6 +157,8 @@ export function renderProfile(root) {
         ${benchRow('maxHang20mm', 'Max-hang added load', 'kg · best 10s hang on 20mm', 1)}
         ${benchRow('pullup1RM', '1RM weighted pull-up', 'kg · added weight', 1)}
         ${benchRow('bodyweight', 'Bodyweight', 'kg', 0.5)}
+        ${gradeRowHtml('boulderGrade', 'boulder', ' · "Likely limiter" goes by it')}
+        ${Storage.getActivePlan().focus === 'sport' || Storage.get().benchmarks.sportGrade ? gradeRowHtml('sportGrade', 'sport') : ''}
         ${styleBlockHtml()}
       </div>
       ${range ? `<div class="callout"><span class="k">→ This phase's pull-up range</span><span class="v">${addedKgRange(range)}</span></div>` : ''}
@@ -586,6 +599,7 @@ export function renderProfile(root) {
         } else saveBench(field, inp.value === '' ? null : parseFloat(inp.value));
       });
     });
+    root.querySelectorAll('[data-bench-grade]').forEach(el => el.addEventListener('change', () => Storage.setGlobalBenchmarks({ [el.dataset.benchGrade]: el.value })));
     // Anti-style pills (IB-015): single-select within each group, no re-render.
     const wireStylePills = (kind, field) => {
       root.querySelectorAll(`[data-${kind}-pill]`).forEach(pill => {

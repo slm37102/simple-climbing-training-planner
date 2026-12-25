@@ -7,11 +7,16 @@
 import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
+import { V_GRADES } from '../limiter.js';
 import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg, skipDoubleTap } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
-const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
+// The grades to choose from. One that is stored but not in the list, from an old backup, has its place among them.
+export function gradeList(key, stored) {
+  const list = key === 'sportGrade' ? F_GRADES : V_GRADES;
+  return list.includes(stored) ? list : [...list, stored].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
 const COLORS = Object.keys(PLAN_COLORS);
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -26,10 +31,11 @@ const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00
 export function openOnboarding({ onDone } = {}) {
   const bm = Storage.get().benchmarks || {};
   const maxes = { hangAddKg: bm.maxHang20mm ?? 10, pullMaxKg: bm.pullup1RM ?? 20, bodyKg: bm.bodyweight ?? 70 };
+  const grades = { boulderGrade: bm.boulderGrade || 'V6', sportGrade: bm.sportGrade || '7a+' };
   const state = {
     step: 0,
-    discipline: 'both', // boulder | sport | both
-    gradeIdx: 2,
+    discipline: { boulder: 'boulder', sport: 'sport' }[Storage.getActivePlan().focus] ?? 'both',
+    target: { ...grades },
     draft: { ...maxes, weeks: Program.DEFAULT_CYCLE_WEEKS },
     schedMode: 'start-weeks', // start-weeks | start-end | end-weeks
     peakType: 'comp',         // comp | trip | project — taper length lever (ADR-0007)
@@ -79,9 +85,8 @@ export function openOnboarding({ onDone } = {}) {
     if (confirm(`Your plan "${name}" has just come in from another device.\n\nClose this setup and go on with that plan? What you entered here will be gone.`)) close();
   });
 
-  function grades() {
-    return state.discipline === 'sport' ? F_GRADES : V_GRADES;
-  }
+  // Which of the two target grades this plan has. The other one stays as it is stored.
+  const gradeKey = () => (state.discipline === 'sport' ? 'sportGrade' : 'boulderGrade');
 
   const focusOf = () => (state.discipline === 'both' ? 'hybrid' : state.discipline);
 
@@ -189,8 +194,6 @@ export function openOnboarding({ onDone } = {}) {
     `<button type="button" class="choice ${chosen === val ? 'active' : ''}" data-${key}="${val}" aria-pressed="${chosen === val}">${label}</button>`;
 
   function s1Html() {
-    const g = grades();
-    const idx = Math.min(state.gradeIdx, g.length - 1);
     const choice = (val, label) => choiceHtml('disc', val, label, state.discipline);
     return `<div style="display:flex;flex-direction:column;gap:22px;padding-top:6px">
       <div><div class="wiz-h">What's the goal?</div><div class="wiz-sub">Sets the emphasis of your sessions.</div></div>
@@ -202,7 +205,7 @@ export function openOnboarding({ onDone } = {}) {
         <div class="section-label" style="margin-bottom:9px">Target grade</div>
         <div class="big-stepper">
           <button type="button" data-grade="-1">−</button>
-          <div class="bs-val">${g[idx]}</div>
+          <div class="bs-val">${escHtml(state.target[gradeKey()])}</div>
           <button type="button" data-grade="1">＋</button>
         </div>
       </div>
@@ -318,8 +321,6 @@ export function openOnboarding({ onDone } = {}) {
 
   function s4Html() {
     const d = derived();
-    const g = grades();
-    const grade = g[Math.min(state.gradeIdx, g.length - 1)];
     const focus = focusOf();
     const loadRow = (label, kind) => `<div style="display:flex;justify-content:space-between;font:600 13px 'Archivo'"><span style="color:var(--text2)">${label}</span><span style="font-variant-numeric:tabular-nums" data-first-load>${firstLoad(kind)}</span></div>`;
     const defaultName = `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
@@ -332,7 +333,7 @@ export function openOnboarding({ onDone } = {}) {
       </div>
       <div class="review-rows">
         <div class="rr"><span class="rk">Focus</span><span class="rv">${focus}</span></div>
-        <div class="rr"><span class="rk">Target grade</span><span class="rv">${grade}</span></div>
+        <div class="rr"><span class="rk">Target grade</span><span class="rv">${escHtml(state.target[gradeKey()])}</span></div>
         <div class="rr"><span class="rk">Training days</span><span class="rv">Mon · Thu · Sat (+Tue/Sun)</span></div>
         <div class="rr"><span class="rk">Length</span><span class="rv">${d.weeks} weeks</span></div>
         <div class="rr"><span class="rk">Peaking for</span><span class="rv">${state.peakType}</span></div>
@@ -398,11 +399,11 @@ export function openOnboarding({ onDone } = {}) {
     // s1
     overlay.querySelectorAll('[data-disc]').forEach(el => el.addEventListener('click', () => {
       state.discipline = el.dataset.disc;
-      state.gradeIdx = Math.min(state.gradeIdx, grades().length - 1);
       render();
     }));
     overlay.querySelectorAll('[data-grade]').forEach(el => el.addEventListener('click', () => {
-      state.gradeIdx = Math.max(0, Math.min(grades().length - 1, state.gradeIdx + parseInt(el.dataset.grade, 10)));
+      const key = gradeKey(), list = gradeList(key, state.target[key]);
+      state.target[key] = list[list.indexOf(state.target[key]) + parseInt(el.dataset.grade, 10)] ?? state.target[key];
       render();
     }));
 
@@ -465,8 +466,6 @@ export function openOnboarding({ onDone } = {}) {
   function create() {
     const d = derived();
     const focus = focusOf();
-    const g = grades();
-    const grade = g[Math.min(state.gradeIdx, g.length - 1)];
     const name = (state.planName || overlay.querySelector('#ob-name')?.value || '').trim()
       || `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
     const usedColors = Storage.listPlans().map(p => p.color);
@@ -475,12 +474,8 @@ export function openOnboarding({ onDone } = {}) {
     const newId = Storage.addPlan({ name, focus, color });
     // It takes over from the plan that is still in use here, whose cycle may just be over.
     Storage.setPlanSettings(newId, { ...d.settings, ...Program.newStart(Storage.getActivePlan().settings, today()) });
-    // Benchmarks are global; target grade lands in the matching grade field(s).
-    const benchPatch = benchmarks();
-    if (state.discipline === 'boulder' || state.discipline === 'both') benchPatch.boulderGrade = grade;
-    if (state.discipline === 'sport') benchPatch.sportGrade = grade;
-    if (state.discipline === 'both') benchPatch.sportGrade = Storage.get().benchmarks.sportGrade ?? ''; // IB-037: grades use '' empty
-    Storage.setGlobalBenchmarks(benchPatch);
+    const key = gradeKey(), stays = state.target[key] === grades[key] && Storage.get().benchmarks[key];
+    Storage.setGlobalBenchmarks({ ...benchmarks(), ...(!stays && { [key]: state.target[key] }) }); // benchmarks are global
     Storage.setActivePlan(newId);
     for (const plan of Storage.listPlans().filter(isPlaceholder)) Storage.deletePlan(plan.id);
 

@@ -573,6 +573,53 @@ test('[IB-144] Profile: a plan length that is not possible is saved as the neare
   } finally { p.root.remove(); }
 });
 
+test('[IB-215] Profile: the target grade can be changed, and "Likely limiter" goes by it', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 24.5, pullup1RM: 20 }), $ = sel => p.root.querySelector(sel);
+  const row = () => $('[data-target-grade]').textContent.replace(/\s+/g, ' ').trim(), limiter = () => $('[data-limiter-card]')?.textContent ?? '', select = () => $('[data-target-grade] select');
+  const choose = grade => { p.toggle(); select().value = grade; select().dispatchEvent(new Event('change', { bubbles: true })); p.toggle(); };
+  try {
+    assert(/^Target grade.*—$/.test(row()), row());
+    p.toggle();
+    assertEq([select().value, [...select().options].map(o => o.textContent).join(' ')], ['', '— V4 V5 V6 V7 V8 V9 V10 V11'], 'none yet');
+    p.toggle();
+    assertEq(Storage.get().benchmarks.boulderGrade, '', 'looking at it chooses none');
+    choose('V7');
+    assertEq([Storage.get().benchmarks.boulderGrade, /V7$/.test(row()), /V7 norm/.test(limiter())], ['V7', true, true]);
+    choose('V5');
+    assert(/V5 norm/.test(limiter()), limiter());
+    p.toggle();
+    assertEq([select().value, select().options.length], ['V5', 8], 'and no way back to none');
+    for (const [grade, all] of [['V3', 'V3 V4 V5 V6 V7 V8 V9 V10 V11'], ['V12', 'V4 V5 V6 V7 V8 V9 V10 V11 V12']]) {
+      Storage.setGlobalBenchmarks({ boulderGrade: grade });
+      p.toggle(); p.toggle();
+      assertEq([select().value, [...select().options].map(o => o.textContent).join(' ')], [grade, all], 'one from an old backup stays');
+    }
+    Storage.setGlobalBenchmarks({ boulderGrade: null, sportGrade: null });
+    Storage.updatePlan(Storage.activeId(), { focus: 'sport' });
+    p.toggle(); p.toggle();
+    assertEq([...p.root.querySelectorAll('[data-target-grade] select')].map(el => el.options[0].textContent), ['—', '—'], 'as old versions stored none');
+  } finally { p.root.remove(); }
+});
+
+test('[IB-215] Profile: a sport plan has a second target grade, and one that is set stays in sight', () => {
+  const p = mountProfile({ bodyweight: 70, boulderGrade: 'V6' }), rows = () => [...p.root.querySelectorAll('[data-target-grade]')].map(row => row.textContent.replace(/\s+/g, ' ').trim());
+  const focus = to => { Storage.updatePlan(Storage.activeId(), { focus: to }); p.toggle(); p.toggle(); };
+  try {
+    assertEq(rows().length, 1, 'fixture');
+    focus('sport');
+    assertEq([rows().length, /^Target grade ?sport ?—$/.test(rows()[1])], [2, true], rows()[1]);
+    p.toggle();
+    const select = p.root.querySelector('[data-bench-grade="sportGrade"]');
+    assertEq([...select.options].map(o => o.textContent).join(' '), '— 6c 7a 7a+ 7b 7b+ 7c 7c+ 8a');
+    select.value = '7b+';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    p.toggle();
+    assertEq([Storage.get().benchmarks.sportGrade, Storage.get().benchmarks.boulderGrade], ['7b+', 'V6']);
+    focus('hybrid');
+    assert(/7b\+$/.test(rows()[1]), JSON.stringify(rows()));
+  } finally { p.root.remove(); }
+});
+
 test('[IB-207] Profile: a plan that has dates is not saved without one, and the form stays open', () => {
   const extensions = [{ from: '2026-12-14', days: 7 }];
   const dates = { startDate: { anchorMode: 'startDate', startDate: '2026-11-30', compDate: null, extensions }, compDate: { anchorMode: 'compDate', startDate: null, compDate: '2027-02-20', extensions: [] } };

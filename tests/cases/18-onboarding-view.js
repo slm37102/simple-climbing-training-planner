@@ -69,9 +69,10 @@ test('[IB-060] the wizard advances a step and Cancel tears the overlay down', ()
 // ─── IB-084 (ADR-0021 §4): the wizard is a second place to type a benchmark ───
 // See 14-limiter-benchmark-refresh.js for Profile and the retest save.
 
-function openAtMaxes(benchmarks) {
+function openAtMaxes(benchmarks, focus) {
   resetStorage();
   Storage.setGlobalBenchmarks(benchmarks);
+  if (focus) Storage.updatePlan(Storage.activeId(), { focus });
   openOnboarding({ onDone: () => {} });
   const wiz = document.querySelector('.wizard');
   const click = sel => wiz.querySelector(sel).click();
@@ -443,6 +444,46 @@ test('[IB-210] once the start is picked, the next date is the end, until there i
       again.click('[data-cal-date="2026-12-31"]');
       assertEq([...again.wiz.querySelectorAll('[data-activefield]')].map(el => el.textContent), ['Start · 14 Dec', 'End · 31 Dec']);
     } finally { document.querySelector('.wizard')?.remove(); }
+  });
+});
+
+test('[IB-215] the wizard starts from the target grades you have and the focus of your plan', () => {
+  withToday('2026-12-10', () => {
+    const goal = (benchmarks, focus, act = () => {}) => {
+      const w = openAtMaxes({ bodyweight: 70, ...benchmarks }, focus), stored = () => { const { boulderGrade, sportGrade } = Storage.get().benchmarks; return [boulderGrade, sportGrade]; };
+      const shown = () => [w.wiz.querySelector('[data-disc].active').dataset.disc, w.wiz.querySelector('.bs-val').textContent];
+      try {
+        w.back();
+        const first = shown();
+        act(w, shown);
+        w.next(); w.next();
+        w.click('[data-cal-date="2026-12-14"]');
+        w.next();
+        const review = [...w.wiz.querySelectorAll('.review-rows .rr')].find(row => /Target grade/.test(row.textContent)).children[1].textContent;
+        w.next();
+        return [first, review, stored()];
+      } finally { document.querySelector('.wizard')?.remove(); }
+    };
+    assertEq(goal({}), [['both', 'V6'], 'V6', ['V6', '']], 'the first plan');
+    assertEq(goal({ boulderGrade: 'V8', sportGrade: '7b' }, 'hybrid'), [['both', 'V8'], 'V8', ['V8', '7b']]);
+    assertEq(goal({ boulderGrade: 'V8', sportGrade: '7b' }, 'sport', w => w.click('[data-grade="1"]')), [['sport', '7b'], '7b+', ['V8', '7b+']]);
+    goal({ boulderGrade: 'V11' }, 'boulder', (w, shown) => {
+      w.click('[data-grade="1"]');
+      assertEq(shown(), ['boulder', 'V11'], 'the end of the list');
+      w.click('[data-disc="sport"]');
+      assertEq(shown(), ['sport', '7a+']);
+      w.click('[data-disc="both"]');
+      assertEq(shown(), ['both', 'V11'], 'each scale keeps its own');
+    });
+    // One that the list does not have, from an old backup or typed long ago, stays, unless it is changed here.
+    const step = by => w => w.click(`[data-grade="${by}"]`);
+    for (const [grade, down, up] of [['V12', 'V11', 'V12'], ['V3', 'V3', 'V4'], ['v8', 'V7', 'V8'], ['V5/V6', 'V5', 'V6'], ['<b>', '<b>', 'V4']]) {
+      assertEq(goal({ boulderGrade: grade }), [['both', grade], grade, [grade, '']]);
+      assertEq([goal({ boulderGrade: grade }, 'boulder', step(-1))[2][0], goal({ boulderGrade: grade }, 'boulder', step(1))[2][0]], [down, up], grade);
+    }
+    assertEq([goal({ sportGrade: '8b' }, 'sport')[2], goal({ sportGrade: '8b' }, 'sport', step(-1))[2]], [['', '8b'], ['', '8a']]);
+    const news = () => Storage.setGlobalBenchmarks({ boulderGrade: 'V9' }); // from another device
+    assertEq([goal({ boulderGrade: 'V8' }, 'boulder', news)[2][0], goal({ boulderGrade: 'V8' }, 'boulder', w => { news(); step(-1)(w); })[2][0]], ['V9', 'V7']);
   });
 });
 

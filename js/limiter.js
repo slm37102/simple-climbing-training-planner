@@ -40,6 +40,7 @@
 const FINGER_NORM_ADDED_PCT = {
   V4: 0.28, V5: 0.34, V6: 0.40, V7: 0.46, V8: 0.52, V9: 0.58, V10: 0.64, V11: 0.70
 };
+export const V_GRADES = Object.keys(FINGER_NORM_ADDED_PCT); // the target grades to choose from
 
 // Diminishing-returns pull-up ceiling (Lattice, men) — not grade-anchored;
 // the point beyond which more pulling strength buys no further performance.
