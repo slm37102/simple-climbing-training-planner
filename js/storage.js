@@ -769,20 +769,6 @@ export const Storage = {
     this._save(); emit();
   },
 
-  // deleteDay(date)        — legacy 1-arg form, uses active plan
-  // deleteDay(planId, date) — new 2-arg form
-  deleteDay(...args) {
-    const s = this._current();
-    let planId, date;
-    if (args.length === 1) { planId = s.activePlanId; date = args[0]; }
-    else                   { [planId, date] = args; }
-    const plan = s.plans[planId];
-    if (!plan) throw new Error(`Plan not found: ${planId}`);
-    delete plan.days[date];
-    plan.updatedAt = new Date().toISOString();
-    this._save(); emit();
-  },
-
   // listDays()       — legacy 0-arg form, uses active plan
   // listDays(planId) — new 1-arg form
   listDays(...args) {
@@ -793,15 +779,7 @@ export const Storage = {
     return Object.entries(plan.days).sort((a, b) => a[0].localeCompare(b[0]));
   },
 
-  // --- Backwards-compat shims — delegate to active plan ---
-
-  setSettings(patch) {
-    this.setPlanSettings(this._current().activePlanId, patch);
-  },
-
-  setBenchmarks(patch) {
-    this.setGlobalBenchmarks(patch);
-  },
+  // --- What belongs to the athlete, in every plan ---
 
   // `filledIn`: as in setDay.
   setGlobalBenchmarks(patch, filledIn) {
