@@ -1548,6 +1548,52 @@ test('[IB-179] between two cycles the page of the retest works as it does withou
   } finally { p.root.remove(); }
 });
 
+test('[IB-199] in the week after the goal, a lift that was tested is not asked for again', () => {
+  const HANG = 'Max 10s hang on 20mm edge', PULLUP = '1RM weighted pull-up (optional)';
+  const p = mountDay('2026-07-27', { tested: [[0, 15, 25]] });
+  const cards = () => [...p.root.querySelectorAll('[data-post-goal-retest] [data-ex]')].map(ex => ex.querySelector('.acc-title').textContent.trim() + (/Already tested on (\w+)/.exec(ex.textContent)?.[1] ?? ''));
+  const has = sel => !!p.root.querySelector(`[data-post-goal-retest] ${sel}`), warmup = () => [has('[data-fold="warm-up"]'), /@ 80%/.test(p.root.textContent)];
+  const save = (i, kg) => { p.log(i, kg); p.save().click(); };
+  try {
+    p.log(0, 23);
+    p.open('2026-07-28');
+    assertEq(cards(), [HANG, PULLUP], 'typed in, but not saved');
+    p.open('2026-07-27'); p.save().click();
+    assertEq(cards(), [HANG, PULLUP], 'the page of the test keeps its result');
+    p.log(0, ''); p.open('2026-07-27');
+    assertEq(cards(), [HANG, PULLUP], 'and its field when a wrong number is taken out');
+    p.log(0, 23);
+    p.open('2026-07-28');
+    assertEq([cards(), warmup(), has('[data-pain-pill]'), !!p.save()], [[`${HANG} — offMonday`, PULLUP], [true, false], true, false]);
+
+    save(1, 31);
+    assertEq([cards(), p.kg(1).value, savedMaxes()], [[`${HANG} — offMonday`, PULLUP], '31', [23, 31, 3]], 'the pull-up on another day than the hang');
+    p.open('2026-07-29');
+    assertEq([cards(), warmup(), has('[data-pain-pill]')], [[`${HANG} — offMonday`, `${PULLUP} — offTuesday`], [false, false], true], 'both done');
+    p.root.querySelector('[data-pain-pill][data-val="6"]').click();
+    assertEq([cards(), /pain check-in\./.test(p.root.querySelector('[data-post-goal-retest]').textContent)], [[`${HANG} — offMonday`, `${PULLUP} — offTuesday`], false], 'and pain takes away no test that was over already');
+
+    // A result of the day itself stays on it, whatever comes in for an earlier day.
+    p.open('2026-07-30');
+    Storage.setDay('2026-07-30', { sessionId: 'post-goal-retest', status: 'completed', exercises: [{ kind: 'test', name: HANG, actual: { kg: 24 } }, { kind: 'test', name: PULLUP, actual: {} }] });
+    p.open('2026-07-30');
+    assertEq([cards(), p.kg(0).value], [[HANG, `${PULLUP} — offTuesday`], '24']);
+    p.save().click(); p.log(0, ''); p.open('2026-07-30');
+    assertEq([cards(), savedMaxes()], [[HANG, `${PULLUP} — offTuesday`], [24, 31, 4]], 'and so does its field while it is saved, to type over a wrong number');
+
+    planInToday('startDate', '2026-08-10');
+    p.open('2026-07-29');
+    assertEq(cards(), [`${HANG} — offMonday`, `${PULLUP} — offTuesday`], 'with the next cycle planned');
+  } finally { p.root.remove(); }
+
+  // The pull-up first, and tests from before the goal: the hang is still to do.
+  const q = mountDay('2026-07-28', { tested: [[0, 15, 25], [83, 26, 26], [84, null, 30]] });
+  try {
+    assertEq([...q.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()), [HANG, `${PULLUP} — off`]);
+    assert(/@ 80%/.test(q.root.textContent), 'with its warm-up');
+  } finally { q.root.remove(); }
+});
+
 test('[IB-179] Cycle, Log and Profile say nothing of the cycle before', () => withToday('2026-07-29', () => {
   mountDay('2026-07-29', { days: { '2026-07-20': { status: 'completed', sessionId: 'mon-hangboard-taper', phase: 'taper', week: 12, exercises: [] } } }).root.remove();
   planInToday('startDate', '2026-08-10');
