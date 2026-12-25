@@ -1574,8 +1574,8 @@ const PRESCRIPTION_PASSES = [
 // it's written by the sun-optional builder, not a pass).
 const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'testNote', 'tweakNote', 'goalNote', 'sunHint'];
 
-// Single exit for prescribeForContext: every session leaves as a fresh copy
-// (shared constants like REST_DAY/LIGHT_DAY must not escape by reference),
+// Single exit for prescribeForContext: every session leaves as a copy of its own, exercises
+// included (shared constants like REST_DAY/LIGHT_DAY must not escape by reference),
 // carries the same ctx-enrichment field skeleton on every in-cycle path, and
 // gets notes[] built from whatever note fields the builders/passes wrote.
 function finishSession(session, env) {
@@ -1597,7 +1597,7 @@ function finishSession(session, env) {
     out.cycleWeeks = env.weeks;
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
-  return out;
+  return structuredClone(out);
 }
 
 // ===== Public API =====

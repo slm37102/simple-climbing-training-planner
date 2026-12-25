@@ -1164,3 +1164,12 @@ test('[IB-091] a mistyped year counts as no date, so every page still opens', ()
     } finally { root.remove(); }
   }
 });
+
+test('[IB-220] whatever is done to a built session, the next one is as planned', () => {
+  const spoil = part => { for (const [key, value] of Object.entries(part)) if (value && typeof value === 'object') spoil(value); else part[key] = '?'; };
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (let day = 0; day < 91; day++) {
+    const iso = addIsoDays(CYCLE_START, day), build = () => Program.build({ ...cyclePlan(), focus }, iso, { bodyweight: 70 }, {}, iso), planned = JSON.stringify(build());
+    spoil(build());
+    assertEq(JSON.stringify(build()), planned, `${focus}, ${iso}`);
+  }
+});
