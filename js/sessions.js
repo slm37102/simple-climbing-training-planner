@@ -15,7 +15,7 @@ export const REPEATER_SETS_TWO_GRIPS = '2 sets per grip (half-crimp + open-crimp
 // ADR-0005 changes the load between sets by the seconds left. Shown only on a day whose load may
 // rise, because it would lift the load on a sore finger, a Lighter day or a recovery week as well.
 const BETWEEN_SETS = "More than 3s left: add 2–5 kg. Nothing left: take 2–5 kg off. Log the first set's load.";
-const BASE_REPEATERS = {
+export const BASE_REPEATERS = {
   name: '7/3 Repeaters',
   hang: '7s × 6 reps, 20mm edge',
   rest: '3s within / 3 min between sets',
