@@ -270,7 +270,10 @@ const PART = {
   ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions', 'previousEnd'].map(key => [key, 'schedule']))
 };
 // These hold many entries, each with its own path: 'readiness/pain/value', 'exercises/Core/notes'.
-const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals'];
+const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals', 'history'];
+// What an entry in one of them dates along with it: a result says which session the day has, and an older
+// version of the app only knows one date for all max tests.
+const ALONG = { exercises: 'session', history: 'history' };
 // What older versions stored with any tap. There it does not tell whether somebody chose it.
 const PREFILLED = { status: 'partial', sessionFeel: 3 };
 
@@ -296,9 +299,12 @@ export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day
 const nameAt = (list, i) => list[i].name + "'".repeat(list.slice(0, i).filter(ex => ex.name === list[i].name).length);
 const resultsOf = (list = []) => Object.fromEntries(list.map(({ actual, notes }, i) => [nameAt(list, i), { ...actual, notes }]));
 
+// The max tests go by their days: 'history/2026-12-10/pullup1RM'.
+const testsOf = history => Object.fromEntries(mergeBenchmarkHistory(history).map(({ date, ...lifts }) => [date, lifts]));
+
 // The entries under one key of a record, by their paths.
 const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
-const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, key === 'exercises' ? resultsOf(value) : value));
+const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, { exercises: resultsOf, history: testsOf }[key]?.(value) ?? value));
 
 // Leaves a day with one date for everything that is entered in it. What was taken back keeps its
 // own, or an older copy would bring it back.
@@ -309,7 +315,7 @@ function dropDates(day) {
 }
 
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
-// without anybody having entered it. A result also says which session the day has.
+// without anybody having entered it.
 function enter(record, entry, filledIn = {}) {
   const now = stamp(record.updatedAt);
   const entered = Object.entries(entry).flatMap(([key, value]) => {
@@ -317,7 +323,7 @@ function enter(record, entry, filledIn = {}) {
     // The page saves all it has there. Only what differs is new, or was taken back.
     const [before, after] = [record[key], value].map(v => entriesOf(key, v));
     const paths = Object.keys({ ...before, ...after }).filter(path => !same(before[path] ?? '', after[path] ?? ''));
-    return key === 'exercises' && paths.length ? ['session', ...paths] : paths;
+    return ALONG[key] && paths.length ? [ALONG[key], ...paths] : paths;
   });
   const next = { ...record, ...filledIn, ...entry };
   return entered.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(entered.map(path => [path, now])), updatedAt: now }, updatedAt: now } : next;
@@ -336,6 +342,7 @@ function mergeRecord(own, theirs) {
   // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
   const newest = (path, mine, other) => {
     const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
+    if (path.startsWith('history/')) dates.splice(1, 0, [ownDates.history ?? '', theirDates.history ?? '']);
     const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
@@ -377,10 +384,12 @@ function mergeRecord(own, theirs) {
       // What was logged for an exercise that is not in that session goes to the end.
       next[key] = [...withResults(day.exercises), ...withResults(other.exercises).filter((ex, i) => hasEntry(ex) && !(nameAt(other.exercises, i) in resultsOf(day.exercises)))];
     } else if (key === 'history') {
-      // It only grows (ADR-0014). Which one is newer decides about a lift that both tested on one day.
+      // It only grows (ADR-0014). If both have a result for a lift on one day, its own date decides.
+      next[key] = mergeBenchmarkHistory(Object.entries(pick(key, testsOf(own[key]), testsOf(theirs[key]))).map(([date, lifts]) => ({ date, maxHang20mm: null, pullup1RM: null, ...lifts })));
+      // An older version takes the list that was saved last. So that it takes this one, it counts as saved after both.
       const last = newest(key, own[key], theirs[key]);
       at[key] = dateOf(last, key, last[key]);
-      next[key] = mergeBenchmarkHistory((last === own ? theirs : own)[key], last[key]);
+      if (at.updatedAt && !same(next[key], last[key])) at.updatedAt = new Date(Date.parse(at.updatedAt) + 1).toISOString();
     } else if (key !== 'at' && key !== 'updatedAt') next[key] = pick(key, own[key], theirs[key]);
   }
   // What was taken back and is in neither of them any more.
@@ -813,7 +822,9 @@ export const Storage = {
       pullup1RM: patch.pullup1RM ?? null,
       ...(cycleStart && { cycleStart: true })
     }]);
-    const newest = Object.fromEntries(Object.entries(patch).filter(([lift]) => !isNewerKept(lift)));
+    // Today saves every lift that has a result. One that is saved already, and is the max, is no new entry.
+    const saved = tests.history.find(test => test?.date === date), isSaved = lift => saved?.[lift] === patch[lift] && tests[lift] === patch[lift];
+    const newest = Object.fromEntries(Object.entries(patch).filter(([lift]) => !isNewerKept(lift) && !isSaved(lift)));
     s.globalBenchmarks = enter(s.globalBenchmarks, { ...newest, history });
     this._save(); emit();
   },

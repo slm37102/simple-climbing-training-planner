@@ -2,7 +2,7 @@
 // the stand-in from tests/fakes/firebase.js. "The phone" is this page, and other devices are
 // what they leave on the server.
 import { test, assert, assertEq, resetStorage, addIsoDays, stubConfirm, withToday } from '../harness.js';
-import { Storage, mergeState } from '../../js/storage.js';
+import { Storage, mergeState, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
 import { hasEntry } from '../../js/exercise-inputs.js';
@@ -951,6 +951,21 @@ test('[IB-106] a max that was tested counts from the test, also if it is the one
   const tested = at(start, '18:00', () => Storage.saveRetestBenchmarks({ maxHang20mm: 20, pullup1RM: 30 }, THU));
   const { globalBenchmarks } = both(typed, tested, state => [state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]);
   assertEq([globalBenchmarks.maxHang20mm, globalBenchmarks.bodyweight], [20, 71]);
+});
+
+test('[IB-247] a test result that was corrected stays corrected, also if the other device then saves the other lift', () => {
+  // The hang was a typo. The phone corrects it without signal, and Today saves every lift that has a result on its page.
+  const save = (state, time, iso, lifts) => withToday(iso, () => elsewhere(state, () => Storage.saveRetestBenchmarks(lifts, iso)), time);
+  const says = ({ globalBenchmarks: { maxHang20mm, pullup1RM, history } }) => [maxHang20mm, pullup1RM, ...history.map(test => `${test.date} ${test.maxHang20mm} ${test.pullup1RM}`)];
+  const start = save(base(), '17:00', THU, { maxHang20mm: 30, pullup1RM: 36 }), phone = save(start, '18:00', THU, { maxHang20mm: 20, pullup1RM: 36 });
+  const sameDay = save(start, '19:00', THU, { maxHang20mm: 30, pullup1RM: 38 }), nextDay = save(start, '19:00', '2026-12-11', { pullup1RM: 38 });
+  assertEq(says(both(phone, sameDay, says)), [20, 38, `${THU} 20 38`]);
+  assertEq(says(both(phone, nextDay, says)), [20, 38, `${THU} 20 36`, '2026-12-11 null 38']);
+  // An older version of the app dates the whole list, and leaves the dates of the results as they were.
+  const old = clone(phone), dates = old.globalBenchmarks.at, weighed = at(start, '19:00', () => Storage.setGlobalBenchmarks({ bodyweight: 71 }));
+  for (const path of Object.keys(dates)) if (path.startsWith('history/')) dates[path] = start.globalBenchmarks.at[path];
+  assertEq(says(both(old, weighed, says)), says(phone), 'corrected there');
+  assert(newer(both(phone, nextDay, says).globalBenchmarks.updatedAt, nextDay.globalBenchmarks.updatedAt), 'it goes by the copy that was saved last, so that has to be the merged one');
 });
 
 test('[IB-106] a strength test saved without signal reaches the other device, also when that one has a later test', () => {
