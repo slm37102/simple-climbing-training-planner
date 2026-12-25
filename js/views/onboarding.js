@@ -47,7 +47,22 @@ export function openOnboarding({ onDone } = {}) {
   overlay.setAttribute('aria-label', 'New plan setup');
   document.body.appendChild(overlay);
 
+  // The phone's back gesture, or Escape: one page back, and on the first page the setup closes. A
+  // watcher hears that once. Safari has none, there Back is still about the page behind this one.
+  let watcher;
+  function watchBack() {
+    if (!window.CloseWatcher) return;
+    watcher = new CloseWatcher();
+    watcher.onclose = () => {
+      if (state.step === 0) { close(); return; }
+      state.step--;
+      render();
+      watchBack();
+    };
+  }
+
   function close(done = false) {
+    watcher?.destroy();
     overlay.remove();
     skipDoubleTap();
     if (done && typeof onDone === 'function') onDone();
@@ -474,4 +489,5 @@ export function openOnboarding({ onDone } = {}) {
   }
 
   render();
+  watchBack();
 }

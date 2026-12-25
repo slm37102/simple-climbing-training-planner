@@ -419,6 +419,26 @@ test('[IB-209] in the new-plan wizard a double tap on "Next" goes one page on, n
   });
 });
 
+test('[IB-211] the back gesture goes one page back in the new-plan wizard, and closes it on the first', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    const waiting = []; // the watchers that have not heard of a Back yet
+    it.win.CloseWatcher = class { constructor() { waiting.push(this); } destroy() { if (waiting.includes(this)) waiting.splice(waiting.indexOf(this), 1); } };
+    const page = () => it.$('.wizard .stepno')?.textContent.slice(-5) ?? null, tap = sel => it.$(sel).click(), next = '[data-ob="next"]';
+    const back = () => { assertEq(waiting.length, 1, 'one of them listens'); waiting.pop().onclose(); return page(); };
+    tap('#new-plan-btn'); tap(next); tap(next);
+    assertEq([page(), back(), back(), back()], ['3 / 5', '2 / 5', '1 / 5', null]);
+    assertEq([waiting.length, it.$('#tabs .active').dataset.view], [0, 'profile'], 'the page that it was opened from');
+    tap('#new-plan-btn'); tap('[data-ob="cancel"]');
+    assertEq(waiting.length, 0, 'after "Cancel", Back is about the page again');
+    delete it.win.CloseWatcher;
+    it.win.CloseWatcher = undefined;
+    tap('#new-plan-btn');
+    assertEq(page(), '1 / 5', 'a browser that does not have it');
+  });
+});
+
 test('[IB-135] news shows in the open benchmark editor, and an update does not wait for it', async () => {
   await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setGlobalBenchmarks(MAXES) }, async it => {
     await it.drawn();
