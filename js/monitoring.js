@@ -12,7 +12,7 @@
 // caller decides how/whether to act on a returned flag (advisory + one-tap
 // accept, the ADR-0008 banner idiom).
 import { daysBetween, addDays, dayOf, mondayDow } from './dates.js';
-import { isEffort } from './exercise-inputs.js';
+import { isEffort, isSessionDone } from './exercise-inputs.js';
 import { TEST_FRESH_DAYS, lastTested, liftOf, isRetestWeek } from './max-tests.js';
 import { dateOf } from './storage.js';
 
@@ -54,7 +54,7 @@ export function readinessTrendSignal(days, asOfIso) {
   return {
     key: 'readiness-trend',
     message: `Readiness has trended down: 7-day avg ${shortAvg.toFixed(1)} vs your 28-day baseline ${longAvg.toFixed(1)}.`,
-    action: "Cut this week's volume early, like a deload",
+    action: 'Cut the volume of the next 7 days, like a deload',
     actionKey: 'early-deload'
   };
 }
@@ -101,7 +101,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
     const kgNotIncreased = latest.kg <= prev.kg;
     if (prevAbove && latestAbove && kgNotIncreased) {
       const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
-      const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
+      const isTooLate = ctx?.phase === 'taper' || (ctx?.nextWeek?.phase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
         : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? `this close to the ${ctx.hasGoalDate === false ? 'end of the plan' : 'goal'}` : null;
       return {
@@ -227,7 +227,7 @@ export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArme
 // amber still shows. `true` is the shape stored before that, and covers any.
 // ctx: the day in the plan (Program.resolveForSettings), settings: the plan's.
 export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = false, ctx = {}, settings = null }) {
-  const dismissed = dayLog?.dismissedSignals || {}, painOnly = isPainOnly(ctx), isCut = isCutAnyway(ctx, settings, asOfIso);
+  const dismissed = dayLog?.dismissedSignals || {}, painOnly = isPainOnly(ctx), isCut = isCutAnyway(ctx, settings, asOfIso, dayLog);
   const raw = computeSignals({ days, benchmarks, todayPain: dayLog?.readiness?.pain || null, asOfIso, tweakArmed, ctx });
   const hidden = (k, v) => (painOnly && k !== 'painCheckIn') || (isCut && k === 'readinessTrend') || dismissed[k] === true || dismissed[k] === v?.key;
   return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, hidden(k, v) ? null : v]));
@@ -238,10 +238,14 @@ export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = 
 export const isPainOnly = ctx => !ctx || !!ctx.outOfCycle || ctx.slot === 'goal';
 
 // The offer to cut the volume early has nothing to add in a week that is cut already: a recovery or taper
-// week, or while an accepted cut runs. What it stored would only reach into the week after (IB-163).
-function isCutAnyway(ctx, settings, iso) {
+// week, or while an accepted cut runs. What it stored would only reach into the week after (IB-163). Nor on
+// the Sunday before such a week, or on the Saturday once its session is done: all that is left of the seven days
+// from the tap is that week (IB-275).
+function isCutAnyway(ctx, settings, iso, dayLog) {
   const cuts = Array.isArray(settings?.earlyVolumeCuts) ? settings.earlyVolumeCuts : [];
-  return !!ctx?.deload || !!ctx?.retest || ctx?.phase === 'taper' || cuts.some(cut => iso >= cut?.from && iso < cut?.to);
+  const isCut = week => !!week?.deload || !!week?.retest || week?.phase === 'taper';
+  const isWeekDone = ctx?.dayInWeek === 6 || (ctx?.dayInWeek === 5 && isSessionDone(dayLog));
+  return isCut(ctx) || (isWeekDone && isCut(ctx.nextWeek)) || cuts.some(cut => iso >= cut?.from && iso < cut?.to);
 }
 
 // Day-log patch recording a dismissal (persist with Storage.setDay). sig: the

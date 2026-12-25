@@ -352,7 +352,7 @@ export const Cycle = {
       preGoalRest: daysLeft === 1,
       hasGoalDate: !!goalDate,
       phase: ph.phase,
-      nextPhase: pattern[weekIdx]?.phase ?? null, // of next Monday, or null in the last week
+      nextWeek: pattern[weekIdx] ?? null, // or null in the last week
       deload: !!ph.deload,
       retest: !!ph.retest,
       flavor: weekFlavor(weekIdx),
