@@ -1,6 +1,6 @@
 // Today view: prescribed session for today, readiness, warm-up, exercises with loads, log form, cooldown.
 // ASCENT design: eyebrow + display title, accordion exercise cards, stepper inputs.
-import { Storage } from '../storage.js';
+import { Storage, dateOf } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
@@ -693,10 +693,12 @@ function wireTopBanners(root, env) {
 const readinessLineHtml = ({ avg, label, multiplier }) =>
   `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${label}</b> ${multiplier ? `(×${multiplier})` : ''}`;
 
+// How the athlete marked a day. A first save fills in "partial", so that one takes a tap to count.
+const markOf = day => (day.status === 'partial' && !dateOf(day, 'status', day.status) ? undefined : day.status);
+
 // What a day's page is made of, as its log and the benchmarks stand now. `content` is what
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
-// how the day is marked (partial is what a first save fills in). The retest after a goal
-// doesn't show that.
+// how the day is marked. The retest after a goal doesn't show that.
 function buildPage(activePlan, date) {
   const dayLog = activePlan.days[date] || {}, days = daysOf(activePlan), { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
@@ -713,8 +715,8 @@ function buildPage(activePlan, date) {
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
   const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
-  const status = session.sessionId === 'post-goal-retest' ? null : dayLog.status || 'partial';
-  return { readiness, gap, content: { session, routine, loads, status } };
+  const mark = session.sessionId === 'post-goal-retest' ? null : markOf(dayLog);
+  return { readiness, gap, content: { session, routine, loads, mark } };
 }
 
 export function renderToday(root) {
@@ -888,6 +890,7 @@ export function renderToday(root) {
   }
 
   // Session feel + notes + status
+  const { mark } = content;
   body += `<div class="card"><h2>Session</h2>
     <div class="field">
       <label>Session feel</label>
@@ -900,9 +903,9 @@ export function renderToday(root) {
     <div class="field"><label>Notes</label>
       <textarea id="sessionNotes" aria-label="Session notes" placeholder="anything to remember">${esc(dayLog.sessionNotes || '')}</textarea></div>
     <div class="row">
-      <button class="primary" id="markCompleted" style="flex:1">${dayLog.status === 'completed' ? '✓ Completed' : 'Mark completed'}</button>
-      <button class="ghost" id="markPartial">Partial</button>
-      <button class="ghost" id="markMissed">${dayLog.status === 'missed' ? '✗ Missed' : 'Missed'}</button>
+      <button class="primary" id="markCompleted" style="flex:1">${mark === 'completed' ? '✓ Completed' : 'Mark completed'}</button>
+      <button class="ghost" id="markPartial">${mark === 'partial' ? '◐ Partial' : 'Partial'}</button>
+      <button class="ghost" id="markMissed">${mark === 'missed' ? '✗ Missed' : 'Missed'}</button>
     </div>
     ${retestBenchmarkSection(session, date)}</div>`;
 
