@@ -145,7 +145,7 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
   try {
     renderToday(root);
     const why = root.querySelector('[data-load-reason]');
-    assert(why.textContent.includes(date), why.textContent);
+    assert(why.textContent.includes('on 20 May 2026<img src=x>,'), why.textContent);
     assert(!root.querySelector('img'), 'no element came out of it');
   } finally { root.remove(); }
 });

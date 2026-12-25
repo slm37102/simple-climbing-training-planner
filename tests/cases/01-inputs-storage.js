@@ -32,9 +32,9 @@ test('inputVisibility boulder → reps+rpe (no kg, no sets — gym-ready spec: o
   assertEq(v, { kg: false, sets: false, reps: true, rpe: true, optional: false, none: false });
 });
 
-test('inputVisibility test → kg+reps+rpe for the two lifts (no sets — single effort)', () => {
+test('inputVisibility test → kg+rpe for the two lifts (one hang or one rep, so no sets and no reps)', () => {
   for (const name of ['Max 10s hang on 20mm edge', '1RM weighted pull-up']) {
-    assertEq(inputVisibility({ kind: 'test', name }), { kg: true, sets: false, reps: true, rpe: true, optional: false, none: false }, name);
+    assertEq(inputVisibility({ kind: 'test', name }), { kg: true, sets: false, reps: false, rpe: true, optional: false, none: false }, name);
   }
 });
 
@@ -49,7 +49,7 @@ test('[IB-151] the boulder test of a retest asks for no kilos and no reps, and s
     try {
       renderToday(root);
       const fields = i => [...root.querySelectorAll(`[data-ex="${i}"] input`)].map(f => f.id.replace(`ex-${i}-`, ''));
-      assertEq([0, 1, 2].map(fields), [['kg', 'rpe', 'reps'], ['kg', 'rpe', 'reps'], ['rpe']]);
+      assertEq([0, 1, 2].map(fields), [['kg', 'rpe'], ['kg', 'rpe'], ['rpe']]);
       // The effort counts as the result, so the card asks for it too. All of it shows while the card is closed.
       assertEq(root.querySelector('[data-ex="2"] .acc-sub').textContent, 'hardest send in 60 min · RPE + grade in note');
     } finally { root.remove(); }

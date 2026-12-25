@@ -579,8 +579,9 @@ test('[IB-091] Profile: a plan\'s dates and progress run to the comp', () => {
       return [root.querySelector('.pl-sub').textContent.split(' · ')[0], root.querySelector('.pl-bar').style.width];
     } finally { root.remove(); }
   });
-  assertEq(at('2026-07-23', '2026-07-23'), ['2026-05-04 → 2026-07-23', '100%']);
-  assertEq(at('2026-07-19', '2026-07-22'), ['2026-04-27 → 2026-07-22', '97%'], 'the last Sunday is not the end');
+  assertEq(at('2026-07-23', '2026-07-23'), ['4 May → 23 Jul 2026', '100%']);
+  assertEq(at('2027-02-01', '2027-01-30')[0], '9 Nov 2026 → 30 Jan 2027', 'both years, because there are two');
+  assertEq(at('2026-07-19', '2026-07-22'), ['27 Apr → 22 Jul 2026', '97%'], 'the last Sunday is not the end');
   assertEq(at('2026-07-22', '2026-07-22')[1], '100%');
 });
 
@@ -595,3 +596,23 @@ test('[IB-195] the question before a plan is deleted names the plan and says tha
     assertEq(c.asked, Array(2).fill('Delete "Old <b>block</b>" and everything logged in it? This cannot be undone.'));
   } finally { c.restore(); root.remove(); resetStorage(); }
 });
+
+test('[IB-270] the wizard says what is missing while it can not go on', () => withToday('2026-12-10', () => {
+  const w = openAtMaxes({ bodyweight: 70 }), button = () => { const { textContent, disabled } = w.wiz.querySelector('[data-ob="next"]'); return [textContent, disabled]; };
+  try {
+    assertEq(button(), ['Next', false]);
+    w.next();
+    w.click('[data-schmode="end-weeks"]');
+    assertEq(button(), ['Pick a date first', true]);
+    for (let i = 0; i < 3; i++) w.click('[data-cal-nav="1"]');
+    w.click('[data-cal-date="2027-03-06"]');
+    assertEq(button(), ['Next', false]);
+    w.next();
+    assertEq(button(), ['Create plan', false]);
+    w.click('[data-ob="back"]');
+    w.click('[data-schmode="start-end"]');
+    w.click('[data-activefield="start"]');
+    w.click('[data-cal-date="2027-03-08"]');
+    assertEq([button(), /The end has to come after the start/.test(w.wiz.textContent)], [['Change a date first', true], true], 'both are picked');
+  } finally { document.querySelector('.wizard')?.remove(); }
+}));

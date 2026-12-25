@@ -8,7 +8,7 @@ import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { SKILL_DRILLS } from '../drills.js';
-import { escHtml as esc, kgText, safeColor } from '../ui.js';
+import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
 import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
 import { guideButton } from './guides.js';
 
@@ -68,14 +68,14 @@ export function renderLog(root) {
     return '★'.repeat(n) + '☆'.repeat(5 - n);
   }
 
-  // ISO → "Mon May 25" (or "Mon May 25, 2024" if not current year)
+  // ISO → "Mon 25 May", or "Sat 25 May 2024" if not current year
   const DOW_NAMES = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   function fmtDateHuman(iso) {
     const d = new Date(iso + 'T00:00:00');
     if (isNaN(d)) return iso;
-    const base = `${DOW_NAMES[d.getDay()]} ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
-    return d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${d.getFullYear()}`;
+    const base = `${DOW_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+    return d.getFullYear() === new Date().getFullYear() ? base : `${base} ${d.getFullYear()}`;
   }
 
   // The session of a day. Until it is trained, that is the one Today shows: a sore finger or an
@@ -90,10 +90,10 @@ export function renderLog(root) {
     return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId || label;
   }
 
-  // A day in one line, as HTML: its loads, or else the first effort and the name of the session. With
-  // nothing trained, the pain and the note of a rest day are what there is to know about the day.
+  // A day in one line, as HTML: the session, and its loads or else the first effort. With nothing
+  // trained, the pain and the note of a rest day are what there is to know about the day.
   function lineOf(row) {
-    const parts = [], { entry } = row;
+    const { entry } = row, parts = [isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row))];
     for (const ex of (entry.exercises || [])) {
       const a = ex.actual;
       if (!a || typeof a !== 'object') continue;
@@ -103,11 +103,10 @@ export function renderLog(root) {
         parts.push(`${label} ${esc(fmtKg(a.kg))}${rpe}`);
       }
     }
-    if (parts.length) return parts.join(' · ');
+    if (parts.length > 1) return parts.join(' · ');
     const effort = (entry.exercises || []).map(ex => ex.actual?.rpe).find(rpe => rpe != null);
-    const name = isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row));
     const facts = wasTrained(entry) ? [] : [fmtPain(entry.readiness), entry.status === 'rest' && esc(entry.sessionNotes)];
-    return [effort != null && `RPE ${esc(effort)}`, name, ...facts].filter(Boolean).join(' · ');
+    return [...parts, effort != null && `RPE ${esc(effort)}`, ...facts].filter(Boolean).join(' · ');
   }
 
   // ── header HTML (rendered once, kept alive) ───────────────────────────
@@ -237,18 +236,14 @@ export function renderLog(root) {
       const key        = plan.id + ':' + date;
       const isExpanded = expandedSet.has(key), isCheckIn = isCheckInOnly(e);
 
-      const statusDot = isCheckIn ? ''
-                      : status === 'completed' ? '🟢'
-                      : status === 'missed'    ? '🔴'
-                      : status === 'partial'   ? '🟡'
-                      : '';
+      const went = wentHow(e), sign = SIGNS[went];
 
       // Collapsed one-liner header (always shown)
       const header = `<button type="button" class="log-row-header" data-log-toggle="${esc(key)}" aria-expanded="${isExpanded}">
         <b>${esc(fmtDateHuman(date))}</b>
         ${phase ? `<span class="badge ${esc(phase)}">${esc(phase)}</span>` : ''}
         ${e.isDeload ? '<span class="badge deload">Deload</span>' : ''}
-        ${statusDot}
+        ${sign ? `<span class="log-sign ${went}" role="img" aria-label="${went}">${sign}</span>` : ''}
         ${e.sessionNotes || e.exercises?.some(x => x.notes) ? '<span role="img" aria-label="with a note">📝</span>' : ''}
         <span class="log-row-arrow" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
         <span class="muted">${isMixed ? `${esc(plan.name)} · ` : ''}${lineOf(row)}</span>
@@ -514,9 +509,9 @@ export function renderLog(root) {
           <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:4px">
             <span class="badge ${ph}" style="min-width:54px;text-align:center">${label}</span>
             <span class="muted" style="font-size:.8rem;min-width:68px">${phaseRanges[ph]}</span>
-            <span class="muted" style="font-size:.8rem">${logged}/${expected} sessions</span>
             <span class="muted" style="font-size:.8rem">Avg RPE: ${avgRpe}</span>
-            ${sets > 0 ? `<span class="muted" style="font-size:.8rem">Vol: ${sets} sets</span>` : ''}
+            ${sets > 0 ? `<span class="muted" style="font-size:.8rem">${sets} hang + pull-up sets</span>` : ''}
+            <span class="muted" style="font-size:.8rem;margin-left:auto">${logged}/${expected} sessions</span>
           </div>
           <div style="background:#ffffff10;border-radius:6px;height:10px;overflow:hidden">
             <div class="phase-bar" style="width:${pct}%;height:100%;background:${phaseColors[ph]};border-radius:6px"></div>

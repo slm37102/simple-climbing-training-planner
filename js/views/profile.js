@@ -6,7 +6,7 @@ import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
 import { flash, escHtml, safeColor, PLAN_COLORS, MAXES, isOddMax, confirmMax, checkBodyweight, addedKgRange, addStep } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
-import { openOnboarding, gradeList } from './onboarding.js';
+import { openOnboarding, gradeList, prettyRange } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { reopenRetests } from '../replan.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
@@ -34,7 +34,7 @@ function planDateRange(plan) {
   const start = Program.effectiveStart(plan.settings);
   if (!start) return 'No dates set';
   const missed = Program.missedWeeks(plan.settings);
-  return `${start} → ${escHtml(Program.effectiveEnd(plan.settings))} · ${Program.cycleWeeksOf(plan.settings)}wk${missed ? ` + ${missed} missed` : ''}`;
+  return `${prettyRange(start, Program.effectiveEnd(plan.settings))} · ${Program.cycleWeeksOf(plan.settings)}wk${missed ? ` + ${missed} missed` : ''}`;
 }
 
 function planProgressPct(plan) {
@@ -189,8 +189,8 @@ export function renderProfile(root) {
     const lineHtml = readout.lines.map(l => `<div class="bench-row" data-limiter-line="${l.key}"><div class="b-name" style="max-width:100%">${escHtml(l.text)}</div></div>`).join('');
     return `<div class="card" data-limiter-card>
       <h2 style="margin:0 0 3px">Likely limiter</h2>
-      <p class="muted" style="margin:0 0 14px;font-size:.75rem">${escHtml(readout.caveat)}</p>
       <div class="bench-rows">${lineHtml}</div>
+      <p class="muted" style="margin:12px 0 0;font-size:.75rem">${escHtml(readout.caveat)}</p>
     </div>`;
   }
 
@@ -200,7 +200,8 @@ export function renderProfile(root) {
     const activePlanId = Storage.getActivePlan()?.id;
     const canDelete = plans.length > 1;
     const canArchive = plans.filter(p => !p.archived).length > 1; // the plan in use is never an archived one
-    const sorted = [...plans.filter(p => !p.archived), ...plans.filter(p => p.archived)];
+    const rank = plan => (plan.id === activePlanId ? 0 : plan.archived ? 2 : 1);
+    const sorted = [...plans].sort((a, b) => rank(a) - rank(b));
 
     const items = sorted.map(plan => {
       const isActive = plan.id === activePlanId;
@@ -321,7 +322,7 @@ export function renderProfile(root) {
           ${user
             ? '<button class="mini-btn ghost-mini" id="signOutBtn">Sign out</button>'
             : '<button class="mini-btn" id="signInBtn2">Sign in</button>'}
-          <button class="mini-btn ghost-mini" id="toggleLocal">${Storage.localOnly() ? 'Enable sync' : 'Local only'}</button>
+          ${user ? `<button class="mini-btn ghost-mini" id="toggleLocal">${Storage.localOnly() ? 'Enable sync' : 'Local only'}</button>` : ''}
         </div>
       </div>
       <div class="setting-row">
@@ -466,7 +467,7 @@ export function renderProfile(root) {
     if (startHint) {
       const next = formSettings('startDate'), start = Program.effectiveStart(next);
       const missed = Program.missedWeeks(next);
-      startHint.textContent = start ? `Cycle: ${start} → ${Program.effectiveEnd(next)} (${weeks} wk${missed ? ` + ${missed} missed` : ''})` : '';
+      startHint.textContent = start ? `Cycle: ${prettyRange(start, Program.effectiveEnd(next))} (${weeks} wk${missed ? ` + ${missed} missed` : ''})` : '';
     }
     if (compHint) {
       const v = pickerState.compDate;
@@ -475,7 +476,7 @@ export function renderProfile(root) {
         const diff  = daysBetween(today(), start);
         const warn  = diff < 0
           ? ` ⚠ cycle started ${-diff} day${diff === -1 ? '' : 's'} ago — early weeks already passed.` : '';
-        compHint.textContent = `Cycle: ${start} → ${v} (${weeks} wk).${warn}`;
+        compHint.textContent = `Cycle: ${prettyRange(start, v)} (${weeks} wk).${warn}`;
       } else {
         compHint.textContent = '';
       }

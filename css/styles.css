@@ -89,7 +89,6 @@ html{scroll-padding:52px 0 calc(78px + env(safe-area-inset-bottom,0px))} /* the 
 .badge.deload{background:rgba(138,147,166,.17);color:var(--deload);border:1px solid var(--deload)}
 .badge.focus-boulder{background:rgba(240,120,80,.17);color:#F07850;border:1px solid #F07850}
 .badge.focus-sport{background:rgba(95,212,232,.17);color:var(--accent);border:1px solid var(--accent)}
-.badge.focus-hybrid{background:rgba(163,212,90,.17);color:#A3D45A;border:1px solid #A3D45A}
 
 /* ── Buttons & inputs ──────────────────────────────────── */
 button{cursor:pointer;font:inherit}
@@ -133,7 +132,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .chip-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .chip{background:var(--panel2);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font:700 10px 'Archivo';letter-spacing:.04em;text-transform:uppercase;cursor:pointer;user-select:none}
 .chip:hover{border-color:var(--accent)}
-.chip.active{background:rgba(95,212,232,.14);color:var(--accent);border-color:var(--accent)}
+.chip.active{color:var(--text);border-color:var(--text2)} /* open, while a chosen drill is lit */
 .chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Drill pill groups can hold 4-5 items with longer names than the fixed 1-5
    rating pills above — let them size to content and wrap instead of clipping
@@ -168,22 +167,19 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .acc-sub{font:400 12px/1.1 'Archivo';color:var(--muted);margin-top:3px;letter-spacing:normal;text-transform:none}
 .acc-cv{font:300 24px 'Archivo';color:var(--accent);line-height:1;flex-shrink:0;margin-left:10px;transition:transform .15s ease;display:inline-block}
 .acc[open] .acc-cv{transform:rotate(45deg)}
+.acc[data-done] .acc-sub{color:var(--good)}
 .acc-body{border-top:1px solid var(--line2);padding:14px 0 16px}
 
-/* nested item rows (antagonist block) */
-.item-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.item-row .item-name{font:500 13px 'Archivo'}
-.item-row .stepper{width:auto}
-.item-row .stepper button{width:30px;min-height:30px;font-size:15px}
-.item-row .stepper input{width:44px;font-size:13px;padding:4px 0}
+/* exercises on one card (antagonist block) */
+.item-name{font:500 13px 'Archivo';color:var(--text)}
 
 /* generic collapsibles inside cards (warm-up etc.) */
 .card details{margin:0}
-.card details>summary{cursor:pointer;list-style:none;padding:8px 0;font:700 12px 'Archivo';text-transform:uppercase;letter-spacing:.06em;color:var(--text);user-select:none;display:flex;align-items:center;gap:8px}
-.card details>summary::-webkit-details-marker{display:none}
-.card details>summary::before{content:"▸";color:var(--muted);transition:transform .15s ease;display:inline-block;font-size:.8rem}
-.card details[open]>summary::before{transform:rotate(90deg)}
-.card details>summary .count{margin-left:auto;color:var(--muted);font:400 11px 'Archivo';text-transform:none;letter-spacing:0}
+.card details:not(.acc)>summary{cursor:pointer;list-style:none;padding:8px 0;font:700 12px 'Archivo';text-transform:uppercase;letter-spacing:.06em;color:var(--text);user-select:none;display:flex;align-items:center;gap:8px}
+.card details:not(.acc)>summary::-webkit-details-marker{display:none}
+.card details:not(.acc)>summary::before{content:"▸";color:var(--muted);transition:transform .15s ease;display:inline-block;font-size:.8rem}
+.card details:not(.acc)[open]>summary::before{transform:rotate(90deg)}
+.card details:not(.acc)>summary .count{margin-left:auto;color:var(--muted);font:400 11px 'Archivo';text-transform:none;letter-spacing:0}
 
 /* ── Today misc ────────────────────────────────────────── */
 [data-fold=check-in][open]>summary .count{display:none}
@@ -199,16 +195,17 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .rx-row .rx-val{font:500 13px 'Archivo';color:var(--text)}
 .suggest-btn{background:var(--field);border:1px dashed var(--accent);color:var(--accent);padding:7px 11px;border-radius:8px;font:600 12px 'Archivo';cursor:pointer;margin-bottom:6px}
 .suggest-btn:hover{background:var(--accent);color:var(--accent-ink)}
-.notes-toggle{background:transparent;border:0;color:var(--muted);font:500 12px 'Archivo';cursor:pointer;padding:4px 0;margin-top:4px}
+.notes-toggle{background:transparent;border:0;color:var(--muted);font:500 12px 'Archivo';cursor:pointer;padding:12px 20px 12px 0}
 .notes-toggle:hover{color:var(--text)}
-.optional-done{display:inline-flex;align-items:center;gap:9px;padding:8px 0;font:500 14px 'Archivo';cursor:pointer}
+.optional-done{display:flex;align-items:center;gap:9px;padding:8px 0;font:500 14px 'Archivo';letter-spacing:normal;text-transform:none;color:var(--text);cursor:pointer}
 .optional-done input[type=checkbox]{width:20px;height:20px;cursor:pointer;accent-color:var(--accent)}
 .deload-note{background:rgba(224,165,60,.1);border:1px solid rgba(224,165,60,.4);color:var(--taper);border-radius:11px;padding:10px 13px;font:600 12px 'Archivo'}
 
 /* ADR-0008: missed-session gap banner — soft is informational, major asks for a decision */
-.gap-note{background:rgba(138,147,166,.1);border:1px solid rgba(138,147,166,.4);color:var(--text2);border-radius:11px;padding:10px 13px;font:600 12px 'Archivo';margin-top:10px}
+.gap-note,.tip{background:rgba(138,147,166,.1);border:1px solid rgba(138,147,166,.4);color:var(--text2);border-radius:11px;padding:10px 13px;font:600 12px 'Archivo';margin-top:10px}
 .gap-note p{margin:0;font:inherit;color:inherit}
 .gap-note.major{background:rgba(240,96,122,.1);border:1px solid rgba(240,96,122,.4);color:var(--peak)}
+.gap-note.amber{background:rgba(224,165,60,.1);border-color:rgba(224,165,60,.4);color:var(--taper)}
 .gap-note.major .row button,.gap-note.major .row .ghost{font:700 11px 'Archivo'}
 
 /* Date nav */
@@ -260,10 +257,13 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .cyc-cell.out{opacity:.28;background:var(--panel)}
 .cyc-cell.deload{background-image:repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(255,255,255,.07) 4px,rgba(255,255,255,.07) 8px)}
 .cyc-cell.today{box-shadow:0 0 0 2px var(--accent)}
-.cyc-cell.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.cyc-cell .cdot{width:4px;height:4px;border-radius:50%;background:var(--good)}
-.cyc-cell .cdot.missed{background:var(--bad)}
-.cyc-cell .comp-mark{position:absolute;top:2px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.cyc-cell.selected{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);opacity:1}
+.cmark{font:800 10px/1 'Archivo';color:var(--good)}
+.cmark.partial{color:var(--warn)}
+.cmark.missed{color:var(--bad)}
+.comp-mark{font:400 10px/1 'Archivo';color:var(--accent)}
+.cyc-cell .comp-mark{position:absolute;top:2px;right:3px}
+.cyc-cell.selected :is(.cmark,.comp-mark){color:inherit}
 
 /* Day detail card */
 .detail-card{margin-bottom:10px}
@@ -362,6 +362,9 @@ dialog.wizard li{margin:7px 0}
 /* It fills the padding of its card, so a tap beside the text counts too. */
 .log-row-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;width:calc(100% + 24px);padding:10px 12px;margin:-10px -12px;border:0;background:none;color:inherit;text-align:left}
 .log-row-header .muted{flex:1 1 100%;min-width:0}
+.log-sign{font:800 14px/1 'Archivo';color:var(--good)}
+.log-sign.partial{color:var(--warn)}
+.log-sign.missed{color:var(--bad)}
 .log-row-arrow{margin-left:auto;color:var(--muted);font-size:.8rem}
 /* Log signals: the message gets its own line, or an accept button squeezes it to a column. */
 .signal-row{flex-wrap:wrap}
@@ -373,7 +376,7 @@ dialog.wizard li{margin:7px 0}
 .dp-cell:hover{background:rgba(255,255,255,.09)}
 .dp-cell.dp-selected{background:var(--accent);color:var(--accent-ink);font-weight:800}
 .dp-cell.dp-in-band{background:rgba(95,212,232,.13)}
-.dp-cell.dp-today{outline:1px solid var(--accent)}
+.dp-cell.dp-today{font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .dp-cell.dp-other-month{opacity:.65}
 .dp-nav{display:flex;align-items:center;justify-content:space-between;font:700 11px 'Archivo';letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
 .dp-nav button{background:var(--panel2);border:0;border-radius:8px;color:var(--text);width:28px;height:28px;cursor:pointer;font:700 16px 'Archivo'}
@@ -411,6 +414,10 @@ dialog.wizard li{margin:7px 0}
 @media (max-width:480px){
   .view{padding:2px 12px 16px}
   .pill{padding:9px 0}
-  .stepper button{width:32px}
+  .stepper button{width:42px;min-height:42px}
   .stepper-row{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:340px){
+  .stepper-row{column-gap:8px}
+  .card .acc .stepper-row{grid-template-columns:1fr} /* the retest after the plan: cards inside a card */
 }

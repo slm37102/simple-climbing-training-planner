@@ -1462,7 +1462,7 @@ test('[IB-182] the end-of-cycle card has the best lifts of the retest after the 
     assertEq(cycleStats(p.root), after, 'the page as it opens later');
     const cycle = document.createElement('div');
     renderCalendar(cycle);
-    assertEq([...cycle.querySelectorAll('[data-cycle-summary] b')].map(b => b.textContent), ['2026-07-26', '26 kg', '36 kg']);
+    assertEq([...cycle.querySelectorAll('[data-cycle-summary] b')].map(b => b.textContent), ['Sun 26 Jul', '26 kg', '36 kg']);
   } finally { p.root.remove(); }
 }));
 
@@ -1486,19 +1486,19 @@ test('[IB-200] "Sessions logged" on the end-of-cycle card counts the main sessio
 
 test('[IB-182] saving the retest after a goal marks its day as completed, which no other test page does', async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), DONE = '✓ Benchmarks updated — future loads recalculated';
-  const dotOf = iso => {
+  const signOf = iso => {
     const log = document.body.appendChild(document.createElement('div'));
-    try { renderLog(log); return /🟢|🟡|🔴/.exec(log.querySelector(`[data-log-toggle$=":${iso}"]`).textContent)[0]; } finally { log.remove(); }
+    try { renderLog(log); return log.querySelector(`[data-log-toggle$=":${iso}"] .log-sign`).textContent; } finally { log.remove(); }
   };
-  for (const [iso, dot, status] of [['2026-05-04', '🟡', 'partial'], ['2026-06-08', '🟡', 'partial'], ['2026-07-29', '🟢', 'completed']]) {
+  for (const [iso, sign, status] of [['2026-05-04', '½', 'partial'], ['2026-06-08', '½', 'partial'], ['2026-07-29', '✓', 'completed']]) {
     const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), box = () => p.root.querySelector('#retestBenchmarkBox').textContent.trim();
     try {
       p.kg(0).focus();
       p.log(0, 24);
-      assertEq([dotOf(iso), Storage.getDay(iso).status], ['🟡', 'partial'], `${iso}: only typed in`);
+      assertEq([signOf(iso), Storage.getDay(iso).status], ['½', 'partial'], `${iso}: only typed in`);
       p.kg(0).blur();
       p.save().click();
-      assertEq([dotOf(iso), Storage.getDay(iso).status], [dot, status], iso);
+      assertEq([signOf(iso), Storage.getDay(iso).status], [sign, status], iso);
       await wait(600); // an entry brings the page up to date a moment after it
       assert(box().includes(DONE), `${iso}: the tap keeps its answer: ${box()}`);
     } finally { p.root.remove(); }
@@ -1512,7 +1512,7 @@ test('[IB-182] saving the retest after a goal marks its day as completed, which 
     p.log(0, 24); p.save().click(); p.log(1, 31); p.log(0, '');
     assertEq(status(), 'completed', 'a result is left');
     p.log(1, '');
-    assertEq([status(), dotOf('2026-07-29')], ['partial', '🟡'], 'none is');
+    assertEq([status(), signOf('2026-07-29')], ['partial', '½'], 'none is');
     p.log(0, 24);
     assertEq([status(), p.save()], ['completed', null], 'the saved one again, which leaves nothing to tap');
   } finally { c.restore(); p.root.remove(); }
@@ -1587,7 +1587,7 @@ test('[IB-197] an older test that is saved again corrects the history, but the m
     const says = save('2026-05-04', 29, 26);
     assertEq(savedMaxes(), [24, 26, 2], 'the pull-up was not tested since');
     assertEq(history(), [['2026-05-04', 29, 26], ['2026-06-08', 24, null]]);
-    assertEq(says, '✓ Saved. You tested again on Mon, Jun 8. Your loads go by a max hang of 24 kg.');
+    assertEq(says, '✓ Saved. You tested again on Mon · 8 Jun. Your loads go by a max hang of 24 kg.');
     assert(/Benchmarks updated/.test(save('2026-06-08', 23, 27)), 'the newest test itself');
     assertEq(savedMaxes(), [23, 27, 2]);
     assert(save('2026-05-04', 31, 28).endsWith('Your loads go by a max hang of 23 kg and a pull-up of 27 kg.'));
@@ -1622,9 +1622,9 @@ test('[IB-197] a result saved on a day still to come counts as no newer test, an
       assertEq(savedMaxes(), [14, 25, 3]);
       save('2026-07-29', 26, 31);
       save('2026-07-28', 26, 31); // the same on both days, and then corrected
-      assertEq(save('2026-07-28', 25, 30), '✓ Saved. You tested again on Wed, Jul 29. Your loads go by a max hang of 26 kg and a pull-up of 31 kg.');
+      assertEq(save('2026-07-28', 25, 30), '✓ Saved. You tested again on Wed · 29 Jul. Your loads go by a max hang of 26 kg and a pull-up of 31 kg.');
       Storage.setGlobalBenchmarks({ maxHang20mm: 27 });
-      assertEq(save('2026-07-28', 24.5, 31), '✓ Saved. You tested again on Wed, Jul 29. Your loads go by a max hang of 27 kg.', 'typed into Profile since');
+      assertEq(save('2026-07-28', 24.5, 31), '✓ Saved. You tested again on Wed · 29 Jul. Your loads go by a max hang of 27 kg.', 'typed into Profile since');
       // A max from a crafted backup is text like any other.
       const crafted = '<b data-crafted>30</b>';
       Storage.setGlobalBenchmarks({ maxHang20mm: crafted });
@@ -2016,3 +2016,31 @@ test('[IB-100] a pain check-in on a page without a load leaves the cards as they
     } finally { p.root.remove(); }
   });
 });
+
+test('[IB-270] Profile: the plan in use comes first, and "Likely limiter" says its result before what it is worth', () => {
+  const p = mountProfile({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+  try {
+    const first = Storage.activeId(), old = Storage.addPlan({ name: 'Old' }), second = Storage.addPlan({ name: 'Second' });
+    Storage.archivePlan(old);
+    const names = active => {
+      Storage.setActivePlan(active);
+      renderProfile(p.root);
+      return [...p.root.querySelectorAll('.pl-name')].map(el => el.textContent.trim());
+    };
+    assertEq([names(first), names(second)], [['Plan 1', 'Second', 'Old'], ['Second', 'Plan 1', 'Old']]);
+    const { textContent } = [...p.root.querySelectorAll('.card')].find(card => card.querySelector('h2')?.textContent === 'Likely limiter');
+    assert(textContent.indexOf('Pull-ups: below the point') < textContent.indexOf('treat this as a sanity check'), textContent);
+  } finally { p.root.remove(); }
+});
+
+test('[IB-270] the card at the end of a cycle has one solid button: to start the new one, also while its form is open', () => withToday('2026-07-29', () => {
+  const p = mountDay('2026-07-29', { tested: [[0, 15, 25]] });
+  try {
+    const open = p.root.querySelector('[data-cycle-open]'), solid = () => [...p.root.querySelectorAll('[data-cycle-complete] button.primary')].filter(btn => btn.offsetParent).map(btn => btn.textContent.trim());
+    assertEq([open.textContent, solid()], ['Start New Cycle', ['Start New Cycle']]);
+    open.click();
+    assertEq([open.textContent, solid().includes('Cancel'), solid().length], ['Cancel', false, 1]);
+    open.click();
+    assertEq([open.textContent, solid()], ['Start New Cycle', ['Start New Cycle']]);
+  } finally { p.root.remove(); }
+}));

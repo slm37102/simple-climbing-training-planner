@@ -56,13 +56,13 @@ test('Cycle: summary card shows week progress + cycle bests', () => {
   assert(text.includes('42.5 kg'), text);
 });
 
-test('[IB-101] REGRESSION: Cycle: a session marked completed counts and has its dot, also without numbers', () => {
+test('[IB-101] REGRESSION: Cycle: a session marked completed counts and has its mark, also without numbers', () => {
   const plan = { anchorMode: 'startDate', startDate: '2026-05-04', compDate: null };
   const day = (status, actual = {}) => ({ status, exercises: [{ kind: 'boulder', name: 'Session', actual }] });
   const days = { '2026-05-04': day('completed'), '2026-05-05': day('partial'), '2026-05-07': day('partial', { rpe: 8 }), '2026-05-09': day('missed') };
   onCycleTab(null, '2026-05-10', (root, text) => {
-    assertEq([...root.querySelectorAll('.cyc-cell .cdot:not(.missed)')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-04', '2026-05-07']);
-    assertEq([...root.querySelectorAll('.cyc-cell .cdot.missed')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-09']);
+    assertEq([...root.querySelectorAll('.cyc-cell .cmark.completed')].map(mark => mark.closest('[data-date]').dataset.date), ['2026-05-04']);
+    assertEq([...root.querySelectorAll('.cyc-cell .cmark.missed')].map(mark => mark.closest('[data-date]').dataset.date), ['2026-05-09']);
     assert(text.includes('2 / 3 sessions'), text.slice(0, 260));
   }, days, plan);
   // The last Saturday is the full rest before the last day, so that week has one session less.
@@ -79,7 +79,7 @@ test('[IB-226] a week is done with its three main sessions: the light Tuesday an
     const days = Object.fromEntries(dates.map(iso => [iso, done]));
     onCycleTab(null, sun, (root, text) => {
       assert(text.includes(`${week} sessions`), text.slice(0, 260));
-      assertEq(root.querySelectorAll('.cyc-cell .cdot').length, dates.length, 'every one of them has its dot');
+      assertEq(root.querySelectorAll('.cyc-cell .cmark').length, dates.length, 'every one of them has its mark');
       renderLog(root);
       root.querySelector('[data-log-tab="phases"]').click();
       assert(root.textContent.includes(`${week[0]}/18 sessions`), root.textContent.replace(/\s+/g, ' ').slice(0, 260));
@@ -99,7 +99,6 @@ test('Cycle: summary card shows future-cycle messaging', () => {
   const snapD = new Date(startIso + 'T00:00:00');
   const dow = snapD.getDay();
   snapD.setDate(snapD.getDate() - (dow === 0 ? 6 : dow - 1));
-  const snappedStartIso = localIso(snapD);
 
   const root = document.createElement('div');
   renderCalendar(root);
@@ -107,7 +106,7 @@ test('Cycle: summary card shows future-cycle messaging', () => {
   assert(card, 'summary card missing');
   const text = card.textContent.replace(/\s+/g, ' ');
   assert(text.includes('Cycle not started'), text);
-  assert(text.includes(snappedStartIso), text);
+  assert(text.includes(`${snapD.getDate()} `) && !/\d{4}-\d/.test(text), text);
 });
 
 test('Cycle: grid groups days under their calendar month (straddling week splits)', () => {
@@ -162,7 +161,7 @@ test('[IB-008] Calendar: the day card shows the session the belayer answer picke
     for (const iso of [thu, sat]) Storage.setDay(iso, { belayer: true });
     shows(thu, 'Redpoint practice on lead (Build)', 'Redpoint attempts · RPE 8.5–9.5');
     shows(sat, 'Double route laps on lead (Build)', 'Double route laps · RPE 7–8.5');
-    assert(!root.querySelector(`[data-date="${thu}"] .cdot`), 'an answer is not a logged day');
+    assert(!root.querySelector(`[data-date="${thu}"] .cmark`), 'an answer is not a logged day');
     Storage.setDay(thu, { belayer: false });
     shows(thu, 'Limit Bouldering (Build)', '');
   } finally { root.remove(); sessionStorage.removeItem('cycleSelectedDay'); }
@@ -247,13 +246,13 @@ test('[IB-091] Cycle: the last week runs on until the comp, and the day after it
     }, { '2026-07-13': done });
   }
   onCycleTab('2026-07-22', '2026-04-27', (_, text) => assert(text.includes('Wk 1 / 12') && text.includes('Week 1 of 12'), text.slice(0, 200)));
-  onCycleTab('2026-07-22', '2026-04-26', (_, text) => assert(text.includes('Starts 2026-04-27') && text.includes('Cycle not started'), text.slice(0, 200)));
+  onCycleTab('2026-07-22', '2026-04-26', (_, text) => assert(text.includes('Starts Mon 27 Apr') && text.includes('Cycle not started') && !/\d{4}-/.test(text), text.slice(0, 200)));
   onCycleTab('2026-07-23', '2026-07-23', (_, text) => assert(text.includes('Week 12 of 12') && text.includes('0 / 1 sessions'), text.slice(0, 260)));
-  for (const comp of ['2026-07-22', '2026-07-23']) {
+  for (const [comp, day] of [['2026-07-22', 'Wed 22 Jul'], ['2026-07-23', 'Thu 23 Jul']]) {
     onCycleTab(comp, addIsoDays(comp, 1), (root, text) => {
       assert(/Macrocycle Complete/.test(text), text.slice(0, 120));
       const card = root.querySelector('[data-cycle-summary]').textContent.replace(/\s+/g, ' ');
-      assert(card.includes(`→ ${comp}`) && card.includes(`Completed${comp}`), `it ended on the comp: ${card}`);
+      assert(root.querySelector('.cycle-range').textContent.includes(day) && card.includes(`Completed${day}`), `it ended on the comp: ${card}`);
     });
   }
 });
@@ -273,7 +272,7 @@ test('[IB-213] Cycle: the card of a day stands right under its week, wherever th
   const underDay = (root, iso) => {
     assertEq(['.detail-card', '.cyc-cell.selected'].map(sel => root.querySelectorAll(sel).length), [1, 1]);
     const card = root.querySelector(`[data-date="${iso}"].selected`).closest('.wk-row').nextElementSibling, day = new Date(`${iso}T00:00:00`).toDateString().split(' '); // Mon May 04 2026
-    assert(card?.textContent.trim().startsWith(`${day[0]} ${+day[2]} ${day[1]} · Wk`), `under the week of ${iso}: ${card?.textContent.trim().slice(0, 40)}`);
+    assert(card?.textContent.trim().startsWith(`${day[0]} ${+day[2]} ${day[1]}${iso < '2027' ? '' : ' 2027'} · Wk`), `under the week of ${iso}: ${card?.textContent.trim().slice(0, 40)}`);
   };
   for (const [cycleWeeks, last] of [[8, '2026-06-28'], [40, '2027-02-07']]) onCycleTab(null, '2026-05-10', root => {
     assertEq(root.querySelectorAll('.detail-card').length, 0, 'nothing is chosen yet');
@@ -284,8 +283,38 @@ test('[IB-213] Cycle: the card of a day stands right under its week, wherever th
     }
     renderCalendar(root);
     underDay(root, last);
-    sessionStorage.setItem('cycleSelectedDay', '2026-05-03'); // a day of another plan
+    sessionStorage.setItem('cycleSelectedDay', `2026-05-03 ${datesToday()}`); // a day of another plan
     renderCalendar(root);
     assert(/^Sun 3 May — outside the cycle window/.test(root.querySelector('[data-cycle-grid] + #dayPanel').textContent.trim()), root.textContent.slice(-80));
   }, {}, { anchorMode: 'startDate', startDate: '2026-05-04', compDate: null, cycleWeeks });
+});
+
+test('[IB-270] Cycle says the year of a date that is not in this one', () => {
+  const settings = { anchorMode: 'startDate', startDate: '2027-01-04' }, dates = root => [...root.querySelectorAll('.cycle-range span')].slice(0, 3).map(el => el.textContent).join(' ');
+  onCycleTab(null, '2026-12-25', (root, text) => {
+    assertEq(dates(root), 'Mon 4 Jan 2027 → Sun 28 Mar 2027');
+    assert(text.includes('Starts Mon 4 Jan 2027'), text.slice(0, 200));
+  }, {}, settings);
+  onCycleTab(null, '2027-01-05', root => assertEq(dates(root), 'Mon 4 Jan → Sun 28 Mar'), {}, settings);
+});
+
+test('[IB-267] what is done, partly done, missed and aimed at has a sign of its own, the same on Cycle and in the Log', () => {
+  const climbed = { exercises: [{ kind: 'boulder', name: 'Session', actual: { reps: 5 } }] }, byThePage = { status: 'partial' };
+  // What was entered on a day, and what the page stored along with it.
+  const days = { '2026-05-04': [{ status: 'completed' }], '2026-05-05': [{ readiness: { sleep: 4 } }, byThePage], '2026-05-06': [{ sessionNotes: 'sick' }, byThePage], '2026-05-07': [{ status: 'missed' }],
+    '2026-05-08': [{ status: 'partial' }], '2026-05-09': [climbed, byThePage], '2026-05-10': [{ ...climbed, status: 'missed' }], '2026-05-11': [{ sessionFeel: 3 }, byThePage], '2026-05-13': [{ status: 'rest', readiness: { sleep: 4 } }] };
+  const signs = ['✓', '', '', '✗', '½', '½', '✗', '½', ''], said = ['done', '', '', 'missed', 'partial', 'partial', 'missed', 'partial', ''];
+  for (const [compDate, settings, goal] of [['2026-07-26', {}, ['★Goal']], [null, { anchorMode: 'startDate', startDate: '2026-05-04' }, []]]) onCycleTab(compDate, '2026-05-10', root => {
+    for (const [iso, day] of Object.entries(days)) Storage.setDay(Storage.activeId(), iso, ...day);
+    const on = (draw, find) => { draw(root); return Object.keys(days).map(iso => find(root, iso)); };
+    const cell = (_, iso) => root.querySelector(`[data-date="${iso}"]`);
+    assertEq(on(renderCalendar, (_, iso) => cell(_, iso).textContent.replace(/[\s\d]/g, '')), signs, 'Cycle');
+    assertEq(Object.keys(days).map(iso => /(done|partial|missed)$/.exec(cell(root, iso).ariaLabel)?.[0] ?? ''), said, 'for a screen reader');
+    assertEq([...root.querySelectorAll('.phase-legend-item')].slice(5).map(el => el.textContent.trim()), ['✓Done', '½Partial', '✗Missed', ...goal]);
+    if (compDate) assertEq(cell(root, compDate).textContent.replace(/\s/g, ''), '26★');
+    assertEq(on(renderLog, (_, iso) => root.querySelector(`[data-log-toggle$=":${iso}"] .log-sign`)?.textContent ?? ''), signs, 'the Log');
+    renderCalendar(root);
+    cell(root, '2026-05-06').click();
+    assert(/sick/.test(root.querySelector('.detail-card').textContent), 'the note is there, also without a mark');
+  }, {}, settings);
 });

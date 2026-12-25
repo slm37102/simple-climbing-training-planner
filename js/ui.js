@@ -1,5 +1,6 @@
 // Shared UI helpers used across multiple views.
-import { isBodyweight } from './exercise-inputs.js';
+import { isBodyweight, isSessionDone } from './exercise-inputs.js';
+import { isRated, markOf } from './storage.js';
 
 // Messages stand one above the other. Their place is there from the start, because a screen reader
 // only says what is added to one that it knows.
@@ -20,6 +21,11 @@ export function flash(msg, ms = 1600) {
 
 // What a plan can be coloured with, and what a screen reader calls it.
 export const PLAN_COLORS = { '#5FD4E8': 'light blue', '#F0607A': 'pink', '#3FB6A8': 'green', '#E0A53C': 'yellow', '#6E8BF0': 'blue', '#F07850': 'orange' };
+
+// How a day went, in the Log and on Cycle: as it was marked, or 'partial' for a session that nobody marked.
+// A check-in or a note alone is neither. A rest day has no sign.
+export const wentHow = day => (day && (markOf(day) ?? (isSessionDone(day) || isRated(day) ? 'partial' : ''))) || '';
+export const SIGNS = { completed: '✓', partial: '½', missed: '✗' };
 
 // Is somebody typing, or choosing from a list? A redraw would take the field away.
 export const isTyping = () => !!document.activeElement?.matches('input:not([type="checkbox"]), textarea, select');

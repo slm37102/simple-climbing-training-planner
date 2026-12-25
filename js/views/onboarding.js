@@ -21,11 +21,13 @@ const COLORS = Object.keys(PLAN_COLORS);
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
-function pretty(iso) {
+export function pretty(iso) {
   if (!iso) return '—';
   const d = new Date(iso + 'T00:00:00');
   return `${d.getDate()} ${MON_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 }
+// "4 May → 26 Jul 2026", with both years only if there are two
+export const prettyRange = (from, to) => `${from.slice(0, 4) === to.slice(0, 4) ? pretty(from).slice(0, -5) : pretty(from)} → ${pretty(to)}`;
 const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00'))]} ${pretty(iso)}` : '—');
 
 export function openOnboarding({ onDone } = {}) {
@@ -375,7 +377,7 @@ export function openOnboarding({ onDone } = {}) {
     drawn = state.step;
     const bodies = [s0Html, s1Html, s2Html, s3Html, s4Html];
     const nextLabel = state.step === 0 ? "Let's go"
-      : state.step === 4 ? 'Create plan' : 'Next';
+      : state.step === 4 ? 'Create plan' : stepValid() ? 'Next' : state.startDate && state.endDate ? 'Change a date first' : 'Pick a date first';
     const dots = [0,1,2,3,4].map(i =>
       `<div class="wdot ${i <= state.step ? 'done' : ''}"></div>`).join('');
 

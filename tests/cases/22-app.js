@@ -1,6 +1,6 @@
 // The app as a whole: the real index.html and js/app.js in a frame, on a date of its own. The frame
 // shares the storage of the tests, as a second tab would.
-import { test, assert, assertEq, resetStorage, withToday, fingerTap } from '../harness.js';
+import { test, assert, assertEq, resetStorage, addIsoDays, withToday, fingerTap } from '../harness.js';
 import { Storage } from '../../js/storage.js';
 
 const HOME = new URL('../../', import.meta.url).href;
@@ -487,7 +487,7 @@ test('[IB-135] the plan form keeps what was typed when another button in Profile
     it.$(edit).click();
     it.typeOver('#pf-name', 'Winter');
     it.$('#pf-startDate-picker [data-date="2026-11-23"]').click();
-    for (const button of ['[data-bench-toggle]', '[data-action="duplicate"]', '#toggleLocal', '#toggleLocal']) it.$(button).click();
+    for (const button of ['[data-bench-toggle]', '[data-action="duplicate"]']) it.$(button).click();
     assertEq([it.$('#pf-name').value, it.$('.dp-selected').dataset.date], ['Winter', '2026-11-23']);
     it.$('#pf-save').click();
     const { plans } = JSON.parse(localStorage.getItem('climb-planner:state')), plan = plans[edited];
@@ -970,7 +970,7 @@ test('[IB-152] a row of the Log says in full what was trained, also on a narrow 
     for (const width of [320, 390]) {
       it.win.frameElement.style.width = `${width}px`;
       const rows = [...it.doc.querySelectorAll('.log-row-header')];
-      assertEq(rows.map(row => row.querySelector('.muted').textContent), ['RPE 9 · Max hangs + Limit Bouldering', 'Max hangs (intro) 16.5kg @8.5 · Weighted pull-ups 16.5kg @8.5']);
+      assertEq(rows.map(row => row.querySelector('.muted').textContent), ['Max hangs + Limit Bouldering · RPE 9', 'Hangboard (base) + S&C · Max hangs (intro) 16.5kg @8.5 · Weighted pull-ups 16.5kg @8.5']);
       for (const row of rows) {
         assert(/2026/.test(row.textContent) && /Deload/.test(row.textContent), 'fixture');
         for (const el of [row, row.querySelector('.muted')]) assert(el.scrollWidth <= el.clientWidth, `${width}: ${el.textContent.trim()} is cut off`);
@@ -1426,4 +1426,90 @@ test('[IB-148] "Local only": Profile says that the training is only in this brow
   assert(await warns({ localOnly: true }), 'in a tab');
   assert(!await warns({ localOnly: true, script: `window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });` }), 'on the home screen');
   assert(!await warns({ localOnly: false, firebase: NEVER }), 'an account can still be there while the line is down');
+});
+
+test('[IB-266] Profile has the switch between sync and "Local only" for who is signed in, and else only the way to sign in', async () => {
+  const buttons = it => ['#signInBtn2', '#signOutBtn', '#toggleLocal'].filter(sel => it.$(sel));
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    assertEq(buttons(it), ['#signInBtn2'], 'used without an account');
+  });
+  await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
+    await it.signIn();
+    await it.tab('profile');
+    assertEq([buttons(it), it.$('#toggleLocal').textContent], [['#signOutBtn', '#toggleLocal'], 'Local only']);
+    it.$('#toggleLocal').click();
+    await until(() => it.$('#toggleLocal')?.textContent === 'Enable sync', 'the way back');
+  });
+});
+
+test('[IB-267] the Cycle tab opens where today is, or the day that was chosen, also far down in a long plan', async () => {
+  const prepare = () => Storage.setPlanSettings(Storage.activeId(), { cycleWeeks: 40 });
+  for (const [at, isFar] of [['2026-12-10T19:00', false], ['2027-07-08T19:00', true]]) await openApp({ at, prepare }, async it => {
+    const place = sel => {
+      const { top, bottom } = it.$(sel).getBoundingClientRect();
+      return [it.win.scrollY > 0, top > it.$('header').getBoundingClientRect().bottom, bottom < it.$('#tabs').getBoundingClientRect().top];
+    };
+    await it.drawn();
+    await it.tab('cycle');
+    assertEq(place('.cyc-cell.today'), [isFar, true, true], at);
+    it.$('.cyc-cell[data-date="2027-05-06"]').click();
+    const [day, today] = ['.selected', '.today'].map(sel => it.win.getComputedStyle(it.$(`.cyc-cell${sel}`)).backgroundColor);
+    assert(day !== today, 'the opened day does not look like today');
+    await it.tab('log');
+    await it.tab('cycle');
+    assertEq(place('.cyc-cell.selected'), [true, true, true], `${at}: the chosen day`);
+    await it.tab('profile');
+    assertEq(it.win.scrollY, 0, 'any other page starts at its top');
+    it.leaveUntil(`${addIsoDays(at.slice(0, 10), 1)}T19:00`);
+    await it.tab('cycle');
+    assertEq([it.$('.selected'), ...place('.cyc-cell.today')], [null, isFar, true, true], `${at}: a choice counts on the day it was made`);
+  });
+  sessionStorage.removeItem('cycleSelectedDay');
+});
+
+test('[IB-265] the note about pain has the colour of the pill that was tapped', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    const colour = sel => it.win.getComputedStyle(it.$(sel)).color, seen = [];
+    for (const pain of [4, 6]) {
+      it.$(`[data-pain-pill][data-val="${pain}"]`).click();
+      seen.push(colour('[data-signal-banner="painCheckIn"]'));
+      await until(() => colour('[data-pain-pill].active') === seen.at(-1), `the colour of pain ${pain}`); // the pill fades over
+    }
+    assert(seen[0] !== seen[1], `two colours: ${seen}`);
+  });
+});
+
+test('[IB-268] on a narrow phone the buttons of a card are big enough for a thumb, and its numbers are not cut off', async () => {
+  const prepare = () => Storage.setGlobalBenchmarks({ bodyweight: 85, maxHang20mm: -10, pullup1RM: 10 });
+  for (const [at, count] of [['2026-12-21T19:00', 5], ['2027-02-24T19:00', 4]]) await openApp({ at, prepare }, async it => { // a Monday, and the retest after the plan
+    await it.drawn();
+    for (const width of [320, 375]) {
+      it.win.frameElement.style.width = `${width}px`;
+      for (const card of it.doc.querySelectorAll('.acc[data-ex]')) card.open = true;
+      const size = el => { const { width, height } = el.getBoundingClientRect(); return [width, height]; };
+      for (const btn of it.doc.querySelectorAll('.stepper button')) assert(size(btn).every(px => px >= 42), `${width}: ${btn.dataset.target} ${size(btn)}`);
+      for (const btn of it.doc.querySelectorAll('.notes-toggle')) assert(size(btn)[1] >= 36, `${width}: + note ${size(btn)}`);
+      const canvas = it.doc.createElement('canvas').getContext('2d'), fields = [...it.doc.querySelectorAll('.stepper input')];
+      for (const field of fields) {
+        const { fontWeight, fontSize, fontFamily } = it.win.getComputedStyle(field);
+        canvas.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+        const text = /-kg$/.test(field.id) ? '-12.5' : '100', needs = canvas.measureText(text).width;
+        assert(field.clientWidth >= needs, `${width}: ${field.id} has ${field.clientWidth} px for ${text}, which takes ${needs}`);
+      }
+      assert(fields.length >= count, `fixture: ${fields.length} fields`);
+      assert(it.doc.documentElement.scrollWidth <= width, `${width}: the page is ${it.doc.documentElement.scrollWidth} wide`);
+    }
+  });
+});
+
+test('[IB-269] a card inside another card has one sign for opening it', async () => {
+  await openApp({ at: '2027-02-24T19:00' }, async it => { // after the plan: the retest
+    await it.drawn();
+    const signs = [...it.doc.querySelectorAll('.card details')].map(fold => [fold.classList.contains('acc'), it.win.getComputedStyle(fold.querySelector('summary'), '::before').content !== 'none']);
+    assert(signs.some(([isCard]) => isCard) && signs.some(([isCard]) => !isCard), 'fixture: both kinds');
+    assert(signs.every(([isCard, hasArrow]) => isCard !== hasArrow), JSON.stringify(signs));
+  });
 });

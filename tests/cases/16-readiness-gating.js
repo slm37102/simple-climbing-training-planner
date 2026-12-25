@@ -421,7 +421,7 @@ test('[IB-172] 60/60 instead of 30/30: Today, the Cycle tab and the Log name wha
     root.querySelector(`[data-date="${date}"]`).click();
     assertEq(root.querySelector('.detail-title').textContent, full);
     renderLog(root);
-    assertEq(root.querySelector(`[data-log-toggle$=":${date}"] .muted`).textContent, `RPE 8 · ${full}`);
+    assertEq(root.querySelector(`[data-log-toggle$=":${date}"] .muted`).textContent, `${full} · RPE 8`);
   });
 });
 
@@ -433,7 +433,7 @@ test('[IB-180] after any check-in, the Cycle tab and the Log name the session th
     if (answer) root.querySelector(`[data-readiness-swap-${answer}]`)?.click(); // a Tuesday is light already
     const what = [date, scores, answer].filter(Boolean).join(' ');
     // The title, and the exercises with their effort.
-    const today = [dayTitle(root), [...root.querySelectorAll('.acc')].map(acc => [text(acc, '.acc-title'), /RPE [≤\d][^·]*$/.exec(text(acc, '.acc-sub'))?.[0]].filter(Boolean).join(' · '))];
+    const today = [dayTitle(root), [...root.querySelectorAll('.acc')].map(acc => [text(acc, '.acc-title'), /(?:^|· )(RPE [≤\d][^·]*)$/.exec(text(acc, '.acc-sub'))?.[1]].filter(Boolean).join(' · '))];
     renderCalendar(root);
     root.querySelector(`[data-date="${date}"]`).click();
     const cycle = got[what] = [text(root, '.detail-title'), [...root.querySelectorAll('.detail-item')].map(item => item.textContent)];

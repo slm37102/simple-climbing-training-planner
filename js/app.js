@@ -36,6 +36,9 @@ function navigate(name) {
   drawAgain = show(views[shown]);
   location.hash = '#' + shown;
   window.scrollTo(0, 0);
+  // In a long plan the day that matters is below the screen: the one that was opened last, or today.
+  const cell = root.querySelector('.cyc-cell.selected') ?? root.querySelector('.cyc-cell.today');
+  if (cell?.getBoundingClientRect().bottom > document.getElementById('tabs').getBoundingClientRect().top) cell.scrollIntoView({ block: 'center' });
 }
 
 // A page may stumble over data in a shape it does not know. That must not stop the rest: the sync,

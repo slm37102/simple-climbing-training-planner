@@ -7,6 +7,7 @@ import { inputVisibility, repsLabel, isAllDone, isOff, howto, unitLabel } from '
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, kgText, addedKg, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES } from '../drills.js';
+import { pretty } from './onboarding.js';
 import { capText } from './tweak-return.js';
 
 export function asActualObj(a) {
@@ -57,7 +58,7 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   // Help is typed with a minus, so say it where help is likely: in the log, in the suggestion, for the max, or under the cap of a return.
   const takesHelp = [kgValue, kgDefault, Storage.get().benchmarks[liftOf(ex)], Loads.tweakCeilingFor({ exercise: ex, dateISO: date })?.kg].some(kg => kg < 0);
   if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
-  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
+  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault, '—');
   if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), isPerGrip(ex) ? 'Sets per grip' : 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
   row += '</div>';
@@ -119,8 +120,9 @@ function stepper(id, value, label, step, isDefault = false, placeholder = '') {
 // rest, the athlete gets no load, so there is nothing to explain.
 function loadReasonHtml(ex, suggestion) {
   if (suggestion?.suggestedKg == null) return '';
+  const reasons = suggestion.reason.map(line => `<li>${esc(line.replace(/\d{4}-\d\d-\d\d/g, pretty))}</li>`);
   return `<details class="muted why-load" data-load-reason data-fold="why ${esc(ex.name)}"><summary>Why ${kgText(suggestion.suggestedKg)}?</summary>
-    <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
+    <ul>${reasons.join('')}</ul></details>`;
 }
 
 // Is this exercise finished? The effort is what is entered last, and a max test has only its load.
@@ -160,7 +162,7 @@ export function accSub(ex, actual, suggestion) {
   } else if (ex.hang) {
     parts.push(ex.hang);
   } else if (!ex.prescribedTarget && ex.prescribed) {
-    parts.push(ex.prescribed.length > 46 ? ex.prescribed.slice(0, 44) + '…' : ex.prescribed);
+    parts.push(isFinished(ex, actual) ? 'done' : shortText(ex.prescribed));
   }
   if (rpe != null) parts.push(`RPE ${rpe}`);
   else if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
@@ -264,21 +266,22 @@ function openCard({ exercises }, day, stored) {
 // suggestions: from suggestionFor, or null for an exercise without a load.
 export function exercisesHtml(session, dayLog, suggestions, date) {
   const stored = storedOn(session, dayLog), open = openCard(session, dayLog, stored);
-  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date, i === open)).join('');
+  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date, i === open, isAllDone(dayLog))).join('');
 }
 
-function renderExercise(ex, i, stored, suggestion, date, isOpen) {
-  const actual = asActualObj(stored.actual);
+// isDayDone: the day is marked as completed. That stands for the cards that have nothing to log.
+function renderExercise(ex, i, stored, suggestion, date, isOpen, isDayDone) {
+  const actual = { ...asActualObj(stored.actual), ...(isDayDone && inputVisibility(ex).none && !isOff(ex) && { done: true }) };
   const notes = stored.notes || '';
   let prescribedStr = '';
 
   if (ex.kind === 'antagonist-block') {
-    const items = ex.items.map(it => `<div class="item-row" style="padding:5.5px 0"><span class="item-name">${it.name}</span><span class="muted" style="text-align:right">${it.prescribed}</span></div>`).join('');
-    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
+    const items = ex.items.map(it => `<div style="padding:5px 0"><div class="item-name">${it.name}</div><div class="muted">${it.prescribed}</div></div>`).join('');
+    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isDayDone ? ' data-done' : ''}>
       <summary>
         <div>
           <div class="acc-title">${ex.name}</div>
-          <div class="acc-sub">${ex.items.length} exercises</div>
+          <div class="acc-sub">${isDayDone ? '✓ ' : ''}${ex.items.length} exercises</div>
         </div>
         <span class="acc-cv">＋</span>
       </summary>
@@ -356,7 +359,7 @@ function renderExercise(ex, i, stored, suggestion, date, isOpen) {
     ? prescribedStr
     : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
 
-  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
+  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isFinished(ex, actual) ? ' data-done' : ''}>
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>

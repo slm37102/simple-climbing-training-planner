@@ -103,8 +103,8 @@ export function limiterReadout(benchmarks) {
       key: 'pullups',
       verdict: pullupsAtCeiling ? 'at-ceiling' : 'below-ceiling',
       text: pullupsAtCeiling
-        ? "Pull-ups: at the diminishing-returns ceiling — more pulling strength likely won't buy grades."
-        : 'Pull-ups: below the diminishing-returns ceiling.'
+        ? "Pull-ups: at the point from which more pulling strength hardly helps, so it likely won't buy grades."
+        : 'Pull-ups: below the point from which more pulling strength hardly helps.'
     });
   }
 

@@ -34,7 +34,7 @@ export function inputVisibility(ex) {
   return {
     kg:    KG_KINDS.has(ex.kind) && !isGradeTest,
     sets:  !NO_SETS_KINDS.has(ex.kind),
-    reps:  !isGradeTest,
+    reps:  ex.kind !== 'test', // one hang, one rep
     rpe:   true,
     optional: false,
     none: false,
@@ -133,7 +133,7 @@ export function wasDone(day, ex) {
   return isAllDone(day) || !!actualHasResult(ex?.actual);
 }
 
-// Does the day count as a session done, for every count and dot (IB-101)? Marked completed, or
+// Does the day count as a session done, for every count (IB-101)? Marked completed, or
 // a result on some exercise. A check-in or a note alone is not a session.
 export function isSessionDone(day) {
   return day?.status === 'completed' || !!day?.exercises?.some(ex => actualHasResult(ex?.actual));

@@ -1,21 +1,22 @@
 // Cycle view — ASCENT "Macrocycle": the whole cycle as a month-grouped week grid,
-// phase-tinted day cells, logged dots, comp marker, tap → day detail card.
+// phase-tinted day cells, a sign for how a day is marked, comp marker, tap → day detail card.
 import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
-import { escHtml as esc, rpeText } from '../ui.js';
+import { escHtml as esc, rpeText, SIGNS, wentHow } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
-import { setSelectedDate } from './today-day.js';
+import { chosenDay, chooseDay, setSelectedDate } from './today-day.js';
 import { bestLifts } from './cycle-complete.js';
 import { planToRead } from './tweak-return.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const CHOSEN_KEY = 'cycleSelectedDay';
 
 export function renderCalendar(root) {
   const activePlan = planToRead();
   const start = Program.effectiveStart(activePlan?.settings);
-  let selectedIso = sessionStorage.getItem('cycleSelectedDay') || null;
+  let selectedIso = chosenDay(CHOSEN_KEY);
 
   function render() {
     const header = `<div style="display:flex;align-items:flex-end;justify-content:space-between">
@@ -62,7 +63,7 @@ export function renderCalendar(root) {
 
   function selectDay(iso) {
     selectedIso = iso;
-    sessionStorage.setItem('cycleSelectedDay', iso);
+    chooseDay(CHOSEN_KEY, iso);
     root.querySelector('.cyc-cell.selected')?.classList.remove('selected');
     const cell = root.querySelector(`[data-date="${iso}"]`), panel = root.querySelector('#dayPanel');
     cell.classList.add('selected');
@@ -75,7 +76,7 @@ export function renderCalendar(root) {
 
   function currentWeekLabel() {
     const weeks = Program.cycleWeeksOf(activePlan.settings);
-    if (today() < start) return `Starts ${start}`;
+    if (today() < start) return `Starts ${pretty(start)}`;
     const ctx = Program.resolveForSettings(activePlan.settings, today());
     return ctx.outOfCycle ? 'Complete' : `Wk ${ctx.weekIdx} / ${weeks}`;
   }
@@ -96,6 +97,10 @@ export function renderCalendar(root) {
       <div class="phase-legend-item"><div class="phase-legend-dot phase-peak"></div>Peak</div>
       <div class="phase-legend-item"><div class="phase-legend-dot phase-taper"></div>Taper</div>
       <div class="phase-legend-item"><div class="phase-legend-dot phase-deload"></div>Deload</div>
+      <div class="phase-legend-item"><span class="cmark">✓</span>Done</div>
+      <div class="phase-legend-item"><span class="cmark partial">½</span>Partial</div>
+      <div class="phase-legend-item"><span class="cmark missed">✗</span>Missed</div>
+      ${activePlan.settings.compDate ? '<div class="phase-legend-item"><span class="comp-mark">★</span>Goal</div>' : ''}
     </div>`;
   }
 
@@ -135,15 +140,12 @@ export function renderCalendar(root) {
       if (iso === todayIso) classes.push('today');
       if (iso === selectedIso) classes.push('selected');
 
-      const entry = days[iso];
-      const logged = isSessionDone(entry);
-      const missed = !logged && entry?.status === 'missed';
-      const dot = logged ? '<span class="cdot"></span>' : missed ? '<span class="cdot missed"></span>' : '';
-      const comp = activePlan.settings?.compDate === iso ? '<span class="comp-mark"></span>' : '';
-      const facts = [ctx?.phase, ctx?.deload && 'deload', ctx?.isRest && 'rest day', comp && 'goal', logged && 'done', missed && 'missed'];
+      const went = wentHow(days[iso]), sign = SIGNS[went] ?? '';
+      const comp = activePlan.settings?.compDate === iso ? '<span class="comp-mark">★</span>' : '';
+      const facts = [ctx?.phase, ctx?.deload && 'deload', ctx?.isRest && 'rest day', comp && 'goal', sign && (went === 'completed' ? 'done' : went)];
       const aria = `${DOW_SHORT[rec.dow]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}: ${facts.filter(Boolean).join(', ')}`;
       return `<button type="button" class="${classes.join(' ')}" data-date="${iso}" aria-label="${aria}">
-          <span>${d.getDate()}</span>${dot}${comp}
+          <span>${d.getDate()}</span>${sign && `<span class="cmark ${went}">${sign}</span>`}${comp}
         </button>`;
     }
 
@@ -184,7 +186,8 @@ export function renderCalendar(root) {
     }
     let session = null;
     try { session = Program.build(activePlan, iso, Storage.get().benchmarks, Program.readinessCtxOf(activePlan.days[iso]), today()); } catch (_) { /* ignore */ }
-    const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : log?.status;
+    const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : wentHow(log);
+    const said = [mark && `<span class="badge">${esc(mark)}</span>`, log?.sessionNotes && `<span class="muted">${esc(log.sessionNotes)}</span>`].filter(Boolean).join(' ');
     const isGoal = activePlan.settings?.compDate === iso;
 
     const items = (session?.exercises || []).map(ex => {
@@ -200,7 +203,7 @@ export function renderCalendar(root) {
       <div class="detail-title">${session?.label || '—'}</div>
       ${session?.energySystem && session.energySystem !== '—' ? `<div class="muted" style="margin:-4px 0 8px">${session.energySystem}</div>` : ''}
       <div>${items}</div>
-      ${mark ? `<div style="margin-top:10px"><span class="badge">${esc(mark)}</span>${log.sessionNotes ? ` <span class="muted">${esc(log.sessionNotes)}</span>` : ''}</div>` : ''}
+      ${said && `<div style="margin-top:10px">${said}</div>`}
       <button class="mini-btn" data-open-today style="margin-top:13px">Open in Today</button>
     </div>`;
   }
@@ -250,14 +253,10 @@ function summaryCardHtml(settings, days = {}) {
   const statusLabel = inCycle ? 'This week' : notStarted ? 'Starts' : 'Completed';
   const statusValue = inCycle
     ? `${loggedSessions} / ${scheduledSessions} sessions`
-    : notStarted ? startIso : cycleEndIso;
-  const windowHtml = inCycle
-    ? ''
-    : `<div class="muted" style="margin-bottom:8px">${startIso} → ${cycleEndIso}</div>`;
+    : pretty(notStarted ? startIso : cycleEndIso);
 
   return `<div class="card" data-cycle-summary>
     <div style="font:700 13px 'Archivo';margin-bottom:6px">${title}</div>
-    ${windowHtml}
     <div class="row" style="gap:20px;flex-wrap:wrap">
       <div><span class="muted">${statusLabel}</span><br><b>${statusValue}</b></div>
       <div><span class="muted">Heaviest hang</span><br><b>${formatKg(best.maxHang20mm)}</b></div>
@@ -278,7 +277,8 @@ function titleCase(value) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : '—';
 }
 
+// "Mon 4 May", with the year if it is not this one.
 function pretty(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  return `${DOW_SHORT[mondayDow(d)]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}`;
+  const d = new Date(iso + 'T00:00:00'), year = iso.slice(0, 4);
+  return `${DOW_SHORT[mondayDow(d)]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}${year === today().slice(0, 4) ? '' : ` ${year}`}`;
 }

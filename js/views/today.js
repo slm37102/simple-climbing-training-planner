@@ -40,7 +40,6 @@ function testResults(session, date) {
   return { kg, empty, missing };
 }
 
-const dayName = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 // One result is enough to save. The other lift can follow later that day.
 function retestBenchmarkContent(session, date) {
@@ -57,7 +56,7 @@ function retestBenchmarkContent(session, date) {
   // Nothing on the page is new, and nobody typed in another max since, or emptied it.
   if (lifts.every(lift => saved?.[lift] === kg[lift]) && others.every(lift => benchmarks[lift] != null && testedOn(lift) > date)) {
     const text = !others.length ? '✓ Benchmarks updated — future loads recalculated'
-      : `✓ Saved. You tested again on ${days.map(dayName).join(' and ')}. Your loads go by a ${others.map(lift => `${name(lift)} of ${esc(benchmarks[lift])} kg`).join(' and a ')}.`;
+      : `✓ Saved. You tested again on ${days.map(prettyDate).join(' and ')}. Your loads go by a ${others.map(lift => `${name(lift)} of ${esc(benchmarks[lift])} kg`).join(' and a ')}.`;
     // As tall as the button it takes the place of, or the end of the page would move.
     return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line, isSaved: true };
   }
@@ -108,31 +107,23 @@ function displayTitle(session) {
   return (session.label || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim().replace(/\s+·\s+/g, ' · ');
 }
 
-// IB-042: the flavor badge showed a bare "boulder"/"sport"/"hybrid" with no
-// explanation — the adjacent energy-system badge carries a title, this one
-// didn't. Name what the emphasis means.
-// IB-052: the badge now reflects THIS session's content-flavor (session.styleFlavor),
-// not the raw week-alternation — so on a hybrid Build sport-parity Thursday it reads
-// "boulder" to match the limit-bouldering session, instead of contradicting it. The
-// old "may not match the label" caveat is retired because it now does match.
+// IB-042, IB-052: what the badge of a climbing day means. It names what this session trains
+// (session.styleFlavor), not the week's turn.
 function flavorLabel(flavor) {
-  const name = { boulder: 'bouldering', sport: 'sport / route climbing', lead: 'lead climbing', hybrid: 'hybrid — both disciplines' }[flavor] || flavor;
+  const name = { boulder: 'bouldering', sport: 'sport / route climbing', lead: 'lead climbing' }[flavor] || flavor;
   return `This session's focus: ${name}. On a hybrid plan the emphasis alternates week to week and each session is labelled by what it actually trains.`;
 }
 
-const noteHtml = (note, icon = '⚙') => `<div class="deload-note" style="margin-top:10px">${icon} ${note}</div>`;
+const noteHtml = note => `<div class="deload-note" style="margin-top:10px">⚙ ${note}</div>`;
 
 function headerHtml(date, ctx, session) {
   const phaseName = ctx.phase.charAt(0).toUpperCase() + ctx.phase.slice(1);
   const deloadBadge = ctx.deload ? `<span class="badge deload">Deload</span>` : '';
   const retestBadge = session?.isRetest ? `<span class="badge taper">${session.cycleStart ? 'Test' : 'Retest'}</span>` : '';
-  const energy = session?.energySystem && session.energySystem !== '—' ? `<span class="muted">${session.energySystem}</span>` : '';
-  // IB-052: prefer the session's day-level content-flavor over the week-level
-  // ctx.flavor, so the badge names the session actually prescribed. Falls back to
-  // ctx.flavor (e.g. the post-goal retest card, which carries no session flavor).
-  // Comp day names none: the plan can't know which kind of comp it is.
-  const dayFlavor = ctx.slot === 'goal' ? null : session?.styleFlavor ?? ctx.flavor;
-  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : dayFlavor === 'hybrid' ? 'hybrid' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${esc(dayFlavor)}</span>` : '';
+  const energy = session?.energySystem && session.energySystem !== '—' && !session.isRetest ? `<span class="muted">${session.energySystem}</span>` : '';
+  // Only the two climbing days are for one or the other.
+  const dayFlavor = ['thu-main', 'sat-main'].includes(ctx.slot) ? session?.styleFlavor : null;
+  const flavor = dayFlavor ? `<span class="badge focus-${dayFlavor === 'boulder' ? 'boulder' : 'sport'}" title="${esc(flavorLabel(dayFlavor))}">${esc(dayFlavor)}</span>` : '';
   return `<div>
     <div class="eyebrow">
       <span>${prettyDate(date)}</span>
@@ -151,7 +142,7 @@ function headerHtml(date, ctx, session) {
         || [session?.deloadNote, session?.taperNote, session?.rampNote, session?.readinessNote, session?.sunHint].filter(Boolean);
       return notes.map(note => noteHtml(note)).join('');
     })()}
-    ${session?.styleNote ? noteHtml(session.styleNote, '↔') : ''}
+    ${session?.styleNote ? `<div class="tip">↔ ${session.styleNote}</div>` : ''}
   </div>`;
 }
 
@@ -196,7 +187,7 @@ function signalsBannerHtml(signals) {
   return SIGNAL_ORDER.map(key => {
     const sig = signals[key];
     if (!sig) return '';
-    const major = sig.severity === 'red' ? ' major' : '';
+    const weight = { red: ' major', amber: ' amber' }[sig.severity] ?? '';
     // Every signal surfaces its prescribed response (ADR-0014), not just the
     // ones that change something: those get an accept button; the ones with a
     // guide open it (red pain → the finger guide, beside its accept;
@@ -211,7 +202,7 @@ function signalsBannerHtml(signals) {
     } else if (sig.action && !actionEl) {
       actionEl = `<span class="muted">→ ${sig.action}</span>`;
     }
-    return `<div class="gap-note${major}" data-signal-banner="${key}">
+    return `<div class="gap-note${weight}" data-signal-banner="${key}">
       <p>⚠ ${esc(sig.message)}</p>
       <div class="row" style="gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap">
         ${actionEl}
@@ -1207,7 +1198,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   notes?.addEventListener('change', () => persist({ sessionNotes: notes.value.trim() }));
 
   // Missed lives here now that the Log tab is a read-only feed — the
-  // Calendar's missed-dot depends on this status being settable somewhere.
+  // The ✗ on Cycle depends on this status being settable somewhere.
   for (const [button, status] of [['#markCompleted', 'completed'], ['#markPartial', 'partial'], ['#markMissed', 'missed']]) {
     root.querySelector(button)?.addEventListener('click', () => {
       persist({ status });

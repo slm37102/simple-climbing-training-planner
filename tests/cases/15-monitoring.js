@@ -1196,7 +1196,7 @@ test('[IB-162] Today, Cycle and Log: pain entered in one plan takes the max test
       assertEq([isTest(), warned(), pain(7).classList.contains('active')], [false, true, true]);
       renderLog(root);
       assert(root.querySelector('[data-log-signal="painCheckIn"]'), 'the Log says so too');
-      sessionStorage.setItem('cycleSelectedDay', monday);
+      sessionStorage.setItem('cycleSelectedDay', `${monday} ${monday}`);
       renderCalendar(root);
       assert(!/Strength test/.test(root.querySelector('.detail-title').textContent), 'and the Cycle tab has the same session');
 

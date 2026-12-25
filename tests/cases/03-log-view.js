@@ -459,7 +459,7 @@ test('[IB-185] a rest day has room for a note, and the Log shows it', () => {
     write(root, 'With friends');
     const { sessionNotes, sessionId, status } = Storage.getDay(WED);
     assertEq([sessionNotes, sessionId, status], ['With friends', 'sat-flash-pyramid', 'completed']);
-    assertEq(line(root), 'RPE 7 · Flash pyramid (Base)');
+    assertEq(line(root), 'Flash pyramid (Base) · RPE 7');
   });
 });
 
@@ -470,7 +470,7 @@ test('[IB-152] Log: a day without a load shows the effort and what was trained',
   onLogTab(null, '2026-05-24', { '2026-05-09': climbed, '2026-05-23': unnamed, '2026-05-04': hung }, root => {
     renderLog(root);
     const rows = ['2026-05-09', '2026-05-23', '2026-05-04'].map(iso => root.querySelector(`[data-log-toggle$=":${iso}"] .muted`).textContent);
-    assertEq(rows, ['RPE 7 · Flash pyramid (Base)', 'RPE 7 · Flash pyramid (Base)', 'Max hangs (intro) 5kg @8']);
+    assertEq(rows, ['Flash pyramid (Base) · RPE 7', 'Flash pyramid (Base) · RPE 7', 'Hangboard + S&C · Max hangs (intro) 5kg @8']);
   });
 });
 
@@ -478,8 +478,8 @@ test('[IB-235] Log: a closed row says that there is a note, on the session or on
   const hung = (sessionNotes, notes) => ({ status: 'completed', sessionNotes, exercises: [{ name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 5, rpe: 8 }, notes }, { name: 'Core' }] });
   onLogTab(null, '2026-05-24', { '2026-05-04': hung('Ring finger felt odd', ''), '2026-05-11': hung('', 'half-crimp only'), '2026-05-18': hung('', '') }, root => {
     renderLog(root);
-    const says = iso => root.querySelector(`[data-log-toggle$=":${iso}"] [role="img"]`)?.getAttribute('aria-label') ?? '';
-    assertEq(['2026-05-04', '2026-05-11', '2026-05-18'].map(says), ['with a note', 'with a note', '']);
+    const says = iso => [...root.querySelectorAll(`[data-log-toggle$=":${iso}"] [role="img"]`)].map(el => el.getAttribute('aria-label'));
+    assertEq(['2026-05-04', '2026-05-11', '2026-05-18'].map(says), [['completed', 'with a note'], ['completed', 'with a note'], ['completed']]);
   });
 });
 
@@ -505,7 +505,7 @@ test('[IB-212] Log: a row says what was entered: help as help, sets without reps
   onLogTab(null, '2026-05-23', { '2026-05-18': { status: 'completed', exercises: entered.map(([ex]) => ex) } }, root => {
     const row = openRow(root, '2026-05-18');
     assertEq(row.entered, entered.map(([, text]) => text));
-    assertEq(row.line, 'Nr 0 6.5 kg of assistance @8.5 · Nr 1 12.5kg · Nr 2 0kg');
+    assertEq(row.line, 'Hangboard (base) + S&C · Nr 0 6.5 kg of assistance @8.5 · Nr 1 12.5kg · Nr 2 0kg');
   });
 });
 
@@ -538,7 +538,7 @@ test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" o
 test('[IB-212] Log: with rows of more than one plan, each says which plan it is from', () => {
   const climbed = { label: 'Flash pyramid (Base)', status: 'completed', exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { rpe: 7 } }] };
   onLogTab(null, '2026-05-24', { '2026-05-09': climbed, '2026-05-23': climbed }, root => {
-    const lines = () => [...root.querySelectorAll('[data-log-toggle] .muted')].map(el => el.textContent), line = 'RPE 7 · Flash pyramid (Base)';
+    const lines = () => [...root.querySelectorAll('[data-log-toggle] .muted')].map(el => el.textContent), line = 'Flash pyramid (Base) · RPE 7';
     const choose = (sel, value) => { const field = root.querySelector(sel); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true })); };
     const other = Storage.addPlan({ name: 'Trip <b>2027</b>' });
     renderLog(root);
@@ -561,8 +561,8 @@ test('[IB-176] a day on which only the check-in was tapped is shown as a check-i
     renderLog(root);
     root.querySelector('[data-log-toggle]').click();
     const row = root.querySelector('[data-log-toggle]'), text = el => el?.textContent.replace(/\s+/g, ' ').trim();
-    const got = [(/🟡|🟢|🔴/.exec(row.textContent) ?? [''])[0] + text(row.querySelector('.muted')), text(row.nextElementSibling)];
-    sessionStorage.setItem('cycleSelectedDay', row.dataset.logToggle.slice(-10));
+    const got = [(text(row.querySelector('.log-sign')) ?? '') + text(row.querySelector('.muted')), text(row.nextElementSibling)];
+    sessionStorage.setItem('cycleSelectedDay', `${row.dataset.logToggle.slice(-10)} ${datesToday()}`);
     renderCalendar(root);
     sessionStorage.removeItem('cycleSelectedDay');
     return [...got, text(root.querySelectorAll('.detail-card .badge')[1])];
@@ -587,14 +587,14 @@ test('[IB-176] a day on which only the check-in was tapped is shown as a check-i
   assertEq(after(monday, ...['sleep', 'soreness', 'fatigue'].map(key => pill(key, 4)))[1], `Plan: ${session} · Readiness 4.0`);
   assertEq(after('2026-06-24', pain(4)), ['Rest day · pain 4', 'pain 4', 'rest'], 'a rest day has nothing more to do');
   // Trained without a number, the line has the session, and the pain is in the details.
-  assertEq(after(monday, pain(4), '#markCompleted')[0], `🟢${session}`);
+  assertEq(after(monday, pain(4), '#markCompleted')[0], `✓${session}`);
   // Entered and taken back: nothing of a check-in is left.
   assert(!/check-in/i.test(after(monday, '#markMissed', '#markPartial').join()), 'no check-in was made');
 
-  // Whatever else is entered says that it was more than that.
-  for (const [tap, dot, mark] of [['#markPartial', '🟡', 'partial'], ['#markMissed', '🔴', 'missed'], [pill('sessionFeel', 3), '🟡', 'partial'], ['[data-warmup]', '🟡', 'partial'], ['[data-cooldown]', '🟡', 'partial'], ['#sessionNotes', '🟡', 'partial']]) {
+  // Whatever else is entered says that it was more than that. A sign takes a session, or a tap on how it went.
+  for (const [tap, sign, mark] of [['#markPartial', '½', 'partial'], ['#markMissed', '✗', 'missed'], [pill('sessionFeel', 3), '½', 'partial'], ['[data-warmup]', ''], ['[data-cooldown]', ''], ['#sessionNotes', '']]) {
     const [line, , cycle] = after(monday, pain(4), tap);
-    assertEq([line, cycle], [`${dot}${session} · pain 4`, mark], tap);
+    assertEq([line, cycle], [`${sign}${session} · pain 4`, mark], tap);
   }
   assertEq(after(monday, pain(4), '#markCompleted').map(text => /pain 4/.test(text)), [false, true, false], 'a trained day has its pain in the details');
 
@@ -681,7 +681,7 @@ test('[IB-091] Log: the taper expects the sessions its last week has, and the co
   assertEq(taperOn(null, { '2026-07-20': done }), '1/2 sessions', 'with a start date the last Saturday is the full rest before the last day');
 });
 
-// The Phases tab, a line per phase: "3/18 sessions · Avg RPE: 7.5 · Vol: 12 sets".
+// The Phases tab, a line per phase: "Avg RPE: 7.5 · 12 hang + pull-up sets · 3/18 sessions".
 function phaseLines(days, settings = {}) {
   let lines;
   onLogTab(null, '2026-06-20', days, root => {
@@ -693,10 +693,11 @@ function phaseLines(days, settings = {}) {
   });
   return lines;
 }
+const sessionsIn = line => /(\d+\/\d+) sessions/.exec(line)[1];
 
 test('[IB-101] REGRESSION: Log Phases counts the main sessions that were done, each once, and nothing else', () => {
   const day = (status, actual = {}, more = {}) => ({ status, sessionId: 'x', exercises: [{ kind: 'boulder', name: 'Session', actual }], ...more });
-  const base = (days, settings) => /\d+\/\d+ sessions/.exec(phaseLines(days, settings)[0])[0];
+  const base = (days, settings) => sessionsIn(phaseLines(days, settings)[0]);
   const week1 = {
     '2026-05-04': day('completed', { rpe: 8 }),                     // Monday
     '2026-05-05': day('completed', { done: true }),                 // Tuesday: a light day
@@ -707,15 +708,15 @@ test('[IB-101] REGRESSION: Log Phases counts the main sessions that were done, e
     '2026-05-11': day('partial', { rpe: 7 }),                       // Monday: half logged
     '2026-05-14': day('missed')
   };
-  assertEq(base(week1), '3/18 sessions');
+  assertEq(base(week1), '3/18');
   // Week 5 was half done when the break came, and runs again after it.
   const again = { '2026-06-01': day('completed'), '2026-06-15': day('completed'), '2026-06-18': day('completed') };
-  assertEq(base(again, { extensions: [{ from: '2026-06-15', days: 14 }] }), '2/18 sessions');
+  assertEq(base(again, { extensions: [{ from: '2026-06-15', days: 14 }] }), '2/18');
 });
 
 test('[IB-101] Log Phases: a plan without dates still has its sessions, and the ones done before the dates were cleared', () => {
   const undated = { startDate: null };
-  const perPhase = settings => phaseLines({}, { ...undated, ...settings }).map(line => line.split(' ')[0]);
+  const perPhase = settings => phaseLines({}, { ...undated, ...settings }).map(sessionsIn);
   assertEq(perPhase({}), ['0/18', '0/9', '0/6', '0/3']);
   assertEq(perPhase({ cycleWeeks: 16, peakType: 'trip' }), ['0/24', '0/12', '0/6', '0/6']);
   const done = (iso, phase) => ({ [iso]: { status: 'completed', week: 1, phase, exercises: [{ kind: 'route', name: 'Session', actual: { rpe: 8 } }] } });
@@ -724,16 +725,16 @@ test('[IB-101] Log Phases: a plan without dates still has its sessions, and the 
     '2026-05-11': { week: 2, phase: 'base', painCheckIn: { level: 1 } }, ...done('2026-06-15', 'build') };
   const [base, build] = phaseLines(days, undated);
   assertEq([base, build], phaseLines(days).slice(0, 2), 'the same as with the dates');
-  assert(base.startsWith('2/18') && build.startsWith('1/9'), `${base} | ${build}`);
+  assertEq([base, build].map(sessionsIn), ['2/18', '1/9']);
 });
 
 test('[IB-101] Log Phases: results count the same in the sessions, the effort and the sets, whatever the day is marked', () => {
   const day = status => ({ '2026-05-18': { status, exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 6, sets: 5, reps: 5, rpe: 9 } }] } });
-  for (const status of ['completed', 'partial', 'missed', undefined]) assertEq(phaseLines(day(status))[0], '1/18 sessions · Avg RPE: 9.0 · Vol: 5 sets', status);
-  assertEq(phaseLines({ '2026-05-18': { status: 'missed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: {}, notes: 'Shoulder hurt, skipped' }] } })[0], '0/18 sessions · Avg RPE: —', 'a note alone is no session');
+  for (const status of ['completed', 'partial', 'missed', undefined]) assertEq(phaseLines(day(status))[0], 'Avg RPE: 9.0 · 5 hang + pull-up sets · 1/18 sessions', status);
+  assertEq(phaseLines({ '2026-05-18': { status: 'missed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: {}, notes: 'Shoulder hurt, skipped' }] } })[0], 'Avg RPE: — · 0/18 sessions', 'a note alone is no session');
 });
 
 test('[IB-143] Log Phases: a number of sets below zero, from an older version, takes nothing off the volume', () => {
   const sets = (iso, n) => ({ [iso]: { status: 'completed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { sets: n, reps: 5 } }] } });
-  assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], '2/18 sessions · Avg RPE: — · Vol: 5 sets');
+  assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], 'Avg RPE: — · 5 hang + pull-up sets · 2/18 sessions');
 });

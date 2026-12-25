@@ -8,7 +8,7 @@ import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { guideButton } from './guides.js';
-import { openOnboarding } from './onboarding.js';
+import { openOnboarding, pretty } from './onboarding.js';
 import { setSelectedDate, planId, setPlanSettings } from './today-day.js';
 import { asActualObj } from './exercise-cards.js';
 
@@ -57,7 +57,7 @@ export function cycleCompleteHtml(plan) {
     <div style="font-size:2rem;margin-bottom:8px">🎉</div>
     <h2 style="margin:0 0 4px">Cycle Complete!</h2>
     <p class="muted" style="margin:0 0 8px">${weeks} weeks done. Here's how you got on:</p>
-    <p class="muted" style="margin:0 0 16px;font-size:.85rem">Cycle end: ${esc(Program.effectiveEnd(plan.settings))}</p>
+    <p class="muted" style="margin:0 0 16px;font-size:.85rem">Cycle end: ${pretty(Program.effectiveEnd(plan.settings))}</p>
     <div class="row" data-cycle-stats style="justify-content:center;gap:24px;margin-bottom:20px;flex-wrap:wrap">
       ${cycleStatsHtml(plan)}
     </div>
@@ -131,6 +131,7 @@ export function wireCycleComplete(root, redraw) {
   openBtn.addEventListener('click', () => {
     form.hidden = !form.hidden;
     openBtn.textContent = form.hidden ? 'Start New Cycle' : 'Cancel';
+    openBtn.className = form.hidden ? 'primary' : 'ghost';
     syncMode();
     if (!form.hidden) {
       if (selectedMode() === 'compDate') compInput?.focus();

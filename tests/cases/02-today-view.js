@@ -143,9 +143,9 @@ test('[IB-041][IB-102] Today: why a load is suggested opens on a tap in its card
 
 test('[IB-042] Today: flavor badge carries an explanatory title (not bare jargon)', () => {
   resetStorage();
-  const plan = Storage.getActivePlan(); // default focus 'hybrid' → ctx.flavor always set
+  const plan = Storage.getActivePlan(); // default focus 'hybrid'
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04' });
-  setSelectedDate('2026-06-15'); // Mon Wk 7 Build
+  setSelectedDate('2026-06-18'); // Thu Wk 7 Build
   const root = document.createElement('div');
   document.body.appendChild(root);
   try {
@@ -324,11 +324,6 @@ test('[IB-143] Today: sets and reps below zero are not saved, tapped or typed; a
     minus('kg', 3);
     assertEq(actual(), { sets: 0, kg: -1.5 });
   });
-  // A max test has no planned number of reps, so there is nothing to step down from.
-  onDay('2026-06-08', {}, root => {
-    root.querySelector('[data-step="-"][data-target="ex-0-reps"]').click();
-    assertEq([root.querySelector('#ex-0-reps').value, Storage.getDay('2026-06-08')], ['', null]);
-  });
 });
 
 test('[IB-009] Today: a Thursday logged before the hangs shows and saves its results where they were', () => {
@@ -366,7 +361,7 @@ test('[IB-009] Today: a Thursday logged before the hangs shows and saves its res
   });
 });
 
-test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
+test('Log: feed header renders human-friendly date (e.g. "Mon 25 May")', () => {
   resetStorage();
   Storage.setDay('2026-05-25', { // Monday
     sessionId: 'mon-hangboard-base',
@@ -379,8 +374,8 @@ test('Log: feed header renders human-friendly date (e.g. "Mon May 25")', () => {
   try {
     renderLog(root);
     const txt = root.textContent;
-    assert(txt.includes('Mon May 25'),
-      `Log header should show "Mon May 25" (got snippet: ${txt.slice(0, 300)})`);
+    assert(txt.includes('Mon 25 May'),
+      `Log header should show "Mon 25 May" (got snippet: ${txt.slice(0, 300)})`);
     assert(!txt.includes('2026-05-25'),
       'Raw ISO date should not appear in the row header');
   } finally { root.remove(); }
@@ -1323,7 +1318,7 @@ test('[IB-091] Today: the cycle is complete from the day after the comp, counted
   const days = { '2026-07-13': hang(20), '2026-07-18': hang(25), '2026-07-23': hang(40) };
   onCompPlan('2026-07-22', '2026-07-23', { days }, root => {
     const card = root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
-    assert(/Cycle end: 2026-07-22/.test(card), card);
+    assert(/Cycle end: 22 Jul 2026/.test(card), card);
     assert(/2 \/ 36/.test(card) && /Heaviest hang ?25 kg/.test(card), `the day after the comp doesn't count: ${card}`);
     assert(root.querySelector('[data-post-goal-retest]'), 'and the retest is on offer');
   });
@@ -1566,4 +1561,60 @@ test('[IB-263] the app rates no session: nothing is lit or stored before a tap, 
   // Older ones have no dates for their entries. There a 3 counts, if the day was trained.
   const rated = day => isRated({ sessionFeel: 3, updatedAt: '2026-06-22T18:00:00.000Z', ...day });
   assertEq([rated({ exercises: hung(8).exercises }), rated({ status: 'completed' }), rated({ status: 'missed' }), rated({ status: 'completed', sessionFeel: null })], [true, true, false, false]);
+});
+
+test('[IB-265] amber pain has the colour of its pill, and the tip on the style of a problem that of a hint', () => {
+  onDay('2026-06-18', {}, root => {
+    const note = () => root.querySelector('[data-signal-banner="painCheckIn"]').className;
+    root.querySelector('[data-pain-pill][data-val="4"]').click();
+    assertEq(note(), 'gap-note amber');
+    root.querySelector('[data-pain-pill][data-val="6"]').click();
+    assertEq(note(), 'gap-note major');
+    assertEq([...root.querySelectorAll('.tip')].map(el => el.textContent.slice(0, 1)), ['↔']);
+  });
+});
+
+test('[IB-269] a closed card shows whole facts, and what is done is marked', () => {
+  const cards = root => [...root.querySelectorAll('.acc[data-ex]')].map(acc => [acc.querySelector('.acc-title').textContent.trim(), acc.querySelector('.acc-sub').textContent.trim(), acc.hasAttribute('data-done')]);
+  const facts = new Set();
+  for (let day = 0, iso; iso = addIsoDays('2026-05-04', day), day < 84; day++) onDay(iso, {}, root => {
+    const { exercises = [] } = Program.build(Storage.getActivePlan(), iso, Storage.get().benchmarks, null, iso);
+    cards(root).forEach(([, sub], i) => {
+      if (exercises[i].prescribedTarget || exercises[i].prescribedSets || exercises[i].drills || !exercises[i].prescribed) return;
+      assert(`${exercises[i].prescribed} · `.startsWith(`${sub} · `), `${sub} | ${exercises[i].prescribed}`);
+      facts.add(sub);
+    });
+  });
+  assert(facts.has('find heaviest 10s hold (RPE 9.5 cap)') && facts.has('choose one · 3 × 60–90s plank'), [...facts].join(' | '));
+
+  onDay('2026-06-22', {}, root => {
+    const [hang, , core, block] = cards(root);
+    assertEq([hang[2], core, block], [false, ['Core', 'choose one · 3 × 10–20s tuck front lever hold', false], [block[0], '5 exercises', false]], 'before');
+    typeInto(root.querySelector('#ex-0-rpe'), '8'); root.querySelector('#ex-0-rpe').blur();
+    assertEq(cards(root).map(([, , done]) => done), [true, false, false, false], 'at once');
+    typeInto(root.querySelector('#ex-0-rpe'), ''); root.querySelector('#ex-0-rpe').blur();
+    assertEq(cards(root).map(([, , done]) => done), [false, false, false, false], 'taken back');
+    // The cards without anything to log are done with the day.
+    root.querySelector('#markCompleted').click();
+    assertEq(cards(root).slice(2), [['Core', '✓ done', true], [block[0], '✓ 5 exercises', true]]);
+    root.querySelector('#markMissed').click();
+    assertEq(cards(root).slice(2), [core, block]);
+  });
+  // But not one that can be ticked itself, or that is off.
+  onDay('2026-05-10', {}, root => {
+    root.querySelector('#markCompleted').click();
+    assertEq([cards(root)[0][2], root.querySelector('[data-optional-done="0"]').checked], [false, false], 'optional');
+  });
+  onDay('2026-07-02', {}, root => {
+    Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-06-29', ceilingPct: 0.85, lastRampIso: '2026-06-29', redFlagsAckAt: '2026-06-29' } }); // no hangs on a Thursday
+    renderToday(root);
+    root.querySelector('#markCompleted').click();
+    const off = cards(root).filter(([title]) => / — off$/.test(title));
+    assert(off.length && off.every(([, sub, isDone]) => !isDone && !/✓/.test(sub)), JSON.stringify(cards(root)));
+  });
+});
+
+test('[IB-269] the line above a session names its energy system, and on a test day only that it is one', () => {
+  for (const [iso, says] of [['2026-05-18', ['Strength / alactic']], ['2026-06-08', ['Deload', 'Retest']], ['2026-05-04', ['Test']]]) onDay(iso, {}, root =>
+    assertEq([...root.querySelector('.display-title').nextElementSibling.children].map(el => el.textContent), says, iso));
 });
