@@ -38,6 +38,8 @@
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--text);min-height:100vh;font-family:inherit}
+/* The page uses the whole screen (viewport-fit=cover in index.html), so on an iPhone that is turned sideways the notch covers one edge. */
+body,.wizard{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
 
 /* ── App shell ─────────────────────────────────────────── */
 .app-header{position:sticky;top:0;background:var(--bg);padding:12px var(--pad) 10px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -345,7 +347,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 
 /* ── Finger-tweak return (ADR-0017) ────────────────────── */
 /* The red-flag screen and the guides are real <dialog>s in the wizard's clothes: undo the browser's box. */
-dialog.wizard{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;border:0;color:var(--text)}
+dialog.wizard{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding-top:0;padding-bottom:0;border:0;color:var(--text)}
 dialog.wizard p,dialog.wizard li{font:500 14px/1.45 'Archivo';color:var(--text2)}
 dialog.wizard p.muted{font-size:12px;color:var(--muted)}
 /* A button that reads as part of the sentence it is in. */
