@@ -348,6 +348,8 @@ test('[IB-170] the How line fits the prescription under it, in every climbing se
   fits('Projecting (mid-grade)', /below your limit/, /near/);                      // on submaximal problems
   fits('Flash/onsight attempts', /not tried before.*Rest until fresh/, /near/);    // 1 grade below max, full rest
   fits('Route mileage', /below your limit.*walk around/, /full/i);                 // 1–2 grades below redpoint, walking rest
+  fits('Route pyramid', /walk around to rest.*isn’t 10.*the first 4/, /back-to-back/); // IB-202: walking rest, and 6 to 13 routes instead of 10
+  fits('60/60 intervals', /60 seconds, rest for 60/, /fully|\bsets?\b/);           // IB-202: one minute on, one off, without sets
   fits('Unseen problems — comp rounds', /between rounds/, /between attempts/);     // 4–5 attempts in ~4 minutes
   for (const name of ['Redpoint attempts', 'Unseen routes — single-attempt simulation']) fits(name, /rest fully/i, /grade/);
   fits('Limit boulders', /One quality go per attempt/, /all-out/);                 // on a Lighter day the effort stops at 8.5

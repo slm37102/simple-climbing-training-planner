@@ -440,7 +440,7 @@ function densityRest(weeksLeft) {
 // ADR-0006 band 1 exercise content, shared between sport-focus Build Thursday
 // (thu-6060-threshold) and hybrid Build's even-week Saturday (ADR-0010,
 // sat-6060-threshold) — extracted so the two sessions can never drift apart.
-const SIXTY_SIXTY_EXERCISE = { kind:'circuit', name: '60/60 intervals', prescribed: '60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5)', rpeRange: [7, 8.5], prescribedTarget: { value: 20, unit: 'min' } };
+const SIXTY_SIXTY_EXERCISE = { kind:'circuit', name: '60/60 intervals', prescribed: '60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5)', rpeRange: [7, 8.5], prescribedTarget: { value: 20, unit: 'min' }, howto: 'Climb for 60 seconds, rest for 60, and repeat until the time is up. Make it easier as soon as the pump builds up, so that it never gets deep.' };
 
 // The redpoint numbers, shared by the Peak Saturday redpoint session and the lead
 // Thursdays (ADR-0027) so the two can never drift apart.
@@ -584,7 +584,7 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
         // a genuine step up — otherwise base already runs near-Build intensity
         // and the base→build progression flattens.
         { kind:'route', name: 'Route pyramid', prescribed: 'pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint', rpeRange: [7, 8], prescribedTarget: { value: 10, unit: 'routes' },
-          howto: 'Climb 4, then 3, then 2, then 1 routes back-to-back, resting between routes. Comfortably hard — save intensity for Build.' }
+          howto: 'Climb 4 routes, then 3, 2 and 1, and walk around to rest between them. If today’s target isn’t 10, do fewer or more of the first 4. Comfortably hard — save intensity for Build.' }
       ]
     };
   }
