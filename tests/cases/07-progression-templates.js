@@ -74,6 +74,24 @@ test('[ADR-0009] ramp caps at ×1.3 (hard week 4 = wk5) and is absent in hard we
   assert(!wk1.rampNote, 'no rampNote in hard week 1');
 });
 
+test('[IB-203] with a sore finger the climbing volume of Base stays what it was in the first week, until a check-in without pain', () => {
+  const pain = (value, more) => ({ readiness: { pain: { value, ...more } } }), [thursday, saturday] = ['2026-05-21', '2026-05-23']; // week 3, the third hard one
+  const on = (days, { iso = saturday, focus = 'boulder', today = iso, label } = {}) => Program.build({ ...rampPlan(focus), days }, iso, null, label ? { label } : null, today);
+  const climb = s => s.exercises.find(ex => /problems|routes|min/.test(ex.prescribedTarget?.unit)), read = s => [climb(s).prescribedTarget.value, climb(s).rampedFrom?.value ?? null, s.rampNote];
+  assertEq(read(on({})), [22, 18, RAMP_NOTE(3)], 'fixture');
+  const HELD = 'Base hard week 3, but no more volume than in the first: your check-in was with pain.', NO_ANSWER = 'Base hard week 3, but no more volume than in the first: the last check-in before this day was with pain, and there is none for this day yet.';
+  for (const sore of [pain(3), pain(8), pain(0, { settledByMorning: false })]) assertEq(read(on({ [saturday]: sore })), [18, null, HELD]);
+  assertEq(read(on({ [thursday]: pain(4) })), [18, null, NO_ANSWER]);
+  assertEq(read(on({ '2026-05-06': pain(4) })), [18, null, NO_ANSWER], 'however long ago that was');
+  assertEq([{ [saturday]: pain(2) }, { '2026-05-22': pain(0) }].map(more => read(on({ [thursday]: pain(4), ...more }))), Array(2).fill([22, 18, RAMP_NOTE(3)]), 'one answer without pain, on any day');
+  assertEq(read(on({ [thursday]: pain(4) }, { today: thursday })), [22, 18, RAMP_NOTE(3)], 'ahead of time the plan counts');
+  assertEq([thursday, saturday].map(iso => read(on({ [iso]: pain(4) }, { iso, focus: 'sport' })).slice(0, 2)), [[10, null], [30, null]], 'routes and minutes, too');
+  // A Lighter day still takes its share, and weeks without extra volume say nothing about it.
+  const light = on({ [saturday]: pain(4) }, { label: 'lighter' });
+  assertEq([climb(light).readinessScaledFrom.value, climb(light).prescribedTarget.value < 18, light.rampNote], [18, true, HELD]);
+  for (const iso of ['2026-05-09', '2026-05-30']) assertEq(on({ [iso]: pain(4) }, { iso }), on({}, { iso }), iso);
+});
+
 test('[ADR-0009] deload weeks stay exempt: cut applies to the unramped template, no rampNote', () => {
   const ctx = Program.resolveDate('2026-05-30', '2026-05-04', 12); // wk4 Sat, deload
   assert(ctx.deload, 'fixture: wk4 must be a deload week');

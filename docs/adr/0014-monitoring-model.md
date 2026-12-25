@@ -98,7 +98,7 @@ Now a day without an answer reads like a day with pain, everywhere. **Until a ch
 
 - **One tap ends it**, on any day, rest days included. The page says what is missing: "Why … kg?" names the hold, and Today reminds of the question.
 - **It doesn't run out by itself.** A date can't say that a finger is fine. Whoever never answers gets no heavier loads, which costs progress and no more. A Lighter day still lowers them.
-- **A max test waits for that answer, too** ([ADR-0025](0025-cycle-start-strength-test.md), IB-196).
+- **A max test waits for that answer, too** ([ADR-0025](0025-cycle-start-strength-test.md), IB-196), and so does the extra volume of the later Base weeks ([ADR-0009](0009-intra-phase-progression.md), IB-203).
 - **Days ahead show the held loads, too**, because they follow from the last session. The tests and the volume of those days stay as planned, since there is still time for an answer.
 - **The pain counts from every plan, the loads only from the plan in use.** The first loads of a second plan come from the max and its phase. That was so before.
 - **For pain only, this departs from [ADR-0019](0019-hold-weeks-clamp-readiness-push.md)**, which keeps the ×1.05 on a hold because it leads back to the load of the plan. In a recovery or taper week that is right, and it stays so there. With pain the plan's load is not the target.

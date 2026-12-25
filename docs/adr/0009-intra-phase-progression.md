@@ -85,3 +85,11 @@ The `retest` disjunct and its trail wording are kept deliberately — they cost 
 
 Unchanged: the comparison with today's prescription, every hold above, and the +5% cap for any rise that isn't a step.
 > **Reachable since 2026-12-23** ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)). Base Thursdays now open with max hangs, the retest week's included, so that week does hold one weighted exercise. Both reward steps are held on it, and an end-to-end case checks that the load stays where it was. The `[IB-028]` sweep now pins that Thursday's hangs are the only weighted exercise a retest week has.
+
+## Addendum (2026-12-25) — with a sore finger the extra volume waits, too (IB-203)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+[ADR-0014](0014-monitoring-model.md) holds the progression of this ADR on a sore day, but only the loads waited (§1). The volume of Base (§3) went on rising: with pain 4 on a Friday, the page of the next day still asked for 23 problems instead of the 18 of the first week.
+
+Now a day with pain, or one without an answer since, has the volume of the first hard week, and the note says why. A day ahead shows the plan. On a day already trained the page follows a later answer, as it follows a later Lighter check-in, but the target that was saved with the results stays. The first check-in without pain brings the plan's volume back in one step, up to five problems, three routes or ten minutes more than on the sore day, all of it well below the limit. Going on from the last session instead would need a memory of what was climbed, for a difference that small.
