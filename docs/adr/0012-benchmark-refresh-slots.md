@@ -62,3 +62,9 @@ The page of the first Build Monday has no field for the micro-retest, because it
 The card "Cycle Complete" stands on the same page as the retest, and it kept the best hang of the training weeks after a better one had been saved. Its best hang and pull now count the retest too, and so do those on the Cycle tab. The number of sessions doesn't, because it counts the days of the plan.
 
 That page has no "Mark completed", so its day stayed partial in the Log for good. Now "Save as Benchmark" marks it as completed. Elsewhere that word stands for every exercise on the page, but here one of the two lifts can still be without a result. So only a result counts on such a day (`isAllDone` in `js/exercise-inputs.js`): with pain the open test goes off, and the next loads don't take the lift for trained. A new cycle that starts on the same day takes the mark back, because its first Monday has more to do.
+
+## Addendum (2026-12-25) — the retest stays when the next cycle is planned (IB-179)
+
+The app only knew the dates of the plan as they are now. Whoever planned the next cycle right after the goal had no retest any more: until the new first Monday, Today said "Outside cycle". Now the plan remembers when the cycle before ended (`settings.previousEnd`), and the retest is offered on days 1 to 7 after that, up to the day before the next cycle starts. The card on top gives the new dates then. "Cycle Complete" doesn't come back, and nothing else shows the old end.
+
+`Program.newStart` works it out wherever a plan gets new dates: on Today, in Profile, and for a new plan from the wizard, which takes over from the plan in use. It keeps the last cycle that got to its end, so choosing another start before the first Monday loses nothing. A cycle that was given up earlier leaves no retest.

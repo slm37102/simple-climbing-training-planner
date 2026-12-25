@@ -33,6 +33,7 @@ function defaultSettings() {
     peakType: 'comp', // 'comp' | 'trip' | 'project' — drives taper length (ADR-0007)
     scheduleShiftDays: 0, // days the whole plan starts later than startDate (ADR-0008); ignored in compDate mode
     extensions: [], // breaks the plan was extended for: [{from, days}], from that Monday on it runs `days` later (ADR-0008)
+    previousEnd: null, // ISO date the cycle before this one ended on; the week after it has its retest (ADR-0012)
     gapAcknowledgedThrough: null, // ISO date up to which a detected gap was handled/acknowledged (ADR-0008)
     earlyVolumeCuts: [], // accepted readiness-trend early volume cuts: [{from, to}] ISO date ranges, to exclusive (ADR-0014)
     updatedAt: new Date().toISOString()
@@ -258,7 +259,7 @@ function joinTestDay(earlier, later) {
 // Keys that only make sense together are one entry.
 const PART = {
   ...Object.fromEntries(['week', 'phase', 'weekFlavor', 'isDeload', 'sessionId', 'label', 'belayer'].map(key => [key, 'session'])),
-  ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions'].map(key => [key, 'schedule']))
+  ...Object.fromEntries(['startDate', 'compDate', 'anchorMode', 'cycleWeeks', 'peakType', 'scheduleShiftDays', 'extensions', 'previousEnd'].map(key => [key, 'schedule']))
 };
 // These hold many entries, each with its own path: 'readiness/pain/value', 'exercises/Core/notes'.
 const HOLDS_ENTRIES = ['exercises', 'readiness', 'warmup', 'cooldown', 'recovery', 'dismissedSignals'];

@@ -3,6 +3,7 @@
 // what they leave on the server.
 import { test, assert, assertEq, resetStorage, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, mergeState } from '../../js/storage.js';
+import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
 import { hasEntry } from '../../js/exercise-inputs.js';
 import { renderProfile } from '../../js/views/profile.js';
@@ -839,6 +840,27 @@ test('[IB-106] the dates of the plan stay together, and saving the form without 
   const dates = state => { const { startDate, cycleWeeks, scheduleShiftDays, extensions } = onlyPlan(state).settings; return [startDate, cycleWeeks, scheduleShiftDays, extensions.length]; };
   assertEq(dates(both(extended, set('19:00', form), dates)), ['2026-11-30', 12, 7, 1], 'the plan was extended on the phone, and the form was saved as it was');
   assertEq(dates(both(extended, set('19:00', { ...form, startDate: '2026-12-14' }), dates)), ['2026-12-14', 12, 0, 0], 'a new start date goes with its own extensions, not with those of the old one');
+});
+
+test('[IB-179] the end of the last cycle, for the retest after it, goes with the dates of the next one', () => {
+  // The plan is over on Sunday 21 February 2027. What each copy says: the next first Monday, and the days with the retest.
+  const MON = '2027-02-22', start = base();
+  const plan = startDate => [page.tap('[data-cycle-open]'), page.set('#newCycleStartDate', startDate), page.tap('[data-cycle-start]'), () => sessionStorage.removeItem('todaySelectedDate')];
+  const says = state => {
+    const { settings } = onlyPlan(state), days = Array.from({ length: 40 }, (_, i) => addIsoDays(MON, i - 9));
+    return [settings.startDate, ...days.filter(iso => Program.build({ days: {}, settings }, iso).sessionId === 'post-goal-retest')];
+  };
+  const week = days => Array.from({ length: days }, (_, i) => addIsoDays(MON, i));
+  const phone = useOn(MON, start, '18:00', ...plan('2027-03-08'));
+  assertEq(says(phone), ['2027-03-08', ...week(7)], 'fixture');
+  assertEq(says(both(phone, useOn(MON, start, '19:00', page.set('#ex-0-kg', '24')), says)), says(phone), 'a laptop that only had the retest open');
+  assertEq(says(both(phone, useOn(MON, start, '19:00', ...plan('2027-03-01')), says)), ['2027-03-01', ...week(7)], 'planned on both: the later one');
+  // An older version of the app stores no such end, and one that is left from before doesn't mix with its dates.
+  const old = clone(start);
+  delete onlyPlan(old).settings.previousEnd;
+  assertEq(says(both(phone, old, says)), says(phone));
+  const set = (state, time, patch) => withToday(MON, () => elsewhere(state, () => Storage.setPlanSettings(Storage.activeId(), patch)), time);
+  assertEq(says(both(phone, set(old, '19:00', { startDate: '2027-03-01' }), says)), ['2027-03-01'], 'its dates, saved later, count as a whole');
 });
 
 // The laptop has a form of Profile open when the phone's copy comes in.

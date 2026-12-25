@@ -113,7 +113,7 @@ function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
 function postGoalRetestCardHtml(session, routine, date, dayLog) {
   return `<div class="card" data-post-goal-retest>
     <h2 style="margin:0 0 4px">Post-goal retest</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:.85rem">In the week after your goal day, a fresh, tapered measurement (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. Start that cycle within two weeks and its first Monday won't ask again for what you test here.</p>
+    <p class="muted" style="margin:0 0 14px;font-size:.85rem">In the week after your goal day, a fresh, tapered measurement (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. If that cycle starts within two weeks, its first Monday won't ask again for what you test here.</p>
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
@@ -707,8 +707,7 @@ export function renderToday(root) {
   const realToday = todayIso();
   const start = Program.effectiveStart(activePlan.settings);
   // Not on a later day that is only looked at while the cycle is still running.
-  const showCycleComplete = isCycleComplete(activePlan.settings, date < realToday ? date : realToday);
-  const completionHtml = showCycleComplete ? cycleCompleteHtml(activePlan) : '';
+  const completionHtml = isCycleComplete(activePlan.settings, date < realToday ? date : realToday) ? cycleCompleteHtml(activePlan) : '';
 
   // Date navigation row — always visible at the top of the view
   const isToday = date === realToday;
@@ -750,17 +749,17 @@ export function renderToday(root) {
 
   const ctx = Program.resolveDay(activePlan, date);
   if (ctx?.outOfCycle) {
-    // ADR-0012: post-goal retest offer, goal day +1..+7 — composes with the
-    // existing Cycle Complete celebration below rather than replacing it (in
-    // practice the two windows always coincide: once the cycle is over,
-    // showCycleComplete is true for every date after its end, exactly the
-    // window this can ever be true in).
+    const outsideHtml = `<div class="card"><h2>Outside cycle</h2>
+      <p class="muted">${date} is outside the ${Program.cycleWeeksOf(activePlan.settings)}-week window. Cycle window: ${start} → ${esc(Program.effectiveEnd(activePlan.settings))}.</p>
+      <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
+    // ADR-0012: the retest on days 1 to 7 after the goal, below the card of the cycle that is over.
+    // Once the next one is planned, the card says when that is.
     // One exception: a retest that was logged before the comp, when the app still
-    // offered it there (ADR-0028). It keeps its page, without the celebration.
+    // offered it there (ADR-0028). It keeps its page, without a card.
     const { content } = buildPage(activePlan, date), { session, routine } = content;
     if (session.isRetest) {
       const env = bannerEnv({ activePlan, date, ctx, session, content: JSON.stringify(content) });
-      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + completionHtml + postGoalRetestCardHtml(session, routine, date, env.dayLog);
+      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + (date < start ? outsideHtml : completionHtml) + postGoalRetestCardHtml(session, routine, date, env.dayLog);
       wireDateNav(root, date);
       wireTopBanners(root, env);
       wireCycleComplete(root);
@@ -769,18 +768,7 @@ export function renderToday(root) {
       wireTweakStart(root, () => renderToday(root));
       return;
     }
-    if (showCycleComplete) {
-      root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + completionHtml;
-      wireDateNav(root, date);
-      wireTopBanners(root, noSessionEnv);
-      wireCycleComplete(root);
-      wirePlanSwitcher(root, root);
-      return;
-    }
-    const weeks = Program.cycleWeeksOf(activePlan.settings);
-    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + `<div class="card"><h2>Outside cycle</h2>
-      <p class="muted">${date} is outside the ${weeks}-week window. Cycle window: ${start} → ${esc(Program.effectiveEnd(activePlan.settings))}.</p>
-      <button class="ghost" onclick="location.hash='#profile'">Adjust in Profile</button></div>`;
+    root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + (completionHtml || outsideHtml);
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
     wireCycleComplete(root);
@@ -996,7 +984,7 @@ function wireCycleComplete(root) {
     // It starts in the plan on the page, which another device may have put out of use.
     // With a comp less than a cycle away it began in the past. The weeks before today were not missed.
     const now = todayIso();
-    if (setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.NEW_START })) {
+    if (setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.newStart(Storage.getPlan(planId)?.settings, now) })) {
       Storage.setActivePlan(planId);
       const start = Program.effectiveStart(Storage.getPlan(planId).settings);
       setSelectedDate(start > now ? start : now);

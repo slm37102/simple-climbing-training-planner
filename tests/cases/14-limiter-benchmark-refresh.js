@@ -1335,6 +1335,118 @@ test('[IB-182] a new cycle that starts on the day of the retest has the rest of 
   });
 });
 
+// The days of a stretch on which the plan in use offers the retest after a goal.
+const daysTo = (from, to) => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addIsoDays(from, i));
+const retestDays = (from, to) => daysTo(from, to).filter(iso => Program.build(Storage.getActivePlan(), iso).sessionId === 'post-goal-retest');
+// Two ways to plan the next cycle: the card on Today, and the plan's form in Profile.
+const onView = (render, act) => {
+  const root = document.body.appendChild(document.createElement('div'));
+  try { render(root); act(root); } finally { root.remove(); }
+};
+const planInToday = (mode, date) => onView(renderToday, root => {
+  root.querySelector('[data-cycle-open]').click();
+  root.querySelector(`input[name="cycleAnchorMode"][value="${mode}"]`).click();
+  root.querySelector(mode === 'startDate' ? '#newCycleStartDate' : '#newCycleCompDate').value = date;
+  root.querySelector('[data-cycle-start]').click();
+});
+const planInProfile = (mode, date) => onView(renderProfile, root => {
+  root.querySelector('[data-action="edit"]').click();
+  root.querySelector(`input[name="pf-anchor"][value="${mode}"]`).click();
+  const day = () => root.querySelector(`[data-anchor-pane="${mode}"] [data-date="${date}"]`), way = date < Storage.getActivePlan().settings[mode] ? -1 : 1;
+  for (let i = 0; i < 9 && !day(); i++) root.querySelector(`[data-anchor-pane="${mode}"] [data-dp-nav="${way}"]`).click();
+  day().click();
+  root.querySelector('#pf-save').click();
+});
+
+test('[IB-179] the retest of the week after the goal stays on offer when the next cycle is planned, up to the day before that starts', () => {
+  // A plan in its second cycle that ends on Sunday 26 July, the same extended by two weeks, or one that ends on a comp.
+  const sunday = { startDate: '2026-05-04', previousEnd: '2026-04-26' }, extended = { ...sunday, extensions: [{ from: '2026-06-15', days: 14 }] };
+  const comp = compDate => ({ anchorMode: 'compDate', compDate, startDate: null });
+  for (const [over, now, plan, mode, date, start, days] of [
+    [sunday, '2026-07-27', planInToday, 'startDate', '2026-08-10', '2026-08-10', ['2026-07-27', '2026-08-02']],
+    [sunday, '2026-07-26', planInToday, 'startDate', '2026-08-10', '2026-08-10', ['2026-07-27', '2026-08-02']], // already on the last Sunday
+    [extended, '2026-08-12', planInToday, 'startDate', '2026-08-24', '2026-08-24', ['2026-08-10', '2026-08-16']],
+    [comp('2026-07-25'), '2026-07-26', planInToday, 'compDate', '2026-10-24', '2026-08-03', ['2026-07-26', '2026-08-01']],
+    [comp('2026-07-22'), '2026-07-23', planInToday, 'startDate', '2026-07-27', '2026-07-27', ['2026-07-23', '2026-07-26']],
+    [sunday, '2026-07-30', planInProfile, 'startDate', '2026-08-10', '2026-08-10', ['2026-07-27', '2026-08-02']],
+    [comp('2026-07-25'), '2026-07-27', planInProfile, 'compDate', '2026-10-24', '2026-08-03', ['2026-07-26', '2026-08-01']]
+  ]) withToday(now, () => {
+    const p = mountDay(now), msg = `${plan === planInToday ? 'Today' : 'Profile'}, ${now}, ${mode}`;
+    p.root.remove();
+    Storage.setPlanSettings(Storage.getActivePlan().id, over);
+    plan(mode, date);
+    const { settings } = Storage.getActivePlan(), end = Program.effectiveEnd(settings);
+    assertEq(Program.effectiveStart(settings), start, `fixture: ${msg}`);
+    assertEq(retestDays('2026-07-15', addIsoDays(end, 9)), [...daysTo(...days), ...daysTo(addIsoDays(end, 1), addIsoDays(end, 7))], `${msg}, and the next goal has a week of its own`);
+  });
+});
+
+test('[IB-179] planning the next cycle again keeps the retest of the last one, and a cycle that is not over leaves none', () => {
+  const week = daysTo('2026-07-27', '2026-08-02'), before = () => retestDays('2026-05-01', '2026-08-02');
+  withToday('2026-07-28', () => {
+    mountDay('2026-07-28').root.remove();
+    planInToday('startDate', '2025-08-10');
+    planInToday('startDate', '2026-08-17');
+    assertEq(before(), week, 'the first time in the wrong year');
+    planInProfile('startDate', '2026-08-24');
+    planInProfile('startDate', '2026-08-03');
+    assertEq(before(), week, 'and twice more');
+  });
+  withToday('2026-06-10', () => {
+    mountDay('2026-06-10').root.remove();
+    planInProfile('startDate', '2026-08-10');
+    assertEq(retestDays('2026-05-01', '2026-08-31'), [], 'given up in its sixth week, for one that starts after it');
+  });
+});
+
+test('[IB-179] between two cycles the page of the retest works as it does without a next one, only the finished cycle is no longer on it', () => {
+  const flat = el => el.textContent.replace(/\s+/g, ' ');
+  const p = withToday('2026-07-27', () => { const page = mountDay('2026-07-27', { tested: [[0, 15, 25]] }); page.log(1, 31); planInToday('startDate', '2026-08-10'); return page; });
+  const outside = iso => `Outside cycle ${iso} is outside the 12-week window. Cycle window: 2026-08-10 → 2026-11-01.`;
+  try {
+    withToday('2026-07-29', () => {
+      const card = () => p.root.querySelector('[data-post-goal-retest]'), pain = v => card().querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+      Storage.setDay('2026-07-28', { readiness: { pain: { value: 4 } } });
+      p.open('2026-07-29');
+      assert(!p.root.querySelector('[data-cycle-complete]') && flat(p.root).includes(outside('2026-07-29')), flat(p.root).slice(0, 300));
+      const asks = () => /Your last pain check-in: 4 .*Nothing since/.test(flat(p.root));
+      assertEq([asks(), (pain(1), asks())], [true, false], 'the reminder of a sore day, up to an answer');
+      assert(card().querySelector('[data-fold="warm-up"]'), 'the warm-up');
+      p.log(0, 24);
+      pain(4);
+      assertEq([p.kg(0).value, p.kg(1)], ['24', null], 'pain takes the open test away');
+      pain(0);
+      p.save().click();
+      assertEq([savedMaxes(), Storage.getDay('2026-07-29').status, Storage.getDay('2026-07-29').readiness.pain.value], [[24, 25, 2], 'completed', 0]);
+      p.open('2026-07-27');
+      assertEq([p.kg(0).value, p.kg(1).value], ['', '31'], 'what was logged before the next cycle was planned is still there');
+      p.open('2026-08-03');
+      assert(!card() && flat(p.root).includes(outside('2026-08-03')), 'the eighth day');
+      p.open('2026-08-10');
+      assert(!card() && /pull-up test/.test(p.title()), `the first Monday asks for the lift that wasn't tested: ${p.title()}`);
+    });
+    withToday('2026-07-30', () => {
+      Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: '2026-07-30', ceilingPct: 0.7 } });
+      p.open('2026-07-30');
+      assert(!p.root.querySelector('[data-post-goal-retest]') && p.root.querySelector('[data-pain-pill]') && flat(p.root).includes(outside('2026-07-30')), 'no max test during a finger-tweak return, only its card');
+    });
+  } finally { p.root.remove(); }
+});
+
+test('[IB-179] Cycle, Log and Profile say nothing of the cycle before', () => withToday('2026-07-29', () => {
+  mountDay('2026-07-29', { days: { '2026-07-20': { status: 'completed', sessionId: 'mon-hangboard-taper', phase: 'taper', week: 12, exercises: [] } } }).root.remove();
+  planInToday('startDate', '2026-08-10');
+  const views = () => {
+    const html = [];
+    for (const render of [renderCalendar, renderLog, renderProfile]) onView(render, root => html.push(root.innerHTML));
+    return html;
+  };
+  const shown = views();
+  assert(retestDays('2026-07-27', '2026-08-02').length, 'fixture');
+  Storage.setPlanSettings(Storage.getActivePlan().id, { previousEnd: null });
+  assertEq(shown, views());
+}));
+
 test('[IB-013] a new cycle a week after both lifts were tested opens with a normal Monday', () => {
   const p = mountDay('2026-05-04', { tested: [[-7, 22, 33]] });
   try {

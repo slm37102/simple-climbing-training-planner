@@ -474,7 +474,8 @@ export function renderProfile(root) {
     // A date only counts together with how the dates are set, which the other device may have changed.
     const dates = ['anchorMode', 'startDate', 'compDate'].map(key => [key, schedule[key]]);
     const isNewDate = dates.some(([key]) => key in changes);
-    return { ...Storage.getPlan(editId)?.settings, ...changes, ...(isNewDate && Object.fromEntries(dates)), ...('startDate' in changes && Program.NEW_START) };
+    const settings = Storage.getPlan(editId)?.settings;
+    return { ...settings, ...changes, ...(isNewDate && { ...Object.fromEntries(dates), ...Program.newStart(settings, today()) }) };
   }
 
   function saveForm() {

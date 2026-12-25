@@ -444,7 +444,8 @@ export function openOnboarding({ onDone } = {}) {
     const color = COLORS.find(c => !usedColors.includes(c)) || COLORS[0];
 
     const newId = Storage.addPlan({ name, focus, color });
-    Storage.setPlanSettings(newId, d.settings);
+    // It takes over from the plan that is still in use here, whose cycle may just be over.
+    Storage.setPlanSettings(newId, { ...d.settings, ...Program.newStart(Storage.getActivePlan().settings, today()) });
     // Benchmarks are global; target grade lands in the matching grade field(s).
     const benchPatch = benchmarks();
     if (state.discipline === 'boulder' || state.discipline === 'both') benchPatch.boulderGrade = grade;

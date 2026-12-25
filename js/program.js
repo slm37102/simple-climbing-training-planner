@@ -1614,9 +1614,6 @@ function extendedBy(settings, dateISO = null) {
 }
 
 export const Program = {
-  // Settings that go with a new start date: it is the date the plan starts on.
-  NEW_START: { scheduleShiftDays: 0, extensions: [] },
-
   PHASE_PATTERN,
   HANGBOARD,
   ANTAGONIST_BLOCK,
@@ -1680,6 +1677,14 @@ export const Program = {
     return this.goalDateOf(settings) ?? addDays(start, cycleDays(this.cycleWeeksOf(settings)) - 1 + extendedBy(settings));
   },
 
+  // What goes with new dates for a plan. It starts on the date that was picked, and the week after the
+  // cycle before it still has the retest (ADR-0012). That is the last cycle that got to its end, so
+  // picking another date later on doesn't lose it.
+  newStart(settings, todayISO) {
+    const ends = [settings?.previousEnd, this.effectiveEnd(settings)].filter(iso => iso && iso <= todayISO);
+    return { scheduleShiftDays: 0, extensions: [], previousEnd: ends.sort().at(-1) ?? null };
+  },
+
   // The weeks that "Extend plan" added in the middle (ADR-0008). cycleWeeks doesn't count them.
   missedWeeks: settings => extendedBy(settings) / 7,
 
@@ -1726,7 +1731,9 @@ export const Program = {
     const first = this.effectiveStart(settings);
     if (!first) return null;
     const start = addDays(first, extendedBy(settings, dateISO));
-    return this.resolveDate(dateISO, start, this.cycleWeeksOf(settings), settings?.peakType, this.goalDateOf(settings));
+    const ctx = this.resolveDate(dateISO, start, this.cycleWeeksOf(settings), settings?.peakType, this.goalDateOf(settings));
+    // Before the first day, the last goal is that of the cycle before (ADR-0012).
+    return dateISO < first && settings.previousEnd ? { ...ctx, sinceGoal: daysBetween(settings.previousEnd, dateISO) } : ctx;
   },
 
   // Returns {weekIdx 1..N, dayIdx 0..6, phase, deload, retest, flavor, slot} for a given date relative to startDate.

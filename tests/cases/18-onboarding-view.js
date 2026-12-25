@@ -315,6 +315,24 @@ test('[IB-099] a plan that is already under way when it is made: the review page
   assertEq(review('2026-06-24', { end: '2026-07-30', stored: { ...maxes, fingerTweak: back } })[0], '14 kg of assistance', 'the cap');
 });
 
+test('[IB-179] a new plan made in the week after the goal still offers the retest of the plan before it', () => {
+  // The plan in use ended on Sunday 26 July, or runs until September.
+  for (const [before, offered] of [['2026-05-04', ['2026-07-28', '2026-08-02']], ['2026-06-29', []]]) withToday('2026-07-28', () => {
+    const w = openAtMaxes({ bodyweight: 70 });
+    try {
+      Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: before });
+      const old = Storage.activeId();
+      w.next(); // maxes → schedule
+      if (!w.wiz.querySelector('[data-cal-date="2026-08-10"]')) w.click('[data-cal-nav="1"]');
+      w.click('[data-cal-date="2026-08-10"]');
+      w.next(); w.next(); // review, create
+      const plan = Storage.getActivePlan(), retest = iso => Program.build(plan, iso).sessionId === 'post-goal-retest';
+      assert(plan.id !== old && Program.effectiveStart(plan.settings) === '2026-08-10', 'fixture: a new plan is in use');
+      assertEq(['2026-07-28', '2026-08-02', '2026-08-03', '2026-08-10'].filter(retest), offered, before);
+    } finally { document.querySelector('.wizard')?.remove(); }
+  });
+});
+
 test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
   withToday('2026-05-01', () => {
     const w = openAtMaxes({ bodyweight: 70 });
