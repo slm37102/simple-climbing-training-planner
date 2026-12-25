@@ -147,3 +147,7 @@ The short note always said "easing back in; suggested loads below account for th
 - **The days count from the last main session that was done**: marked completed, or with a result. A check-in still ends a gap, as decided above, so after check-ins the short note can name more days than the gap has.
 - **The offer to extend names the week the plan goes on in.** After "Keep original schedule" that is not the week the training stopped in, so "resume where you left off" was wrong.
 - **With more than one plan the note says "in this plan"**, because each plan counts its own gap.
+
+## Addendum (2026-12-25) — when the cut reaches its floor (IB-273)
+
+"Floored at ×0.85 (~5 weeks off)" above counts the five weeks after the grace. The formula, which is right, reaches ×0.85 after 45 days without the session, about six and a half weeks. After five weeks the factor is ×0.89.
