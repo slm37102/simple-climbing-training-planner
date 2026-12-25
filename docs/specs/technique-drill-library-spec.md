@@ -1,6 +1,6 @@
 # Spec: expanded technique-drill library (Tuesday picker + Thu/Sat warm-up)
 
-**Status:** Spec locked 2026-07-14 via wayfinder [map #14](https://github.com/slm37102/simple-climbing-training-planner/issues/14), tickets [#15](https://github.com/slm37102/simple-climbing-training-planner/issues/15) (research) → [#16](https://github.com/slm37102/simple-climbing-training-planner/issues/16) (drill list) → [#17](https://github.com/slm37102/simple-climbing-training-planner/issues/17) (schema/data model) → [#18](https://github.com/slm37102/simple-climbing-training-planner/issues/18) (UI) → [#19](https://github.com/slm37102/simple-climbing-training-planner/issues/19) (this ticket). **Not yet implemented** — hand off for a separate build session, per the map's plan-only Notes.
+**Status:** Spec locked 2026-07-14 via wayfinder [map #14](https://github.com/slm37102/simple-climbing-training-planner/issues/14), tickets [#15](https://github.com/slm37102/simple-climbing-training-planner/issues/15) (research) → [#16](https://github.com/slm37102/simple-climbing-training-planner/issues/16) (drill list) → [#17](https://github.com/slm37102/simple-climbing-training-planner/issues/17) (schema/data model) → [#18](https://github.com/slm37102/simple-climbing-training-planner/issues/18) (UI) → [#19](https://github.com/slm37102/simple-climbing-training-planner/issues/19) (this ticket). **Built since**, as described here (`js/drills.js`, `js/warmup.js`).
 
 > **This is a decision/spec, not the change itself.** It defines *what* to build; the `js/` edits are the hand-off.
 

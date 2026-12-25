@@ -29,7 +29,7 @@ A stronger athlete started below the range. A weaker one started above it: 12 kg
 - Only the hang fresh, which is what the retest after a goal ([ADR-0012](0012-benchmark-refresh-slots.md)) leaves behind: the usual hangs, and a pull-up test in place of the pull-ups.
 - Only the pull-up fresh: both are tested. This is rare. It takes a retest during a finger-tweak return, which has no hang test.
 
-**3. A test that did not happen moves to the second Monday, once.** That covers a missed Monday, one swapped for a light day, one with a sore finger or elbow, one where only the core and S&C work got done, and a plan worked back from a comp date whose first Monday is already gone. It stops there. Otherwise someone who trains but doesn't log would be asked for a max test every week.
+**3. A test that did not happen moves to the second Monday, once.** That covers a missed Monday, one swapped for a light day, one with a sore finger or elbow, one where only the core and S&C work got done (2026-12-25: until the day is marked as completed, which counts as tested), and a plan worked back from a comp date whose first Monday is already gone. It stops there. Otherwise someone who trains but doesn't log would be asked for a max test every week.
 
 **4. Some first Mondays have no test.**
 

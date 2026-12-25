@@ -26,14 +26,14 @@ Adapted from the Silbernagel Achilles-tendinopathy loading model (**VALIDATED as
 
 All four clear → continue loading at the current de-escalation stage (§2). Any one fails → drop back a stage or take a full rest day on that hand shape.
 
-A tighter **CONVENTION** tiering some coaches use instead: ≤3/10 green (proceed), 3–5/10 amber (hold, don't progress), >5/10 red (back off) — the exact cutoff is unsettled even among practitioners; pick one tiering and stay consistent with it through the episode rather than switching mid-course.
+A tighter **CONVENTION** tiering some coaches use instead, and the app too: below 3/10 green (proceed), 3–5/10 amber (hold, don't progress), >5/10 red (back off) — the exact cutoff is unsettled even among practitioners; pick one tiering and stay consistent with it through the episode rather than switching mid-course.
 
 ## 2. De-escalation ladder — cut grip before you cut anything else
 
 The mechanism is **VALIDATED**: an open-hand grip keeps flexor-tendon force vectors close to parallel with the bone, so the A2 pulley carries very little load; a full crimp (PIP flexed ≥ 90°) turns the A2 into a fulcrum and spikes pulley load. The staged ladder built on top of that mechanism is **CONVENTION**, cross-source but never trial-tested:
 
 - [ ] **Stage 1 — open-hand only, big holds.** Isometric hangs/pulls on a large edge or jug, open-hand grip, ~20–40% effort (RPE 5–7), 3–5 reps × 30–45s. No half-crimp or full-crimp yet.
-- [ ] **Stage 2 — controlled eccentrics, still open-hand.** Once Stage 1 clears the pain gate pain-free (or ≤3/10), add slow eccentric lowering (the fingers open slowly against a light load), still open-hand only, still minimal pain.
+- [ ] **Stage 2 — controlled eccentrics, still open-hand.** Once Stage 1 clears the pain gate pain-free (or below 3/10), add slow eccentric lowering (the fingers open slowly against a light load), still open-hand only, still minimal pain.
 - [ ] **Stage 3 — reintroduce grip position, easiest first.** Progress the *grip*, not just the load: open-hand → half-crimp → full crimp **last**, and only reintroduce full crimp at zero pain, zero swelling.
 
 No source quantifies how much to cut *volume* for a tweak (this is genuinely silent in the evidence) — the deload playbook's "cut volume, hold intensity" doesn't transfer here. For a tweak, treat grip position and intensity as the levers you cut first, and reduce volume by feel rather than by a specific number.

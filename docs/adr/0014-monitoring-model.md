@@ -84,3 +84,8 @@ The finger counts as sore until a clear check-in (2026-12-24, above), but the pa
 ## Addendum (2026-12-25) — a session without kilos counts, too (IB-205)
 
 "No heavier than the last load" looked at logged kilos only. Whoever just marks the sessions as completed had none, so with pain on the first Monday of Build the page still went from 4.5 to 11 kg, beside "Nothing heavier or harder while it hurts". A session that was done without its kilos now counts with the load that its page showed. The last load that was logged still counts as well, each with the check-in of its own day, and the lower one is the limit, because nobody says how the session after it went. A Lighter day counts like any other, as it does when its kilos are logged (IB-129).
+
+## Addendum (2026-12-25) — two details of the table (IB-240, IB-242)
+
+- **The readiness trend needs data**: a full check-in on at least 4 of the last 7 days and 10 of the last 28. Below that there is no signal.
+- **RPE drift compares an exercise with itself.** A Base Monday has repeaters and max hangs. The last one logged of each day was compared, so hard max hangs one week and hard repeaters the next counted as two Mondays above target, and repeaters that were too hard twice went unnoticed when the max hangs were on target.

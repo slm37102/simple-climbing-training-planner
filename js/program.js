@@ -1454,8 +1454,8 @@ function applyTweakReturn(session, { logged, sore, completed, isRedDay }) {
 //
 // Rest / tue-light / sun-optional slots, and a comp plan's goal / last-light,
 // return before the pipeline runs — they are pipeline-exempt by construction
-// (a deload cut must never touch Tuesday's antagonist block, and the readiness
-// gate has no climbing kinds to scale there).
+// (a deload cut must never touch Tuesday's antagonist block, and Sunday's climb is
+// optional and easy as it is).
 const acceptedRestSwap = env => !!env.overrides?.acceptRestSwap;
 const isLighter = env => ['lighter', 'suggestRest'].includes(env.overrides?.readinessLabel);
 

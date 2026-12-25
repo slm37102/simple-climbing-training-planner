@@ -85,7 +85,7 @@ The load is a share of total load here too: bodyweight plus your 1RM added weigh
 | Core, Base | Choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit |
 | Core, Build to Taper | Choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit |
 
-**Boulder-focus plans, Build Mondays only:** light campus warm-up ladders added after hangboard (2–3 ladders, RPE 7–8). No campus on Peak Mondays (`adr/0001`) — Peak campus work lives in Thursday's session.
+**Boulder-focus plans, Build Mondays only:** light campus warm-up ladders after the pull-ups (2–3 ladders, RPE 7–8). No campus on Peak Mondays (`adr/0001`) — Peak campus work lives in Thursday's session.
 
 ---
 
@@ -171,7 +171,7 @@ Sunday's optional climb can be a third lead day: easy routes, still RPE 4–6.
 |----------|-------|
 | Light no-hangs | The daily set, as the warm-up — the day's only finger load |
 | 15–20 min mobility | Shoulders, hips, wrists |
-| Skill drills (optional) | Footwork / silent feet / flagging — no finger load |
+| Skill drills (optional) | Footwork / silent feet / flagging, on the ground or on easy climbs — no hard finger load |
 | Short shoulder and wrist block | Wrist extensor curls 3 × 20 · band cactus 2 × 12–15 |
 
 ---
@@ -212,7 +212,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
 - Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session
-- Climbing sessions: same ~40% volume cut; focus on quality, not quantity
+- Climbing sessions: same ~40% volume cut; focus on quality, not quantity. Sunday's optional easy climb keeps its target, in the taper and on a Lighter day too: it is optional and easy as it is
 - No new PRs — keep efforts crisp, stop well short of failure
 - Sleep, nutrition, and recovery are the priority
 
@@ -227,7 +227,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
    - **The same, but RPE at the very top of its target** (9 on a target of 8–9) → same load
    - **RPE above target** → one step back
    - **RPE on target but a set or rep short** → same load
-   - **RPE below target, with a set short or already at the top** → +5% of the added kg
+   - **RPE below target, with a set short, or so close to the top that +5% goes further than the step** → +5% of the added kg, which can end above the range
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
 5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 

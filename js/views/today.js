@@ -1156,7 +1156,7 @@ function accSub(ex, actual, suggestion) {
   const parts = [], { kg, rpe } = actual;
   if (ex.drills) {
     const chosen = ex.drills.find(d => d.key === actual.drill);
-    parts.push(chosen ? `✓ ${chosen.name}` : 'pick a drill to focus on');
+    parts.push(chosen ? `✓ ${chosen.name}` : 'pick a drill to focus on, easy on the fingers');
     return parts.join(' · ');
   } else if (ex.prescribedTarget) {
     const val = actual.reps ?? ex.prescribedTarget.value;

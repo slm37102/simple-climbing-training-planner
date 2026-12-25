@@ -111,7 +111,7 @@ A plan that was extended before this change keeps its moved start, because nothi
 
 The gap was counted from the last main day with any record. The rejected option above says that nothing writes `status: 'missed'`, but Today has a "Missed" button that does, and the Calendar shows its dot. So after three weeks off, marking one of the sessions made the offer to extend the plan disappear.
 
-A main day marked "Missed" is now a missed session, for the gap and for the number in the banner, unless there are results or a note on it. Nothing else is inferred: a day with only a check-in still ends the gap, as before.
+A main day marked "Missed" is now a missed session, for the gap and for the number in the banner, unless there are results or a note on it (2026-12-25: a note on an exercise. One on the session, like "ill", leaves it missed). Nothing else is inferred: a day with only a check-in still ends the gap, as before.
 
 ## Addendum (2026-12-24) — a session marked completed without numbers is no time off (IB-154)
 

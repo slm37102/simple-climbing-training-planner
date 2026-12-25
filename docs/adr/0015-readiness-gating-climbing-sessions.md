@@ -155,3 +155,7 @@ Today and the Log told `Program.build` about the day's check-in, the Cycle tab d
 - **Without a saved max** no card has a suggested load, but the note promised "suggested loads ×0.85". It asks for loads lighter than usual.
 - **In Base** a Lighter day can end up with less volume than the first hard week, under a note that said "more aerobic volume than in the first". It says "planned" now.
 - **With pain, the cue to climb until you fall is gone**, as on a Lighter day. The advice of that day is "Nothing heavier or harder while it hurts" ([ADR-0014](0014-monitoring-model.md)).
+
+## Addendum (2026-12-25) — Sunday's optional climb is not scaled (IB-242)
+
+"Scale climbing `prescribedTarget` ×0.85" never reached Sunday, and neither do the cuts of recovery weeks, the taper and an early cut. That is on purpose: the climb is optional, at RPE 4–6, and leaving it out is always fine.
