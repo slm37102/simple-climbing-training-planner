@@ -393,7 +393,7 @@ const planToUse = plans => [...plans].sort((a, b) => !!a.archived - !!b.archived
   || newer(b.updatedAt, a.updatedAt) - newer(a.updatedAt, b.updatedAt) || (a.id < b.id ? -1 : 1))[0];
 
 // A plan nobody has used: the empty one a new device starts with.
-const isPlaceholder = plan => plan.auto === true && Object.keys(plan.days).length === 0;
+export const isPlaceholder = plan => plan.auto === true && Object.keys(plan.days).length === 0;
 
 // Merges another copy of the state into `mine`: of every part the newer version wins (ADR-0029).
 // Returns whether `mine` changed. Both states are migrated ones, and `theirs` is given away.

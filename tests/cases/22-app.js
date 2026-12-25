@@ -540,7 +540,7 @@ test('[IB-106] signing in with the new-plan wizard open: it asks, before a new p
       it.$('#ob-name').value = 'New';
       it.$('#ob-name').dispatchEvent(new it.win.Event('input'));
       next();
-      assertEq([storage.getActivePlan().name, storage.listPlans().length, maxes()], ['New', 2, [25, 44, 71]]);
+      assertEq([storage.getActivePlan().name, storage.listPlans().length, maxes()], ['New', answer === null ? 1 : 2, [25, 44, 71]], 'the empty plan of a new device makes way (IB-208)');
       await until(() => /New/.test(it.text()) && it.$('#tabs .active').dataset.view === 'profile', 'the page the setup was opened from');
     });
   }

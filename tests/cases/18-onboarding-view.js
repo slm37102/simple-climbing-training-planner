@@ -378,6 +378,25 @@ test('[IB-099] a plan name with quotes survives Back and Next', () => {
   });
 });
 
+test('[IB-208] the first plan from the wizard takes the place of the empty one that a new device starts with', () => {
+  const names = () => Storage.listPlans().map(plan => plan.name).sort();
+  const create = before => { onReview({ name: 'Winter', benchmarks: { bodyweight: 70 } }, ({ w }) => { before?.(); w.next(); }); return names(); };
+  assertEq(create(() => assertEq(names(), ['Plan 1'], 'fixture')), ['Winter']);
+  assertEq(Storage.getActivePlan().name, 'Winter');
+  for (const [what, used] of [
+    ['a check-in on it', () => Storage.setDay('2026-05-01', { readiness: { pain: { value: 2 } } })],
+    ['a name', () => Storage.updatePlan(Storage.activeId(), { name: 'Plan 1' })],
+    ['dates', () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-05-04' })],
+    ['a day from an older version, which left it marked as empty', () => {
+      const state = JSON.parse(Storage.exportJson()), plan = state.plans[state.activePlanId];
+      assertEq([plan.auto, plan.days], [true, {}], 'fixture');
+      plan.days['2026-05-01'] = { status: 'completed' };
+      Storage.importJson(JSON.stringify(state));
+      assertEq(Storage.getActivePlan().auto, true, 'fixture');
+    }]
+  ]) assertEq(create(used), ['Plan 1', 'Winter'], what);
+});
+
 test('[IB-091] Profile: a plan\'s dates and progress run to the comp', () => {
   const at = (today, compDate) => withToday(today, () => {
     resetStorage();

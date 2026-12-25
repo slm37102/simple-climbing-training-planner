@@ -4,7 +4,7 @@
 // Note: the design's "available training days" chips are intentionally omitted —
 // the weekly layout is fixed Mon/Thu/Sat main + Tue light + Sun optional
 // (a core invariant; flexible scheduling is tracked as KG-A3/KG-D3).
-import { Storage } from '../storage.js';
+import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg } from '../ui.js';
@@ -453,6 +453,7 @@ export function openOnboarding({ onDone } = {}) {
     if (state.discipline === 'both') benchPatch.sportGrade = Storage.get().benchmarks.sportGrade ?? ''; // IB-037: grades use '' empty
     Storage.setGlobalBenchmarks(benchPatch);
     Storage.setActivePlan(newId);
+    for (const plan of Storage.listPlans().filter(isPlaceholder)) Storage.deletePlan(plan.id);
 
     flash('Plan created.');
     close(true);
