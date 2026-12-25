@@ -228,6 +228,10 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
   for (const over of [{ previousAvgRpe: 9.8 }, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, TARGETS_HIT, { daysSincePrevious: 60 }]) {
     assert(!trail(over).some(r => /\+\d/.test(r) && !/of total load/.test(r)), `no added-load wording on an assisted load, got ${JSON.stringify(trail(over))}`);
   }
+  // Bodyweight alone is no assistance.
+  const bare = (over, line) => assert(resolveFrom(0, over).reason.includes(line), `${line} in ${JSON.stringify(resolveFrom(0, over).reason)}`);
+  bare({ previousAvgRpe: 5 }, 'prev 0kg × auto-adj 1.050 (RPE 5)');
+  bare({ daysSincePrevious: 60 }, 'layoff decay ×0.85 (60 days since the last session that counts)');
 });
 
 test('[IB-084] positive control: added-weight loads and their trail are unchanged', () => {
