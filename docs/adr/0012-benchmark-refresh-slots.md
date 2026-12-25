@@ -82,3 +82,13 @@ The retest is on offer for seven days, and it was the same page on each of them:
 The card "Cycle Complete" compared the sessions with all days of the plan, so a cycle without one missed session read "59 / 84 days". Now it counts the days that have a session, without rest days and the comp, as the Cycle tab does for a week (`Program.sessionDays`). A week that came again after "Extend plan" counts once, as in the Log.
 
 Later the same day this became the plan's *main* sessions (IB-226). With the light Tuesdays and the optional Sundays in the count, a week with all three main sessions still read "3 / 5", and a cycle that the Log's Phases tab gave as 33 of 35 read "34 / 58" on the card.
+
+## Addendum (2026-12-25) — a plan made early waits for the one in use (IB-285)
+
+"A new plan from the wizard … takes over from the plan in use", it says above, and that also held for one that was made weeks before the running plan ends. Today then showed "Not started yet", and the last weeks before the goal were gone from it.
+
+A new plan that starts after the running one ends now waits, and the wizard says so before it saves. It keeps the id of the plan that was in use then (`settings.follows`). When a plan is over, its "Cycle Complete" card names the next one and offers "Go on with it". Only a plan that was made that way is offered there, and only while nothing was trained in it. So with a season made in advance each card leads to the plan whose turn it is. One that was made for the same weeks is on the card as well, and so is one whose first week has come because the plan before it took longer. The tap decides between them: the ones that are left keep their tabs but wait no longer, except for a plan that was made for after the chosen one. A plan that starts earlier still takes the place of the running one at once, as the wizard says, too.
+
+`previousEnd` is set by that tap and not before, because the running plan can still be extended, get another comp date, or be given up. In the last case there was no goal, so the plan that waited has no retest in front of it.
+
+If the plan before took longer, or nobody looked at the card, the first week of the next one may be over by the time of the tap. A plan with a start date then starts anew, on that day if it is a Monday and else on the next one, and the card says so. Otherwise it would begin with a week in which nothing can be trained any more. One with a comp date keeps its dates, and the card says in which week it would go on. As with "Start New Cycle", the weeks before the tap don't count as missed.

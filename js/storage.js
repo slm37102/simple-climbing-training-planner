@@ -35,6 +35,7 @@ function defaultSettings() {
     scheduleShiftDays: 0, // days the whole plan starts later than startDate (ADR-0008); ignored in compDate mode
     extensions: [], // breaks the plan was extended for: [{from, days}], from that Monday on it runs `days` later (ADR-0008)
     previousEnd: null, // ISO date the cycle before this one ended on; the week after it has its retest (ADR-0012)
+    follows: null, // id of the plan that was in use when this one was made for later: it waits (ADR-0012)
     gapAcknowledgedThrough: null, // ISO date up to which a detected gap was handled/acknowledged (ADR-0008)
     earlyVolumeCuts: [], // accepted readiness-trend early volume cuts: [{from, to}] ISO date ranges, to exclusive (ADR-0014)
     updatedAt: new Date().toISOString()
@@ -690,6 +691,7 @@ export const Storage = {
     clone.name      = newName || (src.name + ' (copy)');
     clone.createdAt = today();
     clone.days      = {};
+    clone.settings.follows = null;
     clone.updatedAt = new Date().toISOString();
     clone.auto      = false;
     clone.archived  = false;

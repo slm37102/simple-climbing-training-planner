@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday, stubConfirm } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday, stubConfirm, fingerTap } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
@@ -395,6 +395,235 @@ test('[IB-232] the card at the end of a cycle also leads to a new plan, for anot
     sessionStorage.removeItem('todaySelectedDate');
   }
 }));
+
+// The wizard on 6 July, from the last week of a plan that runs from 4 May to 26 July (IB-285).
+function nextPlanFrom(startDate, fn, inUse = { startDate: '2026-05-04' }) {
+  withToday('2026-07-06', () => {
+    const w = openAtMaxes({ bodyweight: 70 }), old = Storage.activeId();
+    try {
+      Storage.updatePlan(old, { name: 'Summer "26" <b>' });
+      Storage.setPlanSettings(old, { anchorMode: 'startDate', cycleWeeks: 12, ...inUse });
+      w.next(); // maxes → schedule
+      for (let i = 0; i < 4 && !w.wiz.querySelector(`[data-cal-date="${startDate}"]`); i++) w.click('[data-cal-nav="1"]');
+      w.click(`[data-cal-date="${startDate}"]`);
+      w.next();
+      const line = w.wiz.querySelector('[data-in-use]')?.textContent ?? null;
+      w.next();
+      const made = Storage.listPlans().find(plan => plan.id !== old);
+      fn({ line, old, made, toast: document.querySelector('#toasts, .toasts')?.lastChild?.textContent ?? [...document.querySelectorAll('.toast')].at(-1)?.textContent });
+    } finally { document.querySelector('.wizard')?.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+  });
+}
+
+test('[IB-285] a plan made early, for the time after the one in use, waits until that one is over', () => {
+  const ends = 'Sun 26 Jul 2026', summer = '"Summer "26" <b>"';
+  for (const [startDate, inUse, stays, line] of [
+    ['2026-07-27', undefined, true, `${summer} stays in use until it ends on ${ends}.`],
+    ['2026-08-10', undefined, true, `${summer} stays in use until it ends on ${ends}.`],
+    ['2026-07-20', undefined, false, `It takes the place of ${summer}, which runs until ${ends}.`],
+    ['2026-08-10', { startDate: '2026-04-06' }, false, null], // over since 28 June
+    ['2026-08-10', { startDate: null }, false, null]
+  ]) nextPlanFrom(startDate, ({ line: said, old, made, toast }) => {
+    const msg = `${startDate}, ${JSON.stringify(inUse)}`;
+    assertEq([said, Storage.activeId() === old], [line, stays], msg);
+    // Its retest is one of the plan in use only once that has come to its end.
+    assertEq([made.settings.startDate, made.settings.follows, made.settings.previousEnd], [startDate, stays ? old : null, !stays && inUse?.startDate ? '2026-06-28' : null], msg);
+    assertEq(toast, stays ? `Plan created. ${summer} stays in use until it ends.` : 'Plan created.', msg);
+  }, inUse);
+});
+
+// The card of the plan that is over, on a day after its end.
+const says = el => el?.textContent.replace(/\s+/g, ' ').trim();
+const cardOf = (id, now, fn) => withToday(now, () => {
+  const root = document.body.appendChild(document.createElement('div'));
+  Storage.setActivePlan(id);
+  try { renderToday(root); fn(sel => root.querySelector(`[data-cycle-complete] ${sel}`), root); } finally { root.remove(); sessionStorage.removeItem('todaySelectedDate'); }
+});
+const solid = root => [...root.querySelectorAll('[data-cycle-complete] button.primary')].filter(btn => btn.offsetParent).map(btn => btn.textContent.trim());
+
+test('[IB-285] the card at the end of a cycle leads to the plan that was made for the time after it', () => {
+  let waiting, summer;
+  nextPlanFrom('2026-08-03', ({ made, old }) => { [waiting, summer] = [made.id, old]; Storage.updatePlan(waiting, { name: 'Autumn <i>' }); });
+  const card = (now, fn) => cardOf(summer, now, fn), line = $ => says($('[data-cycle-next-line]')), starts = 'Your next plan, "Autumn <i>", starts on Mon 3 Aug 2026.';
+  card('2026-07-26', ($, root) => {
+    assertEq([line($), solid(root)], [starts, ['Go on with it']]);
+    $('[data-cycle-open]').click();
+    assertEq(solid(root), ['Start'], 'one solid button, also with the form open');
+  });
+  card('2026-08-05', $ => assertEq(line($), starts.replace('starts', 'started')));
+  // Not any other plan, however well its dates fit, and the first of those that wait.
+  const others = ['2026-05-11', '2026-07-27', '2026-08-10'].map(startDate => Storage.addPlan({ name: startDate, anchorMode: 'startDate', startDate }));
+  Storage.setPlanSettings(others[2], { follows: summer });
+  Storage.duplicatePlan(waiting, 'A copy');
+  card('2026-07-26', $ => assertEq(line($), starts));
+  Storage.updatePlan(waiting, { archived: true });
+  card('2026-07-26', $ => assertEq(line($), 'Your next plan, "2026-08-10", starts on Mon 10 Aug 2026.', 'nor one that is archived'));
+  Storage.deletePlan(others[2]);
+  card('2026-07-27', ($, root) => assertEq([$('[data-cycle-next]'), solid(root)], [null, ['Start New Cycle']]));
+  Storage.updatePlan(waiting, { archived: false });
+  Storage.setDay(waiting, '2026-08-03', { status: 'completed', exercises: [] });
+  card('2026-08-05', $ => assertEq([$('[data-cycle-next]'), !!$('[data-cycle-open]')], [null, true], 'nor one that was begun'));
+});
+
+test('[IB-285] two plans made for the same weeks: the card has both, the later one first, each with its button', () => {
+  let ids;
+  nextPlanFrom('2026-07-27', ({ made, old }) => {
+    Storage.updatePlan(made.id, { name: 'Hybrid' });
+    ids = [old, made.id, Storage.addPlan({ name: 'Boulder <i>', focus: 'boulder', anchorMode: 'startDate', startDate: '2026-07-27' })];
+    Storage.setPlanSettings(ids[2], { follows: old });
+  });
+  const [old, hybrid, boulder] = ids, all = (root, sel) => [...root.querySelectorAll(`[data-cycle-complete] ${sel}`)];
+  const shown = root => [all(root, '[data-cycle-next-line]').map(says), all(root, '[data-cycle-next]').map(btn => btn.dataset.cycleNext), solid(root)];
+  const line = 'Your next plan, "Boulder <i>", starts on Mon 27 Jul 2026.';
+  cardOf(old, '2026-07-26', ($, root) => assertEq(shown(root), [[line, 'Or "Hybrid", which starts on Mon 27 Jul 2026.'], [boulder, hybrid], ['Go on with it']]));
+  cardOf(old, '2026-07-30', ($, root) => assertEq(shown(root)[0], [line.replace('starts', 'started'), 'Or "Hybrid", which started on Mon 27 Jul 2026.']));
+  cardOf(old, '2026-07-26', ($, root) => { all(root, '[data-cycle-next]')[1].click(); assertEq(Storage.activeId(), hybrid); });
+  // Three months later the one that was not taken is no news.
+  cardOf(hybrid, '2026-10-18', ($, root) => assertEq(shown(root), [[], [], ['Start New Cycle']]));
+});
+
+test('[IB-285] a season made in advance: at the end of each plan the card leads to the one after it', () => {
+  let ids, waits;
+  nextPlanFrom('2026-07-27', ({ made, old }) => {
+    waits = (name, startDate) => { const id = Storage.addPlan({ name, anchorMode: 'startDate', startDate }); Storage.setPlanSettings(id, { follows: old }); return id; };
+    Storage.updatePlan(made.id, { name: 'Summer' });
+    ids = [old, made.id, waits('Winter', '2027-01-11'), waits('Autumn', '2026-10-19')];
+  });
+  const [first, summer, winter, autumn] = ids;
+  const goOn = (id, now, line, next) => cardOf(id, now, ($, root) => {
+    assertEq([...root.querySelectorAll('[data-cycle-next-line]')].map(says), [line], now);
+    $('[data-cycle-next]').click();
+    assertEq(Storage.activeId(), next);
+  });
+  goOn(first, '2026-07-26', 'Your next plan, "Summer", starts on Mon 27 Jul 2026.', summer);
+  // Extended by two weeks, it ends after the day for which the next one was made.
+  Storage.setPlanSettings(summer, { extensions: [{ from: '2026-09-07', days: 14 }] });
+  goOn(summer, '2026-11-01', 'Your next plan, "Autumn", was to start on Mon 19 Oct 2026. Now it starts on Mon 2 Nov 2026.', autumn);
+  goOn(autumn, '2027-01-24', 'Your next plan, "Winter", was to start on Mon 11 Jan 2027. Now it starts on Mon 25 Jan 2027.', winter);
+});
+
+test('[IB-285] the plan whose turn it is stays on the card, whichever one was taken before and however late that one began', () => {
+  // A season of three from 27 July on. The second is another idea for the weeks of the first. Each: [name, first Monday, weeks].
+  const season = (rest, fn) => {
+    let first;
+    nextPlanFrom('2026-07-27', ({ made, old }) => {
+      Storage.setPlanSettings(made.id, { cycleWeeks: rest[0][2] });
+      Storage.updatePlan(made.id, { name: rest[0][0] });
+      for (const [name, startDate, cycleWeeks] of rest.slice(1)) Storage.setPlanSettings(Storage.addPlan({ name, anchorMode: 'startDate', startDate }), { cycleWeeks, follows: old });
+      first = old;
+    });
+    fn(first, name => Storage.listPlans().find(plan => plan.name === name).id);
+  };
+  const names = root => [...root.querySelectorAll('[data-cycle-complete] [data-cycle-next-line]')].map(p => /"(.*?)"/.exec(says(p))[1]);
+  const offers = (id, now, expected, take) => cardOf(id, now, ($, root) => {
+    assertEq([names(root), solid(root)], [expected, [expected.length ? 'Go on with it' : 'Start New Cycle']], now);
+    if (take) root.querySelectorAll('[data-cycle-next]')[expected.indexOf(take)].click();
+  });
+  for (const weeks of [8, 12]) season([['Hybrid', '2026-07-27', 12], ['Boulder', '2026-08-03', weeks], ['Autumn', '2026-10-19', 12]], (first, id) => {
+    offers(first, '2026-07-26', ['Hybrid', 'Boulder'], 'Hybrid');
+    offers(id('Hybrid'), '2026-10-18', ['Autumn'], 'Autumn');
+    offers(id('Autumn'), '2027-01-10', []);
+  });
+  // Begun ten weeks late, the next one ends long after the day for which the one after it was made.
+  season([['Summer', '2026-07-27', 8], ['Autumn', '2026-09-21', 8], ['Winter', '2026-11-16', 8]], (first, id) => {
+    offers(first, '2026-10-05', ['Summer', 'Autumn'], 'Summer');
+    offers(id('Summer'), '2026-11-29', ['Autumn', 'Winter'], 'Autumn');
+    offers(id('Autumn'), '2027-01-24', ['Winter']);
+  });
+  // One more cycle of the old plan first: the one that waits is there again at its end.
+  season([['Summer', '2026-07-27', 12]], first => {
+    cardOf(first, '2026-07-26', $ => { $('[data-cycle-open]').click(); $('[data-cycle-start]').click(); });
+    offers(first, '2026-10-18', ['Summer']);
+  });
+  season([['Summer', '2026-07-27', 8]], (first, id) => offers(id('Summer'), '2026-09-20', [])); // opened by its tab and never trained: it does not follow itself
+  // Opened by its tab and not with the button, nothing says which of the others was given up. The one for now is there, too.
+  season([['Hybrid', '2026-07-27', 12], ['Boulder', '2026-08-03', 8], ['Autumn', '2026-10-19', 12]], (first, id) => {
+    Storage.setDay(id('Hybrid'), '2026-07-27', { status: 'completed', exercises: [] });
+    offers(id('Hybrid'), '2026-10-18', ['Boulder', 'Autumn'], 'Autumn');
+    offers(id('Autumn'), '2027-01-10', []);
+  });
+});
+
+test('[IB-285] the second half of a double tap on "Go on with it" or "Start" enters nothing on the first day of the new cycle', async () => {
+  const aMoment = () => new Promise(done => setTimeout(done, 450));
+  for (const button of ['[data-cycle-next]', '[data-cycle-start]']) {
+    let finished;
+    nextPlanFrom('2026-07-27', ({ old }) => { finished = old; });
+    await aMoment(); // the wizard ends with a tap, too
+    cardOf(finished, '2026-07-28', ($, root) => {
+      if (button === '[data-cycle-start]') $('[data-cycle-open]').click();
+      fingerTap($(button));
+      assertEq([!!$('[data-cycle-open]'), !!root.querySelector('[data-pain-worse]')], [false, true], 'fixture: the first day is on the page');
+      for (const sel of ['[data-pain-worse]', '[data-pill="fatigue"][data-val="3"]', '#markCompleted']) fingerTap(root.querySelector(sel));
+      assertEq(Storage.listDays(Storage.activeId()), [], button);
+    });
+  }
+  await aMoment();
+});
+
+test('[IB-285] a plan that was begun, archived or deleted elsewhere since the card was drawn is not started by a tap on it', () => {
+  for (const change of [id => Storage.setDay(id, '2026-07-27', { status: 'completed', exercises: [] }), id => Storage.updatePlan(id, { archived: true }), id => Storage.deletePlan(id)]) {
+    nextPlanFrom('2026-07-27', ({ made, old }) => cardOf(old, '2026-07-28', ($, root) => {
+      const settings = () => Storage.getPlan(made.id)?.settings, before = settings();
+      change(made.id);
+      $('[data-cycle-next]').click();
+      assertEq([Storage.activeId(), settings() ?? before, !!root.querySelector('[data-cycle-next]')], [old, before, false], String(change));
+    }));
+  }
+});
+
+test('[IB-285] "Go on with it" after a plan that took longer: no week is over before it begins, and none counts as missed', () => {
+  const waits = (change, fn) => nextPlanFrom('2026-07-27', ({ made, old }) => {
+    Storage.setPlanSettings(made.id, change);
+    Storage.updatePlan(made.id, { name: 'Autumn' });
+    // The first plan was extended by two weeks after the second one was made, so it ends on Sunday 9 August.
+    fn(made.id, old, () => Storage.setPlanSettings(old, { extensions: [{ from: '2026-07-20', days: 14 }] }));
+  });
+  const goOn = (id, old, now) => {
+    let was;
+    cardOf(old, now, ($, root) => {
+      const line = says($('[data-cycle-next-line]'));
+      $('[data-cycle-next]').click();
+      const { settings, days } = Storage.getActivePlan();
+      assertEq([Storage.activeId() === id, Replan.detectGap({ settings, days }, now)], [true, null], now);
+      was = [line, Program.effectiveStart(settings), settings.previousEnd, root.querySelector('.gap-note')];
+    });
+    return was;
+  };
+  const late = 'Your next plan, "Autumn", was to start on Mon 27 Jul 2026. Now it starts on', started = 'Your next plan, "Autumn", started on Mon 27 Jul 2026.';
+  for (const [now, extended, line, start, end] of [
+    ['2026-07-26', false, 'Your next plan, "Autumn", starts on Mon 27 Jul 2026.', '2026-07-27', '2026-07-26'],
+    ['2026-08-01', false, started, '2026-07-27', '2026-07-26'], // the Saturday of its first week, with a session still to come
+    ['2026-08-02', false, `${late} Mon 3 Aug 2026.`, '2026-08-03', '2026-07-26'],
+    ['2026-08-09', true, `${late} Mon 10 Aug 2026.`, '2026-08-10', '2026-08-09'],
+    ['2026-08-10', true, `${late} Mon 10 Aug 2026.`, '2026-08-10', '2026-08-09'],
+    ['2026-08-12', true, `${late} Mon 17 Aug 2026.`, '2026-08-17', '2026-08-09'],
+    ['2026-12-01', true, `${late} Mon 7 Dec 2026.`, '2026-12-07', '2026-08-09'] // long after its last day
+  ]) waits({}, (id, old, extend) => {
+    if (extended) extend();
+    assertEq(goOn(id, old, now), [line, start, end, null], now);
+  });
+  // Its first Monday has its test.
+  waits({}, (id, old, extend) => { extend(); goOn(id, old, '2026-08-10'); assertEq(Program.build(Storage.getPlan(id), '2026-08-10', Storage.get().benchmarks, null, '2026-08-10').sessionId, 'mon-cycle-test'); });
+  // Shifted before anything was trained in it, it still starts when the card says.
+  waits({ scheduleShiftDays: 7 }, (id, old, extend) => { extend(); assertEq(goOn(id, old, '2026-08-12')[1], '2026-08-17'); });
+  waits({ scheduleShiftDays: 21 }, (id, old, extend) => { extend(); assertEq(goOn(id, old, '2026-08-12').slice(0, 2), ['Your next plan, "Autumn", starts on Mon 17 Aug 2026.', '2026-08-17']); });
+  // A comp doesn't move. Up to the day of it there is something to go on with.
+  const comp = { anchorMode: 'compDate', compDate: '2026-10-18', startDate: null, cycleWeeks: 12 };
+  waits(comp, (id, old, extend) => { extend(); assertEq(goOn(id, old, '2026-08-12'), [`${started} The first 2 weeks are already over: you would start in week 3.`, '2026-07-27', '2026-08-09', null]); });
+  for (const [now, isThere] of [['2026-10-18', true], ['2026-10-19', false]]) waits(comp, (id, old) => cardOf(old, now, $ => assertEq(!!$('[data-cycle-next]'), isThere, now)));
+});
+
+test('[IB-285] a plan that was given up leaves no retest behind in the one that waited for it', () => {
+  nextPlanFrom('2026-08-10', ({ made, old }) => {
+    const offers = () => ['2026-07-27', '2026-07-29', '2026-08-02'].filter(iso => Program.build(Storage.getPlan(made.id), iso).sessionId === 'post-goal-retest').length;
+    Storage.setActivePlan(made.id);
+    Storage.updatePlan(old, { archived: true });
+    assertEq(offers(), 0, 'on 6 July');
+    Storage.updatePlan(old, { archived: false });
+    cardOf(old, '2026-07-28', $ => { $('[data-cycle-next]').click(); assertEq(offers(), 3, 'after its end'); });
+  });
+});
 
 test('[IB-099] the wizard\'s calendar marks the days of the plan', () => {
   withToday('2026-05-01', () => {

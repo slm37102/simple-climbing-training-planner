@@ -4,11 +4,11 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { reopenRetests } from '../replan.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { isSessionDone } from '../exercise-inputs.js';
+import { isSessionDone, wasTrained } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
-import { escHtml as esc } from '../ui.js';
+import { escHtml as esc, skipDoubleTap } from '../ui.js';
 import { guideButton } from './guides.js';
-import { openOnboarding, pretty, datesNote } from './onboarding.js';
+import { openOnboarding, pretty, prettyDay, datesNote } from './onboarding.js';
 import { setSelectedDate, planId, setPlanSettings } from './today-day.js';
 import { asActualObj } from './exercise-cards.js';
 
@@ -45,9 +45,31 @@ export function cycleStatsHtml(plan) {
       <div><div class="muted" style="font-size:.8rem">Heaviest pull</div><b>${kgOrDash(best.pullup1RM)}</b></div>`;
 }
 
+const nextMonday = () => snapToMonday(addDaysIso(todayIso(), 6)); // or today: a plan starts on a Monday
+
+// What comes next: the first of the plans that were made in advance (onboarding.js) and wait, with nothing logged in
+// them. With it come those that were made for the same weeks, or whose first week has come, too, for the athlete to
+// pick from. With the same start the one that was made last comes first.
+// planned: the start it has now. start: the one it gets when the athlete goes on with it. The main days of its
+// first week can be over by then, if this plan took longer or its card was not looked at. It starts anew in that
+// case, unless its comp holds the dates.
+function nextPlans(plan) {
+  const thisWeek = snapToMonday(addDaysIso(todayIso(), 1)); // on a Sunday the week to come
+  const isWaiting = ({ id, settings, archived, days }) => settings.follows && id !== plan.id && !archived && !Object.values(days).some(wasTrained);
+  const waiting = Storage.listPlans().reverse().filter(isWaiting).map(plan => {
+    const planned = Program.effectiveStart(plan.settings), isLate = plan.settings.anchorMode !== 'compDate' && planned < thisWeek;
+    return { ...plan, planned, start: isLate ? nextMonday() : planned };
+  }).filter(({ settings, planned, start }) => start !== planned || Program.effectiveEnd(settings) >= todayIso())
+    .sort((a, b) => a.planned.localeCompare(b.planned));
+  return waiting.filter(({ planned }) => planned <= thisWeek || planned <= Program.effectiveEnd(waiting[0].settings));
+}
+
+const nextPlanLine = ({ name, settings, planned, start }, i) => `${i ? `Or "${esc(name)}", which` : `Your next plan, "${esc(name)}",`} ${start !== planned
+  ? `was to start on ${prettyDay(planned)}. Now it starts on ${prettyDay(start)}.`
+  : `${start > todayIso() ? 'starts' : 'started'} on ${prettyDay(start)}. ${datesNote(settings)}`}`;
+
 export function cycleCompleteHtml(plan) {
-  const weeks = Program.cycleWeeksOf(plan?.settings);
-  const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
+  const weeks = Program.cycleWeeksOf(plan?.settings), next = nextPlans(plan), defaultStart = nextMonday();
   const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
 
   return `<div class="card" data-cycle-complete="${esc(planId)}" style="text-align:center;padding:24px 16px">
@@ -63,8 +85,10 @@ export function cycleCompleteHtml(plan) {
       <p class="muted" style="margin:0 0 8px;font-size:.85rem">Did your tests move, and what holds you back now? A few questions, so that the next cycle isn't this one again with new numbers.</p>
       ${guideButton('cycle-review', 'Open the checklist')}
     </div>
+    ${next.map((waiting, i) => `<p data-cycle-next-line style="margin:0 0 8px;font-size:.9rem">${nextPlanLine(waiting, i)}</p>
+    <div class="row" style="justify-content:center;margin-bottom:16px"><button class="${i ? 'ghost' : 'primary'}" type="button" data-cycle-next="${esc(waiting.id)}">Go on with it</button></div>`).join('')}
     <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
-      <button class="primary" type="button" data-cycle-open>Start New Cycle</button>
+      <button class="${next.length ? 'ghost' : 'primary'}" type="button" data-cycle-open>Start New Cycle</button>
       <button class="ghost" type="button" data-cycle-new-plan>New plan</button>
     </div>
     <p class="muted" style="margin:10px 0 0;font-size:.85rem">A new cycle keeps this plan's focus, length and taper. A new plan asks for them.</p>
@@ -97,12 +121,14 @@ function showStart(redraw) {
   const start = Program.effectiveStart(Storage.getActivePlan().settings), now = todayIso();
   setSelectedDate(start > now ? start : now);
   redraw();
+  skipDoubleTap(); // the second half of a double tap must not answer the check-in that is there now
 }
 
 export function wireCycleComplete(root, redraw) {
   const openBtn = root.querySelector('button[data-cycle-open]');
   const form = root.querySelector('[data-cycle-form]');
   if (!openBtn || !form) return;
+  const nextBtn = root.querySelector('[data-cycle-next]');
 
   const startInput = root.querySelector('#newCycleStartDate');
   const compInput = root.querySelector('#newCycleCompDate');
@@ -140,7 +166,8 @@ export function wireCycleComplete(root, redraw) {
   openBtn.addEventListener('click', () => {
     form.hidden = !form.hidden;
     openBtn.textContent = form.hidden ? 'Start New Cycle' : 'Cancel';
-    openBtn.className = form.hidden ? 'primary' : 'ghost';
+    openBtn.className = 'ghost';
+    (nextBtn ?? openBtn).className = form.hidden ? 'primary' : 'ghost'; // one solid button: the form has its own
     syncMode();
     if (!form.hidden) {
       if (selectedMode() === 'compDate') compInput?.focus();
@@ -150,6 +177,18 @@ export function wireCycleComplete(root, redraw) {
 
   [...radios, startInput, compInput].forEach(input => input.addEventListener('change', syncMode));
   syncMode();
+
+  root.querySelectorAll('[data-cycle-next]').forEach(btn => btn.addEventListener('click', () => {
+    const plan = Storage.getPlan(planId), id = btn.dataset.cycleNext, offered = plan ? nextPlans(plan) : [], next = offered.find(waiting => waiting.id === id);
+    if (!next) return redraw(); // deleted or begun on another device
+    // This one waits no longer, and nor does another one for the same weeks, or earlier ones, that was not taken.
+    for (const { id, planned } of offered) if (planned <= Program.effectiveEnd(next.settings)) Storage.setPlanSettings(id, { follows: null });
+    // The week after this plan has its retest. As with "Start New Cycle", the weeks before today were not missed.
+    const now = todayIso(), { previousEnd, ...unmoved } = Program.newStart(plan.settings, now);
+    Storage.setPlanSettings(id, { gapAcknowledgedThrough: now, previousEnd, ...(next.start !== next.planned && { startDate: next.start, ...unmoved }) });
+    Storage.setActivePlan(id);
+    showStart(redraw);
+  }));
 
   root.querySelector('[data-cycle-new-plan]').addEventListener('click', () => openOnboarding({ onDone: () => showStart(redraw) }));
 
