@@ -1,7 +1,7 @@
 // Today view: prescribed session for today, readiness, warm-up, exercises with loads, log form, cooldown.
 // ASCENT design: eyebrow + display title, accordion exercise cards, stepper inputs.
 
-import { Storage, dateOf } from '../storage.js';
+import { Storage, markOf, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
@@ -15,7 +15,7 @@ import { WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import { tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf } from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
-import { asActualObj, accSub, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { asActualObj, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
 import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
 // The test results on a page: kg per benchmark, the lifts without one, and the lift that is missing.
@@ -455,6 +455,7 @@ function redrawBanners(root, page) {
   root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
   wireTopBanners(root, env);
   if (line) line.innerHTML = readinessLineHtml(env);
+  if (line) root.querySelector('[data-check-in-line]').innerHTML = checkInLineHtml(env);
   if (stats) stats.innerHTML = cycleStatsHtml(env.activePlan);
 }
 
@@ -572,6 +573,12 @@ function wireTopBanners(root, env) {
   }
 }
 
+// The answered check-in in a few words, for its folded card.
+function checkInLineHtml({ dayLog: { readiness }, isPushed }) {
+  const { avg, label, key } = Loads.computeReadinessMultiplier(readiness), pain = readiness?.pain?.value;
+  return [avg && (key === 'push' && !isPushed ? 'Normal' : label), pain != null && `pain ${esc(pain)}`].filter(Boolean).join(' · ');
+}
+
 // What the check-in does to this page. The factor is for loads in kg. All that a Push does is raise them
 // (ADR-0015), so it is none where they may not go up (ADR-0019), and on a page without any.
 function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised, isAfterPain }) {
@@ -583,9 +590,6 @@ function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised,
   } else if (hasLoads && multiplier) detail = key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
   return `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${isHeld ? 'Normal' : label}</b>${detail && ` (${detail})`}`;
 }
-
-// How the athlete marked a day. A first save fills in "partial", so that one takes a tap to count.
-const markOf = day => (day.status === 'partial' && !dateOf(day, 'status', day.status) ? undefined : day.status);
 
 // What a day's page is made of, as its log and the benchmarks stand now. `content` is what
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
@@ -751,9 +755,12 @@ export function renderToday(root) {
       <div class="scale-anchors"><span>1 · ${worst}</span><span>5 · ${best}</span></div>
     </div>`;
 
-  body += `<div>
-    <div class="section-label" style="margin-bottom:9px">Readiness</div>
-    <div class="card">
+  // Once it is answered it takes one line at the next opening, so that the exercises come up. Not with
+  // pain: then the way to the finger-tweak return stays in sight. And not on the day a return finished: its
+  // card points here, to correct the answer.
+  const isAnswered = ['sleep', 'soreness', 'fatigue'].every(key => readiness?.[key]) && readiness.pain?.value != null;
+  body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details data-fold="check-in"${isAnswered && !Monitoring.painCheckInSignal(readiness.pain) && !tweakCardModel(date)?.finished ? '' : ' open'}>
+      <summary>Check-in <span class="count" data-check-in-line>${checkInLineHtml(env)}</span></summary>
       ${readinessRow('sleep', 'poor', 'great')}
       ${readinessRow('soreness', 'very sore', 'not sore')}
       ${readinessRow('fatigue', 'very tired', 'fresh')}
@@ -765,12 +772,11 @@ export function renderToday(root) {
         thresholds — the direction is sound, the exact numbers aren't validated.
         Trust your own logged trends over the multiplier.
       </details>
-    </div>
-    <div class="card" style="margin-top:10px">
-      ${painRowHtml(readiness?.pain)}
-      ${tweakStartHtml(date)}
-    </div>
-  </div>`;
+      <div class="check-in-pain">
+        ${painRowHtml(readiness?.pain)}
+        ${tweakStartHtml(date)}
+      </div>
+    </details></div>`;
 
   // Warm-up — collapsed
   if (routine.warmup.length) body += `<div class="card" style="padding-top:6px;padding-bottom:6px">${warmupFoldHtml(routine, dayLog)}</div>`;
@@ -784,22 +790,25 @@ export function renderToday(root) {
   }
 
   // Session feel + notes + status
-  const { mark } = content;
+  const { mark } = content, feel = isRated(dayLog) ? dayLog.sessionFeel : null;
+  // The solid one is how the day is marked, or what there is to do.
+  const markButton = (id, status, text) => `<button class="${(mark ?? 'completed') === status ? 'primary' : 'ghost'}" id="${id}" aria-pressed="${mark === status}">${text}</button>`;
   body += `<div class="card"><h2>Session</h2>
     <div class="field">
       <label>Session feel</label>
       <div class="pill-group" role="group" aria-label="Session feel" data-pill-group="sessionFeel">
         ${[1,2,3,4,5].map(v =>
-          `<button type="button" class="pill ${(dayLog.sessionFeel ?? 3)===v?'active':''}" data-pill="sessionFeel" data-val="${v}" aria-pressed="${(dayLog.sessionFeel ?? 3)===v}">${v}</button>`
+          `<button type="button" class="pill ${feel===v?'active':''}" data-pill="sessionFeel" data-val="${v}" aria-pressed="${feel===v}">${v}</button>`
         ).join('')}
       </div>
+      <div class="scale-anchors"><span>1 · poor</span><span>5 · great</span></div>
     </div>
     <div class="field"><label>Notes</label>
       <textarea id="sessionNotes" aria-label="Session notes" placeholder="anything to remember">${esc(dayLog.sessionNotes || '')}</textarea></div>
-    <div class="row">
-      <button class="primary" id="markCompleted" style="flex:1">${mark === 'completed' ? '✓ Completed' : 'Mark completed'}</button>
-      <button class="ghost" id="markPartial">${mark === 'partial' ? '◐ Partial' : 'Partial'}</button>
-      <button class="ghost" id="markMissed">${mark === 'missed' ? '✗ Missed' : 'Missed'}</button>
+    <div class="day-marks">
+      ${markButton('markCompleted', 'completed', mark === 'completed' ? '✓ Completed' : 'Mark completed')}
+      ${markButton('markPartial', 'partial', mark === 'partial' ? '½ Partial' : 'Partial')}
+      ${markButton('markMissed', 'missed', mark === 'missed' ? '✗ Missed' : 'Missed')}
     </div>
     ${retestBenchmarkSection(session, date)}</div>`;
 
@@ -864,7 +873,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     return {
       // IB-058: never fabricate readiness. A `{3,3,3}` default here was stored by
       // any save (a set, a note) and fed the ADR-0014 trend baseline as a report.
-      status: 'partial', sessionFeel: 3, sessionNotes: '', warmup: {}, cooldown: {},
+      status: 'partial', sessionNotes: '', warmup: {}, cooldown: {},
       ...cur,
       week: ctx.weekIdx, phase: ctx.phase, weekFlavor: ctx.flavor, isDeload: ctx.deload,
       sessionId: session.sessionId,
@@ -913,7 +922,11 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), actual };
     });
     const saved = asActualObj(storedOn(session, getDay(date))[i]?.actual);
-    root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent = accSub(session.exercises[i], saved, loads[i]);
+    const ex = session.exercises[i], card = root.querySelector(`[data-ex="${i}"]`);
+    card.querySelector('.acc-sub').textContent = accSub(ex, saved, loads[i]);
+    const isDone = isFinished(ex, saved), wayBack = card.querySelector('[data-suggest-btn]');
+    card.toggleAttribute('data-done', isDone);
+    if (wayBack) wayBack.style.visibility = isDone ? 'hidden' : ''; // it keeps its place, or the fields would move under the thumb
   }
 
   const movedToNewDay = newDayGuard(root, date);

@@ -119,7 +119,8 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .pill:disabled{opacity:.5;pointer-events:none}
 /* Pain scale (ADR-0014): a severity track under each pill + end anchors so the
    0→10 direction and its zones (fine / hold / skip) read without a legend. */
-.pain-scale .pill{box-shadow:inset 0 -3px 0 var(--zone,transparent)}
+.pain-scale{display:grid;grid-template-columns:repeat(6,1fr)}
+.pain-scale .pill{min-width:0;box-shadow:inset 0 -3px 0 var(--zone,transparent)}
 .pill.pz-green{--zone:rgba(63,182,168,.5)}
 .pill.pz-amber{--zone:rgba(224,165,60,.5)}
 .pill.pz-red{--zone:rgba(240,96,122,.5)}
@@ -185,6 +186,10 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .card details>summary .count{margin-left:auto;color:var(--muted);font:400 11px 'Archivo';text-transform:none;letter-spacing:0}
 
 /* ── Today misc ────────────────────────────────────────── */
+[data-fold=check-in][open]>summary .count{display:none}
+.check-in-pain{border-top:1px solid var(--line2);margin:12px 0 8px;padding-top:12px}
+.day-marks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.day-marks :first-child{grid-column:1/-1}
 .why-load>summary{cursor:pointer;padding:8px 0}
 .why-load ul{margin:0 0 12px;padding-left:18px;line-height:1.45}
 .exercise-prescribe{color:var(--muted);font:400 12px 'Archivo';margin:3px 0 6px}

@@ -744,6 +744,9 @@ test('[IB-014] Today: a check-in that finished the return can still be corrected
       root.querySelector('button[data-pain-pill][data-val="1"]').click();
       assertEq(tweakState().endedAt, iso);
       assert(/Finished today/.test(card()) && !/capped/.test(card()), `${iso}: ${card()}`);
+      for (const answer of ['sleep', 'soreness', 'fatigue']) root.querySelector(`[data-pill="${answer}"][data-val="4"]`)?.click();
+      renderToday(root);
+      assert(root.querySelector('[data-pain-worse]').closest('details')?.open ?? true, `${iso}: "Correct it below" is on the page, not in a closed fold`);
       assertEq(campus(), iso === BUILD_MON, 'the normal session is back');
       const worse = root.querySelector('[data-pain-worse]');
       worse.checked = true; worse.dispatchEvent(new Event('change', { bubbles: true }));

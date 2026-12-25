@@ -945,3 +945,33 @@ test('[IB-092] a session with something logged is not swapped, not even while it
     assert(!swapOffer(root));
   });
 });
+
+test('[IB-264] the answered check-in takes one line at the next opening, but not while it is filled in, and not with pain', () => {
+  withToday('2026-06-15', {}, root => {
+    const fold = () => root.querySelector('[data-fold="check-in"]'), line = () => root.querySelector('[data-check-in-line]').textContent;
+    const pain = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), openAgain = () => { renderToday(root); return fold().open; };
+    assertEq([fold().open, line()], [true, '']);
+    checkIn(root, 4, 4, 4);
+    assertEq([openAgain(), line()], [true, 'Normal'], 'the pain has no answer yet');
+    pain(1);
+    assertEq([fold().open, line()], [true, 'Normal · pain 1'], 'it does not close under the finger');
+    assertEq(openAgain(), false);
+    fold().open = true;
+    checkIn(root, 3, 3, 3);
+    assertEq([fold().open, line()], [true, 'Lighter · pain 1']);
+    assertEq(openAgain(), false);
+    for (const [answer, says] of [[() => pain(4), 'Lighter · pain 4'], [() => { pain(1); root.querySelector('[data-pain-worse]').click(); }, 'Lighter · pain 1']]) {
+      answer();
+      assertEq([openAgain(), line()], [true, says], 'the way to a finger-tweak return stays in sight');
+    }
+  });
+  for (const missing of ['sleep', 'soreness', 'fatigue']) withToday('2026-06-15', {}, root => {
+    root.querySelector('[data-pain-pill][data-val="0"]').click();
+    for (const key of ['sleep', 'soreness', 'fatigue']) if (key !== missing) tapPill(root, key, 4);
+    renderToday(root);
+    assertEq([root.querySelector('[data-fold="check-in"]').open, /· pain 0$/.test(root.querySelector('[data-check-in-line]').textContent)], [true, true], `${missing} has no answer yet`);
+  });
+  // A Push raises loads. On a page without any it is a normal day.
+  withToday('2026-06-16', {}, root => { checkIn(root, 5, 5, 5); assertEq(root.querySelector('[data-check-in-line]').textContent, 'Normal'); });
+  withToday('2026-06-15', {}, root => { checkIn(root, 5, 5, 5); assertEq(root.querySelector('[data-check-in-line]').textContent, 'Push'); });
+});

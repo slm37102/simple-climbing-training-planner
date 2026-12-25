@@ -150,7 +150,7 @@ test('[IB-102] a stored date is text under "Why … kg?", whatever is in it', ()
   } finally { root.remove(); }
 });
 
-test('[IB-184] a stored pain answer is text in the question about it, whatever is in it', () => {
+test('[IB-184] a stored pain answer is text in the question about it and beside the check-in, whatever is in it', () => {
   const root = document.body.appendChild(document.createElement('div'));
   try {
     withToday('2026-05-21', () => {
@@ -161,6 +161,9 @@ test('[IB-184] a stored pain answer is text in the question about it, whatever i
         draw(root);
         assert(/last pain check-in: <img src=x>, worse/.test(root.textContent) && !root.querySelector('img'), `${draw.name}: ${root.innerHTML.match(/last pain check-in.{0,40}/)}`);
       }
+      Storage.setDay('2026-05-21', { readiness: { pain: { value: '<img src=x>' } } });
+      renderToday(root);
+      assertEq([root.querySelector('[data-check-in-line]').textContent, root.querySelector('img')], ['pain <img src=x>', null]);
     });
   } finally { root.remove(); }
 });

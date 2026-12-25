@@ -301,6 +301,11 @@ const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : 
 // When the value at this path was entered, or '' if it was not.
 export const dateOf = (record, path, value) => datesOf(record)[path]
   ?? (value == null || value === '' || value === PREFILLED[path] ? '' : datesOf(record)['*'] ?? '');
+// How somebody marked a day. The page stores "partial" with any entry, so that one takes a tap to count.
+export const markOf = day => (day.status === 'partial' && !dateOf(day, 'status', day.status) ? undefined : day.status);
+// Did somebody rate this day? Up to 25 December 2026 the page stored a 3 with any entry. Among days without
+// dates for their entries that one can't be told from a 3 that was tapped.
+export const isRated = day => day.sessionFeel != null && (!!dateOf(day, 'sessionFeel', day.sessionFeel) || (!day.at && wasTrained(day)));
 // Was nothing entered on this day but the check-in? The page stores the prefilled values along with it.
 export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day.sessionNotes && !day.warmupDrill
   && Object.entries(PREFILLED).every(([key, value]) => (day[key] ?? value) === value && !dateOf(day, key, day[key]))

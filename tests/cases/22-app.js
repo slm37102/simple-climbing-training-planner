@@ -704,6 +704,28 @@ test('[IB-109] open in two tabs, the app keeps what both have saved and shows it
   });
 });
 
+test('[IB-264] the folded check-in opens when another device brings pain, and with the next day, which has no answer yet', async () => {
+  const answered = pain => ({ readiness: { sleep: 4, soreness: 4, fatigue: 4, pain: { value: pain } } });
+  await openApp({ at: '2026-12-10T19:00', prepare: () => Storage.setDay('2026-12-10', answered(0)) }, async it => {
+    await it.drawn();
+    const isOpen = () => it.$('[data-fold="check-in"]').open, says = text => until(() => it.$('[data-check-in-line]').textContent === text, text);
+    assertEq([isOpen(), it.$('.acc[data-ex]').open], [false, true]);
+    it.$('.acc[data-ex]').open = false;
+    Storage.setDay('2026-12-10', answered(1));
+    await says('Normal · pain 1');
+    assertEq([isOpen(), it.$('.acc[data-ex]').open], [false, false], 'news leave a fold as it is');
+    Storage.setDay('2026-12-10', answered(6));
+    await says('Normal · pain 6');
+    assertEq(isOpen(), true, 'with the way to a finger-tweak return in it');
+    Storage.setDay('2026-12-10', answered(0));
+    await says('Normal · pain 0');
+    it.$('[data-fold="check-in"]').open = false;
+    it.leaveUntil('2026-12-12T10:00');
+    await says('');
+    assertEq(isOpen(), true, 'Saturday');
+  });
+});
+
 test('[IB-134] a new day and an update leave the form for a new cycle open, with the date typed there', async () => {
   await openApp({ at: '2027-02-25T19:00' }, async it => {
     await it.drawn();

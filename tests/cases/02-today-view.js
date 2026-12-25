@@ -4,7 +4,7 @@
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
-import { Storage, newer } from '../../js/storage.js';
+import { Storage, newer, isRated } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
@@ -1194,7 +1194,8 @@ test('[IB-169] a load below zero reads as assistance wherever a card names it', 
   const repeaters = maxHang20mm => firstCard('2026-05-18', { benchmarks: { maxHang20mm } }, root => cardRows(root).Load);
   assertEq([20, 0, null, -2].map(repeaters), ['bodyweight', 'bodyweight', 'bodyweight', 'with assistance']);
   // The field takes a minus where help is suggested, and where it is what was logged.
-  const logged = (maxHang20mm, kg) => firstCard('2026-06-22', { today: hung(kg), benchmarks: { bodyweight: 80, maxHang20mm } }, root => ['[for="ex-0-kg"]', '[data-suggest-btn]'].map(what => root.querySelector(what).textContent));
+  const entered = kg => ({ ...hung(kg), exercises: hung(kg).exercises.map(ex => ({ ...ex, actual: { kg } })) });
+  const logged = (maxHang20mm, kg) => firstCard('2026-06-22', { today: entered(kg), benchmarks: { bodyweight: 80, maxHang20mm } }, root => ['[for="ex-0-kg"]', '[data-suggest-btn]'].map(what => root.querySelector(what).textContent));
   assertEq(logged(2, 1), ['Load · kg (− = assistance)', 'Suggested: 6.5 kg of assistance → tap to use']);
   assertEq(logged(10, -3), ['Load · kg (− = assistance)', 'Suggested: 1 kg → tap to use']);
   // And with a max below zero in every field for that lift: 8 typed as help was stored as 8 kg more (IB-195).
@@ -1507,4 +1508,62 @@ test('[IB-260] a target says how far it may go, but only where nothing changed i
     renderToday(root);
     assertEq(root.querySelector('.callout .v').textContent, '4 problems 3–5 is fine', 'a max hang since then ends it, too');
   });
+});
+
+test('[IB-261] the way back to the suggested load is gone once an exercise is finished: a tap there would replace what was done', () => {
+  onDay('2026-06-22', {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 40 });
+    renderToday(root);
+    const enter = (field, value) => { typeInto(root.querySelector(`#ex-0-${field}`), value); root.querySelector(`#ex-0-${field}`).blur(); renderToday(root); };
+    const way = () => root.querySelector('[data-suggest-btn]')?.textContent ?? null, suggested = root.querySelector('#ex-0-kg').value;
+    assertEq(way(), null, 'nothing to go back from');
+    enter('kg', '7');
+    assertEq(way(), `Suggested: ${suggested} kg → tap to use`);
+    enter('rpe', '8');
+    assertEq([way(), root.querySelector('#ex-0-kg').value], [null, '7']);
+    enter('rpe', '');
+    assert(way(), 'the effort was taken back');
+    // The page is not drawn again with every number. So the button goes with the one that finishes the
+    // exercise, and leaves its place, or the fields would move under the thumb.
+    const isThere = () => [...root.querySelectorAll('[data-suggest-btn]')].some(button => getComputedStyle(button).visibility === 'visible'), top = () => root.querySelector('#ex-0-kg').getBoundingClientRect().top, was = top();
+    root.querySelector('[data-step="+"][data-target="ex-0-rpe"]').click();
+    assertEq([isThere(), top()], [false, was], 'finished');
+    typeInto(root.querySelector('#ex-0-rpe'), '');
+    root.querySelector('#ex-0-rpe').blur();
+    assertEq([isThere(), top()], [true, was], 'and taken back');
+  });
+});
+
+test('[IB-262] the solid button is how the day is marked, or "Mark completed" while it is not', () => {
+  onDay('2026-06-22', {}, root => {
+    const those = what => [...root.querySelectorAll('.day-marks button')].filter(what).map(btn => btn.textContent);
+    const state = () => [those(btn => btn.classList.contains('primary')), those(btn => btn.getAttribute('aria-pressed') === 'true')];
+    assertEq(state(), [['Mark completed'], []]);
+    for (const [id, text] of [['#markMissed', '✗ Missed'], ['#markPartial', '½ Partial'], ['#markCompleted', '✓ Completed']]) {
+      root.querySelector(id).click();
+      assertEq(state(), [[text], [text]]);
+    }
+  });
+});
+
+test('[IB-263] the app rates no session: nothing is lit or stored before a tap, and then a 3 is a rating like any other', () => {
+  onDay('2026-06-22', {}, root => {
+    const pill = v => root.querySelector(`[data-pill="sessionFeel"][data-val="${v}"]`);
+    const lit = () => [1, 2, 3, 4, 5].filter(v => pill(v).classList.contains('active') || pill(v).getAttribute('aria-pressed') === 'true'), saved = () => Storage.getDay('2026-06-22').sessionFeel ?? null;
+    assertEq(lit(), []);
+    root.querySelector('#markCompleted').click();
+    assertEq([lit(), saved()], [[], null]);
+    pill(3).click();
+    renderToday(root);
+    assertEq([lit(), saved()], [[3], 3]);
+  });
+  // A day from before, with the 3 that every entry brought along.
+  onDay('2026-06-22', {}, root => {
+    Storage.setDay('2026-06-22', { exercises: hung(8).exercises }, { status: 'partial', sessionFeel: 3 });
+    renderToday(root);
+    assertEq([Storage.getDay('2026-06-22').sessionFeel, root.querySelectorAll('[data-pill="sessionFeel"].active').length], [3, 0]);
+  });
+  // Older ones have no dates for their entries. There a 3 counts, if the day was trained.
+  const rated = day => isRated({ sessionFeel: 3, updatedAt: '2026-06-22T18:00:00.000Z', ...day });
+  assertEq([rated({ exercises: hung(8).exercises }), rated({ status: 'completed' }), rated({ status: 'missed' }), rated({ status: 'completed', sessionFeel: null })], [true, true, false, false]);
 });

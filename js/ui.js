@@ -36,7 +36,8 @@ export function keepFolds(root, redraw) {
   redraw();
   if (asksToStop) root.querySelector('[data-tweak-stop]')?.click();
   if (newCycle) root.querySelector(`[data-cycle-complete="${newCycle.dataset.cycleComplete}"]`)?.replaceWith(newCycle);
-  for (const d of folds()) d.open = open.get(d.dataset.fold) ?? d.open;
+  // Not the check-in where the page draws it open: another device brought pain, or a new day asks again.
+  for (const d of folds()) d.open = (d.open && d.dataset.fold === 'check-in') || (open.get(d.dataset.fold) ?? d.open);
 }
 
 // ADR-0021 §4: a max-hang or pull-up benchmark below zero means assistance, and

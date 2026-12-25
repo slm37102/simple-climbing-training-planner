@@ -670,11 +670,11 @@ test('[IB-092] Today: the status buttons say what is stored, also after a change
   try {
     renderToday(root);
     const buttons = ['#markCompleted', '#markPartial', '#markMissed'];
-    const said = () => buttons.map(id => root.querySelector(id).textContent).filter(text => /[✓◐✗]/.test(text));
+    const said = () => buttons.map(id => root.querySelector(id).textContent).filter(text => /[✓½✗]/.test(text));
     // Any entry is stored with a status (IB-225), but nobody has tapped it yet.
     root.querySelector('[data-pill="sleep"][data-val="4"]').click();
     assertEq([Storage.getDay('2026-05-18').status, said()], ['partial', []]);
-    for (const [i, marked] of [[1, '◐ Partial'], [0, '✓ Completed'], [2, '✗ Missed'], [1, '◐ Partial'], [0, '✓ Completed'], [1, '◐ Partial']]) {
+    for (const [i, marked] of [[1, '½ Partial'], [0, '✓ Completed'], [2, '✗ Missed'], [1, '½ Partial'], [0, '✓ Completed'], [1, '½ Partial']]) {
       root.querySelector(buttons[i]).click();
       assertEq(said(), [marked]);
     }

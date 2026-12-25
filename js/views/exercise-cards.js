@@ -63,9 +63,9 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   row += '</div>';
 
   let suggestionBtn = '';
-  // Hide the "tap to use" button when kg is already pre-filled with the suggestion —
-  // it would be a no-op. Show it only when the user has a logged kg that differs.
-  if (suggestion && suggestion.suggestedKg != null && !kgIsDefault && actual.kg != null && actual.kg !== suggestion.suggestedKg) {
+  // A way back to the suggestion while another load is entered. Not on a finished exercise: there one
+  // tap would replace the load that was logged.
+  if (suggestion?.suggestedKg != null && actual.kg != null && actual.kg !== suggestion.suggestedKg && !isFinished(ex, actual)) {
     suggestionBtn = `<button class="suggest-btn" data-suggest-btn="${i}" data-suggest-kg="${suggestion.suggestedKg}">Suggested: ${kgText(suggestion.suggestedKg)} → tap to use</button>`;
   }
   return suggestionBtn + row;
@@ -124,7 +124,14 @@ function loadReasonHtml(ex, suggestion) {
 }
 
 // Is this exercise finished? The effort is what is entered last, and a max test has only its load.
-const isFinished = (ex, { kg, rpe, done }) => (ex.kind === 'test' && liftOf(ex) ? kg != null : inputVisibility(ex).rpe ? rpe != null : !!done);
+export const isFinished = (ex, { kg, rpe, done }) => (ex.kind === 'test' && liftOf(ex) ? kg != null : inputVisibility(ex).rpe ? rpe != null : !!done);
+
+// As many of its facts as fit on one line, and never half of one.
+function shortText(prescribed) {
+  const [first, ...rest] = prescribed.split(' · ');
+  const end = rest.findIndex((_, i) => [first, ...rest.slice(0, i + 1)].join(' · ').length > 46);
+  return [first, ...(end < 0 ? rest : rest.slice(0, end))].join(' · ');
+}
 
 // One-line summary under the accordion title: "2×5 · 62 kg suggested · RPE 8–9"
 // (hangboard/pullup) or "4 problems · RPE 8–9" (climbing-kind, from prescribedTarget). What was

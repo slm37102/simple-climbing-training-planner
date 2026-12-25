@@ -509,7 +509,7 @@ test('[IB-212] Log: a row says what was entered: help as help, sets without reps
   });
 });
 
-test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" only if there was a session or somebody chose it', () => {
+test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" only if somebody chose it', () => {
   const [monday, tuesday, thursday] = ['2026-05-18', '2026-05-19', '2026-05-21'];
   onLogTab(null, '2026-05-23', {}, root => {
     const after = (iso, ...taps) => { setSelectedDate(iso); renderToday(root); for (const sel of taps) root.querySelector(sel).click(); return openRow(root, iso); };
@@ -523,13 +523,15 @@ test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" o
     const gone = '<i>gone</i>', { exercises } = Storage.getDay(tuesday);
     Storage.setDay(tuesday, { warmupDrill: gone, exercises: exercises.map(ex => (ex.actual.drill ? { ...ex, actual: { ...ex.actual, drill: gone } } : ex)) });
     const row = openRow(root, tuesday);
-    assertEq([row.entered[1], facts(row)], [`${skill}: ✓ ${gone}`, `Feel ★★★☆☆ · Warm-up drill: ${gone}`]);
+    assertEq([row.entered[1], facts(row)], [`${skill}: ✓ ${gone}`, `Warm-up drill: ${gone}`]);
     assertEq(after(tuesday, '[data-drill-chip="positioning"]', '[data-drill-pill="quiet-hands"]').entered[1], `${skill}: ✓ Quiet hands`);
     assertEq(after(tuesday, '[data-drill-pill="quiet-hands"]').entered[1], skill, 'taken back');
 
     assertEq(facts(after(monday, '[data-pain-pill][data-val="1"]', '#markMissed')), 'pain 1');
     assertEq(facts(after(monday, '#markPartial')), 'pain 1');
-    assertEq(facts(after(monday, '#markCompleted')), 'Feel ★★★☆☆ · pain 1');
+    assertEq(facts(after(monday, '#markCompleted')), 'pain 1');
+    Storage.setDay(monday, {}, { sessionFeel: 3 }); // earlier versions filled in a 3 by themselves
+    assertEq(facts(openRow(root, monday)), 'pain 1');
   });
 });
 
@@ -594,7 +596,7 @@ test('[IB-176] a day on which only the check-in was tapped is shown as a check-i
     const [line, , cycle] = after(monday, pain(4), tap);
     assertEq([line, cycle], [`${dot}${session} · pain 4`, mark], tap);
   }
-  assertEq(after(monday, pain(4), '#markCompleted').map(text => /★★★☆☆.*pain 4/.test(text)), [false, true, false], 'a trained day has its pain in the details');
+  assertEq(after(monday, pain(4), '#markCompleted').map(text => /pain 4/.test(text)), [false, true, false], 'a trained day has its pain in the details');
 
   // Stored by an older version, which kept no date for each entry.
   onLogTab(null, monday, {}, root => {

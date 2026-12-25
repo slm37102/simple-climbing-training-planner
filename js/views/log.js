@@ -2,7 +2,7 @@
 // day happens on the Today tab via its date navigation — the old in-feed edit
 // form was a second, drift-prone copy of Today's logging surface and was
 // removed deliberately; don't reintroduce it.
-import { Storage, isCheckInOnly, dateOf } from '../storage.js';
+import { Storage, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
@@ -258,9 +258,7 @@ export function renderLog(root) {
         return `<div class="card" style="padding:10px 12px">${header}</div>`;
       }
 
-      // Expanded detail. The middle one of "Feel" is stored with any entry, and has no date of its own then.
-      const hasFeel = e.sessionFeel != null && status !== 'missed' && (wasTrained(e) || dateOf(e, 'sessionFeel', e.sessionFeel));
-      const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : hasFeel && `Feel ${feelStars(e.sessionFeel)}`,
+      const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : status !== 'missed' && isRated(e) && `Feel ${feelStars(e.sessionFeel)}`,
         fmtReadiness(e.readiness), fmtPain(e.readiness), e.warmupDrill && `Warm-up drill: ${esc(drillName(e.warmupDrill))}`];
       const exRows = (isCheckIn ? [] : e.exercises || []).map(x => {
         const actual = fmtActual(x);

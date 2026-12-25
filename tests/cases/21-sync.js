@@ -630,7 +630,7 @@ test('[IB-106] the laptop has the first results, the phone logs the rest without
   const start = use(base(), '17:00', page.set('#ex-0-rpe', '8'));
   const phone = use(start, '18:00', page.set('#ex-0-rpe', '9'), page.set('#ex-1-rpe', '7'), page.set('#sessionNotes', 'good'));
   const laptop = use(start, '21:00', page.tap('[data-pill="sleep"][data-val="3"]'), page.tap('input[data-warmup="0"]'));
-  assertEq(seen(synced(phone, laptop)), { status: 'partial', feel: 3, note: 'good', sleep: 3, warmup: '0', results: '9|7' });
+  assertEq(seen(synced(phone, laptop)), { status: 'partial', note: 'good', sleep: 3, warmup: '0', results: '9|7' });
 });
 
 test('[IB-106] a pain number on one device and the sleep on the other: the check-in has both', () => {
@@ -678,7 +678,7 @@ test('[IB-106] the laptop knows only the first numbers: an entry beside them doe
   const start = use(base(), '17:00', page.set('#ex-0-rpe', '8'), page.set('#ex-0-reps', '2'), pain(1), page.tap('input[data-warmup="0"]'));
   const phone = use(start, '18:00', page.set('#ex-0-rpe', '9'), page.set('#ex-0-reps', '5'), pain(6), page.tap('input[data-warmup="0"]'));
   const laptop = use(start, '21:00', note(0, 'warm hall'), note(1, 'routes later'), page.tap('[data-pill="sleep"][data-val="4"]'), page.tap('input[data-warmup="1"]'));
-  assertEq(seen(synced(phone, laptop)), { status: 'partial', feel: 3, note: '', sleep: 4, pain: 6, warmup: '1', results: '9 5 warm hall|routes later' });
+  assertEq(seen(synced(phone, laptop)), { status: 'partial', note: '', sleep: 4, pain: 6, warmup: '1', results: '9 5 warm hall|routes later' });
 });
 
 test('[IB-106] a number that is emptied on the page is taken back, here and after a sync', () => {
