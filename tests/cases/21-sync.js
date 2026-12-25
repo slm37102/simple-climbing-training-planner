@@ -739,6 +739,17 @@ test('[IB-106] what was taken back stays away after two months as well', () => {
   assertEq(Object.keys(at).sort(), ['*', 'exercises/Thursday max hangs (intro)/kg', 'sessionFeel', 'sessionNotes', 'status', 'updatedAt'], 'only the dates that are needed for that');
 });
 
+test('[IB-287] a choice that was undone stays undone after a sync', () => {
+  const tired = use(base(), '08:00', checkIn(1, 1, 1)), undo = page.tap('[data-undo]');
+  for (const choice of ['accept', 'decline']) {
+    const chosen = use(tired, '08:05', page.tap(`[data-readiness-swap-${choice}]`)), undone = use(chosen, '08:06', undo);
+    const flags = state => { const { acceptedReadinessSwap, declinedReadinessSwap } = onlyPlan(state).days[THU]; return [acceptedReadinessSwap || null, declinedReadinessSwap || null]; };
+    assert(flags(chosen).includes(true), 'fixture');
+    assertEq(flags(both(chosen, undone, flags)), [null, null], choice);
+    assertEq(shown(both(chosen, undone, shown)), shown(tired), choice);
+  }
+});
+
 test('[IB-286] an answer that was taken back stays away, here and after a sync, until it is given again', () => {
   const taps = [checkIn(2, 3, 4), page.tap('[data-pill="sessionFeel"][data-val="5"]'), page.tap('[data-pain-pill][data-val="4"]'), page.tap('#markMissed')];
   const given = use(base(), '08:00', ...taps), back = use(given, '09:00', ...taps);

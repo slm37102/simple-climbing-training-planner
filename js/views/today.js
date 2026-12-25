@@ -16,6 +16,7 @@ import { guideButton } from './guides.js';
 import { tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf } from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
 import { asActualObj, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { decide, acceptCut, toUndo, undoHtml, wireUndo } from './undo.js';
 import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
 // The test results on a page: kg per benchmark, the lifts without one, and the lift that is missing.
@@ -137,6 +138,8 @@ function headerHtml(date, ctx, session) {
   </div>`;
 }
 
+const weeksOf = ({ shiftDays }) => `${shiftDays / 7} week${shiftDays === 7 ? '' : 's'}`;
+
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   const inPlan = Storage.listPlans().length > 1 ? ' in this plan' : '';
@@ -144,7 +147,6 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
     const advice = isEased ? 'easing back in; suggested loads below account for the time off' : `ease back in${hasLoads ? ': start below the suggested loads' : ''}`;
     return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged${inPlan} for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session${inPlan}`} — ${advice}.</div>`;
   }
-  const weeks = gap.shiftDays / 7;
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
@@ -152,7 +154,7 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
     return `<div class="gap-note major">
       <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to go on in week ${weekIdx}, or keep the original schedule.</p>
       <div class="row" style="gap:8px;margin-top:8px">
-        <button type="button" class="primary" data-gap-extend>Extend plan by ${weeks} week${weeks === 1 ? '' : 's'}</button>
+        <button type="button" class="primary" data-gap-extend>Extend plan by ${weeksOf(gap)}</button>
         <button type="button" class="ghost" data-gap-ack>Keep original schedule</button>
       </div>
     </div>`;
@@ -224,11 +226,11 @@ function wireReadinessSwapBanner(root, date) {
     if (root.contains(document.activeElement)) document.activeElement.blur();
     const day = getDay(date) || {};
     if (wasTrained(day)) flash('Already logged, so this session stays as it is.');
-    else setDay(date, { acceptedReadinessSwap: true });
+    else decide('Swapped for a light day.', planId, date, { day: { acceptedReadinessSwap: true } });
     renderToday(root);
   });
   root.querySelector('[data-readiness-swap-decline]')?.addEventListener('click', () => {
-    setDay(date, { declinedReadinessSwap: true, acceptedReadinessSwap: false });
+    decide('Planned session kept.', planId, date, { day: { declinedReadinessSwap: true, acceptedReadinessSwap: false } });
     renderToday(root);
   });
 }
@@ -237,7 +239,7 @@ function dismissSignalForDay(date, key, sig) {
   setDay(date, Monitoring.dismissPatch(getDay(date), key, sig));
 }
 
-function wireSignalsBanner(root, activePlan, date, signals) {
+function wireSignalsBanner(root, date, signals) {
   root.querySelectorAll('[data-signal-accept]').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.signalAccept;
@@ -247,11 +249,7 @@ function wireSignalsBanner(root, activePlan, date, signals) {
         openRedFlagScreen({ onArmed: () => renderToday(root) });
         return;
       }
-      // Monitoring owns what an accept DOES (the actionKey adapter) — the
-      // view only persists the returned patch.
-      const patch = Monitoring.acceptSettingsPatch(signals?.[key], activePlan.settings, date);
-      if (patch) setPlanSettings(patch);
-      dismissSignalForDay(date, key, signals?.[key]);
+      acceptCut(planId, date, key, signals?.[key]);
       renderToday(root);
     });
   });
@@ -267,13 +265,15 @@ function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
   root.querySelectorAll('[data-gap-extend]').forEach(btn => {
     btn.addEventListener('click', () => {
-      setPlanSettings(Replan.extendPatch(activePlan, gap, todayIso()));
+      decide(`Plan extended by ${weeksOf(gap)}.`, planId, todayIso(), { settings: Replan.extendPatch(activePlan, gap, todayIso()) });
       renderToday(root);
     });
   });
   root.querySelectorAll('[data-gap-ack]').forEach(btn => {
     btn.addEventListener('click', () => {
-      setPlanSettings({ gapAcknowledgedThrough: todayIso() });
+      const settings = { gapAcknowledgedThrough: todayIso() };
+      if (gap.canShift) decide('Original schedule kept.', planId, todayIso(), { settings });
+      else setPlanSettings(settings); // there was nothing to decide
       renderToday(root);
     });
   });
@@ -471,6 +471,12 @@ function afterPainCheckIn(root, page, control) {
 // and the cycle-complete card stands above everything else.
 const TOP_BANNERS = [
   {
+    key: 'undo', // what the last tap on one of the others decided (IB-287)
+    model: env => toUndo(env.activePlan.id, env.date),
+    html: undoHtml,
+    wire: root => wireUndo(root, () => renderToday(root))
+  },
+  {
     key: 'gap',
     model: env => env.gap,
     html: gapBannerHtml,
@@ -480,7 +486,7 @@ const TOP_BANNERS = [
     key: 'signals',
     model: env => env.signals,
     html: signals => signalsBannerHtml(signals),
-    wire: (root, signals, env) => wireSignalsBanner(root, env.activePlan, env.date, signals)
+    wire: (root, signals, env) => wireSignalsBanner(root, env.date, signals)
   },
   {
     key: 'tweakReturn', // ADR-0017

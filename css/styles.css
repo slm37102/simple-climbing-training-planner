@@ -206,6 +206,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 /* ADR-0008: missed-session gap banner — soft is informational, major asks for a decision */
 .gap-note,.tip{background:rgba(138,147,166,.1);border:1px solid rgba(138,147,166,.4);color:var(--text2);border-radius:11px;padding:10px 13px;font:600 12px 'Archivo';margin-top:10px}
 .gap-note p{margin:0;font:inherit;color:inherit}
+.undo-note{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .gap-note.major{background:rgba(240,96,122,.1);border:1px solid rgba(240,96,122,.4);color:var(--peak)}
 .gap-note.amber{background:rgba(224,165,60,.1);border-color:rgba(224,165,60,.4);color:var(--taper)}
 .gap-note.major .row button,.gap-note.major .row .ghost{font:700 11px 'Archivo'}

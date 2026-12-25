@@ -10,6 +10,7 @@ import { isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../ex
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
 import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
+import { acceptCut, toUndo, undoHtml, wireUndo } from './undo.js';
 import { guideButton } from './guides.js';
 
 export function renderLog(root) {
@@ -147,9 +148,8 @@ export function renderLog(root) {
       ctx: Program.resolveForSettings(activePlan.settings, asOfIso),
       settings: activePlan.settings
     });
-    const active = Object.entries(signals).filter(([, sig]) => sig);
-    if (!active.length) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div class="card" data-signals-panel style="margin-bottom:14px">
+    const active = Object.entries(signals).filter(([, sig]) => sig), decided = toUndo(activePlan.id, asOfIso);
+    el.innerHTML = (decided ? undoHtml(decided) : '') + (active.length ? `<div class="card" data-signals-panel style="margin-bottom:14px">
       <h2 style="margin:0 0 10px">Signals</h2>
       <div class="bench-rows">
         ${active.map(([key, sig]) => `
@@ -162,7 +162,8 @@ export function renderLog(root) {
             <button class="mini-btn ghost-mini" type="button" data-log-signal-dismiss="${key}">Dismiss</button>
           </div>`).join('')}
       </div>
-    </div>`;
+    </div>` : '');
+    wireUndo(el, renderSignalsPanel);
     el.querySelectorAll('[data-log-signal-accept]').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.logSignalAccept;
@@ -170,9 +171,7 @@ export function renderLog(root) {
           openRedFlagScreen({ onArmed: renderSignalsPanel });
           return;
         }
-        const patch = Monitoring.acceptSettingsPatch(signals[key], activePlan.settings, asOfIso);
-        if (patch) Storage.setPlanSettings(activePlan.id, patch);
-        Storage.setDay(activePlan.id, asOfIso, Monitoring.dismissPatch(Storage.getDay(activePlan.id, asOfIso), key, signals[key]));
+        acceptCut(activePlan.id, asOfIso, key, signals[key]);
         renderSignalsPanel();
       });
     });

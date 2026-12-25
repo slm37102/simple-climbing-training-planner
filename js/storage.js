@@ -258,7 +258,7 @@ const DATED_DAYS = 60;
 
 const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 // Firestore sorts the keys, so for both of these their order means nothing.
-const same = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Object.keys({ ...a, ...b }).every(key => same(a[key], b[key])));
+export const same = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && typeof b === 'object' && Object.keys({ ...a, ...b }).every(key => same(a[key], b[key])));
 const textOf = value => JSON.stringify(value, (key, v) => (isObject(v) ? Object.fromEntries(Object.entries(v).sort()) : v)) ?? '';
 const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : updatedAt ? { '*': updatedAt } : {});
 // When the value at this path was entered, or '' if it was not.
