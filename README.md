@@ -5,7 +5,7 @@ A personal, single-user **PWA** that prescribes training every day for a periodi
 - **Static**: plain HTML / CSS / vanilla JS ES modules. **No build step, no bundler, no npm runtime deps.**
 - **Offline-first**: PWA (service worker + manifest). Installable to phone home screen.
 - **Sync (optional)**: Firebase Auth (Google sign-in) + Firestore mirror so phone & laptop stay in sync. JSON import/export as a separate manual backup.
-- **Autoregulated**: loads adjust from logged RPE, layoffs, and a daily readiness check-in; the app also watches its own history for drift (readiness trend, stalled retest trajectory, high pain-gate frequency, missed-session gaps) and surfaces one-tap advisories rather than silently changing the plan.
+- **Autoregulated**: loads adjust from logged RPE, layoffs, and a daily readiness check-in; the app also watches its own history for drift (readiness trend, rising effort at the same load, stalled retests, finger and elbow pain, missed sessions) and surfaces one-tap advisories rather than silently changing the plan.
 
 ## Quick start (local-only)
 
@@ -98,7 +98,7 @@ js/app.js                Entry, router, SW registration, auth gate
 js/program.js            Macrocycle (configurable length), phase patterns, session library
 js/loads.js              Load ranges → kg, auto-adjust, readiness, layoff decay
 js/max-tests.js          Max tests: which lift an exercise is, and when it was last tested
-js/monitoring.js         Reactive drift signals (readiness trend, retest trajectory, pain-gate frequency, ...)
+js/monitoring.js         Reactive drift signals (readiness trend, RPE drift, retest trajectory, pain check-in)
 js/tweak-return.js       Finger-tweak return state: the hang ceiling and its pain-gated ramp
 js/limiter.js            Informational benchmark-vs-norm readout for the Profile tab
 js/replan.js             Missed-session gap detection (feeds the Today gap banner)
