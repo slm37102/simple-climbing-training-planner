@@ -24,7 +24,7 @@ export const server = {
       onLoad: null,           // called once, while the library is still loading
       failing: 0,             // how many of the next transactions fail
       signInExpired: false,   // and it cannot be renewed
-      onRead: null            // called once, between a transaction's read and its write
+      onRead: null            // called once, between a transaction's read and its write; may hold it up with a promise
     });
   },
   read: uid => copy(docs[path(uid)]?.data),
@@ -100,7 +100,7 @@ export async function runTransaction(db, fn) {
         if (!up || server.failing > 0) { server.failing--; throw unavailable(); }
         read.set(ref, docs[ref]?.version || 0);
         const answer = snapshot(docs[ref]?.data, false), meanwhile = server.onRead;
-        server.onRead = null; meanwhile?.();
+        server.onRead = null; await meanwhile?.();
         return answer;
       },
       set(ref, data) { check(data); writes.set(ref, copy(data)); }

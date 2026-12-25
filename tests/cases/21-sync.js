@@ -264,6 +264,27 @@ test('[IB-106] the server ends the subscription: coming back to the app starts i
     document.dispatchEvent(new Event('visibilitychange'));
     await it.until(() => serverDays()?.length === 1);
     await it.synced();
+    const laptop = elsewhere(server.read('me'), () => log('2026-12-17', 'laptop'));
+    await sleep(60); // that edit here, too, made the phone upload once more
+    server.write('me', laptop);
+    await it.until(() => daysOf(Storage.raw()).length === 2, 'what the laptop saves arrives again');
+  });
+});
+
+test('[IB-106] an edit while an upload is on its way: one upload at a time, and both edits arrive', async () => {
+  await phone({}, async it => {
+    await it.synced();
+    const before = server.transactions;
+    let finish = null;
+    server.onRead = () => new Promise(done => { finish = done; });
+    log('2026-12-14', 'x');
+    await it.until(() => finish, 'the upload');
+    log('2026-12-17', 'y');
+    await sleep(60); // the save delay, several times over
+    assertEq([server.transactions - before, it.status], [1, 'saving…']);
+    finish();
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 x', '2026-12-17 y']);
   });
 });
 
