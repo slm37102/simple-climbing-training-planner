@@ -1044,6 +1044,17 @@ test('[IB-106] a max test on one device and an ordinary Monday on the other: the
   }
 });
 
+test('[IB-250] what was deleted before a backup was made stays deleted when it is restored, also if the other device still has it', () => {
+  const type = (rpe, note, button) => [enter(0, { rpe }), page.set('#sessionNotes', note), page.tap(button)];
+  const start = at(use(base(), '17:00', ...type(9, 'left elbow hurts', '#markCompleted')), '17:05', () => Storage.setGlobalBenchmarks({ maxHang20mm: 30, bodyweight: 70 }));
+  // The phone has no signal: the laptop doesn't hear of this until after the import.
+  const deleted = at(use(start, '18:00', ...type('', '', '#markPartial')), '18:05', () => Storage.setGlobalBenchmarks({ maxHang20mm: null }));
+  const restored = at(deleted, '18:10', () => Storage.importJson(Storage.exportJson()));
+  const says = state => { const { status, note, results } = seen(onlyPlan(state).days[THU]); return [status, note, results, state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]; };
+  assertEq(says(both(deleted, start, says)), ['partial', '', '', null, 70], 'without a backup');
+  assertEq(says(both(restored, start, says)), ['partial', '', '', null, 70]);
+});
+
 test('[IB-106] Peak Thursday: 30/30 logged on the phone, and a poor check-in with a note on the 60/60 on the laptop: the page stays the 30/30', () => {
   const iso = '2027-02-04', start = at(base(), '07:00', () => Storage.updatePlan(Storage.activeId(), { focus: 'sport' })), shows = shownOn(iso);
   const phone = useOn(iso, start, '18:00', enter(0, { reps: 1, rpe: 9.5 })), laptop = useOn(iso, start, '08:00', checkIn(2, 3, 3), page.set('[data-ex-notes="0"]', 'flat'));

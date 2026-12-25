@@ -310,12 +310,12 @@ const startOf = record => dateOf(record, 'fingerTweak/start') || dateOf(record, 
 const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
 const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, { exercises: resultsOf, history: testsOf }[key]?.(value) ?? value));
 
-// Leaves a day with one date for everything that is entered in it. What was taken back keeps its
-// own, or an older copy would bring it back.
-function dropDates(day) {
-  const one = { '*': day.updatedAt, updatedAt: day.updatedAt }, values = Object.assign({}, ...Object.entries(day).map(entry => entriesOf(...entry)));
-  const back = Object.entries(datesOf(day)).filter(([path]) => !(path in one) && path !== 'session' && !dateOf({ ...day, at: one }, path, values[path]));
-  if (back.length) day.at = { ...Object.fromEntries(back), ...one }; else delete day.at;
+// Leaves a day, or another record, with one date for everything that is entered in it. What was taken back
+// keeps its own, or an older copy would bring it back.
+function dropDates(record) {
+  const one = { '*': record.updatedAt, updatedAt: record.updatedAt }, values = Object.assign({}, ...Object.entries(record).map(entry => entriesOf(...entry)));
+  const back = Object.entries(datesOf(record)).filter(([path]) => !(path in one) && path !== 'session' && !dateOf({ ...record, at: one }, path, values[path]));
+  if (back.length) record.at = { ...Object.fromEntries(back), ...one }; else delete record.at;
 }
 
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
@@ -855,12 +855,19 @@ export const Storage = {
     // Restoring a backup is the newest change there is. Dated like that, it wins over what the
     // synced copy and the other devices have in the same places.
     const now = stamp();
+    // So does what was deleted before the backup was made. Without a date, a copy that still has it would bring it back.
+    const renew = record => {
+      dropDates(record);
+      if (record.at) record.at = Object.fromEntries(Object.keys(record.at).map(path => [path, now]));
+      record.updatedAt = now;
+    };
     for (const plan of Object.values(next.plans)) {
-      plan.updatedAt = plan.settings.updatedAt = plan.benchmarks.updatedAt = now;
+      plan.updatedAt = now;
       plan.detailsAt = Object.fromEntries(['name', 'focus', 'color', 'archived'].map(key => [key, now]));
-      for (const day of Object.values(plan.days)) day.updatedAt = now;
+      [plan.settings, plan.benchmarks, ...Object.values(plan.days)].forEach(renew);
     }
-    next.globalBenchmarks.updatedAt = next.activePlanAt = now;
+    renew(next.globalBenchmarks);
+    next.activePlanAt = now;
     this._replace(next);
   },
 
