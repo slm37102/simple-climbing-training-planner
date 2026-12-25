@@ -4,7 +4,7 @@
 // removed deliberately; don't reintroduce it.
 import { Storage, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
-import { Monitoring } from '../monitoring.js';
+import { Monitoring, readinessScore } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { SKILL_DRILLS } from '../drills.js';
@@ -47,16 +47,7 @@ export function renderLog(root) {
     return parts.join(' ') || (a.raw || '');
   }
 
-  // IB-058: average the three wellness pills by name, all or nothing (as
-  // monitoring.js's readinessScore does). The stored object also holds a
-  // `multiplier`, and a partial or pain-only day would show a score never reported.
-  function fmtReadiness(r) {
-    if (!r || typeof r !== 'object') return '';
-    const { sleep, soreness, fatigue } = r;
-    if (sleep == null || soreness == null || fatigue == null) return '';
-    const avg = (sleep + soreness + fatigue) / 3;
-    return `Readiness ${avg.toFixed(1)}`;
-  }
+  const fmtReadiness = r => { const score = readinessScore(r); return score == null ? '' : `Readiness ${score.toFixed(1)}`; };
 
   function fmtPain(r) {
     const { value, settledByMorning } = r?.pain ?? {}, isWorse = settledByMorning === false;
