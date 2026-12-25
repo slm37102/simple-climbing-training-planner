@@ -1236,6 +1236,105 @@ test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s best hang
   assert(/Best hang ?-8 kg/.test(assisted) && /Best pull ?-5 kg/.test(assisted), assisted);
 });
 
+// The end-of-cycle card: sessions, best hang, best pull.
+const cycleStats = root => [...root.querySelectorAll('[data-cycle-complete] b')].map(b => b.textContent);
+
+test('[IB-182] the end-of-cycle card has the best lifts of the retest after the goal as soon as that is saved, and so has the Cycle tab', () => withToday('2026-07-29', () => {
+  const tested = (sessionId, hang, pull) => ({ sessionId, status: 'completed', exercises: [['Max 10s hang on 20mm edge', hang], ['1RM weighted pull-up', pull]].map(([name, kg]) => ({ kind: 'test', name, actual: { kg } })) });
+  const p = mountDay('2026-07-29', { days: { '2026-04-20': tested('post-goal-retest', 40, 50), '2026-06-08': tested('mon-retest', 24.5, 36) } }); // the first one is of the cycle before
+  const form = () => p.root.querySelector('[data-cycle-form]'), date = () => p.root.querySelector('#newCycleStartDate'), after = ['1 / 84 days', '26 kg', '36 kg'];
+  try {
+    assertEq(cycleStats(p.root), ['1 / 84 days', '24.5 kg', '36 kg'], 'fixture');
+    p.root.querySelector('[data-cycle-open]').click();
+    date().value = '2026-08-10';
+    p.log(0, 26);
+    p.log(1, 35);
+    p.save().click();
+    assertEq(cycleStats(p.root), after, 'a better hang, a pull-up that is no better, and no more sessions');
+    assertEq([form().hidden, date().value, p.root.querySelector('#retestBenchmarkBox').textContent.trim()], [false, '2026-08-10', '✓ Benchmarks updated — future loads recalculated'], 'nothing else changes under the tap');
+    p.open('2026-07-29');
+    assertEq(cycleStats(p.root), after, 'the page as it opens later');
+    const cycle = document.createElement('div');
+    renderCalendar(cycle);
+    assertEq([...cycle.querySelectorAll('[data-cycle-summary] b')].map(b => b.textContent), ['2026-07-26', '26 kg', '36 kg']);
+  } finally { p.root.remove(); }
+}));
+
+test('[IB-182] saving the retest after a goal marks its day as completed, which no other test page does', async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), DONE = '✓ Benchmarks updated — future loads recalculated';
+  const dotOf = iso => {
+    const log = document.body.appendChild(document.createElement('div'));
+    try { renderLog(log); return /🟢|🟡|🔴/.exec(log.querySelector(`[data-log-toggle$=":${iso}"]`).textContent)[0]; } finally { log.remove(); }
+  };
+  for (const [iso, dot, status] of [['2026-05-04', '🟡', 'partial'], ['2026-06-08', '🟡', 'partial'], ['2026-07-29', '🟢', 'completed']]) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), box = () => p.root.querySelector('#retestBenchmarkBox').textContent.trim();
+    try {
+      p.kg(0).focus();
+      p.log(0, 24);
+      assertEq([dotOf(iso), Storage.getDay(iso).status], ['🟡', 'partial'], `${iso}: only typed in`);
+      p.kg(0).blur();
+      p.save().click();
+      assertEq([dotOf(iso), Storage.getDay(iso).status], [dot, status], iso);
+      await wait(600); // an entry brings the page up to date a moment after it
+      assert(box().includes(DONE), `${iso}: the tap keeps its answer: ${box()}`);
+    } finally { p.root.remove(); }
+  }
+
+  const p = mountDay('2026-07-29'), c = stubConfirm(false);
+  try {
+    p.log(0, -4);
+    p.save().click();
+    assertEq([c.asked.length, Storage.getDay('2026-07-29').status], [1, 'partial'], 'declined, so not saved');
+  } finally { c.restore(); p.root.remove(); }
+});
+
+test('[IB-182] the completed day of a retest says nothing about the lift that has no result: with pain its test goes off, and the next loads count it as time off', () => withToday('2026-07-29', () => {
+  const titles = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim());
+  const HANG = 'Max 10s hang on 20mm edge', PULLUP = '1RM weighted pull-up (optional)';
+  const monday = { sessionId: 'mon-hangboard-peak', phase: 'peak', week: 11, status: 'completed', exercises: [
+    { kind: 'hangboard', name: 'Max-Weight 10s', actual: { kg: 8, sets: 3, reps: 1, rpe: 8.5 } }, { kind: 'pullup', name: 'Weighted pull-ups', actual: { kg: 15, sets: 3, reps: 3, rpe: 8.5 } }
+  ] };
+  for (const [first, withPain] of [[0, [HANG, `${PULLUP} — off`]], [1, [`${HANG} — off`, PULLUP]]]) {
+    const p = mountDay('2026-07-29', { days: { '2026-07-13': monday } }), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    try {
+      p.log(first, 30);
+      p.save().click();
+      pain(4);
+      assertEq(titles(p), withPain);
+      pain(0);
+      assertEq(titles(p), [HANG, PULLUP], 'corrected');
+
+      // The next cycle, begun in the week of the retest or after it.
+      const begin = startDate => Storage.setPlanSettings(Storage.getActivePlan().id, { startDate });
+      begin('2026-07-27'); p.open('2026-07-29');
+      assertEq(p.root.querySelector('[data-other-session]').textContent, `⚙ Also logged on this day, in another session: ${first ? PULLUP : HANG}. You find it in the Log.`);
+      begin('2026-08-03');
+      const loads = () => { p.open('2026-08-17'); return [p.kg(1).value, p.kg(2).value]; };
+      const marked = loads();
+      assert(marked.every(kg => kg !== ''), 'fixture: hangs and pull-ups');
+      Storage.setDay('2026-07-29', { status: 'partial' });
+      assertEq(marked, loads(), 'the loads are those of a day that nobody marked');
+    } finally { p.root.remove(); }
+  }
+}));
+
+test('[IB-182] a new cycle that starts on the day of the retest has the rest of its first Monday still to do', () => {
+  // Started on that Monday, or a week later.
+  for (const [start, page, status] of [['2026-07-27', ['Strength test + S&C', 'Mark completed'], 'partial'], ['2026-08-03', null, 'completed']]) withToday('2026-07-27', () => {
+    const p = mountDay('2026-07-27', { tested: [[0, 15, 25]] });
+    try {
+      p.log(0, 23);
+      p.save().click();
+      p.root.querySelector('[data-cycle-open]').click();
+      p.root.querySelector('#newCycleStartDate').value = start;
+      p.root.querySelector('[data-cycle-start]').click();
+      assertEq(Storage.get().settings.startDate, start, 'fixture');
+      if (page) assertEq([p.title(), p.root.querySelector('#markCompleted').textContent], page);
+      assertEq(Storage.getDay('2026-07-27').status, status, start);
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-013] a new cycle a week after both lifts were tested opens with a normal Monday', () => {
   const p = mountDay('2026-05-04', { tested: [[-7, 22, 33]] });
   try {

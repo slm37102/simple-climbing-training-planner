@@ -7,7 +7,7 @@ import { Warmup } from '../warmup.js';
 import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
@@ -138,32 +138,29 @@ function formatKgStat(v) {
   return `${parseFloat(Number(v).toFixed(1))} kg`;
 }
 
-function cycleStats(plan) {
-  const planDays = Program.planDays(plan?.settings);
-  let bestHang = null;
-  let bestPull = null;
-  let totalSessions = 0;
-
-  for (const iso of planDays) {
-    const day = plan.days?.[iso];
-    if (isSessionDone(day) && iso !== Program.goalDateOf(plan.settings)) totalSessions++; // the comp is no training session
-
-    for (const ex of day?.exercises || []) {
-      const actual = asActualObj(ex?.actual);
-      const kg = Number(actual.kg ?? NaN);
-      if (!Number.isFinite(kg)) continue;
-
-      const lift = liftOf(ex);
-      if (lift === 'maxHang20mm') bestHang = Math.max(bestHang ?? kg, kg);
-      if (lift === 'pullup1RM') bestPull = Math.max(bestPull ?? kg, kg);
+// The best hang and pull of a plan's cycle, by the benchmark they set. The retest in the week after
+// the goal is a test of that cycle too (ADR-0012).
+export function bestLifts(plan) {
+  const start = Program.effectiveStart(plan?.settings), end = Program.effectiveEnd(plan?.settings), best = { maxHang20mm: null, pullup1RM: null };
+  for (const [iso, day] of Object.entries(plan?.days || {})) {
+    if (iso < start || (iso > end && day.sessionId !== 'post-goal-retest')) continue;
+    for (const ex of day.exercises || []) {
+      const lift = liftOf(ex), kg = parseFloat(asActualObj(ex?.actual).kg);
+      if (lift && Number.isFinite(kg)) best[lift] = Math.max(best[lift] ?? kg, kg);
     }
   }
+  return best;
+}
 
-  return { bestHang, bestPull, totalSessions, cycleEnd: planDays.at(-1), totalDays: planDays.length };
+function cycleStatsHtml(plan) {
+  const planDays = Program.planDays(plan.settings), goal = Program.goalDateOf(plan.settings), best = bestLifts(plan);
+  const done = planDays.filter(iso => iso !== goal && isSessionDone(plan.days?.[iso])); // the comp is no training session
+  return `<div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${done.length} / ${planDays.length} days</b></div>
+      <div><div class="muted" style="font-size:.8rem">Best hang</div><b>${formatKgStat(best.maxHang20mm)}</b></div>
+      <div><div class="muted" style="font-size:.8rem">Best pull</div><b>${formatKgStat(best.pullup1RM)}</b></div>`;
 }
 
 function cycleCompleteHtml(plan) {
-  const { bestHang, bestPull, totalSessions, cycleEnd, totalDays } = cycleStats(plan);
   const weeks = Program.cycleWeeksOf(plan?.settings);
   const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
   const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
@@ -172,11 +169,9 @@ function cycleCompleteHtml(plan) {
     <div style="font-size:2rem;margin-bottom:8px">🎉</div>
     <h2 style="margin:0 0 4px">Cycle Complete!</h2>
     <p class="muted" style="margin:0 0 8px">${weeks} weeks done. Here's how you got on:</p>
-    <p class="muted" style="margin:0 0 16px;font-size:.85rem">Cycle end: ${cycleEnd || '—'}</p>
-    <div class="row" style="justify-content:center;gap:24px;margin-bottom:20px;flex-wrap:wrap">
-      <div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${totalSessions} / ${totalDays} days</b></div>
-      <div><div class="muted" style="font-size:.8rem">Best hang</div><b>${formatKgStat(bestHang)}</b></div>
-      <div><div class="muted" style="font-size:.8rem">Best pull</div><b>${formatKgStat(bestPull)}</b></div>
+    <p class="muted" style="margin:0 0 16px;font-size:.85rem">Cycle end: ${esc(Program.effectiveEnd(plan.settings))}</p>
+    <div class="row" data-cycle-stats style="justify-content:center;gap:24px;margin-bottom:20px;flex-wrap:wrap">
+      ${cycleStatsHtml(plan)}
     </div>
     <div class="card" style="text-align:left;max-width:460px;margin:0 auto 16px;padding:12px 14px">
       <p style="margin:0 0 4px;font:600 13px 'Archivo';color:var(--text)">Before you start the next cycle</p>
@@ -553,10 +548,12 @@ function refresh(root, page, control, isOld = false) {
   });
 }
 
+// The banners, and the numbers on the card of a finished cycle. The form on that card may be open.
 function redrawBanners(root, page) {
-  const env = bannerEnv(page);
+  const env = bannerEnv(page), stats = root.querySelector('[data-cycle-stats]');
   root.querySelector('[data-top-banners]').innerHTML = topBannersHtml(env);
   wireTopBanners(root, env);
+  if (stats) stats.innerHTML = cycleStatsHtml(env.activePlan);
 }
 
 // Pain raises or clears a warning. It can also hold a load's step up (ADR-0014, IB-100), take a
@@ -678,7 +675,8 @@ const readinessLineHtml = ({ avg, label, multiplier }) =>
 
 // What a day's page is made of, as its log and the benchmarks stand now. `content` is what
 // refresh() compares: the session, its warm-up, its loads with the reasons for them, and
-// how the day is marked (partial is what a first save fills in).
+// how the day is marked (partial is what a first save fills in). The retest after a goal
+// doesn't show that.
 function buildPage(activePlan, date) {
   const dayLog = activePlan.days[date] || {}, days = daysOf(activePlan), { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
@@ -695,7 +693,8 @@ function buildPage(activePlan, date) {
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
   const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
-  return { readiness, gap, content: { session, routine, loads, status: dayLog.status || 'partial' } };
+  const status = session.sessionId === 'post-goal-retest' ? null : dayLog.status || 'partial';
+  return { readiness, gap, content: { session, routine, loads, status } };
 }
 
 export function renderToday(root) {
@@ -1001,6 +1000,8 @@ function wireCycleComplete(root) {
       Storage.setActivePlan(planId);
       const start = Program.effectiveStart(Storage.getPlan(planId).settings);
       setSelectedDate(start > now ? start : now);
+      // Today is a day of the new cycle then, and the retest is only a part of its session.
+      if (start <= now && getDay(now)?.sessionId === 'post-goal-retest') setDay(now, { status: 'partial' });
     }
     renderToday(root);
   });
@@ -1357,7 +1358,7 @@ function storedOn(session, day) {
 }
 
 function otherSessionHtml(session, day) {
-  const isDone = ex => day.status === 'completed' && day.sessionId !== session.sessionId && !isOff(ex);
+  const isDone = ex => isAllDone(day) && day.sessionId !== session.sessionId && !isOff(ex);
   const here = storedOn(session, day), others = (day.exercises || []).filter(ex => (hasEntry(ex) || isDone(ex)) && !here.includes(ex));
   return others.length ? `<div class="deload-note" data-other-session>⚙ Also logged on this day, in another session: ${esc(others.map(ex => ex.name).join(', '))}. You find it in the Log.</div>` : '';
 }
@@ -1722,6 +1723,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
     }, date, { cycleStart: !!session.cycleStart });
+    // There is nothing else to do on the page after a goal, and it has no button for this.
+    if (session.sessionId === 'post-goal-retest') persist({ status: 'completed' });
     keepUnderThumb(root, '#retestBenchmarkBox', () => {
       refreshRetestBenchmarkBox(true);
       redrawBanners(root, page); // flat results raise a warning, and better ones take it away

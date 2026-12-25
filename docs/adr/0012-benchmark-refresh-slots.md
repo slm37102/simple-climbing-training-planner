@@ -56,3 +56,9 @@ What the next Monday asks for hasn't changed ([ADR-0025](0025-cycle-start-streng
 ## Addendum (2026-12-25) — the short hang test says where its result goes (IB-183)
 
 The page of the first Build Monday has no field for the micro-retest, because it is a line in the warm-up. That line named Profile only for someone without a saved max. Now it always says to enter the result there.
+
+## Addendum (2026-12-25) — the retest after the goal counts for its cycle, and completes its day (IB-182)
+
+The card "Cycle Complete" stands on the same page as the retest, and it kept the best hang of the training weeks after a better one had been saved. Its best hang and pull now count the retest too, and so do those on the Cycle tab. The number of sessions doesn't, because it counts the days of the plan.
+
+That page has no "Mark completed", so its day stayed partial in the Log for good. Now "Save as Benchmark" marks it as completed. Elsewhere that word stands for every exercise on the page, but here one of the two lifts can still be without a result. So only a result counts on such a day (`isAllDone` in `js/exercise-inputs.js`): with pain the open test goes off, and the next loads don't take the lift for trained. A new cycle that starts on the same day takes the mark back, because its first Monday has more to do.

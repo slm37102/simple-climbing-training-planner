@@ -3,10 +3,9 @@
 import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
-import { liftOf } from '../max-tests.js';
 import { escHtml as esc, rpeText } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
-import { setSelectedDate } from './today.js';
+import { setSelectedDate, bestLifts } from './today.js';
 import { planToRead } from './tweak-return.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -225,8 +224,6 @@ function summaryCardHtml(settings, days = {}) {
 
   let scheduledSessions = 0;
   let loggedSessions = 0;
-  let bestHang = null;
-  let bestPull = null;
 
   // Not simply seven days: the last week runs on until the comp (ADR-0028). And after the
   // plan was extended the same week number can come twice, first missed, then trained.
@@ -237,17 +234,7 @@ function summaryCardHtml(settings, days = {}) {
     if (isSessionDone(days[iso])) loggedSessions++;
   }
 
-  for (const iso of planDays) {
-    const exercises = days[iso]?.exercises || [];
-    for (const ex of exercises) {
-      const kg = numericKg(ex?.actual?.kg);
-      if (kg == null) continue;
-      const lift = liftOf(ex);
-      if (lift === 'maxHang20mm') bestHang = bestHang == null ? kg : Math.max(bestHang, kg);
-      if (lift === 'pullup1RM') bestPull = bestPull == null ? kg : Math.max(bestPull, kg);
-    }
-  }
-
+  const best = bestLifts({ settings, days });
   const phaseLabel = titleCase(phaseInfo.name || phaseInfo.phase || '');
   const title = inCycle
     ? `Week ${weekIdx} of ${cycleWeeks} · ${phaseLabel}`
@@ -265,19 +252,13 @@ function summaryCardHtml(settings, days = {}) {
     ${windowHtml}
     <div class="row" style="gap:20px;flex-wrap:wrap">
       <div><span class="muted">${statusLabel}</span><br><b>${statusValue}</b></div>
-      <div><span class="muted">Best hang</span><br><b>${formatKg(bestHang)}</b></div>
-      <div><span class="muted">Best pull</span><br><b>${formatKg(bestPull)}</b></div>
+      <div><span class="muted">Best hang</span><br><b>${formatKg(best.maxHang20mm)}</b></div>
+      <div><span class="muted">Best pull</span><br><b>${formatKg(best.pullup1RM)}</b></div>
     </div>
   </div>`;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-function numericKg(value) {
-  if (value == null || value === '') return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
 
 function formatKg(value) {
   if (value == null) return '—';

@@ -121,10 +121,16 @@ export function wasTrainedPastHangs(day) {
   return day?.status === 'completed' || !!day?.exercises?.some(ex => ex.kind !== 'hangboard' && hasEntry(ex));
 }
 
+// Does "completed" stand for every exercise of that day? Not on the retest after a goal: saving one
+// result marks that day, and the other lift can still be without one (ADR-0012).
+export function isAllDone(day) {
+  return day?.status === 'completed' && day.sessionId !== 'post-goal-retest';
+}
+
 // Was this exercise done that day? A session marked completed counts without numbers.
 // A note alone does not: it may well say "skipped".
 export function wasDone(day, ex) {
-  return day?.status === 'completed' || !!actualHasResult(ex?.actual);
+  return isAllDone(day) || !!actualHasResult(ex?.actual);
 }
 
 // Does the day count as a session done, for every count and dot (IB-101)? Marked completed, or

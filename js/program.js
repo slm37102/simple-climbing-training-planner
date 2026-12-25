@@ -8,7 +8,7 @@
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
+import { actualHasResult, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 
@@ -1977,7 +1977,7 @@ export const Program = {
       restOffered: !!readinessCtx?.restOffered,
       logged,
       sore: isSore(day),
-      completed: day?.status === 'completed',
+      completed: isAllDone(day),
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
