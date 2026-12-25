@@ -362,7 +362,7 @@ dialog.wizard p,dialog.wizard li{font:500 14px/1.45 'Archivo';color:var(--text2)
 dialog.wizard p.muted{font-size:12px;color:var(--muted)}
 /* A button that reads as part of the sentence it is in. */
 .text-link{padding:0;border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;text-align:left}
-dialog.wizard h1:focus{outline:none}
+.wizard:focus,dialog.wizard h1:focus{outline:none}
 dialog.wizard h2{margin:22px 0 6px;font:800 14px 'Archivo';text-transform:uppercase}
 dialog.wizard ul,dialog.wizard ol{padding-left:20px}
 dialog.wizard li{margin:7px 0}

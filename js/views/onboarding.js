@@ -51,6 +51,11 @@ export function openOnboarding({ onDone } = {}) {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', 'New plan setup');
+  // Whoever goes by the keys or by ear is in here until it closes, and then where they came from. Not
+  // a <dialog>, because that would lie over the messages of flash().
+  const opener = document.activeElement, behind = document.querySelectorAll('body > :is(header, main, nav)');
+  behind.forEach(el => { el.inert = true; });
+  overlay.tabIndex = -1;
   document.body.appendChild(overlay);
 
   // The phone's back gesture, or Escape: one page back, and on the first page the setup closes. A
@@ -70,6 +75,8 @@ export function openOnboarding({ onDone } = {}) {
   function close(done = false) {
     watcher?.destroy();
     overlay.remove();
+    behind.forEach(el => { el.inert = false; });
+    opener.focus({ preventScroll: true });
     skipDoubleTap();
     if (done && typeof onDone === 'function') onDone();
   }
@@ -489,5 +496,6 @@ export function openOnboarding({ onDone } = {}) {
   }
 
   render();
+  overlay.focus();
   watchBack();
 }

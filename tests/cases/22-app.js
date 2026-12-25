@@ -419,6 +419,32 @@ test('[IB-209] in the new-plan wizard a double tap on "Next" goes one page on, n
   });
 });
 
+test('[IB-222] whoever goes by the keys is in the new-plan wizard while it is open, and back at its button after "Cancel"', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    const button = it.$('#new-plan-btn'), here = () => it.doc.activeElement, press = el => { el.focus(); el.click(); };
+    press(button);
+    const wizard = it.$('.wizard');
+    assert(wizard.contains(here()), `the focus is at ${here().outerHTML.slice(0, 80)}`);
+    for (const behind of [button, it.$('#tabs [data-view="log"]'), it.$('header')]) {
+      behind.focus();
+      assert(wizard.contains(here()) && behind.closest('[inert]'), `out of reach: ${behind.outerHTML.slice(0, 80)}`);
+    }
+    press(it.$('[data-ob="next"]'));
+    assertEq(here(), it.$('[data-ob="next"]'), 'also on the next page');
+    press(it.$('[data-ob="cancel"]'));
+    assertEq([here() === button, it.$('[inert]')], [true, null]);
+    press(button);
+    for (let i = 0; i < 4; i++) {
+      it.$('[data-cal-date="2026-12-14"]')?.click();
+      it.$('[data-ob="next"]').click();
+    }
+    it.$('[data-ob="next"]').click();
+    assertEq([it.$('.wizard'), it.$('[inert]')], [null, null], 'after "Create plan", too');
+  });
+});
+
 test('[IB-211] the back gesture goes one page back in the new-plan wizard, and closes it on the first', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
