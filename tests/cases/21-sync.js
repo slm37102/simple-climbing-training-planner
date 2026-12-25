@@ -1055,6 +1055,17 @@ test('[IB-250] what was deleted before a backup was made stays deleted when it i
   assertEq(says(both(restored, start, says)), ['partial', '', '', null, 70]);
 });
 
+test('[IB-252] an empty place in the exercises of an old day stops neither a change on that day nor the sync nor a backup', () => {
+  // As the app could store it until 24 December 2026, when the page had more exercises than the day.
+  const start = use(base(), '17:00', enter(0, { rpe: 8 }), enter(1, { rpe: 9 })), old = clone(start);
+  onlyPlan(old).days[THU].exercises.splice(1, 0, null);
+  const says = state => { const { note = '', results } = seen(onlyPlan(state).days[THU]); return [note, results]; };
+  assertEq(says(use(old, '18:00', enter(1, { rpe: 7 }))), ['', '8|7'], 'a change');
+  const noted = use(start, '18:00', page.set('#sessionNotes', 'left elbow'));
+  for (const [here, synced] of [[noted, old], [old, noted]]) assertEq(says(at(here, '18:05', () => Storage.mergeRemote(clone(synced)))), ['left elbow', '8|9'], 'the sync');
+  assertEq(says(at(start, '18:10', () => Storage.importJson(JSON.stringify(old)))), ['', '8|9'], 'a backup');
+});
+
 test('[IB-106] Peak Thursday: 30/30 logged on the phone, and a poor check-in with a note on the 60/60 on the laptop: the page stays the 30/30', () => {
   const iso = '2027-02-04', start = at(base(), '07:00', () => Storage.updatePlan(Storage.activeId(), { focus: 'sport' })), shows = shownOn(iso);
   const phone = useOn(iso, start, '18:00', enter(0, { reps: 1, rpe: 9.5 })), laptop = useOn(iso, start, '08:00', checkIn(2, 3, 3), page.set('[data-ex-notes="0"]', 'flat'));

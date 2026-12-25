@@ -557,11 +557,10 @@ test('[IB-116] nobody signed in: the question comes up over the page', async () 
 });
 
 test('[IB-116] a page that can\'t be drawn says so, and the rest of the app starts all the same', async () => {
-  // Data that no version stores: an exercise that is null. Today and the Log both stumble over it.
+  // Data that no version stores: a note and a title that can't be made into text. Today stumbles over the one, the Log over the other.
   const breakDay = () => {
-    Storage.setDay('2026-12-07', { status: 'completed' });
-    const state = JSON.parse(localStorage.getItem('climb-planner:state'));
-    Object.values(state.plans)[0].days['2026-12-07'].exercises = [{ name: 'Hang', kind: 'hangboard', actual: { kg: 10 } }, null];
+    const state = JSON.parse(localStorage.getItem('climb-planner:state')), noText = { toString: null };
+    Object.values(state.plans)[0].days['2026-12-10'] = { status: 'completed', sessionNotes: noText, label: noText, exercises: [] };
     localStorage.setItem('climb-planner:state', JSON.stringify(state));
   };
   const says = /can't be shown/;
@@ -577,6 +576,21 @@ test('[IB-116] a page that can\'t be drawn says so, and the rest of the app star
     await it.tab('log');
     breakDay();
     await until(() => says.test(it.text()), 'the same words when such data comes from another tab');
+  });
+});
+
+test('[IB-252] a day with an empty place in its exercises, as older versions could leave it, no longer blanks Today and the Log', async () => {
+  const leaveHole = () => {
+    Storage.setDay('2026-12-07', { status: 'completed' });
+    const state = JSON.parse(localStorage.getItem('climb-planner:state'));
+    Object.values(state.plans)[0].days['2026-12-07'].exercises = [{ name: 'Hang', kind: 'hangboard', actual: { kg: 10 } }, null];
+    localStorage.setItem('climb-planner:state', JSON.stringify(state));
+  };
+  await openApp({ at: '2026-12-10T19:00', prepare: leaveHole }, async it => {
+    await it.drawn();
+    const today = it.text();
+    await it.tab('log');
+    assertEq([today, it.text()].map(text => /can't be shown/.test(text)), [false, false]);
   });
 });
 

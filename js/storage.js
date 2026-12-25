@@ -222,6 +222,8 @@ function migrate(s) {
     if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
     plan.days = plan.days || {};
     for (const [date, day] of Object.entries(plan.days)) {
+      // Until 24 December 2026 an entry could leave an empty place in the list (IB-252).
+      if ('exercises' in day) day.exercises = Object.values(day.exercises ?? {}).filter(Boolean);
       if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) dropDates(day);
       // Until December 2026, saving the retest after a goal copied the pull-up max into its result, done
       // or not (IB-243). The lift had this name there then. Now it ends in "(optional)". In another plan it
