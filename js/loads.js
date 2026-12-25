@@ -515,11 +515,16 @@ function lastLifted(days, lift, tested, dateISO) {
 }
 
 // The heaviest set of a lift on the latest earlier day that has one, in any session, as { date, kg }.
-// A max test is no training load. Null if there is none.
+// A max test is no training load. Null if there is none. If the lift was done since then without its
+// kilos, the load that the page showed counts, unless it was higher: nobody says how that one went.
 function lastLoad(days, lift, dateISO) {
-  const loads = entry => (entry?.exercises || []).filter(ex => ex?.kind !== 'test' && liftOf(ex) === lift).map(ex => ex.actual?.kg).filter(kg => kg != null);
-  const last = days.findLast(([d, entry]) => d < dateISO && loads(entry).length);
-  return last ? { date: last[0], kg: Math.max(...loads(last[1])) } : null;
+  const latest = kgOf => {
+    const loads = entry => (entry?.exercises || []).filter(ex => ex?.kind !== 'test' && liftOf(ex) === lift).map(ex => kgOf(ex, entry)).filter(kg => kg != null);
+    const last = days.findLast(([d, entry]) => d < dateISO && loads(entry).length);
+    return last ? { date: last[0], kg: Math.max(...loads(last[1])) } : null;
+  };
+  const logged = latest(ex => ex.actual?.kg), shown = latest((ex, entry) => (ex.actual?.kg == null && wasDone(entry, ex) ? ex.suggestedKg : null));
+  return shown && !(shown.date < logged?.date || shown.kg > logged?.kg) ? shown : logged;
 }
 
 // ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
