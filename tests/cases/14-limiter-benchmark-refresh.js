@@ -334,9 +334,9 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
   assertEq(ctx.slot, 'mon-main', 'fixture: wk7 Monday should be the main Monday slot');
   assertEq(ctx.phase, 'build', 'fixture: wk7 should be Build');
 
-  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: '2026-06-08' }] }, dateISO: buildMon }),
+  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: '2026-06-08', maxHang20mm: 20 }] }, dateISO: buildMon }),
     'a 7-day-old retest is well inside MICRO_RETEST_STALE_DAYS');
-  assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: '2026-04-01' }] }, dateISO: buildMon }),
+  assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: '2026-04-01', maxHang20mm: 20 }] }, dateISO: buildMon }),
     'a 75-day-old retest is stale');
   assert(Warmup.isMicroRetestDue({ ctx, benchmarks: {}, dateISO: buildMon }),
     'no history and no max → never benchmarked → maximally stale');
@@ -345,7 +345,7 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
   // which any Profile edit bumps. The day a max was typed in is a fallback, not a competitor.
   assert(Warmup.isMicroRetestDue({
     ctx, dateISO: buildMon,
-    benchmarks: { history: [{ date: '2026-04-01' }], updatedAt: '2026-06-14T00:00:00.000Z' }
+    benchmarks: { history: [{ date: '2026-04-01', maxHang20mm: 20 }], updatedAt: '2026-06-14T00:00:00.000Z' }
   }), 'a freshly bumped updatedAt must NOT suppress a due micro-retest — history is the freshness record');
   assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { maxHang20mm: 20, updatedAt: '2026-06-08T00:00:00.000Z' }, dateISO: buildMon }),
     'with no retest history, the day the max was typed in is the fallback anchor');
@@ -353,12 +353,20 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue resolves the ADR-0012 stalene
   // Exactly the boundary: MICRO_RETEST_STALE_DAYS is a `>` comparison, so the
   // 28th day is still fresh and the 29th is stale.
   const onBoundary = addIsoDays(buildMon, -Warmup.MICRO_RETEST_STALE_DAYS);
-  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: onBoundary }] }, dateISO: buildMon }),
+  assert(!Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: onBoundary, maxHang20mm: 20 }] }, dateISO: buildMon }),
     'exactly MICRO_RETEST_STALE_DAYS old is NOT yet stale (> not >=)');
-  assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: addIsoDays(onBoundary, -1) }] }, dateISO: buildMon }),
+  assert(Warmup.isMicroRetestDue({ ctx, benchmarks: { history: [{ date: addIsoDays(onBoundary, -1), maxHang20mm: 20 }] }, dateISO: buildMon }),
     'one day past the threshold is stale');
   const typedAt = time => Warmup.isMicroRetestDue({ ctx, benchmarks: { maxHang20mm: 20, updatedAt: new Date(`${onBoundary}T${time}:00`).toISOString() }, dateISO: buildMon });
   assertEq([typedAt('00:30'), typedAt('05:00')], [true, false], 'what is typed after midnight belongs to the day before');
+});
+
+test('[IB-279] a test or a max from later on takes the short hang test out of no Build Monday before it', () => {
+  const monday = '2026-06-15', ctx = Program.resolveForSettings({ anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, monday);
+  const due = (history, enteredOn) => Warmup.isMicroRetestDue({ ctx, dateISO: monday, benchmarks: { maxHang20mm: 22, updatedAt: `${enteredOn}T12:00:00.000Z`, history } });
+  const start = { date: '2026-05-04', maxHang20mm: 20 }, after = { date: '2026-07-27', maxHang20mm: 22 };
+  assertEq([due([start], '2026-05-04'), due([start, after], '2026-07-27'), due([after], '2026-07-27'), due([], '2026-07-27')], [true, true, true, true]);
+  assertEq([due([{ ...start, date: '2026-06-08' }, after], '2026-07-27'), due([{ ...start, date: monday }], monday)], [false, false], 'a fresh one still does');
 });
 
 test('[IB-032] REGRESSION: Warmup.isMicroRetestDue gates on slot and Build-run start, not staleness alone', () => {

@@ -20,10 +20,7 @@ export function isCycleComplete(settings, isoDate = todayIso()) {
   return Program.goalDateOf(settings) ? isoDate > endIso : isoDate >= endIso;
 }
 
-function formatKgStat(v) {
-  if (v == null) return '—';
-  return `${parseFloat(Number(v).toFixed(1))} kg`;
-}
+export const kgOrDash = kg => (kg == null ? '—' : `${Math.round(kg * 100) / 100} kg`);
 
 // The heaviest hang and pull of a plan's cycle, in training or in a test. The retest in the week after
 // the goal is a test of that cycle too (ADR-0012).
@@ -44,8 +41,8 @@ export function cycleStatsHtml(plan) {
   // By week and slot, like the Log: a week that came again after "Extend plan" still is the same sessions.
   const count = days => new Set(days.map(iso => { const { weekIdx, slot } = Program.resolveForSettings(plan.settings, iso); return `${weekIdx} ${slot}`; })).size;
   return `<div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${count(done)} / ${count(planned)}</b></div>
-      <div><div class="muted" style="font-size:.8rem">Heaviest hang</div><b>${formatKgStat(best.maxHang20mm)}</b></div>
-      <div><div class="muted" style="font-size:.8rem">Heaviest pull</div><b>${formatKgStat(best.pullup1RM)}</b></div>`;
+      <div><div class="muted" style="font-size:.8rem">Heaviest hang</div><b>${kgOrDash(best.maxHang20mm)}</b></div>
+      <div><div class="muted" style="font-size:.8rem">Heaviest pull</div><b>${kgOrDash(best.pullup1RM)}</b></div>`;
 }
 
 export function cycleCompleteHtml(plan) {

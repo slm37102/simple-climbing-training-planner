@@ -6,7 +6,7 @@ import { isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, rpeText, SIGNS, wentHow } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
 import { chosenDay, chooseDay, setSelectedDate } from './today-day.js';
-import { bestLifts } from './cycle-complete.js';
+import { bestLifts, kgOrDash } from './cycle-complete.js';
 import { planToRead } from './tweak-return.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -100,7 +100,7 @@ export function renderCalendar(root) {
       <div class="phase-legend-item"><span class="cmark">✓</span>Done</div>
       <div class="phase-legend-item"><span class="cmark partial">½</span>Partial</div>
       <div class="phase-legend-item"><span class="cmark missed">✗</span>Missed</div>
-      ${activePlan.settings.compDate ? '<div class="phase-legend-item"><span class="comp-mark">★</span>Goal</div>' : ''}
+      ${Program.goalDateOf(activePlan.settings) ? '<div class="phase-legend-item"><span class="comp-mark">★</span>Goal</div>' : ''}
     </div>`;
   }
 
@@ -141,7 +141,7 @@ export function renderCalendar(root) {
       if (iso === selectedIso) classes.push('selected');
 
       const went = wentHow(days[iso]), sign = SIGNS[went] ?? '';
-      const comp = activePlan.settings?.compDate === iso ? '<span class="comp-mark">★</span>' : '';
+      const comp = Program.goalDateOf(activePlan.settings) === iso ? '<span class="comp-mark">★</span>' : '';
       const facts = [ctx?.phase, ctx?.deload && 'deload', ctx?.isRest && 'rest day', comp && 'goal', sign && (went === 'completed' ? 'done' : went)];
       const aria = `${DOW_SHORT[rec.dow]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}: ${facts.filter(Boolean).join(', ')}`;
       return `<button type="button" class="${classes.join(' ')}" data-date="${iso}" aria-label="${aria}">
@@ -188,7 +188,7 @@ export function renderCalendar(root) {
     try { session = Program.build(activePlan, iso, Storage.get().benchmarks, Program.readinessCtxOf(activePlan.days[iso]), today()); } catch (_) { /* ignore */ }
     const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : wentHow(log);
     const said = [mark && `<span class="badge">${esc(mark)}</span>`, log?.sessionNotes && `<span class="muted">${esc(log.sessionNotes)}</span>`].filter(Boolean).join(' ');
-    const isGoal = activePlan.settings?.compDate === iso;
+    const isGoal = Program.goalDateOf(activePlan.settings) === iso;
 
     const items = (session?.exercises || []).map(ex => {
       const rpe = ex.rpeRange ? ` · RPE ${rpeText(ex.rpeRange)}` : '';
@@ -248,19 +248,13 @@ function summaryCardHtml(settings, days = {}) {
     <div style="font:700 13px 'Archivo';margin-bottom:6px">${title}</div>
     <div class="row" style="gap:20px;flex-wrap:wrap">
       <div><span class="muted">${statusLabel}</span><br><b>${statusValue}</b></div>
-      <div><span class="muted">Heaviest hang</span><br><b>${formatKg(best.maxHang20mm)}</b></div>
-      <div><span class="muted">Heaviest pull</span><br><b>${formatKg(best.pullup1RM)}</b></div>
+      <div><span class="muted">Heaviest hang</span><br><b>${kgOrDash(best.maxHang20mm)}</b></div>
+      <div><span class="muted">Heaviest pull</span><br><b>${kgOrDash(best.pullup1RM)}</b></div>
     </div>
   </div>`;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatKg(value) {
-  if (value == null) return '—';
-  const rounded = Math.round(value * 100) / 100;
-  return `${Number.isInteger(rounded) ? rounded.toFixed(0) : String(rounded)} kg`;
-}
 
 function titleCase(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
