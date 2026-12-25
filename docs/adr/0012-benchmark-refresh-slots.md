@@ -52,3 +52,7 @@ The build-up hangs now go with the day's hangs instead of with the name of the s
 "Save as Benchmark" used to wait for every lift that the page tests. Whoever did only one of the two could save nothing, and the loads went on from the old max. Now every test page has the button from the first result on, and a line below it says which lift has none yet. A lift that wasn't tested keeps its saved max and is `null` in the history. A second result later that day goes into the same entry.
 
 What the next Monday asks for hasn't changed ([ADR-0025](0025-cycle-start-strength-test.md)). On the Monday that opens a cycle, one of the two tests is enough, unless pain or a light day put the other one off.
+
+## Addendum (2026-12-25) — the short hang test says where its result goes (IB-183)
+
+The page of the first Build Monday has no field for the micro-retest, because it is a line in the warm-up. That line named Profile only for someone without a saved max. Now it always says to enter the result there.

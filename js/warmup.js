@@ -82,7 +82,7 @@ export const Warmup = {
     if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
     if (opts?.microRetest && isHangboard) { // not when the session was swapped for a light day
       steps.push({ key: 7, text: '15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5) — '
-        + (opts.hasNoMax ? 'you have no saved max: enter the result in Profile' : 'your last benchmark is 4+ weeks old (ADR-0012)') });
+        + `${opts.hasNoMax ? 'you have no saved max' : 'your last benchmark is 4+ weeks old'}: enter the result in Profile` });
     }
 
     return {
