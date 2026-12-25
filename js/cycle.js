@@ -111,17 +111,13 @@ function _composeSingle({ base, build, peak, taper }) {
 function _composeDouble({ base1, build1, base2, build2, peak, taper }) {
   const arr = [];
   for (let i = 0; i < base1; i++)  arr.push({ phase: 'base',  deload: ((i + 1) % 4 === 0), retest: false });
-  if (base1 > 0) {
-    arr[base1 - 1].deload = true; arr[base1 - 1].retest = true;
-    if (base1 > 1 && arr[base1 - 2].deload) arr[base1 - 2].deload = false; // C2
-  }
+  arr[base1 - 1].deload = true; arr[base1 - 1].retest = true;
+  arr[base1 - 2].deload = false; // C2
   for (let i = 0; i < build1; i++) arr.push({ phase: 'build', deload: ((i + 1) % 4 === 0), retest: false });
   const base2Start = arr.length;
   for (let i = 0; i < base2; i++)  arr.push({ phase: 'base',  deload: ((i + 1) % 4 === 0), retest: false });
-  if (base2 > 0) {
-    arr[base2Start + base2 - 1].deload = true; arr[base2Start + base2 - 1].retest = true;
-    if (base2 > 1 && arr[base2Start + base2 - 2].deload) arr[base2Start + base2 - 2].deload = false; // C2
-  }
+  arr[base2Start + base2 - 1].deload = true; arr[base2Start + base2 - 1].retest = true;
+  arr[base2Start + base2 - 2].deload = false; // C2
   for (let i = 0; i < build2; i++) arr.push({ phase: 'build', deload: ((i + 1) % 4 === 0), retest: false });
   for (let i = 0; i < peak; i++)   arr.push({ phase: 'peak',  deload: false, retest: false });
   for (let i = 0; i < taper; i++)  arr.push({ phase: 'taper', deload: false, retest: false });

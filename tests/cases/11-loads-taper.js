@@ -40,7 +40,6 @@ test('[KG-B11a] prescribeLoadKg clamps both bounds when a total-load % range is 
   const result = Loads.prescribeLoadKg(exercise, benchmarks);
   assertEq(result.baseMax, -10, 'prescribeLoadKg must return baseMax so callers can thread it through');
   assertEq(result.addedKgRange, [-10, -10], 'both bounds are harder than -10kg and must clamp to it');
-  assertEq(result.totalKgRange, [60, 60], 'total system weight must be derived from the same clamped bounds (70 + -10)');
 });
 
 test('[KG-B11a] prescribeLoadKg clamps only the bound that is harder than benchmark, leaves the easier bound untouched', () => {

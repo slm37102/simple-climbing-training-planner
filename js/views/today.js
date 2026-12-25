@@ -132,23 +132,13 @@ function headerHtml(date, ctx, session) {
     </div>
     <div class="display-title">${displayTitle(session)}</div>
     <div class="row" style="margin-top:9px">${flavor}${deloadBadge}${retestBadge}${energy}</div>
-    ${(() => {
-      // Phase-mechanics notes from the prescription pipeline (session.notes,
-      // in pass order): deload/taper cut, ADR-0009 ramp, ADR-0015 readiness
-      // gating, coach-review §8 Sunday hint. Notes are NOT mutually
-      // exclusive — a deload week can also be a Lighter readiness day — so
-      // every entry renders. Legacy fallback covers stored/older sessions.
-      const notes = session?.notes
-        || [session?.deloadNote, session?.taperNote, session?.rampNote, session?.readinessNote, session?.sunHint].filter(Boolean);
-      return notes.map(note => noteHtml(note)).join('');
-    })()}
+    ${session.notes.map(note => noteHtml(note)).join('')}
     ${session?.styleNote ? `<div class="tip">↔ ${session.styleNote}</div>` : ''}
   </div>`;
 }
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
-  if (!gap) return '';
   const inPlan = Storage.listPlans().length > 1 ? ' in this plan' : '';
   if (gap.severity === 'soft') {
     const advice = isEased ? 'easing back in; suggested loads below account for the time off' : `ease back in${hasLoads ? ': start below the suggested loads' : ''}`;
@@ -183,7 +173,6 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
 const SIGNAL_ORDER = ['painCheckIn', 'readinessTrend', 'rpeDrift', 'retestPlateau'];
 
 function signalsBannerHtml(signals) {
-  if (!signals) return '';
   return SIGNAL_ORDER.map(key => {
     const sig = signals[key];
     if (!sig) return '';
@@ -829,8 +818,7 @@ function wireDateNav(root, date) {
       let next;
       if (action === 'today')      next = todayIso();
       else if (action === '-1')    next = addDaysIso(date, -1);
-      else if (action === '1')     next = addDaysIso(date, 1);
-      else return;
+      else                         next = addDaysIso(date, 1);
       setSelectedDate(next);
       renderToday(root);
     });
@@ -1022,7 +1010,6 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
 
   // ===== Steppers =====
   function clearDefaultFlag(inp) {
-    if (!inp) return;
     if (inp.hasAttribute('data-default')) {
       inp.removeAttribute('data-default');
       inp.closest('.stepper')?.classList.remove('stepper-default');
@@ -1174,24 +1161,13 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   root.querySelectorAll('textarea[data-ex-notes]').forEach(inp => inp.addEventListener('change', () => saveExercise(+inp.dataset.exNotes, () => ({ notes: inp.value.trim() }))));
 
   // ===== Warmup / cooldown =====
-  root.querySelectorAll('input[data-warmup]').forEach(cb => cb.addEventListener('change', () => {
-    persist({ warmup: { ...saved().warmup, [cb.dataset.warmup]: cb.checked } });
-    const sum = cb.closest('details')?.querySelector('summary .count');
-    if (sum) {
-      const total = root.querySelectorAll('input[data-warmup]').length;
-      const checked = [...root.querySelectorAll('input[data-warmup]')].filter(x => x.checked).length;
-      sum.textContent = `${checked}/${total}`;
-    }
-  }));
-  root.querySelectorAll('input[data-cooldown]').forEach(cb => cb.addEventListener('change', () => {
-    persist({ cooldown: { ...saved().cooldown, [cb.dataset.cooldown]: cb.checked } });
-    const sum = cb.closest('details')?.querySelector('summary .count');
-    if (sum) {
-      const total = root.querySelectorAll('input[data-cooldown]').length;
-      const checked = [...root.querySelectorAll('input[data-cooldown]')].filter(x => x.checked).length;
-      sum.textContent = `${checked}/${total}`;
-    }
-  }));
+  for (const list of ['warmup', 'cooldown']) {
+    const ticks = [...root.querySelectorAll(`input[data-${list}]`)];
+    ticks.forEach(cb => cb.addEventListener('change', () => {
+      persist({ [list]: { ...saved()[list], [cb.dataset[list]]: cb.checked } });
+      cb.closest('details').querySelector('summary .count').textContent = `${ticks.filter(x => x.checked).length}/${ticks.length}`;
+    }));
+  }
 
   // ===== Session-level =====
   const notes = root.querySelector('#sessionNotes');

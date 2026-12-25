@@ -215,23 +215,13 @@ export function renderCalendar(root) {
 
 function summaryCardHtml(settings, days = {}) {
   const startIso = Program.effectiveStart(settings);
-  if (!startIso) {
-    return `<div class="card" data-cycle-summary>
-      <div style="font-weight:600;margin-bottom:8px">Set up your cycle in Profile</div>
-      <div class="muted">Choose a cycle start or competition date to track progress here.</div>
-    </div>`;
-  }
-
   const cycleWeeks = Program.cycleWeeksOf(settings);
   const cycleEndIso = Program.planDays(settings).at(-1);
-  const pattern    = Program.buildPhasePattern(cycleWeeks, settings?.peakType);
   const todayIso = today();
   const on = iso => Program.resolveForSettings(settings, iso);
   const now = on(todayIso);
   const inCycle = !now.outOfCycle;
   const notStarted = todayIso < startIso;
-  const weekIdx = inCycle ? now.weekIdx : 1; // only shown inside the cycle
-  const phaseInfo = pattern[weekIdx - 1] || {};
 
   let scheduledSessions = 0;
   let loggedSessions = 0;
@@ -246,9 +236,8 @@ function summaryCardHtml(settings, days = {}) {
   }
 
   const best = bestLifts({ settings, days });
-  const phaseLabel = titleCase(phaseInfo.name || phaseInfo.phase || '');
   const title = inCycle
-    ? `Week ${weekIdx} of ${cycleWeeks} · ${phaseLabel}`
+    ? `Week ${now.weekIdx} of ${cycleWeeks} · ${titleCase(now.phase)}`
     : notStarted ? 'Cycle not started' : 'Cycle complete';
   const statusLabel = inCycle ? 'This week' : notStarted ? 'Starts' : 'Completed';
   const statusValue = inCycle
@@ -274,7 +263,7 @@ function formatKg(value) {
 }
 
 function titleCase(value) {
-  return value ? value.charAt(0).toUpperCase() + value.slice(1) : '—';
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 // "Mon 4 May", with the year if it is not this one.

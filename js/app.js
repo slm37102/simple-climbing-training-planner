@@ -11,14 +11,10 @@ import { renderProfile, profileInUse } from './views/profile.js';
 const views = {
   today: renderToday,
   cycle: renderCalendar,
-  calendar: renderCalendar, // legacy hash
   log: renderLog,
   profile: renderProfile,
-  settings: renderProfile,  // legacy hash
-  plans: renderProfile,     // legacy hash
 };
 
-const TAB_FOR = { calendar: 'cycle', settings: 'profile', plans: 'profile' };
 const currentView = () => (location.hash || '#today').slice(1);
 let shown = null; // the name of the view on the page
 let drawAgain = null; // draws the open view again as the athlete has set it, if it has such settings
@@ -28,10 +24,10 @@ let drawAgain = null; // draws the open view again as the athlete has set it, if
 // substituted a fake), so it was deleted rather than kept as a fiction.
 function navigate(name) {
   shown = views[name] ? name : 'today';
-  const tab = TAB_FOR[shown] || shown, root = document.getElementById('view');
+  const root = document.getElementById('view');
   // On iOS the tap on a tab leaves the focus in the field, and a field taken off the page saves nothing.
   if (root.contains(document.activeElement)) leaveField();
-  document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
+  document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === shown));
   root.innerHTML = '';
   drawAgain = show(views[shown]);
   location.hash = '#' + shown;
