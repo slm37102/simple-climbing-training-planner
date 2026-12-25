@@ -1,6 +1,6 @@
 // Profile view — ASCENT: identity + benchmarks (edit-in-place) + plans + settings rows.
 // Merges the previous Settings and Plans views into one tab.
-import { Storage, readBackup } from '../storage.js';
+import { Storage, isAnswerOnly, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
@@ -9,7 +9,7 @@ import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.
 import { openOnboarding, gradeList, prettyRange } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
 import { reopenRetests } from '../replan.js';
-import { isAnswerOnly, isSessionDone } from '../exercise-inputs.js';
+import { isSessionDone } from '../exercise-inputs.js';
 
 
 // Climbing-style personalization (IB-015). The prescription reads

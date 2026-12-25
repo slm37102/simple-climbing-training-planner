@@ -1906,7 +1906,7 @@ test('[IB-092] a pain check-in says where its advice is, if the top of it is out
     const advice = () => p.root.querySelector('[data-signal-banner="painCheckIn"]');
     // Taps pain 4 with the page scrolled so that the advice comes up at y. Is there a message?
     const saidWithAdviceAt = y => {
-      pill(4).click();
+      if (!advice()) pill(4).click();
       const above = topOf(pill(4)) - topOf(advice());
       pill(0).click();
       window.scrollBy(0, topOf(pill(4)) - above - y);

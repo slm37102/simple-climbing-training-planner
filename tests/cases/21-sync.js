@@ -739,6 +739,18 @@ test('[IB-106] what was taken back stays away after two months as well', () => {
   assertEq(Object.keys(at).sort(), ['*', 'exercises/Thursday max hangs (intro)/kg', 'sessionFeel', 'sessionNotes', 'status', 'updatedAt'], 'only the dates that are needed for that');
 });
 
+test('[IB-286] an answer that was taken back stays away, here and after a sync, until it is given again', () => {
+  const taps = [checkIn(2, 3, 4), page.tap('[data-pill="sessionFeel"][data-val="5"]'), page.tap('[data-pain-pill][data-val="4"]'), page.tap('#markMissed')];
+  const given = use(base(), '08:00', ...taps), back = use(given, '09:00', ...taps);
+  const answers = state => { const { readiness, sessionFeel, status } = onlyPlan(state).days[THU]; return [sorted(readiness), sessionFeel, status]; };
+  const all = [{ fatigue: 4, pain: { value: 4 }, sleep: 2, soreness: 3 }, 5, 'missed'], none = [{ pain: {} }, null, null];
+  assertEq([given, back].map(answers), [all, none], 'fixture');
+  assertEq(answers(both(given, back, answers)), none);
+  assertEq(answers(both(monthsLater(given), monthsLater(back), answers)), none, 'after two months as well');
+  assertEq(answers(both(back, use(given, '10:00', page.tap('[data-pill="sleep"][data-val="1"]')), answers)), [{ pain: {}, sleep: 1 }, null, null], 'a later one from the other device counts');
+  assertEq(answers(both(given, use(back, '10:00', ...taps), answers)), all);
+});
+
 test('[IB-106] one device: the copy it wrote before does not undo a note that was cleared, or a number corrected with it', () => {
   const note = text => page.set('textarea[data-ex-notes="1"]', text), rpe = v => page.set('#ex-0-rpe', v);
   const written = use(base(), '17:00', rpe('8'), note('partner is sick'));
@@ -1361,6 +1373,7 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
   const setResult = (iso, i, field, value) => enter(iso, `${NAMES(Storage.getDay(iso))[i]} ${field}`, {
     exercises: filledIn(iso).exercises.map((ex, j) => j !== i ? ex : field === 'notes' ? { ...ex, notes: value } : { ...ex, actual: { ...ex.actual, [field]: value } })
   }, value);
+  const answer = (iso, key, value) => enter(iso, key, { readiness: { ...Storage.getDay(iso)?.readiness, [key]: key === 'pain' ? { value } : value } }, value);
   const EMPTY = [undefined, null, '', false]; // whichever way an entry is taken back
   const acts = {
     day: [
@@ -1370,9 +1383,10 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
         const i = random(3), ex = Storage.getDay(iso)?.exercises?.[i];
         if (hasEntry(ex)) setResult(iso, i, oneOf(Object.entries({ ...ex.actual, notes: ex.notes }).filter(([, v]) => !EMPTY.includes(v)))[0], oneOf(EMPTY));
       },
-      iso => { const [key, value] = [oneOf(['sleep', 'pain']), now]; enter(iso, key, { readiness: { ...Storage.getDay(iso)?.readiness, [key]: key === 'pain' ? { value } : value } }, value); },
+      iso => { const key = oneOf(['sleep', 'pain']); answer(iso, key, found(Storage.raw(), `${iso} ${key}`) ? oneOf([now, undefined]) : now); },
       iso => { const key = random(2); enter(iso, `tick${key}`, { warmup: { ...Storage.getDay(iso)?.warmup, [key]: !Storage.getDay(iso)?.warmup?.[key] } }, !Storage.getDay(iso)?.warmup?.[key]); },
       iso => { const value = oneOf([now, now, '']); enter(iso, 'note', { sessionNotes: value }, value); },
+      iso => { const key = oneOf(['sleep', 'pain']); answer(iso, key, now); now += 60000; answer(iso, key, undefined); }, // a wrong tap, and the second one a minute later
       iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: oneOf([true, false, null]) }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) }); }
     ],
     state: [

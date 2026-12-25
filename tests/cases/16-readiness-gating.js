@@ -472,7 +472,8 @@ function withToday(date, { focus = 'boulder', day = null } = {}, fn) {
 }
 const tapPill = (root, key, val) => {
   const pill = root.querySelector(`[data-pill="${key}"][data-val="${val}"]`);
-  pill.focus(); pill.click(); // a real tap or key press focuses the button first
+  pill.focus(); // a real tap or key press focuses the button first
+  if (pill.getAttribute('aria-pressed') !== 'true') pill.click(); // a second tap would take it back
 };
 const checkIn = (root, sleep, soreness, fatigue) => {
   tapPill(root, 'sleep', sleep); tapPill(root, 'soreness', soreness); tapPill(root, 'fatigue', fatigue);

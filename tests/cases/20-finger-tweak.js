@@ -447,6 +447,22 @@ test('[IB-014] correcting a mis-tapped clear check-in takes the step back the sa
   assertEq(adv(stepped, [[d9, pain(6)]], d9), stepped);
 });
 
+test('[IB-286] a clear check-in that is taken back takes its step back, too', () => {
+  const d7 = addIsoDays(A, 7), stepped = adv(st(), [[d7, pain(1)]], d7);
+  for (const day of [{ readiness: { pain: {} } }, { readiness: { sleep: 4 } }, {}]) {
+    const undone = adv(stepped, [[d7, day]], d7);
+    assertEq([undone.ceilingPct, adv(undone, [[d7, pain(1)]], d7).ceilingPct], [0.85, 0.86], JSON.stringify(day));
+  }
+  const last = adv(st({ ceilingPct: 0.91 }), [[d7, pain(0)]], d7);
+  assertEq([last.endedAt, adv(last, [[d7, {}]], d7).endedAt], [d7, undefined], 'the last one, which had ended the return');
+  assertEq(adv(st(), [[A, {}]], A), st(), 'the day it started has none');
+  assertEq(adv(stepped, [[addIsoDays(d7, 1), {}]], addIsoDays(d7, 1)), stepped, 'nor has the day after');
+  onDay(BUILD_MON, { benchmarks: armedBm({ armedAt: '2026-06-01', lastRampIso: '2026-06-01' }) }, root => {
+    const tap = () => { root.querySelector('button[data-pain-pill][data-val="1"]').click(); return [tweakState().ceilingPct, root.querySelector('#ex-0-kg').value]; };
+    assertEq([tap(), tap(), tap()], [[0.86, '7'], [0.85, '6.5'], [0.86, '7']]);
+  });
+});
+
 test('[IB-014] it ends when the ceiling meets the phase band: 7 clear weeks to Build, 11 to Peak', () => {
   for (const [exitPct, weeks] of [[0.92, 7], [0.96, 11]]) {
     let state = st(), iso = A, n = 0;
