@@ -9,7 +9,7 @@ import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCL
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
-import { Replan, MAJOR_GAP_DAYS } from '../../js/replan.js';
+import { Replan, MAJOR_GAP_DAYS, reopenRetests } from '../../js/replan.js';
 import { limiterReadout } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
@@ -176,6 +176,26 @@ test('[ADR-0008] resolveEffective applies layoff decay to a stale previous-actua
   const stale = Loads.resolveEffective({ exercise, previousActualKg: 20, previousAvgRpe: 8.5, daysSincePrevious: 60, benchmarks });
   assertEq(stale.suggestedKg, 17, '20kg × 0.85 floor × auto-adj 1.0 = 17kg');
   assert(stale.reason.some(r => /layoff/i.test(r)), 'reason should mention the layoff decay');
+});
+
+test('[ADR-0008] detectGap: what a gap is counted from, and which sessions it counts', () => {
+  const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 };
+  const gapOn = (iso, plan) => { const gap = Replan.detectGap({ settings, days: {}, createdAt: '2026-05-04', ...plan }, iso); return gap && [gap.gapDays, gap.missedCount]; };
+  const made = { createdAt: '2026-06-01T08:30:00.000Z' }; // as the app stores it, with the time
+  assertEq([gapOn('2026-06-08', made), gapOn('2026-06-09', made)], [null, [8, 3]], 'a plan made on a Monday: Thursday, Saturday and the next Monday');
+  assertEq(gapOn('2026-05-14', { days: { '2026-05-12': { status: 'completed' } } }), gapOn('2026-05-14', {}), 'a light Tuesday is none of the main sessions');
+  assertEq(gapOn('2026-05-18', { settings: { ...settings, gapAcknowledgedThrough: '2026-05-10' } }), [8, 3], 'answered on a Sunday: the Monday after it counts');
+});
+
+test('[ADR-0012] new dates that take the retest after a goal into the cycle reopen a finished one, not one that was missed', () => {
+  resetStorage();
+  const id = Storage.addPlan({ name: 'P', anchorMode: 'startDate', startDate: '2026-05-04' }), retest = status => ({ sessionId: 'post-goal-retest', status, exercises: [] });
+  Storage.setDay(id, '2026-07-28', retest('completed'));
+  Storage.setDay(id, '2026-07-29', retest('missed'));
+  const statuses = () => { reopenRetests(id); return Object.values(Storage.getPlan(id).days).map(day => day.status); };
+  assertEq(statuses(), ['completed', 'missed'], 'after the cycle');
+  Storage.setPlanSettings(id, { startDate: '2026-05-11' });
+  assertEq(statuses(), ['partial', 'missed'], 'within it');
 });
 
 test('[IB-008] detectGap: answering "Belayer today?" is not training, so it does not hide a gap', () => {

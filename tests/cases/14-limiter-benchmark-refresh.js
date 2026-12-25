@@ -59,6 +59,15 @@ test('[ADR-0011] elsewhere-inference line appears only when BOTH strength lines 
   assert(!onlyFingers.lines.some(l => l.key === 'elsewhere'), 'must not appear when only one strength line is at/above');
 });
 
+test('[ADR-0011] the card compares with the numbers of docs/benchmark-norms.md', () => {
+  const says = benchmarks => limiterReadout({ bodyweight: 100, ...benchmarks })?.lines.map(line => line.verdict).join();
+  for (const [boulderGrade, norm] of Object.entries({ V4: 28, V5: 34, V6: 40, V7: 46, V8: 52, V9: 58, V10: 64, V11: 70 })) {
+    assertEq([norm, norm - 0.5, norm - 6.5].map(maxHang20mm => says({ maxHang20mm, boulderGrade })), ['at-or-above', 'near', 'below-unresolved'], boulderGrade);
+  }
+  assertEq([65, 64.5].map(pullup1RM => says({ pullup1RM })), ['at-ceiling', 'below-ceiling']);
+  for (const boulderGrade of ['V3', '7a', '', undefined]) assertEq(says({ maxHang20mm: 40, boulderGrade }), undefined, `no numbers for "${boulderGrade}"`);
+});
+
 test('[ADR-0011] missing fields → graceful no-verdict, never a guess', () => {
   assertEq(limiterReadout(null), null, 'null benchmarks → null');
   assertEq(limiterReadout({}), null, 'empty benchmarks → null');

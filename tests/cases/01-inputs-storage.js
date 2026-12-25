@@ -330,6 +330,14 @@ test('[IB-117] archiving or deleting the plan in use moves on to one that is not
   assertEq(Storage.activeId(), c, 'deleted: the next one that is not archived');
   Storage.deletePlan(c);
   assertEq([Storage.activeId(), Storage.getPlan(b).archived], [b, false], 'only an archived one is left');
+  // Of several, the one changed last.
+  for (const [before, last] of [['B', 'C'], ['C', 'B']]) {
+    resetStorage();
+    const ids = { B: Storage.addPlan({ name: 'B' }), C: Storage.addPlan({ name: 'C' }) };
+    for (const [iso, name] of [['2099-01-05', before], ['2099-01-06', last]]) withToday(iso, () => Storage.setDay(ids[name], iso, { status: 'completed' }));
+    Storage.deletePlan(Storage.activeId());
+    assertEq(Storage.getActivePlan().name, last);
+  }
 });
 
 // ─── Data that cannot be read (IB-110) ───────────────────────────────────────

@@ -565,10 +565,18 @@ const useOn = (iso, state, time, ...acts) => withToday(iso, () => elsewhere(stat
 }), time);
 const use = (...args) => useOn(THU, ...args);
 const onlyPlan = state => Object.values(state.plans)[0];
+const savedDays = state => Object.fromEntries(Object.values(state.plans).flatMap(plan => Object.entries(plan.days).map(([iso, day]) => [`${plan.id} ${iso}`, day.updatedAt])));
 // Whoever syncs first: `what` must read the same on both.
 function both(a, b, what) {
   const [one, two] = [[a, b], [b, a]].map(([mine, theirs]) => { const all = clone(mine); mergeState(all, clone(theirs)); return all; });
   assertEq(what(one), what(two), 'the same on both');
+  for (const old of [a, b]) {
+    const again = clone(one);
+    mergeState(again, clone(old));
+    assertEq(what(again), what(one), 'an old copy that arrives again changes nothing');
+    // An older version of the app goes by the date of a day, and would put its own copy back.
+    for (const [day, date] of Object.entries(savedDays(old))) assert(!(savedDays(one)[day] < date), `${day} counts as older than one of the copies it comes from`);
+  }
   return one;
 }
 const synced = (a, b) => onlyPlan(both(a, b, state => seen(onlyPlan(state).days[THU]))).days[THU];
@@ -1091,6 +1099,8 @@ test('[IB-107] a deleted plan comes back when it was used on another device afte
   const tablet = clone(start);
   for (const copy of [laptop, phone]) mergeState(tablet, clone(copy));
   assertEq(used(tablet), [['a *', 'b'], [`${THU} x`]]);
+  const later = at(start, '14:00', () => Storage.deletePlan('b'));
+  assertEq(used(both(both(later, phone, used), laptop, used)), [['a *'], []], 'deleted again after that');
 });
 
 test('[IB-107] each device deleted the plan that the other one kept: both plans stay', () => {
@@ -1103,6 +1113,9 @@ test('[IB-107] a device that has not chosen a plan since the choice has a date g
   const inUse = (mine, theirs) => { mergeState(mine, theirs); return mine.activePlanId; };
   const phone = date => withPlans('a', date, ['a', 'b']), server = date => withPlans('b', date, ['a', 'b']), early = '2026-12-01T10:00:00.000Z', late = '2026-12-10T10:00:00.000Z';
   assertEq([inUse(phone(), server()), inUse(phone(), server(early)), inUse(phone(early), server()), inUse(phone(late), server(early))], ['b', 'b', 'a', 'a']);
+  // A choice keeps its date on the way, so an earlier one from a third device doesn't undo it.
+  const laptop = withPlans('a', early, ['a', 'b', 'c']), after = ['b', 'c'].map((id, i) => inUse(laptop, withPlans(id, [late, '2026-12-05T10:00:00.000Z'][i], ['a', 'b', 'c'])));
+  assertEq(after, ['b', 'b']);
 });
 
 test('[IB-107] the plan in use was deleted on the other device: the one in use there takes over', () => {
