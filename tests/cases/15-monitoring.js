@@ -1216,7 +1216,7 @@ test('[IB-162] Today, Cycle and Log: pain entered in one plan takes the max test
 test('[IB-162] a page goes by its own plan, also after another device put a different one in use', () => {
   resetStorage();
   const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), saturday = '2026-08-22';
-  const settings = { anchorMode: 'startDate', startDate: '2026-08-10', cycleWeeks: 12 }, box = () => root.querySelector('[data-pain-worse]');
+  const settings = { anchorMode: 'startDate', startDate: '2026-08-17', cycleWeeks: 12 }, box = () => root.querySelector('[data-pain-worse]');
   try {
     withToday(saturday, () => {
       const second = Storage.addPlan({ name: 'The other', focus: 'hybrid' });
