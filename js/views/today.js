@@ -120,7 +120,7 @@ function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
   return `<details data-fold="warm-up">
       <summary>Warm-up <span class="count">${warmupKeys.filter(ticked).length}/${warmup.length}</span></summary>
       <ul class="checklist">${warmup.map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
+        `<li><label><input type="checkbox" data-warmup="${warmupKeys[i]}" ${ticked(warmupKeys[i])?'checked':''}> ${t}</label></li>`).join('')}</ul>
       ${warmupDrillPickerHtml(skillDrills, dayLog.warmupDrill)}
     </details>`;
 }
@@ -817,7 +817,7 @@ export function renderToday(root) {
   if (session.isRest) {
     body += `<div class="card"><h2>Recovery checklist</h2>
       <ul class="checklist">${Warmup.restRecoveryChecklist(session).map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:400 13px 'Archivo';color:var(--text2)"><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
+        `<li><label><input type="checkbox" data-rest-check="${i}" ${dayLog?.recovery?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
       <p class="muted">Recovered well? It will improve tomorrow's readiness.</p></div>`;
     // Pain that is worse the morning after counts as red (ADR-0014), and the day after Thursday's
     // hangs is a rest day. The card of a finger-tweak return has the question already.
@@ -912,7 +912,7 @@ export function renderToday(root) {
     body += `<div class="card" style="padding-top:6px;padding-bottom:6px"><details data-fold="cooldown">
       <summary>Cooldown <span class="count">${checkedCount}/${cooldown.length}</span></summary>
       <ul class="checklist">${cooldown.map((t,i) =>
-        `<li><label style="display:flex;gap:8px;cursor:pointer"><input type="checkbox" data-cooldown="${i}" ${dayLog?.cooldown?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
+        `<li><label><input type="checkbox" data-cooldown="${i}" ${dayLog?.cooldown?.[i]?'checked':''}> ${t}</label></li>`).join('')}</ul>
     </details></div>`;
   }
 

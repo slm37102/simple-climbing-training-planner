@@ -1055,6 +1055,19 @@ test('[IB-144] the box for "worse this morning" looks like those of the checklis
   });
 });
 
+test('[IB-223] the steps of the warm-up, the cooldown and a rest day are sentences, not small capitals', async () => {
+  const look = (it, sel) => { const { textTransform, fontSize, letterSpacing } = it.win.getComputedStyle(it.$(sel).closest('label')); return [textTransform, fontSize, letterSpacing]; };
+  const sentence = ['none', '13px', 'normal'];
+  await openApp({ at: '2026-12-07T19:00' }, async it => {
+    await it.drawn();
+    assertEq([look(it, '[data-warmup]'), look(it, '[data-cooldown]')], [sentence, sentence]);
+  });
+  await openApp({ at: '2026-12-09T19:00' }, async it => {
+    await it.drawn();
+    assertEq(look(it, '[data-rest-check]'), sentence);
+  });
+});
+
 test('[IB-144] a second message does not cover the first, and a screen reader hears each once', async () => {
   const prepare = () => Storage.setGlobalBenchmarks(MAXES);
   await openApp({ at: '2026-12-10T19:00', prepare }, async it => {
