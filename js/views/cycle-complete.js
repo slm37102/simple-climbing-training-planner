@@ -8,7 +8,7 @@ import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
 import { escHtml as esc } from '../ui.js';
 import { guideButton } from './guides.js';
-import { openOnboarding, pretty } from './onboarding.js';
+import { openOnboarding, pretty, datesNote } from './onboarding.js';
 import { setSelectedDate, planId, setPlanSettings } from './today-day.js';
 import { asActualObj } from './exercise-cards.js';
 
@@ -83,6 +83,7 @@ export function cycleCompleteHtml(plan) {
         <label for="newCycleCompDate">Competition date</label>
         <input id="newCycleCompDate" type="date" value="${defaultComp}" disabled>
       </div>
+      <p class="muted" data-cycle-note role="status" style="margin:0 0 12px;font-size:.85rem"></p>
       <div class="row" style="align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
         <button class="primary" type="button" data-cycle-start>Start</button>
         <span class="muted" data-cycle-error hidden style="color:#F0607A"></span>
@@ -118,11 +119,22 @@ export function wireCycleComplete(root, redraw) {
     return root.querySelector('input[name="cycleAnchorMode"]:checked')?.value || 'startDate';
   }
 
+  function picked() {
+    const anchorMode = selectedMode();
+    return {
+      anchorMode,
+      startDate: anchorMode === 'startDate' ? (startInput?.value || null) : null,
+      compDate: anchorMode === 'compDate' ? (compInput?.value || null) : null
+    };
+  }
+
   function syncMode() {
     const mode = selectedMode();
     if (startInput) startInput.disabled = mode !== 'startDate';
     if (compInput) compInput.disabled = mode !== 'compDate';
     setError('');
+    const dates = picked();
+    root.querySelector('[data-cycle-note]').textContent = datesNote({ ...Storage.getPlan(planId)?.settings, ...dates, ...Program.newStart() }, dates.startDate);
   }
 
   openBtn.addEventListener('click', () => {
@@ -136,16 +148,13 @@ export function wireCycleComplete(root, redraw) {
     }
   });
 
-  radios.forEach(radio => radio.addEventListener('change', syncMode));
+  [...radios, startInput, compInput].forEach(input => input.addEventListener('change', syncMode));
   syncMode();
 
   root.querySelector('[data-cycle-new-plan]').addEventListener('click', () => openOnboarding({ onDone: () => showStart(redraw) }));
 
   root.querySelector('[data-cycle-start]')?.addEventListener('click', () => {
-    const anchorMode = selectedMode();
-    const startDate = anchorMode === 'startDate' ? (startInput?.value || null) : null;
-    const compDate = anchorMode === 'compDate' ? (compInput?.value || null) : null;
-
+    const { anchorMode, startDate, compDate } = picked();
     if (anchorMode === 'startDate' && !startDate) {
       setError('Choose a start date.');
       return;
