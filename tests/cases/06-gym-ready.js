@@ -158,3 +158,17 @@ test('[Gym-ready] exercise-inputs: climbing-kind exercises show one count input,
   assertEq(vis.reps, true, 'the single count input reuses the reps slot');
   assertEq(repsLabel(ex), 'problems', 'repsLabel should surface prescribedTarget.unit');
 });
+
+test('[IB-231] no text of a session carries a code of this project\'s documents, which mean nothing to an athlete', () => {
+  const checkedIn = (n, more) => ({ readiness: { sleep: n, soreness: n, fatigue: n }, ...more }), start = '2026-05-04';
+  const cases = {
+    'an ordinary day': [], 'tired': [checkedIn(3)], 'worn out': [checkedIn(1)], 'a light day': [checkedIn(1, { acceptedReadinessSwap: true })], 'pain': [{ readiness: { pain: { value: 7 } } }],
+    'a finger-tweak return': [{}, { fingerTweak: { armedAt: start, ceilingPct: 0.85 } }], 'an early cut': [{}, {}, { earlyVolumeCuts: [{ from: start, to: '2026-07-27' }] }]
+  };
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (let i = 0; i < 12 * 7; i++) for (const [what, [day = {}, benchmarks, settings]] of Object.entries(cases)) {
+    const iso = addIsoDays(start, i), plan = { focus, settings: { anchorMode: 'startDate', startDate: start, cycleWeeks: 12, ...settings }, days: { [iso]: day } };
+    const session = Program.build(plan, iso, { bodyweight: 70, maxHang20mm: 24, pullup1RM: 30, ...benchmarks }, Program.readinessCtxOf(day));
+    const [code] = JSON.stringify(session).match(/[^"]*\b(ADR|KG|IB)-[^"]*/) || [];
+    assert(!code, `${focus} ${iso}, ${what}: ${code}`);
+  }
+});

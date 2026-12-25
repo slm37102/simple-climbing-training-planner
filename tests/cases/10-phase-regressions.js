@@ -313,7 +313,7 @@ test('[ADR-0016] Peak Saturday is volume-cut with intensity held (third near-max
   assert(ex, 'a Peak Saturday exercise should carry a cut target');
   assert(ex.prescribedTarget.value < ex.originalTarget.value, 'volume must be cut');
   assertEq(ex.rpeRange[1], 9.5, 'intensity (RPE band) must be HELD, not capped');
-  assert(sat.notes.some(n => /ADR-0016/.test(n)), 'density note must reach session.notes[]');
+  assert(sat.notes.some(n => /third hard finger day/.test(n)), 'density note must reach session.notes[]');
 });
 
 test('[ADR-0016] the guard leaves Monday and Thursday untouched (they are the 72h pair)', () => {

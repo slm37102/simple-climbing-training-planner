@@ -1215,7 +1215,7 @@ function weekNearMaxDays(env, satSession) {
 function applyDensityGuard(session) {
   if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(cutExerciseVolume) };
-  out.densityNote = 'The plan\'s third hard finger day this week — volume cut, intensity held, so only Mon/Thu (72h apart) carry full-volume maximal work (ADR-0016).';
+  out.densityNote = 'The plan\'s third hard finger day this week — volume cut, intensity held, so only Mon/Thu (72h apart) carry full-volume maximal work.';
   return out;
 }
 
@@ -1512,7 +1512,7 @@ const PRESCRIPTION_PASSES = [
       && !env.deload && env.phase !== 'taper' && !s.isRest && !s.isRetest,
     apply: s => ({
       ...applyDeloadVolume(s),
-      deloadNote: 'Early volume cut — accepted from the readiness-trend signal (ADR-0014).'
+      deloadNote: 'Early volume cut — accepted from the readiness-trend signal.'
     })
   },
   {
