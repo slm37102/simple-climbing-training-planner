@@ -50,3 +50,7 @@ The phone and the laptop share one Firestore document that holds the whole state
 - `js/sync.js` can be tested without a seam in the app: the test page's import map points Google's three URLs at `tests/fakes/firebase.js`, which does what the real library was seen doing.
 
 Pinned by the `[IB-106]`, `[IB-107]` and `[IB-108]` cases in `tests/cases/21-sync.js`, among them 400 random histories on three devices that must end up equal without losing an entry. In every other one a device is closed for two months.
+
+## Addendum (2026-12-25) — what two devices could still lose
+
+- **The empty first plan** (point 8, IB-245) is deleted as it was last seen here, not as of now. If the other device has given it dates or logged in it since, it comes back with that, beside the plan from the wizard.

@@ -669,9 +669,10 @@ export const Storage = {
   },
 
   deletePlan(id) {
-    const s = this._current();
+    const s = this._current(), plan = s.plans[id];
     if (Object.keys(s.plans).length <= 1) throw new Error('Cannot delete the only plan.');
-    s.deletedPlans[id] = stamp(s.plans[id]?.updatedAt);
+    // The empty first plan goes as it was seen here. If another device has used it since, it is another one.
+    s.deletedPlans[id] = plan && isPlaceholder(plan) ? plan.updatedAt : stamp(plan?.updatedAt);
     delete s.plans[id];
     if (s.activePlanId === id) { this.setActivePlan(planToUse(Object.values(s.plans)).id); return; }
     this._save(); emit();

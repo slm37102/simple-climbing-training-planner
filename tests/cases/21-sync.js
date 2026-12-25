@@ -882,6 +882,10 @@ const inProfile = (state, time, incoming, open, ...acts) => at(state, time, () =
   } finally { root.remove(); document.querySelector('.wizard')?.remove(); }
 });
 
+// Two devices that share the empty first plan. The wizard, all the way through, and what is done on its page with the maxes.
+const unused = () => withToday('2026-11-30', () => elsewhere(null, () => {}));
+const newPlan = (...acts) => { const next = page.tap('[data-ob="next"]'); return ['#new-plan-btn', next, next, ...acts, next, page.tap('[data-cal-date]'), next, next]; };
+
 test('[IB-106] a form that was open while the other device\'s change came in saves only what was changed in it', () => {
   const start = at(base(), '10:00', () => Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 }));
   const maxes = state => { const { bodyweight, maxHang20mm, pullup1RM } = state.globalBenchmarks; return [bodyweight, maxHang20mm, pullup1RM]; };
@@ -1101,6 +1105,15 @@ test('[IB-107] a deleted plan comes back when it was used on another device afte
   assertEq(used(tablet), [['a *', 'b'], [`${THU} x`]]);
   const later = at(start, '14:00', () => Storage.deletePlan('b'));
   assertEq(used(both(both(later, phone, used), laptop, used)), [['a *'], []], 'deleted again after that');
+});
+
+test('[IB-245] the wizard clears away the empty first plan, but not the sessions that the other device has logged in it', () => {
+  const start = unused(), used = state => [plansOf(state), daysOf(state)];
+  // The laptop has not heard of the session yet.
+  const phone = at(start, '18:00', () => log(THU, 'gym')), laptop = inProfile(start, '19:00', start, ...newPlan());
+  assertEq([start, laptop].map(plansOf), [['Plan 1 *'], ['Hybrid 12wk *']], 'fixture');
+  assertEq(used(both(phone, laptop, used)), [['Hybrid 12wk *', 'Plan 1'], [`${THU} gym`]]);
+  assertEq(plansOf(both(start, laptop, plansOf)), ['Hybrid 12wk *'], 'unused on both, it stays away');
 });
 
 test('[IB-107] each device deleted the plan that the other one kept: both plans stay', () => {
