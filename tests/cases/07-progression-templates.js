@@ -639,6 +639,21 @@ test('[IB-086] REGRESSION: an on-target Monday moves next Monday\'s hang and pul
   for (const t of trails) assert(/targets hit → \+2\.5% of total load/.test(t), `the trail must say what the 2.5% is of (trail: ${t})`);
 });
 
+test('[IB-181] Today: "Why … kg?" names the missing RPE, under the hang and the pull-ups', () => {
+  const after = rpe => ib056Today({
+    settings: { startDate: '2026-05-04', peakType: 'comp' },
+    prev: { iso: '2026-05-11', actual: { hangboard: { kg: 11, sets: 2, reps: 3, ...rpe }, pullup: { kg: 6, sets: 5, reps: 5, ...rpe } } },
+    iso: '2026-05-18'
+  });
+  const { kg, trails } = after({}), text = /you logged no RPE last time\. Log it to step up/;
+  assertEq([kg, trails.map(t => text.test(t))], [[11, 6], [true, true]], trails.join(' | '));
+  const logged = after({ rpe: 8 });
+  assertEq([logged.kg, logged.trails.map(t => text.test(t))], [[13, 8], [false, false]], logged.trails.join(' | '));
+  // The field for the sets shows the plan's number in grey, and only a field that was touched is saved.
+  const noSets = after({ rpe: 8, sets: undefined });
+  assertEq([noSets.kg, noSets.trails.map(t => /you logged no sets last time\. Log them to step up/.test(t))], [[11, 6], [true, true]], noSets.trails.join(' | '));
+});
+
 // The same Monday on the two kinds of day that used to slip past the hold. With a step
 // of half a kilo it hardly showed; with a real one the load jumps on a sore finger.
 test('[IB-086] REGRESSION: red finger pain and an accepted early cut hold the step on Today', () => {

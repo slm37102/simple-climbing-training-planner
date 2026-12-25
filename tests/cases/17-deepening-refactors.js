@@ -406,6 +406,46 @@ test('[IB-121] REGRESSION: after a Build with a sore finger, the next one does n
   assert(/no more than your last load, 12kg. One without pain starts this phase's loads/.test(trail(unanswered)), trail(unanswered));
 });
 
+test('[IB-181] a load that stays the same for want of an RPE says so, and only where one on target would raise it', () => {
+  // Two sets of four hangs with 12.5 kg a week ago. Without an RPE it is 12.5 again, with one on target 14.5.
+  const unrated = (kg = 12.5, actual = {}) => ({ sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', actual: { kg, sets: 2, reps: 4, ...actual } }] });
+  const saysSo = eff => /you logged no RPE last time\. Log it to step up/.test(trail(eff));
+  const next = (day, ...rest) => newPhase('2026-09-21', { '2026-09-14': day }, ...rest);
+  assertEq([unrated(), rated(unrated(), 8.5)].map(day => next(day).suggestedKg), [12.5, 14.5], 'fixture');
+
+  const fingerTweak = { armedAt: '2026-09-10', ceilingPct: 0.85, lastRampIso: '2026-09-10' }; // no more than 9.5 kg
+  for (const [what, eff, expected] of [
+    ['an ordinary week', next(unrated()), true],
+    ['a Push', next(unrated(), null, {}, BUILD_HANG, 1.05), true],
+    ['just below the top of the range', next(unrated(16)), true],
+    ['a finger-tweak return, below its cap', next(unrated(7), null, { fingerTweak }), true],
+    ['at its cap', next(unrated(9.5), null, { fingerTweak }), false],
+    ['at the top of the range', next(unrated(16.5)), false],
+    ['above it', next(unrated(18)), false],
+    ['a set short', next(unrated(12.5, { sets: 1 })), false],
+    ['a hang short', next(unrated(12.5, { reps: 3 })), false],
+    ['no sets either, so the RPE alone would not do', next(unrated(12.5, { sets: undefined })), false],
+    ['an RPE at the top of its target', next(rated(unrated(), 9)), false],
+    ['a Lighter day', next(unrated(), null, {}, BUILD_HANG, 0.85), false],
+    ['the first day back', newPhase('2026-10-05', { '2026-09-14': unrated() }), false],
+    ...['pain-red', 'pain-amber', 'retest', 'deload', 'taper', 'early-cut'].map(cause => [cause, next(unrated(), cause), false]),
+    ['pain since, and no answer today', newPhase('2026-09-21', { '2026-09-14': unrated(), '2026-09-16': { readiness: { pain: { value: 4 } } } }), false],
+    ['only ticked since, which has a sentence of its own', newPhase('2026-09-28', { '2026-09-14': unrated(), '2026-09-21': ticked(12.5) }), false],
+    ['nothing logged yet', newPhase('2026-09-21', {}), false]
+  ]) assertEq(saysSo(eff), expected, `${what}: ${trail(eff)}`);
+
+  // It names all that is missing. Reps that are missing cost no step.
+  const says = (rpe, actual) => /you logged no .*/.exec(next(rated(unrated(12.5, actual), rpe)).reason.join('\n'))?.[0], [noSets, noReps] = [{ sets: undefined }, { reps: undefined }];
+  assertEq([says(8.5, noSets), says(null, noSets), says(null, noReps), says(8.5, noReps), says(9.5, noSets)],
+    ['you logged no sets last time. Log them to step up', 'you logged no sets and no RPE last time. Log both to step up', 'you logged no RPE last time. Log it to step up', undefined, undefined]);
+
+  // Taken at its word: with an RPE on target in the log, that day has more kilos.
+  for (const kg of [-4, 0, 5, 9, 12.5, 15.5, 16.5, 20]) for (const actual of [{}, { sets: 1 }, { reps: 3 }]) for (const cause of [null, 'deload']) for (const multiplier of [0.85, 1, 1.05]) for (const benchmarks of [{}, { fingerTweak }, { maxHang20mm: -4 }]) for (const iso of ['2026-09-21', '2026-10-05']) {
+    const [without, withRpe] = [null, 8.5].map(rpe => newPhase(iso, { '2026-09-14': rated(unrated(kg, actual), rpe) }, cause, benchmarks, BUILD_HANG, multiplier));
+    assertEq([saysSo(without), saysSo(withRpe)], [withRpe.suggestedKg > without.suggestedKg, false], `${JSON.stringify({ kg, actual, cause, multiplier, benchmarks, iso })}: ${without.suggestedKg}, ${withRpe.suggestedKg}`);
+  }
+});
+
 test('Program.resolveForSettings derives peakType — trip plans keep their 2-week taper shape', () => {
   const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'trip' };
   // Wk 11 Monday: trip taper spans wks 11–12 (ADR-0007); the positional

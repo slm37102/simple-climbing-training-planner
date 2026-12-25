@@ -107,3 +107,11 @@ Old and new code also ran side by side on 31.5 million inputs. Nothing changed f
 - **Still open:** the cuts for a break and a Lighter day work on added kilos, so near bodyweight they hardly lighten anything. At 5 kg both take off 0.5 kg, 0.7% of what is held, and at 0 kg nothing. ADR-0021 had left that to this decision; it is now IB-090.
 
 Pinned by the `[IB-086]` cases in `tests/cases/11-loads-taper.js` and, end to end through Today, in `tests/cases/07-progression-templates.js`.
+
+## Addendum (2026-12-25) — what is missing for a step is named (IB-181)
+
+The step needs the sets and an RPE, and nothing said so. Whoever logged kilos without them got the same load week after week, and "Why 6 kg?" only said "prev 6kg × auto-adj 1.000 (RPE —)". It now adds "you logged no RPE last time. Log it to step up", or "no sets", or both. The sets are easy to miss: their field shows the planned number in grey, and only what was tapped is stored.
+
+That line stands only where it is true. `Loads.resolveForDay` works out the day a second time with the missing part on target, and says it if that gives more kilos. So it is missing where something else holds the load (pain, a recovery or taper week, a Lighter day, the first day back), where a set or a rep was missed, at the top of the range, and at the cap of a finger-tweak return. It is also missing after a check-in with pain that has had no answer since: the step isn't held then, but no text may ask a sore finger for more ([ADR-0014](0014-monitoring-model.md)). No load changed.
+
+Pinned by the `[IB-181]` cases in `tests/cases/17-deepening-refactors.js` and, on Today, in `tests/cases/07-progression-templates.js`.

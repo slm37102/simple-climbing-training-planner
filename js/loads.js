@@ -465,6 +465,13 @@ export const Loads = {
     const load = this.resolveEffective(options);
     // Is the load lower because of the time off? Today's note on a break may only say so if it is.
     const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, lastLoad: options.lastLoad && { ...options.lastLoad, daysOff: null } }) ?? {};
+    // Does the load stay the same only because the sets or the RPE weren't logged (ADR-0023)? Then on target they would
+    // mean more kilos today. A session that was only ticked has a line of its own, and a day whose load is the most asks for no more.
+    const missing = [options.previousActualSets == null && 'sets', options.previousAvgRpe == null && 'RPE'].filter(Boolean);
+    const onTarget = { ...options, previousActualSets: options.previousActualSets ?? exercise.prescribedSets, previousAvgRpe: options.previousAvgRpe ?? exercise.rpeRange?.[0] };
+    if (load && !load.isMost && !options.lastTick && missing.length && this.resolveEffective(onTarget).suggestedKg > load.suggestedKg) {
+      load.reason.push(`you logged no ${missing.join(' and no ')} last time. Log ${missing.length > 1 ? 'both' : missing[0] === 'sets' ? 'them' : 'it'} to step up`);
+    }
     return load && { ...load, isEased: load.suggestedKg < suggestedKg };
   }
 };
