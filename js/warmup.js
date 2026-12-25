@@ -69,7 +69,7 @@ export const Warmup = {
     const isClimbing  = id.startsWith('thu-') || id.startsWith('sat-') || isGoalDay;
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
-    const hasHangs = !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
+    const hasHangs = !!session.exercises?.some(ex => ex.edgeTest || liftOf(ex) === 'maxHang20mm');
     const isHangboard = hasHangs && !isClimbing, hangsFirst = hasHangs && isClimbing;
     const buildUp = hangboardProgression(session.exercises?.some(ex => ex.kind === 'hangboard' && ex.loadPctRange));
 
