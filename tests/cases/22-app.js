@@ -1502,6 +1502,8 @@ test('[IB-268] on a narrow phone the buttons of a card are big enough for a thum
       assert(fields.length >= count, `fixture: ${fields.length} fields`);
       assert(it.doc.documentElement.scrollWidth <= width, `${width}: the page is ${it.doc.documentElement.scrollWidth} wide`);
     }
+    // Two quick taps on "+" are two taps. An iPhone would zoom the page with them.
+    assertEq(it.win.getComputedStyle(it.doc.documentElement).touchAction, 'manipulation');
   });
 });
 

@@ -34,6 +34,8 @@
   color-scheme:dark; /* for what the browser draws: lists, tick boxes, the calendar icon */
 }
 *{box-sizing:border-box}
+/* iPhone: two quick taps on "+" don't zoom the page, and the letters don't grow when it is turned */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
 [hidden]{display:none!important}
 body{overflow-wrap:break-word;margin:0;background:var(--bg);color:var(--text);min-height:100vh;font-family:inherit}
 
