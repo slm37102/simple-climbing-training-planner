@@ -291,10 +291,10 @@ export const Loads = {
           reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? `, up to ${stop}` : ''}`);
         } else if (adj === 1) {
           reason.push('targets hit, but no step goes above this phase\'s range');
-        } else if (!tweakCeiling && previousActualKg <= range[1] && seed + step > range[1]) {
+        } else if (!tweakCeiling && !wasSore && previousActualKg <= range[1] && seed + step > range[1]) {
           // What is left of the easy-week lever here is 5% of the added kg, which rounds
-          // to nothing on a light load. The max is the thing to fix. Not said during a
-          // finger-tweak return, which exists to prevent a max test.
+          // to nothing on a light load. The max is the thing to fix. Not said with pain, or
+          // during a finger-tweak return, which exists to prevent a max test.
           reason.push('easy at the top of the range — your saved max may be out of date');
         }
       }
