@@ -1,5 +1,5 @@
 // Service worker: the app's files come from the cache, Firestore and Auth from the network.
-const CACHE = 'climb-planner-6fbeb949760f';
+const CACHE = 'climb-planner-69a0dc062f5e';
 const SHELL = [
   './',
   './index.html',

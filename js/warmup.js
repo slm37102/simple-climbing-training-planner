@@ -3,7 +3,7 @@ import { WARMUP_DRILLS } from './drills.js';
 import { buildPhasePattern, isBuildRunStart } from './cycle.js';
 import { daysBetween, dayOf } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
-import { liftOf } from './max-tests.js';
+import { liftOf, lastTested } from './max-tests.js';
 import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
@@ -124,11 +124,10 @@ export const Warmup = {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
     if (armedOn(benchmarks, dateISO) || checkIn(dayLog) === 'flare') return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
-    // null = no hang tested (a retest during a finger-tweak return), so not a refresh.
-    const lastRetest = (benchmarks?.history || []).filter(e => e?.date && e.maxHang20mm !== null).map(e => e.date).sort().pop();
     const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
-    const anchor = lastRetest || (entered ? dayOf(new Date(entered)) : null);
-    if (!anchor) return true;
+    const anchor = lastTested(benchmarks, 'maxHang20mm', dateISO) ?? (entered ? dayOf(new Date(entered)) : null);
+    // A max from later on says nothing about this day.
+    if (!anchor || anchor > dateISO) return true;
     return daysBetween(anchor, dateISO) > MICRO_RETEST_STALE_DAYS;
   },
 
