@@ -1237,7 +1237,7 @@ test('[IB-177] Today: looking ahead past the end of a cycle that is still runnin
   const page = (date, today) => {
     let shown;
     onDay(date, { today }, root => {
-      shown = [/Cycle Complete/, /Post-goal retest/, /After your plan/, /has passed/].map(re => re.test(root.textContent));
+      shown = [/Cycle Complete/, /Retest after the plan/, /After your plan/, /has passed/].map(re => re.test(root.textContent));
     });
     return shown;
   };

@@ -843,7 +843,7 @@ const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, option
 function buildPostGoalRetestSession() {
   return {
     sessionId: 'post-goal-retest',
-    label: 'Post-goal retest',
+    label: 'Retest after the plan',
     energySystem: 'Test',
     isRetest: true,
     exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
@@ -905,6 +905,8 @@ const PRE_GOAL_REST_DAY = {
   label: 'Full rest — goal day tomorrow',
   recoveryChecklist: [...RECOVERY_BASICS, 'No hangboard, no climbing']
 };
+// Without a goal date there is no goal day (ADR-0028). Tomorrow is only the plan's last one.
+const LAST_REST_DAY = { ...PRE_GOAL_REST_DAY, label: 'Full rest — the plan ends tomorrow' };
 // ADR-0028: the comp is the day's climbing, so the plan adds nothing to it.
 const GOAL_DAY = {
   sessionId: 'goal-day',
@@ -1805,6 +1807,7 @@ export const Program = {
       start: startDateStr,
       diffDays,
       preGoalRest: daysLeft === 1,
+      hasGoalDate: !!goalDate,
       phase: ph.phase,
       nextPhase: pattern[weekIdx]?.phase ?? null, // of next Monday, or null in the last week
       deload: !!ph.deload,
@@ -1880,7 +1883,7 @@ export const Program = {
 
     // ADR-0007: mandatory full rest the day before the goal/comp day, whatever
     // weekday it lands on — arrive fresh.
-    if (ctx.preGoalRest) return finishSession(PRE_GOAL_REST_DAY, env);
+    if (ctx.preGoalRest) return finishSession(ctx.hasGoalDate ? PRE_GOAL_REST_DAY : LAST_REST_DAY, env);
 
     // Pipeline-exempt slots (see PRESCRIPTION_PASSES header).
     if (slot === 'goal') return finishSession(ctx.peakType === 'comp' ? { ...GOAL_DAY, label: 'Comp day' } : GOAL_DAY, env);

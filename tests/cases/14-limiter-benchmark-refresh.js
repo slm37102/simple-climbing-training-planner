@@ -982,7 +982,7 @@ test('[IB-137] the retest after the goal has a warm-up to tick, unless there is 
 test('[IB-013] after a post-goal retest that skipped the pull-up, the next cycle asks for the pull-up only', () => {
   const p = mountDay('2026-07-29'); // goal day + 3
   try {
-    assert(/within two weeks/.test(p.root.querySelector('[data-post-goal-retest]').textContent), 'the card says what a new cycle will do with this');
+    assert(/In the week after your plan ends.*within two weeks/.test(p.root.querySelector('[data-post-goal-retest]').textContent), 'the card says when, and what a new cycle will do with this');
     p.log(0, 24);
     p.save().click();
     assertEq(savedMaxes(), [24, 25, 1]);

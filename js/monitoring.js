@@ -105,7 +105,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
       const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
       const isTooLate = ctx?.phase === 'taper' || (ctx?.nextPhase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
-        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? 'this close to the goal' : null;
+        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? `this close to the ${ctx.hasGoalDate === false ? 'end of the plan' : 'goal'}` : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,

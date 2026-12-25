@@ -543,6 +543,15 @@ test('[ADR-0007] day before the goal is a forced rest day (rest-pre-goal)', () =
   assert(sess.isRest, 'must be a rest day');
 });
 
+test('[IB-228] only a plan with a goal date speaks of the goal day, the others simply end', () => {
+  const eve = (settings, peakType) => Program.build({ focus: 'hybrid', settings: { cycleWeeks: 12, peakType, ...settings } }, '2026-07-25');
+  for (const peakType of ['comp', 'trip', 'project']) {
+    const [dated, open] = [{ anchorMode: 'compDate', compDate: '2026-07-26' }, { anchorMode: 'startDate', startDate: '2026-05-04' }].map(settings => eve(settings, peakType));
+    assertEq([dated.sessionId, open.sessionId], ['rest-pre-goal', 'rest-pre-goal'], 'the same full rest');
+    assertEq([dated.label, open.label], ['Full rest — goal day tomorrow', 'Full rest — the plan ends tomorrow'], peakType);
+  }
+});
+
 test('[ADR-0007] taper week gets a step volume cut with taperNote, intensity held', () => {
   const ctx = Program.resolveDate('2026-07-20', '2026-05-04', 12); // taper Mon wk12
   assertEq(ctx.phase, 'taper');

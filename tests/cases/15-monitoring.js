@@ -206,7 +206,7 @@ test('[IB-158] the advice to test the max is for a Monday without pain, and not 
   assertEq(advice('2026-06-24', thatDay, testedOn('maxHang20mm')).actionKey, 'go-lighter', 'pain on the day of the test');
 
   // In the last week before the taper, no Monday for a test is left once this one is over.
-  const plan = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, near = 'No max test this close to the goal — go lighter until the RPE is back on target';
+  const plan = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, near = 'No max test this close to the end of the plan — go lighter until the RPE is back on target';
   const inWeek = (iso, days = [hardDay(addIsoDays(iso, -9)), hardDay(addIsoDays(iso, -2))]) => advice(iso, days, { ctx: Program.resolveForSettings(plan, iso) }).action;
   const [taperStart] = Program.planDays(plan).filter(iso => Program.resolveForSettings(plan, iso).phase === 'taper'), lastPeak = [-7, -6, -1].map(n => addIsoDays(taperStart, n));
   assertEq([addIsoDays(taperStart, -8), ...lastPeak, taperStart, addIsoDays(taperStart, 2)].map(iso => inWeek(iso) === near), [false, false, true, true, true, true]);

@@ -131,8 +131,8 @@ function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
 // existing retest-benchmark save flow.
 function postGoalRetestCardHtml(session, routine, date, dayLog) {
   return `<div class="card" data-post-goal-retest>
-    <h2 style="margin:0 0 4px">Post-goal retest</h2>
-    <p class="muted" style="margin:0 0 14px;font-size:.85rem">In the week after your goal day, a fresh, tapered measurement (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. If that cycle starts within two weeks, its first Monday won't ask again for what you test here.</p>
+    <h2 style="margin:0 0 4px">Retest after the plan</h2>
+    <p class="muted" style="margin:0 0 14px;font-size:.85rem">In the week after your plan ends, a fresh, tapered measurement (max hang; pull-up optional) captures this cycle's gains and gives your next cycle an honest starting benchmark. If that cycle starts within two weeks, its first Monday won't ask again for what you test here.</p>
     ${painRowHtml(dayLog.readiness?.pain)}
     ${tweakStartHtml(date)}
     ${session.notes.map(note => noteHtml(note)).join('')}
