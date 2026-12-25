@@ -5,7 +5,8 @@ import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, rpeText } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
-import { setSelectedDate, bestLifts } from './today.js';
+import { setSelectedDate } from './today-day.js';
+import { bestLifts } from './cycle-complete.js';
 import { planToRead } from './tweak-return.js';
 
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];

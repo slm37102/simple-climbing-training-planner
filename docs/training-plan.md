@@ -235,7 +235,7 @@ While progression is **held** (on a deload week or with a finger-pain check-in, 
 
 Base-phase aerobic sessions (route and flash pyramid, ARC) **add 10% of the template's volume per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 
-Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/program.js`, see the Deload Rules above).
+Deload weeks do **not** scale kg — they cut prescribed volume instead (handled in `js/session-rules.js`, see the Deload Rules above).
 
 A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`). A midpoint start is also cut after more than 10 days without that lift, like a load that is carried over (`adr/0008-missed-session-replanning.md`).
 
@@ -262,7 +262,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 ## Generated 12-Week Schedule (hybrid focus, comp peak)
 
 > **Auto-generated from `js/program.js`** (`Program.build`, default 12-week cycle, `focus: hybrid`, `peakType: comp`).
-> Regenerate with `node tools/generate-schedule.mjs` after changing `js/program.js` — do not hand-edit this section.
+> Regenerate with `node tools/generate-schedule.mjs` after changing `js/program.js` or a module behind it — do not hand-edit this section.
 > Loads show the prescribed **% of total system load** (bodyweight + benchmark — ADR-0013); the app converts these to added kg from your benchmarks and applies targets-hit progression / auto-adjust / readiness / layoff-decay on the day (ADR-0009).
 > Deload/taper volume cuts and the Base aerobic volume ramp are shown already applied. Every training day starts with the warm-up from `js/warmup.js`, light no-hangs included, and ends with its cool-down. Rest days have the light no-hangs too, except the day before the goal (ADR-0026).
 

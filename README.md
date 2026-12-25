@@ -95,7 +95,10 @@ firestore.rules          Per-user access rules
 icons/                   192/512/apple-touch (placeholders — replace with your own)
 css/styles.css           Mobile-first styles
 js/app.js                Entry, router, SW registration, auth gate
-js/program.js            Macrocycle (configurable length), phase patterns, session library
+js/program.js            The session of any date: Program is the door for all pages
+js/cycle.js              Weeks, phases and dates of a plan (configurable length)
+js/sessions.js           Session library: what each kind of day looks like
+js/session-rules.js      What changes a session: recovery weeks, check-in, tests, finger-tweak return
 js/loads.js              Load ranges → kg, auto-adjust, readiness, layoff decay
 js/max-tests.js          Max tests: which lift an exercise is, and when it was last tested
 js/monitoring.js         Reactive drift signals (readiness trend, RPE drift, retest trajectory, pain check-in)

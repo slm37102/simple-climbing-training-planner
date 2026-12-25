@@ -1,11 +1,6 @@
 // Warm-up & cooldown checklists by session type.
 import { WARMUP_DRILLS } from './drills.js';
-// Named functions, not the Program singleton — this module needs two pure
-// helpers, not the macrocycle entry point. Direction is warmup → program and
-// must stay that way: program.js already shares drills.js with this file, so if
-// Program ever needs a warm-up, import it from a third module rather than
-// reaching back here and closing a cycle.
-import { buildPhasePattern, isBuildRunStart } from './program.js';
+import { buildPhasePattern, isBuildRunStart } from './cycle.js';
 import { daysBetween, dayOf } from './dates.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { liftOf } from './max-tests.js';

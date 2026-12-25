@@ -72,7 +72,7 @@ git -C "$WT" checkout -b claude/ib-0NN-<slug>
 
 One test then settles both how the work runs and how it ships. Read the intended diff against these trip-wires:
 
-1. A changed line in `js/program.js` inside a session builder, a `PRESCRIPTION_PASSES` pass, or a percentage/RPE constant
+1. A changed line in `js/sessions.js` or `js/session-rules.js` inside a session builder, a `PRESCRIPTION_PASSES` pass, or a percentage/RPE constant
 2. Any changed line in `js/loads.js`, or a threshold in `js/monitoring.js`
 3. `js/sync.js`, or `mergeRemote` / `newer()` / `importJson` in `js/storage.js`
 4. `SCHEMA_VERSION` bumped, or a `migrate()` step added
@@ -94,7 +94,7 @@ Then tell the user it's queued and they can run **`/grill-queue`** to decide it 
 
 **After the edits, before committing** — invoke both by their `$WT` path, so they read and write the worktree rather than the primary checkout. They resolve their paths from the script's own location, so `node "$WT/tools/…"` is enough; no `cd` needed.
 - `node "$WT/tools/generate-sw.mjs"` when anything under `js/` or `css/` changed. CI hard-fails if `sw.js` wasn't regenerated. The `CACHE` key is a content hash of the shell (IB-055), not a hand-bumped counter, so regeneration is **idempotent** — re-run it freely (e.g. after a `/code-review` round changes `js/` again); with no source change it's a no-op, and it can't collide with a parallel pass's key.
-- `node "$WT/tools/generate-schedule.mjs"` when `js/program.js` changed. On a refactor that claims to be behaviour-neutral, this doubles as the proof: regenerate, then `git -C "$WT" diff --quiet -- docs/training-plan.md` should exit 0. If it doesn't, behaviour moved and the claim was wrong.
+- `node "$WT/tools/generate-schedule.mjs"` when `js/program.js`, `js/cycle.js`, `js/sessions.js` or `js/session-rules.js` changed. On a refactor that claims to be behaviour-neutral, this doubles as the proof: regenerate, then `git -C "$WT" diff --quiet -- docs/training-plan.md` should exit 0. If it doesn't, behaviour moved and the claim was wrong.
 
 *Done when* the build's `/code-review` and the suite have both run — or ratchet 1 has been invoked and the reason named. (On a trip-wire hand-off nothing was built here, so this reduces to ratchet 1 satisfied trivially by a docs-only diff.)
 

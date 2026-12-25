@@ -5,8 +5,8 @@
 // file carries the same block so moving tests between files stays trivial.
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
-import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS,
-         PHASE_PATTERN, clampCycleWeeks, cycleDays, weekFlavor } from '../../js/program.js';
+import { Program } from '../../js/program.js';
+import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, PHASE_PATTERN, clampCycleWeeks, cycleDays, weekFlavor } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';

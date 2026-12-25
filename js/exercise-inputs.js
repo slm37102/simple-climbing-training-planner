@@ -18,7 +18,7 @@ import { liftOf } from './max-tests.js';
 const NO_INPUT_KINDS = new Set(['antagonist-block', 'mobility', 'skill', 'core', 'switched-off']);
 const KG_KINDS       = new Set(['hangboard', 'pullup', 'test']);
 // Climbing-kind exercises carry a single concrete prescribedTarget (see
-// js/program.js) instead of a separate sets+reps pair — one count input,
+// js/sessions.js) instead of a separate sets+reps pair — one count input,
 // labelled by the target's unit (see repsLabel), replaces both.
 const NO_SETS_KINDS  = new Set(['arc', 'open-climb', 'test', 'boulder', 'route', 'circuit', 'limit-boulder', 'campus']);
 

@@ -12,7 +12,7 @@
 // grade, anchored on the athlete's TARGET grade, not their current one.
 //
 // IB-020 — DURATION MISMATCH, deliberately un-corrected here: this table is a
-// 7-second hang, but `maxHang20mm` stores a 10-second hold (HANG_TEST in program.js).
+// 7-second hang, but `maxHang20mm` stores a 10-second hold (HANG_TEST in sessions.js).
 // A max 10s hold sits at lower added load than a max 7s one, so the stored
 // number reads low against this table, biasing the fingers line toward
 // "below → fingers are a limiter".

@@ -1,65 +1,22 @@
 // Today view: prescribed session for today, readiness, warm-up, exercises with loads, log form, cooldown.
 // ASCENT design: eyebrow + display title, accordion exercise cards, stepper inputs.
+
 import { Storage, dateOf } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
-import { Replan, reopenRetests } from '../replan.js';
+import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
-import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
-import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
+import { today as todayIso, addDays as addDaysIso } from '../dates.js';
+import { isEffort, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKg, addedKgRange, addStep, rpeText } from '../ui.js';
-import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, addStep } from '../ui.js';
+import { WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
-import { openOnboarding } from './onboarding.js';
-import {
-  tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart,
-  tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, capText, planToRead, daysOf
-} from './tweak-return.js';
-
-const SELECTED_DATE_KEY = 'todaySelectedDate';
-
-const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function prettyDate(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  return `${DOW[d.getDay()]} · ${d.getDate()} ${MON[d.getMonth()]}`;
-}
-
-// The date of the page: today, or the one that was chosen. A choice only counts on the day it was
-// made, because the phone may stop this page and load it again two days later.
-function getSelectedDate() {
-  const [iso, chosenOn] = (sessionStorage.getItem(SELECTED_DATE_KEY) || '').split(' ');
-  return chosenOn === todayIso() ? iso : todayIso();
-}
-
-export function setSelectedDate(iso) {
-  sessionStorage.setItem(SELECTED_DATE_KEY, `${iso} ${todayIso()}`);
-}
-
-// The plan on the page. While something is typed here another device can put a different one in use,
-// and the entry belongs to the plan it was made in.
-let planId = null;
-const getDay = date => Storage.getDay(planId, date);
-const inPlan = write => (...entry) => {
-  const isThere = !!Storage.getPlan(planId);
-  if (isThere) Storage[write](planId, ...entry);
-  else flash('Not saved: this plan was deleted in the meantime.', 4000);
-  return isThere;
-};
-const setDay = inPlan('setDay'), setPlanSettings = inPlan('setPlanSettings');
-
-function asActualObj(a) {
-  if (!a) return {};
-  if (typeof a === 'string') {
-    // legacy fallback (shouldn't happen post-migration)
-    return { raw: a };
-  }
-  return a;
-}
-
-function n(v) { return v == null || v === '' ? '' : v; }
+import { tweakArmed, applyPainCheckIn, openRedFlagScreen, tweakStartHtml, wireTweakStart, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf } from './tweak-return.js';
+import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
+import { asActualObj, accSub, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
 // The test results on a page: kg per benchmark, the lifts without one, and the lift that is missing.
 // One that the page calls optional, like the pull-up after the goal (ADR-0012), is not. What a page
@@ -142,88 +99,6 @@ function postGoalRetestCardHtml(session, routine, date, dayLog) {
       ${exercisesHtml(session, dayLog, [], date)}
     </div>
     ${retestBenchmarkSection(session, date)}
-  </div>`;
-}
-
-// A plan without a comp counts as complete from its last Sunday. On comp day the comp is
-// still to come, so there it counts from the day after (ADR-0028).
-function isCycleComplete(settings, isoDate = todayIso()) {
-  const endIso = Program.effectiveEnd(settings);
-  if (!endIso) return false;
-  return Program.goalDateOf(settings) ? isoDate > endIso : isoDate >= endIso;
-}
-
-function formatKgStat(v) {
-  if (v == null) return '—';
-  return `${parseFloat(Number(v).toFixed(1))} kg`;
-}
-
-// The heaviest hang and pull of a plan's cycle, in training or in a test. The retest in the week after
-// the goal is a test of that cycle too (ADR-0012).
-export function bestLifts(plan) {
-  const start = Program.effectiveStart(plan?.settings), end = Program.effectiveEnd(plan?.settings), best = { maxHang20mm: null, pullup1RM: null };
-  for (const [iso, day] of Object.entries(plan?.days || {})) {
-    if (iso < start || (iso > end && day.sessionId !== 'post-goal-retest')) continue;
-    for (const ex of day.exercises || []) {
-      const lift = liftOf(ex), kg = parseFloat(asActualObj(ex?.actual).kg);
-      if (lift && Number.isFinite(kg)) best[lift] = Math.max(best[lift] ?? kg, kg);
-    }
-  }
-  return best;
-}
-
-function cycleStatsHtml(plan) {
-  const planned = Program.sessionDays(plan.settings), done = planned.filter(iso => isSessionDone(plan.days?.[iso])), best = bestLifts(plan);
-  // By week and slot, like the Log: a week that came again after "Extend plan" still is the same sessions.
-  const count = days => new Set(days.map(iso => { const { weekIdx, slot } = Program.resolveForSettings(plan.settings, iso); return `${weekIdx} ${slot}`; })).size;
-  return `<div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${count(done)} / ${count(planned)}</b></div>
-      <div><div class="muted" style="font-size:.8rem">Heaviest hang</div><b>${formatKgStat(best.maxHang20mm)}</b></div>
-      <div><div class="muted" style="font-size:.8rem">Heaviest pull</div><b>${formatKgStat(best.pullup1RM)}</b></div>`;
-}
-
-function cycleCompleteHtml(plan) {
-  const weeks = Program.cycleWeeksOf(plan?.settings);
-  const defaultStart = snapToMonday(addDaysIso(todayIso(), 6)); // today or the next Monday: a plan starts on one
-  const defaultComp = addDaysIso(defaultStart, Program.cycleDays(weeks) - 1);
-
-  return `<div class="card" data-cycle-complete="${esc(planId)}" style="text-align:center;padding:24px 16px">
-    <div style="font-size:2rem;margin-bottom:8px">🎉</div>
-    <h2 style="margin:0 0 4px">Cycle Complete!</h2>
-    <p class="muted" style="margin:0 0 8px">${weeks} weeks done. Here's how you got on:</p>
-    <p class="muted" style="margin:0 0 16px;font-size:.85rem">Cycle end: ${esc(Program.effectiveEnd(plan.settings))}</p>
-    <div class="row" data-cycle-stats style="justify-content:center;gap:24px;margin-bottom:20px;flex-wrap:wrap">
-      ${cycleStatsHtml(plan)}
-    </div>
-    <div class="card" style="text-align:left;max-width:460px;margin:0 auto 16px;padding:12px 14px">
-      <p style="margin:0 0 4px;font:600 13px 'Archivo';color:var(--text)">Before you start the next cycle</p>
-      <p class="muted" style="margin:0 0 8px;font-size:.85rem">Did your tests move, and what holds you back now? A few questions, so that the next cycle isn't this one again with new numbers.</p>
-      ${guideButton('cycle-review', 'Open the checklist')}
-    </div>
-    <div class="row" style="justify-content:center;gap:8px;flex-wrap:wrap">
-      <button class="primary" type="button" data-cycle-open>Start New Cycle</button>
-      <button class="ghost" type="button" data-cycle-new-plan>New plan</button>
-    </div>
-    <p class="muted" style="margin:10px 0 0;font-size:.85rem">A new cycle keeps this plan's focus, length and taper. A new plan asks for them.</p>
-    <div data-cycle-form hidden style="margin-top:16px;text-align:left;max-width:420px;margin-left:auto;margin-right:auto">
-      <div class="field">
-        <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font:500 13px 'Archivo';color:var(--text)"><input type="radio" name="cycleAnchorMode" value="startDate" checked> Start from date</label>
-      </div>
-      <div class="field">
-        <label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font:500 13px 'Archivo';color:var(--text)"><input type="radio" name="cycleAnchorMode" value="compDate"> Work back from comp</label>
-      </div>
-      <div class="field">
-        <label for="newCycleStartDate">Start date</label>
-        <input id="newCycleStartDate" type="date" value="${defaultStart}">
-      </div>
-      <div class="field">
-        <label for="newCycleCompDate">Competition date</label>
-        <input id="newCycleCompDate" type="date" value="${defaultComp}" disabled>
-      </div>
-      <div class="row" style="align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
-        <button class="primary" type="button" data-cycle-start>Start</button>
-        <span class="muted" data-cycle-error hidden style="color:#F0607A"></span>
-      </div>
-    </div>
   </div>`;
 }
 
@@ -740,7 +615,7 @@ export function renderToday(root) {
   // where it was. End the edit first, or this redraw drops what was being typed.
   if (root.contains(document.activeElement)) document.activeElement.blur();
   const activePlan = planToRead();
-  planId = activePlan.id;
+  showPlan(activePlan.id);
   const date = getSelectedDate();
   const realToday = todayIso();
   const start = Program.effectiveStart(activePlan.settings);
@@ -780,7 +655,7 @@ export function renderToday(root) {
       <button class="primary" onclick="location.hash='#profile'">Go to Profile</button></div>`;
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
-    wireCycleComplete(root);
+    wireCycleComplete(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
   }
@@ -802,7 +677,7 @@ export function renderToday(root) {
       root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(env) + (date < start ? outsideHtml : completionHtml) + postGoalRetestCardHtml(session, routine, date, env.dayLog);
       wireDateNav(root, date);
       wireTopBanners(root, env);
-      wireCycleComplete(root);
+      wireCycleComplete(root, () => renderToday(root));
       wirePlanSwitcher(root, root);
       wire(root, date, session, { weekIdx: null, phase: 'post-goal', flavor: null, deload: false, retest: true }, 1.0, env);
       wireTweakStart(root, () => renderToday(root));
@@ -811,7 +686,7 @@ export function renderToday(root) {
     root.innerHTML = dateNavHtml + planSwitcherHtml + topBannersRegionHtml(noSessionEnv) + (completionHtml || outsideHtml);
     wireDateNav(root, date);
     wireTopBanners(root, noSessionEnv);
-    wireCycleComplete(root);
+    wireCycleComplete(root, () => renderToday(root));
     wirePlanSwitcher(root, root);
     return;
   }
@@ -852,7 +727,7 @@ export function renderToday(root) {
     });
     root.querySelector('#sessionNotes').addEventListener('change', e => save({ sessionNotes: e.target.value.trim() }));
     wireDateNav(root, date);
-    wireCycleComplete(root);
+    wireCycleComplete(root, () => renderToday(root));
     wireTopBanners(root, env);
     if (!hasPainRow) wirePainOnly(root, env);
     wireTweakStart(root, () => renderToday(root));
@@ -939,7 +814,7 @@ export function renderToday(root) {
 
   root.innerHTML = body;
   wireDateNav(root, date);
-  wireCycleComplete(root);
+  wireCycleComplete(root, () => renderToday(root));
   wireTopBanners(root, env);
   wireTweakStart(root, () => renderToday(root));
   wire(root, date, session, ctx, checkIn.multiplier, env, content.loads);
@@ -968,448 +843,6 @@ function wirePlanSwitcher(root, container) {
       renderToday(root);
     });
   });
-}
-
-// The first day of the cycle that was just started, or today if that is later.
-function showStart(root) {
-  const start = Program.effectiveStart(Storage.getActivePlan().settings), now = todayIso();
-  setSelectedDate(start > now ? start : now);
-  renderToday(root);
-}
-
-function wireCycleComplete(root) {
-  const openBtn = root.querySelector('button[data-cycle-open]');
-  const form = root.querySelector('[data-cycle-form]');
-  if (!openBtn || !form) return;
-
-  const startInput = root.querySelector('#newCycleStartDate');
-  const compInput = root.querySelector('#newCycleCompDate');
-  const errorEl = root.querySelector('[data-cycle-error]');
-  const radios = [...root.querySelectorAll('input[name="cycleAnchorMode"]')];
-
-  function setError(msg = '') {
-    if (!errorEl) return;
-    errorEl.textContent = msg;
-    errorEl.hidden = !msg;
-  }
-
-  function selectedMode() {
-    return root.querySelector('input[name="cycleAnchorMode"]:checked')?.value || 'startDate';
-  }
-
-  function syncMode() {
-    const mode = selectedMode();
-    if (startInput) startInput.disabled = mode !== 'startDate';
-    if (compInput) compInput.disabled = mode !== 'compDate';
-    setError('');
-  }
-
-  openBtn.addEventListener('click', () => {
-    form.hidden = !form.hidden;
-    openBtn.textContent = form.hidden ? 'Start New Cycle' : 'Cancel';
-    syncMode();
-    if (!form.hidden) {
-      if (selectedMode() === 'compDate') compInput?.focus();
-      else startInput?.focus();
-    }
-  });
-
-  radios.forEach(radio => radio.addEventListener('change', syncMode));
-  syncMode();
-
-  root.querySelector('[data-cycle-new-plan]').addEventListener('click', () => openOnboarding({ onDone: () => showStart(root) }));
-
-  root.querySelector('[data-cycle-start]')?.addEventListener('click', () => {
-    const anchorMode = selectedMode();
-    const startDate = anchorMode === 'startDate' ? (startInput?.value || null) : null;
-    const compDate = anchorMode === 'compDate' ? (compInput?.value || null) : null;
-
-    if (anchorMode === 'startDate' && !startDate) {
-      setError('Choose a start date.');
-      return;
-    }
-    if (anchorMode === 'compDate' && !compDate) {
-      setError('Choose a competition date.');
-      return;
-    }
-
-    // It starts in the plan on the page, which another device may have put out of use.
-    // With a comp less than a cycle away it began in the past. The weeks before today were not missed.
-    const now = todayIso();
-    if (!setPlanSettings({ anchorMode, startDate, compDate, gapAcknowledgedThrough: now, ...Program.newStart(Storage.getPlan(planId)?.settings, now) })) return renderToday(root);
-    Storage.setActivePlan(planId);
-    reopenRetests(planId);
-    showStart(root);
-  });
-}
-
-// The repeaters are done once with each grip, and their sets are counted for one.
-const isPerGrip = ex => /per grip/.test(ex.sets);
-
-// Build the structured stepper inputs for an exercise.
-function exerciseInputs(i, ex, actual, suggestion, date) {
-  if (ex.drills) return ''; // drillPickerHtml renders its own pill picker + focus panel
-  const vis = inputVisibility(ex);
-  if (vis.none) return '';
-
-  if (vis.optional) {
-    const done = !!actual.done;
-    return `<label class="optional-done"><input type="checkbox" data-optional-done="${i}" ${done ? 'checked' : ''}> <span>Done</span></label>`;
-  }
-
-  // Defaults so the user is one tap away from logging, not many.
-  // sets/reps default to prescribed; kg to the suggestion; rpe to mid of target range.
-  // All four are marked as "default" until the user touches them, and only a field that was
-  // touched is saved, so we don't persist values the user didn't confirm.
-  const setsDefault  = ex.prescribedSets ?? '';
-  const repsDefault  = ex.prescribedReps ?? ex.prescribedTarget?.value ?? '';
-  const kgDefault    = suggestion?.suggestedKg ?? '';
-  const rpeDefault   = ex.rpeRange ? Math.round(((ex.rpeRange[0] + ex.rpeRange[1]) / 2) * 2) / 2 : '';
-  const setsValue    = actual.sets ?? setsDefault;
-  const repsValue    = actual.reps ?? repsDefault;
-  const kgValue      = actual.kg   ?? kgDefault;
-  const rpeValue     = actual.rpe  ?? rpeDefault;
-  const setsIsDefault = actual.sets == null && setsDefault !== '';
-  const repsIsDefault = actual.reps == null && repsDefault !== '';
-  const kgIsDefault   = actual.kg   == null && kgDefault   !== '';
-  const rpeIsDefault  = actual.rpe  == null && rpeDefault  !== '';
-
-  const count = [vis.sets, vis.kg, vis.reps, vis.rpe].filter(Boolean).length;
-  const rowCls = count >= 4 ? 'stepper-row four' : count === 2 ? 'stepper-row two' : count === 1 ? 'stepper-row one' : 'stepper-row';
-  let row = `<div class="${rowCls}">`;
-  // Help is typed with a minus, so say it where help is likely: in the log, in the suggestion, for the max, or under the cap of a return.
-  const takesHelp = [kgValue, kgDefault, Storage.get().benchmarks[liftOf(ex)], Loads.tweakCeilingFor({ exercise: ex, dateISO: date })?.kg].some(kg => kg < 0);
-  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
-  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
-  if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), isPerGrip(ex) ? 'Sets per grip' : 'Sets', 1, setsIsDefault);
-  if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
-  row += '</div>';
-
-  let suggestionBtn = '';
-  // Hide the "tap to use" button when kg is already pre-filled with the suggestion —
-  // it would be a no-op. Show it only when the user has a logged kg that differs.
-  if (suggestion && suggestion.suggestedKg != null && !kgIsDefault && actual.kg != null && actual.kg !== suggestion.suggestedKg) {
-    suggestionBtn = `<button class="suggest-btn" data-suggest-btn="${i}" data-suggest-kg="${suggestion.suggestedKg}">Suggested: ${kgText(suggestion.suggestedKg)} → tap to use</button>`;
-  }
-  return suggestionBtn + row;
-}
-
-// Stepper label for the "count" input: the capitalized unit from prescribedTarget
-// ('problems' → 'Problems', 'min per set' → 'Minutes per set'), else the generic 'Reps'.
-function stepperCountLabel(ex) {
-  const label = repsLabel(ex).replace(/^min\b/, 'minutes');
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-// Renders prescription facts as stacked rows instead of one "·"-joined
-// line, so every exercise kind reads the same way. Pass ['Label', value]
-// for a named fact (hang/rest/sets/RPE) or a bare string for a free-text
-// clause split off ex.prescribed (climbing kinds have no per-field data
-// to label, so those rows render without a label column).
-function rxRowHtml(row) {
-  if (Array.isArray(row)) {
-    const [label, val] = row;
-    return `<div class="rx-row"><span class="rx-label">${label}</span><span class="rx-val">${val}</span></div>`;
-  }
-  return `<div class="rx-row"><span class="rx-val">${row}</span></div>`;
-}
-function rxGridHtml(rows) {
-  return `<div class="rx-grid">${rows.filter(Boolean).map(rxRowHtml).join('')}</div>`;
-}
-// Splits a program-authored ex.prescribed string on its ' · ' clause
-// delimiter (used consistently across js/program.js) into separate rows.
-function prescribedClauseRows(prescribed) {
-  return (prescribed || '').split(' · ').filter(Boolean);
-}
-
-function stepper(id, value, label, step, isDefault = false, placeholder = '') {
-  const wrapCls = isDefault ? 'stepper stepper-default' : 'stepper';
-  // An iPhone's decimal keypad has no minus sign, which an assisted load needs.
-  const mayGetMinus = id.endsWith('-kg') && !(value > 0);
-  const inputAttrs = (mayGetMinus ? '' : ' inputmode="decimal"') + (isDefault ? ' data-default="1"' : '');
-  return `<div>
-    <label class="stepper-label" for="${id}">${label}</label>
-    <div class="${wrapCls}">
-      <button type="button" data-step="-" data-target="${id}" data-step-amount="${step}">−</button>
-      <input type="number" id="${id}" step="${step}" value="${esc(value)}" placeholder="${esc(placeholder)}"${inputAttrs}>
-      <button type="button" data-step="+" data-target="${id}" data-step-amount="${step}">+</button>
-    </div>
-  </div>`;
-}
-
-// Why this load is suggested: the steps `Loads.resolveForDay` took to get there (IB-041).
-// It opens on a tap, because a phone has no way to show a hover tooltip (IB-102). Asked to
-// rest, the athlete gets no load, so there is nothing to explain.
-function loadReasonHtml(ex, suggestion) {
-  if (suggestion?.suggestedKg == null) return '';
-  return `<details class="muted why-load" data-load-reason data-fold="why ${esc(ex.name)}"><summary>Why ${kgText(suggestion.suggestedKg)}?</summary>
-    <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
-}
-
-// Is this exercise finished? The effort is what is entered last, and a max test has only its load.
-const isFinished = (ex, { kg, rpe, done }) => (ex.kind === 'test' && liftOf(ex) ? kg != null : inputVisibility(ex).rpe ? rpe != null : !!done);
-
-// One-line summary under the accordion title: "2×5 · 62 kg suggested · RPE 8–9"
-// (hangboard/pullup) or "4 problems · RPE 8–9" (climbing-kind, from prescribedTarget). What was
-// logged takes the place of what was planned: "✓ 2×5 · 60 kg · RPE 8.5".
-function accSub(ex, actual, suggestion) {
-  const parts = [], { kg, rpe } = actual;
-  if (ex.drills) {
-    const chosen = ex.drills.find(d => d.key === actual.drill);
-    parts.push(chosen ? `✓ ${chosen.name}` : 'pick a drill to focus on, easy on the fingers');
-    return parts.join(' · ');
-  } else if (ex.prescribedTarget) {
-    const val = actual.reps ?? ex.prescribedTarget.value;
-    parts.push(`${val} ${unitLabel(val, ex.prescribedTarget.unit)}`);
-  } else {
-    const sets = actual.sets ?? ex.prescribedSets;
-    const reps = actual.reps ?? ex.prescribedReps;
-    if (sets && reps) parts.push(`${sets}×${reps}${isPerGrip(ex) ? ' per grip' : ''}`);
-    else if (ex.sets) parts.push(ex.sets);
-  }
-  if (kg != null) {
-    parts.push(kgText(kg));
-  } else if (suggestion?.suggestedKg != null) {
-    parts.push(`${kgText(suggestion.suggestedKg)} suggested`);
-  } else if (suggestion?.restSuggested) {
-    parts.push('rest suggested');
-  } else if (ex.hang) {
-    parts.push(ex.hang);
-  } else if (!ex.prescribedTarget && ex.prescribed) {
-    parts.push(ex.prescribed.length > 46 ? ex.prescribed.slice(0, 44) + '…' : ex.prescribed);
-  }
-  if (rpe != null) parts.push(`RPE ${rpe}`);
-  else if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
-  return (isFinished(ex, actual) ? '✓ ' : '') + parts.join(' · ');
-}
-
-// Crisp headline target for climbing-kind exercises (gym-ready spec §2):
-// "Today's target → 4 problems", or when the volume was cut, the cut value first and the
-// original dimmed and struck through: "Reduced target → 2 sets 4 sets" (IB-043 — final
-// number first, matching the readiness/ramp branches). A deload is only one of the four
-// cuts, and the note at the top of the page says which one it is.
-function targetCalloutHtml(ex) {
-  if (!ex.prescribedTarget) return '';
-  const { value, unit } = ex.prescribedTarget;
-  const label = unitLabel(value, unit);
-  // ADR-0015 readiness scaling runs last in the prescription pipeline, so it
-  // owns the callout when present. Show the immediate pre-readiness value,
-  // plus the original template when a ramp also ran — without this, a ramp
-  // that readiness cancels out renders as "30 ↑ from 30". Never set together
-  // with originalTarget: readiness leaves an already-cut target alone.
-  if (ex.readinessScaledFrom) {
-    const { value: rv, unit: ru } = ex.readinessScaledFrom;
-    const base = ex.rampedFrom;
-    if (rv !== value || base) {
-      const fromTxt = rv !== value ? `↓ from ${rv} ${unitLabel(rv, ru)}` : '';
-      const baseTxt = base && base.value !== rv ? `${fromTxt ? ' · ' : ''}template ${base.value} ${unitLabel(base.value, base.unit)}` : '';
-      return `<div class="callout"><span class="k">Readiness target</span><span class="v">${value} ${label} <span style="opacity:.6">${fromTxt}${baseTxt}</span></span></div>`;
-    }
-  }
-  if (ex.originalTarget) {
-    // IB-043: lead with the cut value and demote the struck-through original to
-    // dimmed provenance, mirroring the readiness/ramp branches — on a deload day
-    // the number the athlete acts on should be the headline, not the old template.
-    const { value: ov, unit: ou } = ex.originalTarget;
-    return `<div class="callout deload-target"><span class="k">Reduced target</span><span class="v">${value} ${label} <span style="opacity:.6"><s>${ov} ${unitLabel(ov, ou)}</s></span></span></div>`;
-  }
-  // ADR-0009 Base aerobic ramp — volume stepped up from the phase template.
-  if (ex.rampedFrom) {
-    const { value: rv, unit: ru } = ex.rampedFrom;
-    return `<div class="callout"><span class="k">Ramped target</span><span class="v">${value} ${label} <span style="opacity:.6">↑ from ${rv} ${unitLabel(rv, ru)}</span></span></div>`;
-  }
-  return `<div class="callout"><span class="k">Today's target</span><span class="v">${value} ${label}</span></div>`;
-}
-
-// Glanceable execution cues (gym-ready spec §4 — hybrid how-to).
-function howtoHtml(ex) {
-  const text = howto(ex);
-  if (!text) return '';
-  return `<div class="howto"><b>How</b>${text}</div>`;
-}
-
-// Technique-drill picker (KG-A9 + addendum): a category-chip filter narrows a
-// (possibly long) drill list to one category at a time, with a pill per drill
-// in the active category and a "Focus" detail panel for whichever drill is
-// selected. `slug` disambiguates DOM ids/data-attrs between the Tuesday
-// exercise picker (slug = exercise index) and the warm-up embed (slug = 'warmup').
-function categoryPillsHtml(drills, selectedKey, slug) {
-  const selected = drills.find(d => d.key === selectedKey);
-  const cats = DRILL_CATEGORIES.filter(c => drills.some(d => d.category === c.key));
-  const activeCat = selected ? selected.category : cats[0]?.key;
-  const chips = cats.map(c =>
-    `<button type="button" class="chip ${c.key === activeCat ? 'active' : ''}" data-drill-chip="${c.key}" data-drill-slug="${slug}" aria-pressed="${c.key === activeCat}">${c.name}</button>`
-  ).join('');
-  const groups = cats.map(c => {
-    const pills = drills.filter(d => d.category === c.key).map(d =>
-      `<button type="button" class="pill ${d.key === selectedKey ? 'active' : ''}" data-drill-pill="${d.key}" data-drill-slug="${slug}" aria-pressed="${d.key === selectedKey}">${d.name}</button>`
-    ).join('');
-    return `<div class="pill-group drill-pills" role="group" aria-label="${c.name} drills" data-drill-cat-group="${c.key}" data-drill-slug="${slug}"${c.key === activeCat ? '' : ' style="display:none"'}>${pills}</div>`;
-  }).join('');
-  return `<div class="chip-row" role="group" aria-label="Drill category">${chips}</div>${groups}
-    <div class="howto" id="drill-focus-${slug}">${drillFocusHtml(selected)}</div>`;
-}
-
-function drillFocusHtml(drill) {
-  return drill ? `<b>Focus</b>${drill.focus}` : 'Tap a drill to see what to focus on. Tap it again to take it back.';
-}
-
-function drillPickerHtml(i, ex, actual) {
-  return categoryPillsHtml(ex.drills, actual.drill, String(i));
-}
-
-// Thu/Sat warm-up embed — same category-chip/pill mechanism, but day-level
-// (dayLog.warmupDrill) rather than tied to an exercise index.
-function warmupDrillPickerHtml(drills, selectedKey) {
-  if (!drills || !drills.length) return '';
-  return `<div class="warmup-drill-embed">
-    <div class="section-label" style="margin-bottom:8px">Optional: focus on a drill</div>
-    ${categoryPillsHtml(drills, selectedKey, 'warmup')}
-  </div>`;
-}
-
-// The card that is open when the page opens: the one after the last that is finished, so a reload
-// between two exercises doesn't start over.
-function openCard({ exercises }, day, stored) {
-  const next = isAllDone(day) ? 0 : (exercises.findLastIndex((ex, i) => isFinished(ex, asActualObj(stored[i]?.actual))) + 1) % exercises.length;
-  return Math.max(0, exercises.findIndex((ex, i) => i >= next && !isOff(ex))); // a card that is switched off has nothing to do
-}
-
-// suggestions: from suggestionFor, or null for an exercise without a load.
-function exercisesHtml(session, dayLog, suggestions, date) {
-  const stored = storedOn(session, dayLog), open = openCard(session, dayLog, stored);
-  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date, i === open)).join('');
-}
-
-function renderExercise(ex, i, stored, suggestion, date, isOpen) {
-  const actual = asActualObj(stored.actual);
-  const notes = stored.notes || '';
-  let prescribedStr = '';
-
-  if (ex.kind === 'antagonist-block') {
-    const items = ex.items.map(it => `<div class="item-row" style="padding:5.5px 0"><span class="item-name">${it.name}</span><span class="muted" style="text-align:right">${it.prescribed}</span></div>`).join('');
-    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
-      <summary>
-        <div>
-          <div class="acc-title">${ex.name}</div>
-          <div class="acc-sub">${ex.items.length} exercises</div>
-        </div>
-        <span class="acc-cv">＋</span>
-      </summary>
-      <div class="acc-body">
-        ${items}
-        ${notesField(i, notes, !!notes)}
-      </div>
-    </details>`;
-  }
-
-  if (ex.kind === 'hangboard' || ex.kind === 'pullup') {
-    const { suggestedKg = null, range: [lo, hi] = [], isMost, tweakCeiling } = suggestion || {};
-    // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range. So does a day
-    // whose load may not rise, and asked to rest, there is no load at all.
-    const usual = suggestedKg == null ? '' : addedKgRange([lo, hi]);
-    let loadStr = !usual ? '' : isMost ? capText(suggestedKg)
-      : suggestedKg >= lo && suggestedKg <= hi ? (tweakCeiling && lo === hi ? capText(hi) : usual)
-      : `${addedKg(suggestedKg)} today (${tweakCeiling ? `cap of your return: ${capText(tweakCeiling.kg)}` : `usual in this phase: ${usual}`})`;
-    // ADR-0013: a kg range needs bodyweight AND the kind's benchmark — resolve
-    // returns null (never a silent added-only fallback) when either is unset.
-    // Name exactly what's missing so the empty load field isn't a mystery
-    // (the old hint only covered bodyweight, so a missing max-hang benchmark
-    // left the field blank with no explanation). But a null loadPctRange (e.g.
-    // 7/3 Repeaters — bodyweight-only, no % prescription exists) means there
-    // was never a suggestion to compute, so don't blame the benchmarks for it.
-    const hasLoadPct = !!(ex.loadPctRange || ex.pctRange);
-    let loadHint = '';
-    if (!suggestion && hasLoadPct) {
-      const bm = Storage.get().benchmarks || {};
-      const missing = [];
-      if (bm.bodyweight == null) missing.push('bodyweight');
-      if (ex.kind === 'hangboard' && bm.maxHang20mm == null) missing.push('max-hang (20 mm) benchmark');
-      if (ex.kind === 'pullup' && bm.pullup1RM == null) missing.push('pull-up 1RM benchmark');
-      const what = missing.length ? missing.join(' + ') : 'benchmarks';
-      loadHint = `<div class="muted" style="margin:4px 0">Set your ${what} in Profile to see a suggested load.</div>`;
-    }
-    // Bodyweight-only hangs get no suggested kg, but bodyweight alone can be over a
-    // finger-tweak ceiling (ADR-0017).
-    if (!hasLoadPct) {
-      const cap = Loads.tweakCeilingFor({ exercise: ex, dateISO: date });
-      loadStr = cap?.kg < 0 ? `bodyweight with ${-cap.kg} kg off` : Storage.get().benchmarks.maxHang20mm < 0 ? 'with assistance' : 'bodyweight';
-    }
-    const sets = ex.sets || `${ex.prescribedSets} × ${ex.prescribedReps}`;
-    const rpe  = ex.rpeRange ? `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
-    // Labeled rows instead of a single "·"-joined line — hang/rest/sets read
-    // as distinct facts (work time vs. rest vs. rep scheme) rather than one
-    // run-on sentence the athlete has to parse apart.
-    prescribedStr = rxGridHtml([
-      ex.hang && ['Work', ex.hang],
-      ex.grip && ['Grip', ex.grip],
-      sets && ['Sets', sets],
-      ex.betweenSets && suggestedKg != null && !isMost && ['Between sets', ex.betweenSets],
-      ex.rest && ['Rest', ex.rest],
-      loadStr && ['Load', loadStr],
-      rpe && ['Target', rpe]
-    ]) + loadHint;
-  } else if (ex.drills) {
-    prescribedStr = drillPickerHtml(i, ex, actual);
-  } else if (ex.prescribedTarget) {
-    const rpe = ex.rpeRange ? ['Target', `RPE ${rpeText(ex.rpeRange)}`] : null;
-    // ADR-0015: readiness-gating RPE cap note (Lighter day, climbing kinds
-    // whose rpeRange tops out above 8.5 — campus/limit-boulder mainly).
-    const capNote = ex.readinessCapNote ? `<div class="muted" style="margin:4px 0">⚠ ${ex.readinessCapNote}</div>` : '';
-    prescribedStr = targetCalloutHtml(ex) + howtoHtml(ex) +
-      `<div style="margin:0 0 6px">${rxGridHtml([...prescribedClauseRows(ex.prescribed), rpe])}</div>` + capNote;
-  } else {
-    const rpe = ex.rpeRange ? ['Target', `RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}`] : null;
-    prescribedStr = rxGridHtml([...prescribedClauseRows(ex.prescribed), rpe]);
-  }
-
-  // Climbing-kind exercises and drill-choice exercises build their own
-  // wrapping (target callout / pill picker + how-to); everything else still
-  // gets the single .exercise-prescribe wrapper it always had.
-  const prescribeBlock = (ex.prescribedTarget || ex.drills)
-    ? prescribedStr
-    : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
-
-  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
-    <summary>
-      <div>
-        <div class="acc-title">${ex.name}</div>
-        <div class="acc-sub">${esc(accSub(ex, actual, suggestion))}</div>
-      </div>
-      <span class="acc-cv">＋</span>
-    </summary>
-    <div class="acc-body">
-      ${prescribeBlock}
-      ${loadReasonHtml(ex, suggestion)}
-      ${exerciseInputs(i, ex, actual, suggestion, date)}
-      ${notesField(i, notes, !!notes)}
-    </div>
-  </details>`;
-}
-
-function notesField(i, value, openByDefault) {
-  if (openByDefault) {
-    return `<textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px">${esc(value)}</textarea>`;
-  }
-  return `<button type="button" class="notes-toggle" data-notes-toggle="${i}">+ note</button>
-    <textarea data-ex-notes="${i}" aria-label="Notes" placeholder="notes" style="margin-top:8px;display:none"></textarea>`;
-}
-
-// What a day keeps of the plan for an exercise, for the Log, the load chain and the warnings: the target
-// of that day can't be worked out again once the phase has moved on. A drill is found by its key, so a
-// later change of the list reaches every day (KG-A9 addendum).
-const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {} });
-
-// What is stored on a day for each exercise of a session. After a change of the plan, or from another
-// device, that can be another session, or this one with other exercises. So it goes by name. A test
-// keeps its result when it becomes optional. In the same session the place counts for a name that is
-// not on the page: an exercise that is off now, or one that an older version called something else.
-// An answer about the belayer leaves the entries only, without a session, so their places say nothing.
-const nameOf = ex => String(ex?.name).replace(/ \(optional\)$/, '');
-function storedOn(session, day) {
-  const logged = day?.exercises || [], names = (session.exercises || []).map(nameOf);
-  const isSame = day?.sessionId ? day.sessionId === session.sessionId : day?.belayer === undefined;
-  return names.map((name, i) => logged.find(was => nameOf(was) === name) ?? (isSame && !names.includes(nameOf(logged[i])) ? logged[i] : undefined));
 }
 
 function otherSessionHtml(session, day) {

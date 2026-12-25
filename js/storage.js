@@ -30,7 +30,7 @@ function defaultSettings() {
     startDate: null,
     compDate: null,
     anchorMode: 'startDate', // 'startDate' | 'compDate'
-    cycleWeeks: 12, // configurable macrocycle length (8–40, see js/program.js clampCycleWeeks)
+    cycleWeeks: 12, // configurable macrocycle length (8–40, see js/cycle.js clampCycleWeeks)
     peakType: 'comp', // 'comp' | 'trip' | 'project' — drives taper length (ADR-0007)
     scheduleShiftDays: 0, // days the whole plan starts later than startDate (ADR-0008); ignored in compDate mode
     extensions: [], // breaks the plan was extended for: [{from, days}], from that Monday on it runs `days` later (ADR-0008)

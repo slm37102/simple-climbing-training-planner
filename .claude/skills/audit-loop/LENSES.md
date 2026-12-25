@@ -35,7 +35,7 @@ The `domain-invariants` skill (`.claude/skills/domain-invariants/SKILL.md`, "Key
 
 Walk each claim and grep it against the code. The two files also disagree with each other, which is itself a finding — `copilot-instructions.md` is reliably the one that has drifted (IB-048, then again as IB-072).
 
-**Re-walk `copilot-instructions.md` whenever a pass edits `js/program.js`, `js/views/log.js`, `js/app.js`, or the test layout.** It is the only invariant surface with neither a test nor a generator behind it, so it drifts silently and has now done so twice — IB-072 found seven false claims, two of which actively instructed the reader to undo a deliberate decision (reintroduce the removed Log edit form; hand-edit `SHELL` in the generated `sw.js`). A claim that tells a reader to *do* something is worth more scrutiny than one that merely describes.
+**Re-walk `copilot-instructions.md` whenever a pass edits `js/program.js` or a module behind it (`js/cycle.js`, `js/sessions.js`, `js/session-rules.js`), `js/views/log.js`, `js/app.js`, or the test layout.** It is the only invariant surface with neither a test nor a generator behind it, so it drifts silently and has now done so twice — IB-072 found seven false claims, two of which actively instructed the reader to undo a deliberate decision (reintroduce the removed Log edit form; hand-edit `SHELL` in the generated `sw.js`). A claim that tells a reader to *do* something is worth more scrutiny than one that merely describes.
 
 **A finding looks like:** a named function whose signature no longer matches, a threshold quoted at the wrong value, a rule stated without its governing ADR's later correction, or a test cited that no longer exists.
 
@@ -67,7 +67,7 @@ Read for: the four volume cuts staying **mutually disjoint by guard** so nothing
 
 Delegate this one — `/improve-codebase-architecture` already owns it, along with the `/codebase-design` vocabulary (**module, interface, depth, seam, adapter, leverage, locality**) and the **deletion test**. Feed its candidates into the ledger instead of letting the temp-dir report evaporate.
 
-Standing hot spots: `js/program.js` and `js/views/today.js` are by far the largest files (`wc -l`) and mix responsibilities (IB-036); domain logic has leaked into the Today view.
+Standing hot spots: `js/views/today.js` is by far the largest file (`wc -l`), also after its cards and the session library got files of their own (IB-036); domain logic has leaked into it.
 
 **A finding looks like:** a shallow module whose interface costs about as much as its implementation, or a concept you can only understand by bouncing between files.
 

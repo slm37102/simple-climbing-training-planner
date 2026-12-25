@@ -5,7 +5,8 @@
 // file carries the same block so moving tests between files stays trivial.
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
-import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
+import { Program } from '../../js/program.js';
+import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
@@ -14,7 +15,8 @@ import { limiterReadout, Limiter } from '../../js/limiter.js';
 import { Monitoring } from '../../js/monitoring.js';
 import { inputVisibility, repsLabel, actualHasResult, howto, unitLabel } from '../../js/exercise-inputs.js';
 import { today as datesToday, addDays as datesAddDays, daysBetween, snapToMonday as datesSnapToMonday } from '../../js/dates.js';
-import { renderToday, setSelectedDate } from '../../js/views/today.js';
+import { renderToday } from '../../js/views/today.js';
+import { setSelectedDate } from '../../js/views/today-day.js';
 import { renderLog }   from '../../js/views/log.js';
 import { renderCalendar } from '../../js/views/calendar.js';
 import { renderProfile } from '../../js/views/profile.js';

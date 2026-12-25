@@ -1,5 +1,5 @@
 // Service worker: the app's files come from the cache, Firestore and Auth from the network.
-const CACHE = 'climb-planner-7ba56189bb1f';
+const CACHE = 'climb-planner-b88e0f33eb43';
 const SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   './fonts/archivo-latin.woff2',
   './fonts/archivo-vietnamese.woff2',
   './js/app.js',
+  './js/cycle.js',
   './js/dates.js',
   './js/drills.js',
   './js/exercise-inputs.js',
@@ -18,16 +19,21 @@ const SHELL = [
   './js/monitoring.js',
   './js/program.js',
   './js/replan.js',
+  './js/session-rules.js',
+  './js/sessions.js',
   './js/storage.js',
   './js/sync.js',
   './js/tweak-return.js',
   './js/ui.js',
   './js/warmup.js',
   './js/views/calendar.js',
+  './js/views/cycle-complete.js',
+  './js/views/exercise-cards.js',
   './js/views/guides.js',
   './js/views/log.js',
   './js/views/onboarding.js',
   './js/views/profile.js',
+  './js/views/today-day.js',
   './js/views/today.js',
   './js/views/tweak-return.js',
   './firebase-config.js',

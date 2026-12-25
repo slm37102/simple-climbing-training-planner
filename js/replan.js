@@ -1,5 +1,5 @@
 // Missed-session gap detection (ADR-0008, closes KG-A3/KG-D3).
-// The plan itself is pure calendar math (see program.js); this module is the one
+// The plan itself is pure calendar math (see cycle.js); this module is the one
 // place that compares the calendar against what was actually logged. `Replan` only
 // *detects* — any schedule change is a user action wired in the Today view. What such
 // a change means for days already logged is done by reopenRetests below.
@@ -11,7 +11,7 @@ import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
 
-// Mon/Thu/Sat — mirrors the main slots of DOW_TO_SLOT in program.js.
+// Mon/Thu/Sat — mirrors the main slots of DOW_TO_SLOT in cycle.js.
 const MAIN_DOWS = new Set([1, 4, 6]);
 
 function isMainDow(iso) {

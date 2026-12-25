@@ -1,7 +1,7 @@
 // Finger-tweak return (ADR-0017, closes KG-B15): the state behind "I tweaked a
 // finger and I'm coming back". While it is armed, hangs are capped by a ceiling that
 // climbs only as pain allows (loads.js applies it), and the session is reshaped
-// around the finger (the `tweak-return-guard` pass in program.js).
+// around the finger (the `tweak-return-guard` pass in session-rules.js).
 //
 // Pure functions of the stored state and the day logs; callers persist what comes
 // back, in `globalBenchmarks.fingerTweak`:
@@ -53,7 +53,7 @@ export function ceilingKg(benchmarks, pct) {
 }
 
 // Stricter than painCheckInSignal alone, which reads an unlogged value as green: here
-// a check-in is 'clear' only if a number was logged. program.js asks it too, before a
+// a check-in is 'clear' only if a number was logged. session-rules.js asks it too, before a
 // max test (ADR-0025).
 export function checkIn(day) {
   const pain = day?.readiness?.pain;

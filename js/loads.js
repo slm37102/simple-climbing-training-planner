@@ -1,6 +1,6 @@
 // Load calculator: turns prescribed % ranges + benchmarks → kg ranges; auto-adjust + readiness.
 // NOTE: Deload no longer scales intensity. Per Lattice (see docs/adr/0003-deload-as-volume-cut.md)
-// deload weeks cut volume (sets) and hold intensity. The volume cut is applied in program.js
+// deload weeks cut volume (sets) and hold intensity. The volume cut is applied in session-rules.js
 // when building the session; this module is purely about per-rep kg.
 import { Storage, dateOf } from './storage.js';
 import { daysBetween } from './dates.js';
@@ -164,7 +164,7 @@ export const Loads = {
   // readiness Push (ADR-0019).
   //
   // The 'retest' branch is reached through a retest week's Thursday hangs (ADR-0026) and
-  // through its Monday when that is no retest (`retestOff` in program.js).
+  // through its Monday when that is no retest (`retestOff` in session-rules.js).
   holdProgressionFor({ ctx = null, dayLog = null, session = null } = {}) {
     const pain = painCheckInSignal(dayLog?.readiness?.pain);
     if (pain) return pain.key;
@@ -193,7 +193,7 @@ export const Loads = {
   //   (1) prev-actual seed, (2) layoff decay, (3) auto-adjust or a full step,
   //   (4) readiness, and last of all (5) the finger-tweak ceiling, when a return is
   //   running.
-  // Deload weeks cut volume (handled in program.js), not intensity — kg is held constant.
+  // Deload weeks cut volume (handled in session-rules.js), not intensity — kg is held constant.
   // Every multiplier goes through scaleLoad, never a bare `*`: added kg is SIGNED,
   // and below zero (assistance) a bare multiply inverts the lever (ADR-0021).
   // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30, + ADR-0019):

@@ -14,10 +14,10 @@ import { isAnswerOnly } from '../exercise-inputs.js';
 
 // Climbing-style personalization (IB-015). The prescription reads
 // benchmarks.dominantStyle / dominantAngle to bias 2 anti-style boulders into
-// Base/Build bouldering sessions (KG-A10, buildAntiStyleCue in program.js); the
+// Base/Build bouldering sessions (KG-A10, buildAntiStyleCue in sessions.js); the
 // values were collected in the schema (defaults crimp/slight-overhang) but had
 // no editor, so they were stuck. These label maps are presentation only — the
-// canonical vocabulary lives with STYLE_OPPOSITES/ANGLE_OPPOSITES in program.js.
+// canonical vocabulary lives with STYLE_OPPOSITES/ANGLE_OPPOSITES in sessions.js.
 const STYLE_CHOICES = [['crimp', 'Crimp'], ['pocket', 'Pocket'], ['sloper', 'Sloper'], ['pinch', 'Pinch']];
 const ANGLE_CHOICES = [['slab', 'Slab'], ['vert', 'Vertical'], ['slight-overhang', 'Slight OH'], ['steep', 'Steep'], ['roof', 'Roof']];
 const STYLE_READ = { crimp: 'crimps', pocket: 'pockets', sloper: 'slopers', pinch: 'pinches' };
