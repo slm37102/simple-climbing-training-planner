@@ -32,7 +32,7 @@ export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js',
         controller: ${JSON.stringify(worker.controller)}, register: async () => (${JSON.stringify({ active: worker.active })}),
         getRegistration: async () => ({ update: async () => { parent.updateChecks++; } })
       }) });
-      // The first page is drawn again as soon as it has its address.
+      // Another tab can only be told apart once the first page has its address.
       window.settled = !!location.hash;
       addEventListener('hashchange', () => { window.settled = true; });
       // A tab that sleeps may not hear what another tab saves.
@@ -52,7 +52,6 @@ export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js',
     $: sel => it.doc.querySelector(sel),
     text: () => it.$('#view')?.textContent.replace(/\s+/g, ' ').trim() || '',
     drawn: () => until(() => it.text() && it.win.settled, 'a page'),
-    // The page is drawn twice: for the tap, and for the new address.
     async tab(name) {
       let again = false;
       it.win.addEventListener('hashchange', e => { again ||= e.newURL.endsWith('#' + name); });
@@ -553,6 +552,25 @@ test('[IB-116] nobody signed in: the question comes up over the page', async () 
     await until(() => it.$('#authGate')?.classList.contains('hidden') === false, 'the question');
     it.$('#localOnlyBtn').click();
     assert(it.$('#authGate').classList.contains('hidden') && it.$('#sessionNotes'), 'locally only');
+  });
+});
+
+test('[IB-254] a tap on a tab draws its page once, and the Back button still finds the page before', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    let draws = 0;
+    new it.win.MutationObserver(() => { draws++; }).observe(it.$('#view'), { childList: true });
+    await it.tab('log');
+    assertEq(draws, 1);
+    it.win.location.hash = '#today'; // as Back does
+    await until(() => it.$('#sessionNotes') && it.$('[data-view="today"]').classList.contains('active'), 'Today');
+    it.$('[data-view="today"]').click();
+    await sleep(20);
+    assertEq(draws, 3, 'a tap on the tab that is open draws it again, from the top');
+    await it.tab('log');
+    it.win.location.hash = '#nothing-like-this'; // a mistyped or very old address
+    await until(() => it.$('#sessionNotes'), 'Today');
+    assertEq([...it.doc.querySelectorAll('#tabs .active')].map(tab => tab.dataset.view), ['today'], 'the tab of the page that is there');
   });
 });
 

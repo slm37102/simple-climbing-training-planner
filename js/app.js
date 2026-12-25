@@ -20,19 +20,21 @@ const views = {
 
 const TAB_FOR = { calendar: 'cycle', settings: 'profile', plans: 'profile' };
 const currentView = () => (location.hash || '#today').slice(1);
+let shown = null; // the name of the view on the page
 let drawAgain = null; // draws the open view again as the athlete has set it, if it has such settings
 
 // Views take just (root) and import their own domain modules — the old `ctx`
 // bundle was a seam with zero receivers (no view ever read it, no test ever
 // substituted a fake), so it was deleted rather than kept as a fiction.
 function navigate(name) {
-  const tab = TAB_FOR[name] || name, root = document.getElementById('view');
+  shown = views[name] ? name : 'today';
+  const tab = TAB_FOR[shown] || shown, root = document.getElementById('view');
   // On iOS the tap on a tab leaves the focus in the field, and a field taken off the page saves nothing.
   if (root.contains(document.activeElement)) leaveField();
   document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === tab));
   root.innerHTML = '';
-  drawAgain = show(views[name] || renderToday);
-  location.hash = '#' + (views[name] ? name : 'today');
+  drawAgain = show(views[shown]);
+  location.hash = '#' + shown;
   window.scrollTo(0, 0);
 }
 
@@ -115,7 +117,8 @@ function init() {
   document.addEventListener('wheel', e => { if (e.target === document.activeElement && e.target.type === 'number') leaveField(); }, { capture: true, passive: true });
   // Later, so the tap that ended the typing still finds its button.
   document.addEventListener('focusout', () => setTimeout(() => { if (redrawDue) redraw(); }, 400));
-  window.addEventListener('hashchange', () => navigate(currentView()));
+  // The Back button, or a typed address. After a tap on a tab the page is there already (IB-254).
+  window.addEventListener('hashchange', () => { if (currentView() !== shown) navigate(currentView()); });
   // Before Sync.init, so that what leaving the field saves is uploaded before the phone sleeps.
   document.addEventListener('visibilitychange', onOpened);
   window.addEventListener('focus', onOpened); // a laptop that woke up with the page in view
