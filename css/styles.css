@@ -268,6 +268,7 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .cyc-cell .comp-mark{position:absolute;top:2px;right:3px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
 
 /* Day detail card */
+.detail-card{margin-bottom:10px}
 .detail-card .detail-head{display:flex;justify-content:space-between;align-items:center}
 .detail-card .detail-title{font:800 19px 'Archivo';text-transform:uppercase;margin:7px 0 10px}
 .detail-card .detail-item{display:flex;gap:9px;align-items:center;font:400 13px 'Archivo';color:var(--text2);padding:3.5px 0}

@@ -961,6 +961,30 @@ test('[IB-155] every button has a name for a screen reader, and pale numbers can
   });
 });
 
+test('[IB-213] Cycle: a tapped day stays under the finger, and the page moves only as far as its card needs', async () => {
+  for (const [cycleWeeks, width, height] of [[8, 320, 568], [40, 375, 667]]) await openApp({ at: '2026-12-08T19:00', prepare: () => Storage.setPlanSettings(Storage.activeId(), { cycleWeeks }) }, async it => {
+    Object.assign(it.win.frameElement.style, { width: `${width}px`, height: `${height}px` });
+    await it.drawn();
+    await it.tab('cycle');
+    const day = iso => it.$(`[data-date="${iso}"]`), boxOf = el => el.getBoundingClientRect(), last = [...it.doc.querySelectorAll('.cyc-cell')].at(-1).dataset.date;
+    it.doc.documentElement.style.overflowAnchor = 'none'; // Safari does not keep things in their place by itself
+    // The card opens below the open one, then above it, and high and low on the screen.
+    for (const [iso, block] of [['2026-11-30', 'center'], ['2026-12-23', 'center'], [last, 'end'], ['2027-01-02', 'center'], ['2026-12-12', 'end'], ['2026-12-10', 'nearest']]) {
+      day(iso).scrollIntoView({ block });
+      const { top } = boxOf(day(iso)), bar = boxOf(it.$('#tabs')).top;
+      assert(top > 43 && top < bar, `fixture: ${iso} is at ${top}`);
+      day(iso).click();
+      // Below the card there is a little room up to the bar, as at the end of every page.
+      const moved = () => top - boxOf(day(iso)).top, room = () => bar - 13 - boxOf(it.$('.detail-card')).bottom;
+      const isRight = () => moved() >= -1 && room() >= -1 && (moved() <= 1 || room() <= 1) && boxOf(day(iso)).top > 43;
+      await until(isRight, `${iso}, tapped at ${top}`);
+      await sleep(60);
+      assert(isRight(), `${iso}, tapped at ${top}: it moved by ${moved()}, with ${room()} left below the card`);
+    }
+    assert(boxOf(it.$('#dayPanel + .wk-row')).top - boxOf(it.$('.detail-card')).bottom >= 5, 'the card does not touch the next week');
+  });
+});
+
 test('[IB-144] on a narrow phone no word on a button is cut in two', async () => {
   await openApp({ at: '2026-12-07T19:00' }, async it => {
     await it.drawn();

@@ -36,11 +36,17 @@ export function renderCalendar(root) {
       + gridHtml()
       + `<div id="dayPanel">${selectedIso ? detailCardHtml(selectedIso) : ''}</div>`;
 
+    placePanel();
     wire();
   }
 
+  // Under the week of its day: the end of a long plan is many screens away.
+  function placePanel() {
+    root.querySelector(`[data-date="${selectedIso}"]`)?.closest('.wk-row').after(root.querySelector('#dayPanel'));
+  }
+
   // Two delegated listeners instead of one per cell — a tap only moves the
-  // selection highlight and swaps the detail card, never rebuilds the view.
+  // selection highlight and the detail card, never rebuilds the view.
   function wire() {
     root.querySelector('[data-cycle-grid]')?.addEventListener('click', e => {
       const cell = e.target.closest('[data-date]');
@@ -57,10 +63,12 @@ export function renderCalendar(root) {
     selectedIso = iso;
     sessionStorage.setItem('cycleSelectedDay', iso);
     root.querySelector('.cyc-cell.selected')?.classList.remove('selected');
-    root.querySelector(`[data-date="${iso}"]`)?.classList.add('selected');
-    const panel = root.querySelector('#dayPanel');
-    if (!panel) return;
+    const cell = root.querySelector(`[data-date="${iso}"]`), panel = root.querySelector('#dayPanel');
+    cell.classList.add('selected');
+    const topOf = () => cell.getBoundingClientRect().top, top = topOf();
     panel.innerHTML = detailCardHtml(iso);
+    placePanel();
+    window.scrollBy(0, topOf() - top); // a card that was open further up is gone, and the day would jump
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 

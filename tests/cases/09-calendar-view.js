@@ -252,3 +252,24 @@ test('[IB-091] Cycle: a day logged before its plan moved a week later shows the 
   onCycleTab('2026-07-25', '2026-06-20', root => assertEq(cardOf(root), ['Hangboard (build) + S&C', '7']), { [monday]: logged });
   onCycleTab('2026-07-25', '2026-06-20', root => assertEq(cardOf(root), ['Re-test benchmarks', '6']));
 });
+
+test('[IB-213] Cycle: the card of a day stands right under its week, wherever that is', () => {
+  const underDay = (root, iso) => {
+    assertEq(['.detail-card', '.cyc-cell.selected'].map(sel => root.querySelectorAll(sel).length), [1, 1]);
+    const card = root.querySelector(`[data-date="${iso}"].selected`).closest('.wk-row').nextElementSibling, day = new Date(`${iso}T00:00:00`).toDateString().split(' '); // Mon May 04 2026
+    assert(card?.textContent.trim().startsWith(`${day[0]} ${+day[2]} ${day[1]} · Wk`), `under the week of ${iso}: ${card?.textContent.trim().slice(0, 40)}`);
+  };
+  for (const [cycleWeeks, last] of [[8, '2026-06-28'], [40, '2027-02-07']]) onCycleTab(null, '2026-05-10', root => {
+    assertEq(root.querySelectorAll('.detail-card').length, 0, 'nothing is chosen yet');
+    // Week 4 goes from May into June, and has a row in each month.
+    for (const iso of [last, '2026-05-04', '2026-05-31', '2026-06-01', '2026-06-03', last]) {
+      root.querySelector(`[data-date="${iso}"]`).click();
+      underDay(root, iso);
+    }
+    renderCalendar(root);
+    underDay(root, last);
+    sessionStorage.setItem('cycleSelectedDay', '2026-05-03'); // a day of another plan
+    renderCalendar(root);
+    assert(/^Sun 3 May — outside the cycle window/.test(root.querySelector('[data-cycle-grid] + #dayPanel').textContent.trim()), root.textContent.slice(-80));
+  }, {}, { anchorMode: 'startDate', startDate: '2026-05-04', compDate: null, cycleWeeks });
+});
