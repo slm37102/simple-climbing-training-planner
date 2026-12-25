@@ -406,6 +406,30 @@ test('[IB-121] REGRESSION: after a Build with a sore finger, the next one does n
   assert(/no more than your last load, 12kg. One without pain starts this phase's loads/.test(trail(unanswered)), trail(unanswered));
 });
 
+test('[IB-201] a load that stays the same because last time had fewer sets or reps says so, like after a recovery week', () => {
+  const did = (actual, rpe = 8.5) => ({ sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', actual: { kg: 12.5, sets: 2, reps: 4, rpe, ...actual } }] });
+  const next = (day, ...rest) => newPhase('2026-09-21', { '2026-09-14': day }, ...rest), says = eff => /last time had .*/.exec(eff.reason.join('\n'))?.[0] ?? null;
+  const SETS = "last time had 1 of today's 2 sets. Do them all to step up", REPS = "last time had 3 of today's 4 reps per set. Do them all to step up";
+  assertEq([next(did()), next(did({ sets: 1 }))].map(eff => eff.suggestedKg), [14.5, 12.5], 'fixture');
+  for (const [what, eff, expected] of [
+    ['a set short', next(did({ sets: 1 })), SETS],
+    ['a hang short', next(did({ reps: 3 })), REPS],
+    ['both', next(did({ sets: 1, reps: 3 })), SETS],
+    ['no RPE either', next(did({ sets: 1 }, undefined)), SETS],
+    ['on target', next(did()), null],
+    ['more than asked for', next(did({ sets: 3, reps: 5 })), null],
+    ['no sets logged, which has a sentence of its own', next(did({ sets: undefined })), null],
+    ['too hard anyway', next(did({ sets: 1 }, 9.5)), null],
+    ['at the top of its RPE range', next(did({ sets: 1 }, 9)), null],
+    ['so easy that the load goes up without it', next(did({ sets: 1 }, 7)), null],
+    ['at the top of the range', next(did({ kg: 16.5, sets: 1 })), null],
+    ['a recovery week now', next(did({ sets: 1 }), 'deload'), null],
+    ['the first day back', newPhase('2026-10-05', { '2026-09-14': did({ sets: 1 }) }), null],
+    ['pain since, and no answer today', newPhase('2026-09-21', { '2026-09-14': did({ sets: 1 }), '2026-09-16': { readiness: { pain: { value: 4 } } } }), null],
+    ['a Lighter day now', next(did({ sets: 1 }), null, {}, BUILD_HANG, 0.85), null]
+  ]) assertEq(says(eff), expected, `${what}: ${trail(eff)}`);
+});
+
 test('[IB-181] a load that stays the same for want of an RPE says so, and only where one on target would raise it', () => {
   // Two sets of four hangs with 12.5 kg a week ago. Without an RPE it is 12.5 again, with one on target 14.5.
   const unrated = (kg = 12.5, actual = {}) => ({ sessionId: 'mon-hangboard-build', exercises: [{ kind: 'hangboard', actual: { kg, sets: 2, reps: 4, ...actual } }] });

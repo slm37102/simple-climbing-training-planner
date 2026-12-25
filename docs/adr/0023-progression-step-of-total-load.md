@@ -115,3 +115,7 @@ The step needs the sets and an RPE, and nothing said so. Whoever logged kilos wi
 That line stands only where it is true. `Loads.resolveForDay` works out the day a second time with the missing part on target, and says it if that gives more kilos. So it is missing where something else holds the load (pain, a recovery or taper week, a Lighter day, the first day back), where a set or a rep was missed, at the top of the range, and at the cap of a finger-tweak return. It is also missing after a check-in with pain that has had no answer since: the step isn't held then, but no text may ask a sore finger for more ([ADR-0014](0014-monitoring-model.md)). No load changed.
 
 Pinned by the `[IB-181]` cases in `tests/cases/17-deepening-refactors.js` and, on Today, in `tests/cases/07-progression-templates.js`.
+
+## Addendum (2026-12-25) — a session with fewer sets is named, too (IB-201)
+
+The first week after a recovery week repeats its load, because the step goes by today's sets and the week before had fewer ([ADR-0009](0009-intra-phase-progression.md)). Nothing said so. "Why 5.5 kg?" now adds "last time had 1 of today's 2 sets. Do them all to step up", and the same for reps. The rules are those of the line above: only where all of them on target would mean more kilos today. A session that was too easy goes up without them, so it says nothing there. No load changed.
