@@ -336,7 +336,9 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
     // ordinary Monday with either lift.
     const completed = first?.status === 'completed';
     const isPutOff = isSore(first) || wasLightDay(first) || (completed && tests.some(isOff));
-    if (!isPutOff && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
+    // A cycle can be given a start inside the one before, whose taper Monday that day was then (IB-296).
+    const isOfLastCycle = first?.week > 1;
+    if (!isPutOff && !isOfLastCycle && (completed || (tests.length ? tests : lifts).some(ex => wasDone(first, ex)))) return null;
   }
 
   const isDue = lift => !fresh(lift) && !isToday(lift);
