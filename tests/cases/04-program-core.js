@@ -797,6 +797,17 @@ test('[IB-295] what a page has off after a test in another plan is still off whe
   assertEq(page(optional).exercises.map(ex => ex.kind).slice(0, 2), ['test', 'test']);
 });
 
+test('[IB-296] a cycle that is given a start inside the one before still gets its test: what the old one had on that Monday is not its first Monday', () => {
+  // "Start New Cycle" on the last Sunday, 3 May, with today's date: it starts on Monday 27 April, in the taper of the old cycle.
+  const monday = (sessionId, week, name, kind) => ({ sessionId, week, status: 'completed', exercises: [{ name, kind, actual: { kg: 20 } }] });
+  const taper = monday('mon-hangboard-taper', 12, 'Near-max hangs (taper touch)', 'hangboard'), retest = monday('mon-retest', 6, 'Max 10s hang on 20mm edge', 'test');
+  const second = (first, tests = []) => Program.build(cyclePlan({ startDate: '2026-04-27', previousEnd: '2026-05-03' }, { '2026-04-27': first }), CYCLE_START, testedOn(...tests), null, CYCLE_START);
+  assertEq([second(undefined).sessionId, second(taper).sessionId], ['mon-cycle-test', 'mon-cycle-test']);
+  assertEq(second({ ...taper, week: 1, sessionId: 'mon-hangboard-base' }).sessionId, 'mon-hangboard-base', 'trained as week 1 it is over');
+  assertEq(second(taper, [[-13, 25, 40]]).sessionId, 'mon-hangboard-base', 'tested a few days before');
+  assertEq(second(retest).exercises.filter(ex => ex.kind === 'test').map(ex => ex.name), ['1RM weighted pull-up'], 'a test counts in whatever week it was, also if it was never saved');
+});
+
 test('[IB-282] with the max hang off, the other test for the fingers keeps its warm-up', () => {
   const s = Program.build(cyclePlan({ anchorMode: 'compDate', compDate: '2026-06-27', previousEnd: '2026-05-02' }), '2026-05-11', testedOn([2, 25, null]));
   assertEq([s.sessionId, s.exercises[0].name, s.exercises.some(ex => /repeater test/.test(ex.name))], ['mon-retest', 'Max 10s hang on 20mm edge — off', true], 'fixture');
