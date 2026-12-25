@@ -56,7 +56,7 @@ export function applyPainCheckIn(date) {
   if (date !== today() || !(tweakArmed(date) || state?.endedAt === date)) return false;
   const next = TweakReturn.advance(state, rampInputs(date));
   if (next === state) return false;
-  save(next);
+  Storage.stepFingerTweak(next);
   const cap = pctText(next.ceilingPct);
   if (next.endedAt) flash('Finger-tweak return finished — normal hangs are back', 4000);
   else if (state.endedAt) flash(`Finger-tweak return running again — hang cap ${cap}`, 4000);

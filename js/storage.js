@@ -302,6 +302,10 @@ const resultsOf = (list = []) => Object.fromEntries(list.map(({ actual, notes },
 // The max tests go by their days: 'history/2026-12-10/pullup1RM'.
 const testsOf = history => Object.fromEntries(mergeBenchmarkHistory(history).map(({ date, ...lifts }) => [date, lifts]));
 
+// When a finger-tweak return was last started or stopped by somebody. `fingerTweak` itself has the date of its last
+// change, which can be a step that the app took by itself (IB-248).
+const startOf = record => dateOf(record, 'fingerTweak/start') || dateOf(record, 'fingerTweak', record.fingerTweak);
+
 // The entries under one key of a record, by their paths.
 const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
 const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, { exercises: resultsOf, history: testsOf }[key]?.(value) ?? value));
@@ -319,6 +323,7 @@ function dropDates(day) {
 function enter(record, entry, filledIn = {}) {
   const now = stamp(record.updatedAt);
   const entered = Object.entries(entry).flatMap(([key, value]) => {
+    if (key === 'fingerTweak') return [key, 'fingerTweak/start'];
     if (!HOLDS_ENTRIES.includes(key)) return PART[key] ?? key;
     // The page saves all it has there. Only what differs is new, or was taken back.
     const [before, after] = [record[key], value].map(v => entriesOf(key, v));
@@ -342,7 +347,9 @@ function mergeRecord(own, theirs) {
   // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
   const newest = (path, mine, other) => {
     const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
-    if (path.startsWith('history/')) dates.splice(1, 0, [ownDates.history ?? '', theirDates.history ?? '']);
+    // Before that, for a test result: the date of the list, which is all that an older version knows.
+    if (path.startsWith('history/')) dates.splice(-1, 0, [ownDates, theirDates].map(all => all.history ?? ''));
+    if (path === 'fingerTweak') dates.unshift([own, theirs].map(startOf));
     const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
@@ -800,6 +807,14 @@ export const Storage = {
   setGlobalBenchmarks(patch, filledIn) {
     const s = this._current();
     s.globalBenchmarks = enter(s.globalBenchmarks, changesIn(s.globalBenchmarks, patch), filledIn);
+    this._save(); emit();
+  },
+
+  // A step of a finger-tweak return. Nobody enters it, so the date of the start stays: a stop or a new start
+  // that this device has not heard of beats it (ADR-0029).
+  stepFingerTweak(fingerTweak) {
+    const s = this._current(), { globalBenchmarks } = s, now = stamp(globalBenchmarks.updatedAt);
+    s.globalBenchmarks = { ...globalBenchmarks, fingerTweak, at: { ...datesOf(globalBenchmarks), 'fingerTweak/start': startOf(globalBenchmarks), fingerTweak: now, updatedAt: now }, updatedAt: now };
     this._save(); emit();
   },
 

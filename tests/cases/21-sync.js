@@ -3,6 +3,7 @@
 // what they leave on the server.
 import { test, assert, assertEq, resetStorage, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, mergeState, newer } from '../../js/storage.js';
+import { TweakReturn } from '../../js/tweak-return.js';
 import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
 import { hasEntry } from '../../js/exercise-inputs.js';
@@ -829,6 +830,34 @@ test('[IB-106] a finger-tweak return started without signal is not ended by a ne
   const laptop = at(start, '19:00', () => Storage.setGlobalBenchmarks({ bodyweight: 71, maxHang20mm: null, pullup1RM: null, dominantStyle: 'crimp' }));
   const { globalBenchmarks } = both(phone, laptop, state => [state.globalBenchmarks.bodyweight, state.globalBenchmarks.fingerTweak]);
   assertEq([globalBenchmarks.bodyweight, globalBenchmarks.fingerTweak], [71, { armedAt: THU, ceilingPct: 30 }]);
+});
+
+test('[IB-248] the weekly step of that return, which the app takes by itself, undoes neither a stop nor a new start on the other device', () => {
+  const WEEK = '2026-12-17', pain = v => page.tap(`[data-pain-pill][data-val="${v}"]`), tweak = state => state.globalBenchmarks.fingerTweak;
+  const change = (state, iso, next) => withToday(iso, () => elsewhere(state, () => Storage.setGlobalBenchmarks({ fingerTweak: next(tweak(Storage.raw())) })), '10:00');
+  const start = change(base(), THU, () => TweakReturn.arm(THU, 0.85));
+  // The phone has not heard of the laptop. Its check-in is clear, and a week is up.
+  const phone = useOn(WEEK, start, '18:00', pain(0));
+  assertEq([tweak(start), tweak(phone)].map(state => state.ceilingPct), [0.85, 0.86], 'fixture');
+  for (const next of [state => TweakReturn.stop(state, WEEK), () => TweakReturn.arm(WEEK, 0.85)]) {
+    const laptop = change(start, WEEK, next);
+    assertEq(tweak(both(phone, laptop, tweak)), tweak(laptop));
+  }
+  assertEq(tweak(both(phone, start, tweak)), tweak(phone), 'the step gets to the other device');
+  const corrected = useOn(WEEK, phone, '18:05', pain(5)), weigh = state => withToday(WEEK, () => elsewhere(state, () => Storage.setGlobalBenchmarks({ bodyweight: 71 })), '19:00');
+  assertEq(tweak(corrected).ceilingPct, 0.85, 'fixture');
+  for (const other of [phone, weigh(phone), both(phone, weigh(start), tweak)]) assertEq(tweak(both(corrected, other, tweak)), tweak(corrected), 'and so does one that is taken back, because the check-in was corrected');
+  // A week later there has been a step already.
+  const LATER = '2026-12-24', stopped = change(phone, LATER, state => TweakReturn.stop(state, LATER)), next = useOn(LATER, phone, '18:00', pain(0));
+  assertEq(tweak(next).ceilingPct, 0.87, 'fixture');
+  assertEq(tweak(both(next, stopped, tweak)), tweak(stopped));
+  // Both start one without signal. A step in the one that loses says nothing about the one that stays.
+  const go = (state, time, act) => withToday(WEEK, () => elsewhere(state, act), time), arm = (time, pct) => go(base(), time, () => Storage.setGlobalBenchmarks({ fingerTweak: TweakReturn.arm(WEEK, pct) }));
+  const step = (state, time, ceilingPct) => go(state, time, () => Storage.stepFingerTweak({ ...tweak(state), ceilingPct })), [older, newer] = [arm('08:00', 0.9), arm('09:00', 0.85)];
+  const lost = both(step(older, '11:00', 0.91), newer, tweak), back = step(newer, '10:00', 0.83);
+  assertEq([lost, both(lost, back, tweak)].map(state => tweak(state).ceilingPct), [0.85, 0.83], 'one step back after pain, before that');
+  // An older version only knows one date, so a step has to move it.
+  assert(back.globalBenchmarks.at.fingerTweak > newer.globalBenchmarks.at.fingerTweak, JSON.stringify(back.globalBenchmarks.at));
 });
 
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
