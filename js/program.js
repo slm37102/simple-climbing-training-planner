@@ -9,7 +9,7 @@ import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { actualHasResult, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
-import { liftOf, lastTested, isRetestWeek, TEST_FRESH_DAYS } from './max-tests.js';
+import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
 
 export const MIN_CYCLE_WEEKS = 8;
@@ -1313,6 +1313,18 @@ function testedLastMonday(plan, dateISO, sessionId) {
 // Holds the place of an exercise that is off, because results are matched by position.
 const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name} — off`, prescribed });
 
+// The retest after the goal is on offer for a week, but a lift is tested once: another max hang on the next
+// day only costs the fingers (IB-199). lastTest: { lift: the day it was tested since the goal }, without one
+// that was tested on this very day, or whose max was taken out in Profile.
+function applyRetested(session, { lastTest, logged }) {
+  const exercises = session.exercises.map(ex => {
+    const lift = liftOf(ex), day = lastTest?.[lift];
+    if (!day || logged?.some(done => liftOf(done) === lift && actualHasResult(done.actual))) return ex;
+    return switchedOff(ex.name, `Already tested on ${new Date(`${day}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long' })}. To correct the result, open that day`);
+  });
+  return { ...session, exercises };
+}
+
 // Pain that a test itself brought on is often logged before its result, and takes the fields away.
 const ALREADY_DONE = 'Already done? Clear the pain check-in (0, no tick), enter the result, then log the pain again.';
 
@@ -1814,7 +1826,7 @@ export const Program = {
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
   // { sore, completed }: a day with an amber or red pain check-in, or marked as completed.
-  // { retestOff }: a retest week whose Monday is not a retest.
+  // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
     if (!ctx || ctx.outOfCycle) {
@@ -1822,7 +1834,7 @@ export const Program = {
       // behavior. Not offered during a finger-tweak return: it is a max-hang test (ADR-0017). One
       // that was logged before the return started keeps its page.
       if (isRetestWeek(ctx) && (!overrides?.tweakReturn || overrides.logged)) {
-        let retest = buildPostGoalRetestSession();
+        let retest = applyRetested(buildPostGoalRetestSession(), overrides ?? {});
         if (overrides?.tweakReturn) retest = applyTweakReturn(retest, overrides);
         if (overrides?.sore) retest = applySoreDay(retest, overrides);
         return finishSession(retest, null);
@@ -1976,6 +1988,8 @@ export const Program = {
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
     const acceptRestSwap = logged ? wasLightDay(day)
       : readinessCtx?.label === 'suggestRest' && !!readinessCtx.acceptRestSwap;
+    const goal = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx)) : dateISO;
+    const sinceGoal = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > goal && day < dateISO);
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
@@ -1989,7 +2003,8 @@ export const Program = {
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
-      retestOff: !!noRetest
+      retestOff: !!noRetest,
+      lastTest: { maxHang20mm: sinceGoal('maxHang20mm'), pullup1RM: sinceGoal('pullup1RM') }
     });
   },
 
