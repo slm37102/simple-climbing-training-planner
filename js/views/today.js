@@ -806,13 +806,14 @@ export function renderToday(root) {
     // hangs is a rest day. The card of a finger-tweak return has the question already.
     const hasPainRow = !!tweakCardModel(date), painHtml = (hasPainRow ? '' : painRowHtml(dayLog.readiness?.pain)) + tweakStartHtml(date);
     if (painHtml) body += `<div class="card">${painHtml}</div>`;
+    body += `<div class="card"><div class="field"><label>Notes</label>
+      <textarea id="sessionNotes" aria-label="Notes" placeholder="like climbing outside the plan">${esc(dayLog.sessionNotes || '')}</textarea></div></div>`;
     root.innerHTML = body;
+    const save = patch => setDay(date, patch, wasTrained(getDay(date)) ? {} : { sessionId: 'rest', label: session.label, status: 'rest' });
     root.querySelectorAll('input[data-rest-check]').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const day = getDay(date), recovery = { ...day?.recovery, [cb.dataset.restCheck]: cb.checked };
-        setDay(date, { recovery }, wasTrained(day) ? {} : { sessionId: 'rest', label: session.label, status: 'rest' });
-      });
+      cb.addEventListener('change', () => save({ recovery: { ...getDay(date)?.recovery, [cb.dataset.restCheck]: cb.checked } }));
     });
+    root.querySelector('#sessionNotes').addEventListener('change', e => save({ sessionNotes: e.target.value }));
     wireDateNav(root, date);
     wireCycleComplete(root);
     wireTopBanners(root, env);
