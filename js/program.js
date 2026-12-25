@@ -10,7 +10,6 @@ import { armedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
-import { isSoreOn } from './monitoring.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
 import {
   BASE_MAX_INTRO, BASE_REPEATERS, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
@@ -18,7 +17,7 @@ import {
   buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY, PRE_GOAL_REST_DAY, LAST_REST_DAY,
   GOAL_DAY, LAST_LIGHT_DAY
 } from './sessions.js';
-import { wasLightDay, isSore, cycleTestFor, retestOff, applyRetested, applySoreDay, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
+import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applySoreDay, applyTweakReturn, PRESCRIPTION_PASSES, finishSession } from './session-rules.js';
 
 export const Program = {
   ...Cycle,
@@ -73,10 +72,10 @@ export const Program = {
   // Sunday hint. { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
-  // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
+  // this Monday tests, 'full' or 'pullup', or 'sore' or 'unanswered' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
-  // { sore, completed }: a day with an amber or red pain check-in, or marked as completed. { isRedDay }:
-  // a red one, which says to skip what loads the finger. { isStillSore }: no check-in without pain since.
+  // { sore, completed }: a day with pain (see sorenessOn), or marked as completed. { isRedDay }:
+  // a red one, which says to skip what loads the finger.
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -248,7 +247,7 @@ export const Program = {
     const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)]
       .find(day => day > testsCountAfter && (day < dateISO || !isHere(lift)));
     const lastTest = { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') };
-    const noRetest = retestOff({ plan, ctx, dateISO, lastTest });
+    const noRetest = retestOff({ plan, ctx, dateISO, benchmarks, todayISO, lastTest });
     // Results are matched to exercises by position, so once something is logged the day stays
     // what it was logged as, whatever the check-in says next. `logged` is its exercises.
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
@@ -261,15 +260,14 @@ export const Program = {
       acceptRestSwap,
       restOffered: !!readinessCtx?.restOffered,
       logged,
-      sore: isSore(day),
-      isStillSore: () => isSoreOn(Object.entries(plan?.days ?? {}).sort(), dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO)),
+      get sore() { return sorenessOn(dateISO, { plan, benchmarks, todayISO }); }, // read only where it matters, because it goes through the log
       isRedDay: isRed(day),
       completed: isAllDone(day),
       tweakReturn,
       isTomorrowEasier: tweakReturn || isCut(addDays(dateISO, 1)),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }),
+      cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }),
       retestOff: !!noRetest,
       lastTest,
       testedToday: Object.fromEntries(Object.entries(lastTest).filter(([, iso]) => iso === dateISO)),
