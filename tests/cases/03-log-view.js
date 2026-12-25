@@ -364,6 +364,32 @@ test('[IB-144] Log: a day without a load or an effort is listed by the name of i
   });
 });
 
+test('[IB-185] a rest day has room for a note, and the Log shows it', () => {
+  const WED = '2026-05-20', open = root => { setSelectedDate(WED); renderToday(root); return root.querySelector('#sessionNotes'); };
+  const write = (root, text) => { const field = open(root); field.value = text; field.dispatchEvent(new Event('change', { bubbles: true })); };
+  const line = root => { renderLog(root); return root.querySelector(`[data-log-toggle$=":${WED}"] .muted`).textContent; };
+  onLogTab(null, '2026-05-23', {}, root => {
+    write(root, 'Outdoors, <4 routes');
+    const { sessionNotes, sessionId, label, status } = Storage.getDay(WED);
+    assertEq([sessionNotes, sessionId, label, status], ['Outdoors, <4 routes', 'rest', 'Rest day', 'rest']);
+    assertEq(line(root), 'Rest day · Outdoors, <4 routes');
+    open(root);
+    root.querySelector('[data-rest-check="0"]').click();
+    root.querySelector('[data-pain-pill][data-val="1"]').click();
+    assertEq([open(root).value, root.querySelector('[data-rest-check="0"]').checked, Storage.getDay(WED).readiness.pain.value], ['Outdoors, <4 routes', true, 1]);
+    write(root, '');
+    assertEq(line(root), 'Rest day · pain 1');
+  });
+  // A session logged on that day before the plan changed stays what it was.
+  const climbed = { week: 1, sessionId: 'sat-flash-pyramid', label: 'Flash pyramid (Base)', status: 'completed', exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { reps: 18, rpe: 7 } }] };
+  onLogTab(null, '2026-05-23', { [WED]: climbed }, root => {
+    write(root, 'With friends');
+    const { sessionNotes, sessionId, status } = Storage.getDay(WED);
+    assertEq([sessionNotes, sessionId, status], ['With friends', 'sat-flash-pyramid', 'completed']);
+    assertEq(line(root), 'RPE 7 · Flash pyramid (Base)');
+  });
+});
+
 test('[IB-152] Log: a day without a load shows the effort and what was trained', () => {
   const climbed = { week: 1, sessionId: 'sat-flash-pyramid', label: 'Flash pyramid (Base)', status: 'completed', exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { reps: 18, rpe: 7 } }] };
   const hung = { week: 1, sessionId: 'mon-hangboard-base', label: 'Hangboard + S&C', status: 'completed', exercises: [{ name: 'Max hangs (intro)', kind: 'hangboard', actual: { kg: 5, rpe: 8 } }] };

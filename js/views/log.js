@@ -86,7 +86,7 @@ export function renderLog(root) {
   }
 
   // A day in one line, as HTML: its loads, or else the first effort and the name of the session. With
-  // nothing trained, the pain is what there is to know about the day.
+  // nothing trained, the pain and the note of a rest day are what there is to know about the day.
   function lineOf(row) {
     const parts = [], { entry } = row;
     for (const ex of (entry.exercises || [])) {
@@ -101,7 +101,8 @@ export function renderLog(root) {
     if (parts.length) return parts.join(' · ');
     const effort = (entry.exercises || []).map(ex => ex.actual?.rpe).find(rpe => rpe != null);
     const name = isCheckInOnly(entry) ? 'Check-in only' : esc(nameOf(row));
-    return [effort != null && `RPE ${esc(effort)}`, name, !wasTrained(entry) && fmtPain(entry.readiness)].filter(Boolean).join(' · ');
+    const facts = wasTrained(entry) ? [] : [fmtPain(entry.readiness), entry.status === 'rest' && esc(entry.sessionNotes)];
+    return [effort != null && `RPE ${esc(effort)}`, name, ...facts].filter(Boolean).join(' · ');
   }
 
   // ── header HTML (rendered once, kept alive) ───────────────────────────
