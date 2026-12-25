@@ -1507,6 +1507,17 @@ test('[IB-268] on a narrow phone the buttons of a card are big enough for a thum
   });
 });
 
+test('[IB-294] what a mouse shows by hovering doesn\'t stay on a phone after the tap', async () => {
+  await openApp({ at: '2026-12-02T10:00' }, async it => {
+    await it.drawn();
+    // A phone keeps :hover on what was tapped last, so an answer that was taken back still looked chosen.
+    const all = list => [...list].flatMap(rule => [rule, ...all(rule.cssRules || [])]);
+    const hover = all([...it.doc.styleSheets].flatMap(sheet => [...sheet.cssRules])).filter(rule => rule.selectorText?.includes(':hover'));
+    assert(hover.length > 5, `fixture: ${hover.length} rules`);
+    for (const rule of hover) assertEq([rule.selectorText, rule.parentRule?.conditionText], [rule.selectorText, '(hover: hover)']);
+  });
+});
+
 test('[IB-293] a date field keeps to its card on an iPhone, and has its height when it is empty', async () => {
   await openApp({ at: '2026-12-02T10:00' }, async it => {
     await it.drawn(); await it.tab('log');
