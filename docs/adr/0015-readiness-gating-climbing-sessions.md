@@ -144,3 +144,7 @@ The decision is implemented as written. Most of the code comes from commit `e2e7
 ## Addendum (2026-12-24) — the planned session kept on a rest-level check-in has loads (IB-122)
 
 The decision above says that declining the swap "keeps the planned session with the Lighter levers applied". The volume did follow that, but the loads didn't: the multiplier stayed 0, so the hangs and pull-ups had no load beside them. They now show the loads of a Lighter day (×0.85). The same goes for a day on which something was logged before the check-in.
+
+## Addendum (2026-12-25) — every page shows the session that the check-in left (IB-180)
+
+Today and the Log told `Program.build` about the day's check-in, the Cycle tab did not. After "Swap for a light day" its card still listed the hard hangs, and on a Peak Thursday with a Lighter check-in it said 30/30 where Today said 60/60. `Program.readinessCtxOf(day)` now turns a day's log into that argument for all three pages, and it also decides whether Today still offers the light day. The efforts in the card's list have the cap of a Lighter day as well, written as on Today ("RPE ≤8.5"). Days without a check-in look as before. Pinned by the `[IB-180]` case in `tests/cases/16-readiness-gating.js`.

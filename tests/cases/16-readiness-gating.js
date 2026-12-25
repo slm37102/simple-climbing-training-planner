@@ -391,6 +391,30 @@ test('[IB-172] 60/60 instead of 30/30: Today, the Cycle tab and the Log name wha
   });
 });
 
+test('[IB-180] after any check-in, the Cycle tab and the Log name the session that Today shows', () => {
+  const text = (el, sel) => el.querySelector(sel).textContent, short = title => title.replace(/\s*\([^)]*\)\s*/g, ' ').trim(); // as in Today's title
+  const days = { hybrid: ['2026-06-08', '2026-06-22', '2026-06-23', '2026-06-24', '2026-06-25', '2026-06-27'], sport: ['2026-07-09'] }, got = {};
+  for (const focus in days) for (const date of days[focus]) for (const [scores, answer] of [[], [[5, 5, 5]], [[3, 3, 3]], [[1, 1, 1]], [[1, 1, 1], 'accept'], [[1, 1, 1], 'decline']]) withToday(date, { focus }, root => {
+    if (scores && root.querySelector('[data-pill]')) checkIn(root, ...scores); // a rest day has none
+    if (answer) root.querySelector(`[data-readiness-swap-${answer}]`)?.click(); // a Tuesday is light already
+    const what = [date, scores, answer].filter(Boolean).join(' ');
+    // The title, and the exercises with their effort.
+    const today = [dayTitle(root), [...root.querySelectorAll('.acc')].map(acc => [text(acc, '.acc-title'), /RPE [≤\d][^·]*$/.exec(text(acc, '.acc-sub'))?.[0]].filter(Boolean).join(' · '))];
+    renderCalendar(root);
+    root.querySelector(`[data-date="${date}"]`).click();
+    const cycle = got[what] = [text(root, '.detail-title'), [...root.querySelectorAll('.detail-item')].map(item => item.textContent)];
+    assertEq([short(cycle[0]), cycle[1]], today, `Cycle tab, ${what}`);
+    renderLog(root);
+    root.querySelector('[data-log-toggle]')?.click();
+    const row = root.querySelector('[data-log-toggle]');
+    // The name is on the row, or after a check-in alone in its details (IB-176).
+    if (row) assertEq((/Plan: ([^·]*)/.exec(row.nextElementSibling.textContent)?.[1] ?? text(row, '.muted').split(' · ')[0]).trim(), cycle[0], `Log, ${what}`);
+  });
+  assertEq(got['2026-06-25 1,1,1 accept'], ['Light: mobility or skill drills', ['15–20 min mobility', 'Skill drill (optional, no fingers)', 'Tuesday antagonist/shoulder block']]);
+  assertEq(got['2026-06-25 3,3,3'][1], ['Thursday max hangs · RPE 8–9', 'Limit boulders · RPE ≤8.5']);
+  assertEq(got['2026-07-09 3,3,3'], ['60/60 threshold intervals (instead of 30/30)', ['60/60 intervals · RPE 7–8.5']]);
+});
+
 // ─── IB-058 / ADR-0015 addendum (2026-08-06): no check-in reads Normal ─────
 // Today used to fill a missing check-in with {3,3,3}, which averages 3.0 = Lighter
 // (×0.85), and stored it on any save. These drive the real pills and inputs: the

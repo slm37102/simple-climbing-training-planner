@@ -4,7 +4,7 @@ import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
-import { escHtml as esc } from '../ui.js';
+import { escHtml as esc, rpeText } from '../ui.js';
 import { today, mondayDow } from '../dates.js';
 import { setSelectedDate } from './today.js';
 import { planToRead } from './tweak-return.js';
@@ -175,12 +175,12 @@ export function renderCalendar(root) {
       return `<div class="card detail-card"><p class="muted">${pretty(iso)} — outside the cycle window.</p></div>`;
     }
     let session = null;
-    try { session = Program.build(activePlan, iso, Storage.get().benchmarks, null, today()); } catch (_) { /* ignore */ }
+    try { session = Program.build(activePlan, iso, Storage.get().benchmarks, Program.readinessCtxOf(activePlan.days[iso]), today()); } catch (_) { /* ignore */ }
     const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : log?.status;
     const isGoal = activePlan.settings?.compDate === iso;
 
     const items = (session?.exercises || []).map(ex => {
-      const rpe = ex.rpeRange ? ` · RPE ${ex.rpeRange[0]}–${ex.rpeRange[1]}` : '';
+      const rpe = ex.rpeRange ? ` · RPE ${rpeText(ex.rpeRange)}` : '';
       return `<div class="detail-item">${ex.name}${rpe}</div>`;
     }).join('');
 
