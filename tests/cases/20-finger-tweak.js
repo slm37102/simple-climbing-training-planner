@@ -200,6 +200,7 @@ test('[IB-014] every armed hangboard exercise is open-hand, in every phase, with
         assert(!ex.betweenSets && !/[+±]\s*\d/.test(ex.sets), `${focus} ${iso}: "${ex.name}" invites adding kg past the cap: ${ex.sets}`);
         assertEq(totalSets(ex), totalSets(free.exercises[i]), 'volume is not a lever here (ADR-0017 §2)');
         if (/^\d+ sets/.test(ex.sets)) assertEq(parseInt(ex.sets, 10), ex.prescribedSets, 'the text and the set count agree');
+        if (!/per grip/.test(free.exercises[i].sets)) assertEq(ex.sets, free.exercises[i].sets, 'one grip was one grip before');
         assertEq(ex.prescribedReps, free.exercises[i].prescribedReps);
         assertEq(ex.loadPctRange, free.exercises[i].loadPctRange, 'the band is untouched: the ceiling does the lowering');
       });
@@ -262,6 +263,8 @@ test('[IB-224] on a red day the note of a return says to skip, like the pain adv
   // Once Monday's hangs are done there is nothing left to skip.
   const monday = Program.build(planOf(), BUILD_MON, armedBm()), logged = { sessionId: monday.sessionId, status: 'partial', exercises: [{ ...monday.exercises[0], actual: { kg: 6, rpe: 9 } }, ...monday.exercises.slice(1)] };
   for (const done of [logged, { ...logged, status: 'completed', exercises: monday.exercises }]) assert(/no more hangs today/.test(noteOn(BUILD_MON, { ...done, ...pain(7) })), noteOn(BUILD_MON, { ...done, ...pain(7) }));
+  const pullsOnly = { ...logged, exercises: monday.exercises.map(ex => (ex.kind === 'pullup' ? { ...ex, actual: { kg: 10, rpe: 8 } } : ex)) };
+  assert(/skip the hangs today/.test(noteOn(BUILD_MON, { ...pullsOnly, ...pain(7) })), 'the pull-ups are no hangs');
   // A return that starts after Thursday's hangs: they are done and stay, and the climbing is to come.
   const { sessionId, exercises } = Program.build(planOf(), thursday, BM), hangsDone = { sessionId, status: 'partial', exercises: [{ ...exercises[0], actual: { kg: 11, rpe: 9 } }, ...exercises.slice(1)] };
   assertEq(exercises[0].kind, 'hangboard', 'fixture');

@@ -643,7 +643,7 @@ test('[IB-013] a cycle opens with a strength test: the two retest lifts, then th
   assert(/a few seconds in reserve \(RPE 8\.5\)/.test(s.exercises[0].prescribed), s.exercises[0].prescribed);
   assert(/a rep in reserve/.test(s.exercises[1].prescribed), s.exercises[1].prescribed);
   assertEq(s.notes, [s.testNote]);
-  assert(/bodyweight in Profile/.test(s.testNote), s.testNote);
+  assert(/log your maxes, .*bodyweight in Profile/.test(s.testNote) && !/optional/.test(s.testNote), s.testNote);
 });
 
 test('[IB-013] the retest at the end of Base and the one after the goal have no start note, and four and two tests', () => {
@@ -741,7 +741,9 @@ test('[IB-013] a lift tested in the two weeks before that Monday is not tested a
   assertEq(exNames(pull), ['7/3 Repeaters', 'Max hangs (intro)', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
   assertEq(pull.exercises.filter((_, i) => i !== 2), normal.exercises.filter((_, i) => i !== 2), 'the hangs are still the usual ones');
   assert(/you tested your max hang recently/.test(pull.testNote), pull.testNote); // on the second Monday it can be three weeks ago
-  assertEq(on([-3, null, 30]).sessionId, 'mon-cycle-test', 'a fresh pull-up says nothing about the fingers');
+  const hang = on([-3, null, 30]);
+  assertEq([hang.sessionId, exNames(hang)[1]], ['mon-cycle-test', '1RM weighted pull-up (optional)'], 'a fresh pull-up says nothing about the fingers');
+  assert(/log your max hang, then.*The pull-up is optional/.test(hang.testNote), hang.testNote);
 
   // Saving the result must not turn the page into another session, and neither may a later test.
   assertEq(on([0, 22, 32]).sessionId, 'mon-cycle-test', 'saved today');
