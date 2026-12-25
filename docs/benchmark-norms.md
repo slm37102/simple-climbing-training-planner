@@ -20,7 +20,7 @@ that label, and mixing them up produces numbers that are wrong by a factor of ~2
   (body weight) + 10kg (max load) → 114.3% (body weight %)."* Under this convention, 100% = an unweighted
   bodyweight hang; anything above 100% means added weight.
 - **ADDED load %BW** = added weight ÷ bodyweight × 100. This is Hörst's and Climbapedia's convention,
-  and **it is this app's convention** — `js/loads.js` stores `benchmarks.maxHang20mm` and
+  and **it is this app's convention** — `js/storage.js` stores `benchmarks.maxHang20mm` and
   `benchmarks.pullup1RM` as raw added kilograms (the code comment says so explicitly: `// added kg, may
   be negative`).
 

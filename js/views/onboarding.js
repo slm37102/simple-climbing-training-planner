@@ -3,7 +3,7 @@
 // 3 schedule (anchor mode + calendar + duration) · 4 review & create.
 // Note: the design's "available training days" chips are intentionally omitted —
 // the weekly layout is fixed Mon/Thu/Sat main + Tue light + Sun optional
-// (a core invariant; flexible scheduling is tracked as KG-A3/KG-D3).
+// (a core invariant).
 import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';

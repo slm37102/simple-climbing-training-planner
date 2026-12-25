@@ -119,8 +119,7 @@ export const ANTAGONIST_BLOCK = [
 // (easy to miss/skip since the block collapses by default and shares one
 // notes field across all 5 items). It's promoted to its own Monday exercise
 // so it gets a normal card, its own notes, and shows up in the deload-note
-// pipeline like any other plain-prescribed exercise (applyDeloadToExercise's
-// generic `prescribed` branch, not the antagonist-block-items branch).
+// pipeline like any other plain-prescribed exercise (noteCut in js/session-rules.js).
 //
 // Phase-shaped like the hangboard slot (ADR-0005 precedent): Base keeps the
 // general anti-extension/anti-rotation holds (plank/HKR/L-sit — this trio is
@@ -147,8 +146,8 @@ const TUE_ANTAGONIST_BLOCK = [
 
 // ============== Anti-style prescription cue (KG-A10) ==============
 // dominantStyle/dominantAngle are global benchmark fields (js/storage.js,
-// defaults 'crimp'/'slight-overhang') collected but read by no prescription
-// path. Base/Build boulder-flavor Thu/Sat sessions bias their prescription
+// defaults 'crimp'/'slight-overhang'). Only this cue reads them:
+// Base/Build boulder-flavor Thu/Sat sessions bias their prescription
 // text toward the OPPOSITE profile — text only, the athlete still picks
 // their own boulders (docs/knowledge-gaps.md KG-A10, ticket #41).
 //
@@ -249,10 +248,10 @@ export function buildMonHangboard(phase, isDeload, focus = 'hybrid') {
   // No campus on Peak Mondays: 7-53 hangs + max pull-ups + campus in one session
   // stacks max stimuli beyond this athlete's connective-tissue recovery — ADR-0001.
   // Peak campus work (basic ladders only) lives in Thursday's session.
-  // KG-A7: always push the block, even on deload weeks — applyDeloadVolume's
-  // existing antagonist-block branch (below) volume-cuts it via a per-item
-  // deload note instead of dropping it entirely (isDeload param kept for
-  // call-site clarity even though it's no longer read here).
+  // KG-A7: always push the block, even on deload weeks — noteCut in
+  // js/session-rules.js cuts it with a note on each item instead of dropping
+  // it entirely (isDeload param kept for call-site clarity even though it's
+  // no longer read here).
   exercises.push({ ...(phase === 'base' ? CORE_BASE : CORE_TENSION) });
   exercises.push({ kind: 'antagonist-block', name: 'S&C / press & shoulder block', items: ANTAGONIST_BLOCK });
   return {
@@ -530,8 +529,8 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
       // attempts, no beta rehearsal — instead of repeated project attempts
       // on a known line. Gated on peakType so trip/project peaks (still
       // projecting known problems toward a send) are byte-for-byte unchanged.
-      // A comp Peak is never a deload week (only an 8-week trip or project
-      // cycle has one, ADR-0024), so no volume-cut interaction to worry about.
+      // The amounts are the full ones: in a normal week the finger-density guard
+      // cuts them, 4 problems to 2 (ADR-0016).
       if (peakType === 'comp') {
         return {
           sessionId: 'sat-comp-sim-boulder',
@@ -631,8 +630,8 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
     // KG-A13: comp peakType swaps the Peak Saturday redpoint session for a
     // lead-comp simulation — unseen route, brief preview only, single
     // attempt — instead of repeated redpoint goes on a known project. Gated
-    // on peakType so trip/project peaks are byte-for-byte unchanged. A comp
-    // Peak is never a deload week, so no volume-cut interaction here.
+    // on peakType so trip/project peaks are byte-for-byte unchanged. The
+    // finger-density guard cuts this one, too: 2 routes to 1 (ADR-0016).
     if (peakType === 'comp') {
       return {
         sessionId: 'sat-comp-sim-sport',
@@ -711,8 +710,7 @@ export function buildRetestSession() {
 
 // ============== Tuesday skill drills (KG-A9 + addendum) ==============
 // Catalog lives in js/drills.js (shared with js/warmup.js's Thu/Sat warm-up
-// picker); imported above, re-exported below for callers that still import
-// SKILL_DRILLS from this module.
+// picker).
 
 // Light / rest / optional templates
 export const LIGHT_DAY = {

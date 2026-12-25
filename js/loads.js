@@ -44,7 +44,7 @@ export const Loads = {
 
   // ===== Layoff decay (ADR-0008) =====
   // Decay a previous-actual seed for time off *that session type*: full credit
-  // within the grace window, then −3% per week, floored at ×0.85 (~5 weeks off).
+  // within the grace window, then −3% per week, floored at ×0.85 (after 45 days).
   // Guards the classic pulley-injury trigger of resuming at full load after a layoff.
   // A load that starts mid-band takes the same cut, counted from the last time the lift
   // was done at all (ADR-0025).

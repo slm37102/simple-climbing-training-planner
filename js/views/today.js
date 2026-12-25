@@ -475,7 +475,7 @@ function afterPainCheckIn(root, page, control) {
 // reports a running state rather than asking something. Interventions that
 // aren't top-of-page consent banners stay where they are: the retest "Save as
 // Benchmark" lives inside the session card, the pain check-in is an input row,
-// and cycle-complete replaces the whole page.
+// and the cycle-complete card stands above everything else.
 const TOP_BANNERS = [
   {
     key: 'gap',

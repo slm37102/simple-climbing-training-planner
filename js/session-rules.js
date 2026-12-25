@@ -16,8 +16,8 @@ import {
 
 // ============== Deload volume cut (Lattice-style) ==============
 // Lattice's published deload rule: "drop volume 40–60%, keep intensity."
-// We apply this by halving prescribedSets (min 1) on loaded exercises, and
-// annotating prescribed-text-only exercises with a "drop a set" note.
+// We keep 60% of the sets, rounded down but at least one (5 → 3, 3 → 1), and as
+// much of a climbing target. The exercise's text says so (noteCut).
 // Intensity (kg %) is NOT scaled — see docs/adr/0003-deload-as-volume-cut.md.
 const DELOAD_VOLUME_MULTIPLIER = 0.6; // keep 60% of sets
 
