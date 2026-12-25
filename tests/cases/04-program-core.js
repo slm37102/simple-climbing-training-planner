@@ -667,6 +667,41 @@ test('[IB-125][IB-280] every test of a max asks for a margin after a break; the 
   }
 });
 
+test('[IB-282] a retest week asks for no lift that was tested in the two weeks before it: with the next comp close, a new cycle begins right in it', () => {
+  // The comp was on 2 May and its retest on the Wednesday after it. The next one is less than a cycle away.
+  const page = (compDate, monday, ...tested) => {
+    const s = Program.build(cyclePlan({ anchorMode: 'compDate', compDate, previousEnd: '2026-05-02' }), monday, testedOn(...tested), null, '2026-05-06');
+    return [s.sessionId, ...s.exercises.slice(0, 2).map(ex => ex.name)];
+  };
+  const HANG = 'Max 10s hang on 20mm edge', PULL = '1RM weighted pull-up', both = ['mon-retest', HANG, PULL], usual = page('2026-06-27', '2026-05-11', [2, 25, 40]);
+  assertEq(usual[0], 'mon-hangboard-base');
+  for (const [compDate, monday, days] of [['2026-06-27', '2026-05-11', 5], ['2026-07-04', '2026-05-18', 12]]) {
+    assertEq(page(compDate, monday), both, `fixture: ${monday} is a retest`);
+    assertEq(page(compDate, monday, [2, 25, 40]), usual, `both tested ${days} days before: the usual Monday of a recovery week`);
+    assertEq(page(compDate, monday, [2, 25, null]), ['mon-retest', `${HANG} — off`, PULL], 'the optional pull-up was left out');
+    assertEq(page(compDate, monday, [2, null, 40]), ['mon-retest', HANG, `${PULL} — off`]);
+  }
+  assertEq([page('2026-07-04', '2026-05-18', [1, 25, 40]), page('2026-07-04', '2026-05-18', [0, 25, 40])], [usual, both], 'less than two weeks: with exactly two, an 8-week plan would lose its own retest');
+  // What was logged on the day itself keeps its page and its fields.
+  const day = { sessionId: 'mon-retest', status: 'partial', exercises: [{ name: HANG, kind: 'test', actual: { kg: 26 }, notes: '' }] };
+  const logged = Program.build(cyclePlan({ anchorMode: 'compDate', compDate: '2026-06-27' }, { '2026-05-11': day }), '2026-05-11', testedOn([2, 25, 40], [7, 26, null]));
+  assertEq([logged.sessionId, ...logged.exercises.slice(0, 2).map(ex => ex.name)], ['mon-retest', HANG, `${PULL} — off`]);
+});
+
+test('[IB-282] in no plan does its own first test take the retest at the end of Base away', () => {
+  let retests = 0;
+  for (const anchorMode of ['startDate', 'compDate']) for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
+    const plan = cyclePlan({ anchorMode, peakType, cycleWeeks, compDate: addIsoDays(CYCLE_START, cycleWeeks * 7 - 1) });
+    const mondays = Program.planDays(plan.settings).filter((_, i) => i % 7 === 0), history = [];
+    for (const monday of mondays) {
+      const s = Program.build(plan, monday, { ...NEVER, history: [...history] }, null, monday);
+      if (Program.resolveForSettings(plan.settings, monday).retest) { assertEq([s.sessionId, s.exercises.filter(ex => ex.kind === 'switched-off').length], ['mon-retest', 0], `${anchorMode}, ${peakType}, ${cycleWeeks} weeks: ${monday}`); retests++; }
+      if (s.isRetest) history.push({ date: monday, maxHang20mm: 20, pullup1RM: 30 });
+    }
+  }
+  assert(retests > 120, `fixture: ${retests}`);
+});
+
 test('[IB-013] in every plan shape only the first Monday becomes a test, and not a week before a retest', () => {
   const same = (plan, iso, msg) => assertEq(Program.build(plan, iso, NEVER), Program.build(plan, iso, JUST_TESTED), msg);
   for (const peakType of ['comp', 'trip']) {

@@ -345,17 +345,18 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
 
 // Why the retest is off on the Monday of a retest week, or null if it is on. Off means
 // the usual Monday of a recovery week.
-//   'done'   — it was already done the Monday before (ADR-0028)
+//   'done'   — it was already done the Monday before (ADR-0028), or both lifts were tested less
+//              than two weeks ago
 //   'sore'   — pain, as for the test that opens a cycle: a max test is the opposite of
 //              holding the load (ADR-0025)
 //   'logged' — the day already holds work from a usual Monday
-export function retestOff({ plan, ctx, dateISO }) {
+export function retestOff({ plan, ctx, dateISO, lastTest }) {
   if (!ctx?.retest || ctx.slot !== 'mon-main') return null;
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as.
   const day = plan?.days?.[dateISO], trained = wasTrained(day);
   if (trained && (day.sessionId === 'mon-retest' || testsOn(day).length)) return null;
-  if (testedLastMonday(plan, dateISO, 'mon-retest')) return 'done';
+  if (testedLastMonday(plan, dateISO, 'mon-retest') || (lastTest.maxHang20mm && lastTest.pullup1RM)) return 'done';
   return isSore(day) ? 'sore' : trained ? 'logged' : null;
 }
 
@@ -373,7 +374,7 @@ const switchedOff = (name, prescribed) => ({ kind: 'switched-off', name: `${name
 
 // The retest after the goal is on offer for a week, but a lift is tested once: another max hang on the next
 // day only costs the fingers (IB-199). lastTest: { lift: the day it was tested since the goal, or in the two weeks
-// before this cycle }, without one that was tested on this very day, or whose max was taken out in Profile.
+// before this cycle or this retest }, without one that was tested on this very day, or whose max was taken out in Profile.
 export function applyRetested(session, { lastTest, logged }) {
   const exercises = session.exercises.map(ex => {
     const lift = liftOf(ex), day = lastTest?.[lift];

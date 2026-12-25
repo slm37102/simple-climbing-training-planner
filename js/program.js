@@ -150,7 +150,7 @@ export const Program = {
 
     let session;
     if (slot === 'mon-main') {
-      if (deload && retest) session = buildRetestSession();
+      if (deload && retest) session = applyRetested(buildRetestSession(), overrides ?? {});
       else session = buildMonHangboard(phase, deload, focus);
     } else if (slot === 'thu-main') {
       session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
@@ -234,15 +234,18 @@ export const Program = {
     // the week's own Monday, because the slot comes from the calendar weekday too.
     const belayerOn = offset => plan?.days?.[addDays(snapToMonday(dateISO), offset)]?.belayer;
     const tweakReturn = !!armedOn(benchmarks, dateISO);
-    const noRetest = retestOff({ plan, ctx, dateISO });
+    // A lift is tested once: after a goal (IB-199), in the two weeks before a cycle (ADR-0025), or in those before
+    // a retest week, which a cycle can begin in if its comp is close.
+    const testsCountAfter = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx))
+      : ctx?.retest ? addDays(dateISO, -TEST_FRESH_DAYS) : start && addDays(start, -TEST_FRESH_DAYS - 1);
+    const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > testsCountAfter && day < dateISO);
+    const lastTest = { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') };
+    const noRetest = retestOff({ plan, ctx, dateISO, lastTest });
     // Results are matched to exercises by position, so once something is logged the day stays
     // what it was logged as, whatever the check-in says next. `logged` is its exercises.
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
     const acceptRestSwap = logged ? wasLightDay(day)
       : readinessCtx?.label === 'suggestRest' && !!readinessCtx.acceptRestSwap;
-    // A lift is tested once: after a goal (IB-199), or in the two weeks before a cycle (ADR-0025).
-    const testsCountAfter = isRetestWeek(ctx) ? addDays(dateISO, -daysSinceGoal(ctx)) : start && addDays(start, -TEST_FRESH_DAYS - 1);
-    const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)].find(day => day > testsCountAfter && day < dateISO);
     return this.prescribeForContext(ctx, plan?.focus || 'hybrid', benchmarks, {
       forceVolumeCut,
       forcedCutWeeks,
@@ -260,7 +263,7 @@ export const Program = {
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
       retestOff: !!noRetest,
-      lastTest: { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') }
+      lastTest
     });
   },
 

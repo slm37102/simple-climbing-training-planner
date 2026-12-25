@@ -103,3 +103,9 @@ The retest after a goal and the first Monday of the next cycle can be the same d
 The addendum of 2026-12-24 left out the retest after the goal, "because the taper and the goal come right before it". That is so only if the plan was trained to its end. After three weeks off, the first hang was a full max, and nothing on the page said to hold back.
 
 Its two tests now carry the same text, but from two weeks without the lift on. The last hangs of a full taper are up to 13 days back in that week (up to 16 with a comp from Monday to Wednesday), and after a taper a max is meant to be a max ([ADR-0012](0012-benchmark-refresh-slots.md)). The card no longer calls it "a fresh, tapered measurement" either, because the app can't know that.
+
+## Addendum (2026-12-25) — a retest week right after the retest of the last goal (IB-282)
+
+Section 2 leaves out a lift that was tested in the two weeks before the cycle. But with the next comp less than a cycle away, a new cycle began weeks ago, and the athlete can step right into the week of its retest. The max hang from Wednesday's retest was then asked for again on Monday, five days later.
+
+A retest now leaves out a lift that was tested less than two weeks before. If that goes for both, the Monday is the usual one of a recovery week, as when the retest was done the Monday before ([ADR-0028](0028-plan-ends-on-the-comp.md)). Two weeks to the day don't count here, because that is how far apart the first test and the retest of an 8-week comp plan are.
