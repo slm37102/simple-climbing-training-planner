@@ -985,6 +985,19 @@ test('[IB-213] Cycle: a tapped day stays under the finger, and the page moves on
   });
 });
 
+test('[IB-218] Profile: the edit form opens with its heading below the header', async () => {
+  await openApp({ at: '2026-12-08T19:00', prepare: () => ['Spring', 'Summer'].forEach(name => Storage.addPlan({ name })) }, async it => {
+    Object.assign(it.win.frameElement.style, { width: '375px', height: '667px' });
+    await it.drawn();
+    await it.tab('profile');
+    it.$('[data-action="edit"]').click();
+    const top = () => it.$('#pf-card h2').getBoundingClientRect().top, header = it.$('.app-header').getBoundingClientRect().bottom;
+    await until(() => top() < 200, 'the page scrolls to the form');
+    for (let was; was !== top(); await sleep(80)) was = top();
+    assert(top() >= header, `the heading is at ${top()}, and the header ends at ${header}`);
+  });
+});
+
 test('[IB-144] on a narrow phone no word on a button is cut in two', async () => {
   await openApp({ at: '2026-12-07T19:00' }, async it => {
     await it.drawn();

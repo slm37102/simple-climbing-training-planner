@@ -203,6 +203,15 @@ test('[IB-061] load-path migration is idempotent — re-init on the migrated sta
 });
 
 // ─── Plan duplication: deep, independent clone with empty days (IB-062) ──────
+test('[IB-218] the copy of an archived plan is one to use', () => {
+  resetStorage();
+  const old = Storage.addPlan({ name: 'Spring' });
+  Storage.setActivePlan(Storage.listPlans().find(p => p.id !== old).id);
+  Storage.archivePlan(old);
+  assert(!Storage.getPlan(Storage.duplicatePlan(old, 'Autumn')).archived, 'the copy');
+  assert(Storage.getPlan(old).archived, 'the plan itself stays archived');
+});
+
 // duplicatePlan backs a live Profile "Duplicate" button. The copy must be a
 // deep clone with a fresh id and — critically — EMPTY days: it reuses the
 // schedule/benchmarks but starts with no logged sessions. Dropping the

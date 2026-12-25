@@ -683,6 +683,7 @@ export const Storage = {
     clone.days      = {};
     clone.updatedAt = new Date().toISOString();
     clone.auto      = false;
+    clone.archived  = false;
     s.plans[newId] = clone;
     this._save(); emit();
     return newId;
