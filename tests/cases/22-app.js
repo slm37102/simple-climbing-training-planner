@@ -1507,6 +1507,21 @@ test('[IB-268] on a narrow phone the buttons of a card are big enough for a thum
   });
 });
 
+test('[IB-292] the page and its full-screen forms keep both edges free for the notch of a phone turned sideways', async () => {
+  await openApp({ at: '2026-12-02T10:00' }, async it => {
+    await it.drawn();
+    // No browser on a desk has a notch to measure, so this reads the rule itself.
+    const rules = [...it.doc.styleSheets].flatMap(sheet => [...sheet.cssRules]);
+    for (const [selector, edge] of ['body', '.wizard'].flatMap(s => [[s, 'left'], [s, 'right']])) {
+      const last = rules.filter(r => r.selectorText?.split(',').some(s => s.trim() === selector) && r.style.getPropertyValue(`padding-${edge}`)).at(-1);
+      assert(last?.style.getPropertyValue(`padding-${edge}`).includes(`safe-area-inset-${edge}`), `${selector}: ${last?.cssText}`);
+    }
+    // The dialogs wear the wizard's clothes and must not take the room away again.
+    const dialog = rules.find(r => r.selectorText === 'dialog.wizard').style;
+    assertEq([dialog.paddingLeft, dialog.paddingRight, dialog.paddingTop].join('|'), '||0px');
+  });
+});
+
 test('[IB-269] a card inside another card has one sign for opening it', async () => {
   await openApp({ at: '2027-02-24T19:00' }, async it => { // after the plan: the retest
     await it.drawn();
