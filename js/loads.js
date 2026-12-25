@@ -465,6 +465,12 @@ export const Loads = {
     const load = this.resolveEffective(options);
     // Is the load lower because of the time off? Today's note on a break may only say so if it is.
     const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, lastLoad: options.lastLoad && { ...options.lastLoad, daysOff: null } }) ?? {};
+    // Does the load stay the same only for want of an RPE (ADR-0023)? Then one on target would mean more kilos today.
+    // A session that was only ticked has a line of its own, and a day whose load is the most asks for no more.
+    if (load && !load.isMost && !options.lastTick && options.previousAvgRpe == null
+      && this.resolveEffective({ ...options, previousAvgRpe: exercise.rpeRange?.[0] }).suggestedKg > load.suggestedKg) {
+      load.reason.push('you logged no RPE last time. Log it to step up');
+    }
     return load && { ...load, isEased: load.suggestedKg < suggestedKg };
   }
 };
