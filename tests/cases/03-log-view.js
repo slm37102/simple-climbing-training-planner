@@ -337,8 +337,69 @@ test('[IB-214] Log charts: the axis goes over the chosen weeks and no others, an
   for (const range of ['8w', '12w', 'all']) assertEq(await weeksOn(range, [8, 2]), [[1, 3, 6, 8], [1, 2]], range);
   // Plans side by side: from the first week that one of them shows to the last. A plan with nothing to show does not count.
   assertEq(await weeksOn('4w', empty, running), [[23, 24, 25, 26], upTo(23, 26)]);
-  assertEq(await weeksOn('4w', [8, 6], [16, 10], empty), [[3, 5, 8, 10], [...upTo(3, 6), ...upTo(7, 10)]]);
   assertEq(await weeksOn('all', [16, 10], [8, 6], empty), [[1, 6, 11, 16], [...upTo(1, 10), ...upTo(1, 6)]]);
+  resetStorage();
+});
+
+test('[IB-288] Log charts: "4W" means the last four weeks on the calendar, for all plans together', async () => {
+  const monday = datesSnapToMonday(datesToday()), mondays = (...weeks) => weeks.map(w => new Date(addIsoDays(monday, w * 7) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep'));
+  // Each plan: its length, the week it is in today (a later one: it is over), the weeks with a hang, and more settings.
+  // What is drawn: the names on the axis, where the dots stand on it from 0 to 1, and the plans in the legend. Or the note instead.
+  const drawn = async (range, ...plans) => {
+    resetStorage();
+    plans.forEach(([cycleWeeks, week, hangs = Array.from({ length: Math.min(week, cycleWeeks) }, (_, i) => i + 1), settings], i) => {
+      const start = addIsoDays(monday, (1 - week) * 7), id = Storage.addPlan({ name: `Plan ${i}`, anchorMode: 'startDate', startDate: start });
+      Storage.setPlanSettings(id, { cycleWeeks, ...settings });
+      for (const w of hangs) Storage.setDay(id, addIsoDays(start, (w - 1) * 7), { status: 'completed', exercises: [lifted('hangboard', 10, 8)] });
+    });
+    let more;
+    const { chartHangboard } = await drawnCharts(root => {
+      renderLog(root);
+      more = () => [[...root.querySelectorAll('.plan-legend-item')].map(item => item.textContent.trim()), root.querySelector('#logContent > p')?.textContent];
+    }, range).then(charts => charts, () => ({}));
+    const [legend, note] = more();
+    if (note) return note;
+    const { dots, texts } = chartHangboard, axis = texts.filter(t => !/^-?\d+$/.test(t.text)), [first, last] = [axis[0].x, axis.at(-1).x];
+    return [axis.map(t => t.text), dots.map(d => Math.round((d.x - first) / (last - first) * 100) / 100), legend];
+  };
+  const both = ['Plan 0', 'Plan 1'];
+  assertEq(await drawn('4w', [12, 14], [12, 2]), [mondays(-3, -2, -1, 0), [0, .33, .67, 1], both], 'one plan and the next: in the order they were trained');
+  assertEq(await drawn('4w', [12, 2], [12, 30]), [['W1', 'W2', 'W3', 'W4'], [0, .33], []], 'a plan from months ago is none of the last weeks');
+  assertEq(await drawn('4w', [8, 6], [16, 10]), [mondays(-3, -2, -1, 0), [0, .33, .67, 1, 0, .33, .67, 1], both], 'side by side');
+  assertEq(await drawn('12w', [12, 14], [12, 2]), [mondays(-11, -7, -4, 0), [...Array.from({ length: 10 }, (_, i) => Math.round(i / 11 * 100) / 100), .91, 1], both]);
+  assertEq(await drawn('4w', [12, 14], [12, 1, []]), [['W9', 'W10', 'W11', 'W12'], [.67, 1], []], 'the new plan has nothing yet: two weeks of the old one are left');
+  assertEq(await drawn('4w', [12, 15], [12, 1, []]), [['W9', 'W10', 'W11', 'W12'], [1], []], 'or one');
+  assertEq(await drawn('4w', [12, 14], [12, 40]), [['W9', 'W10', 'W11', 'W12'], [0, .33, .67, 1], []], 'none is running: the last weeks of the last one');
+  assertEq(await drawn('4w', [12, 30], [12, 2, []]), 'No data in the last 4w. Try a wider range.');
+  assertEq((await drawn('all', [12, 30], [12, 2]))[2], both, 'all of them, by their own weeks');
+  // Extended by two weeks after a break: weeks 5 and 6 come twice, and only the second time is one of the last weeks.
+  const back = { extensions: [{ from: addIsoDays(monday, -7), days: 14 }] };
+  assertEq(await drawn('4w', [12, 8, [2, 3, 4, 7, 8], back]), [['W5', 'W6', 'W7', 'W8'], [0, .33], []]);
+  resetStorage();
+});
+
+test('[IB-289] the Log says where the earlier cycles of a plan are: Charts and Phases show only the current one', async () => {
+  const monday = datesSnapToMonday(datesToday()), lines = async (startDate, ...days) => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate, cycleWeeks: 12 });
+    for (const iso of days) Storage.setDay(iso, { status: 'completed', exercises: [lifted('hangboard', 10, 8)] });
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      renderLog(root);
+      const said = [];
+      for (const tab of ['charts', 'phases']) {
+        root.querySelector(`[data-log-tab="${tab}"]`).click();
+        await nextFrames();
+        said.push(root.querySelector('[data-earlier-cycles]')?.textContent.trim() ?? null);
+      }
+      return said;
+    } finally { root.remove(); }
+  };
+  const [now, last, before] = [monday, addIsoDays(monday, -84), addIsoDays(monday, -77)], inFeed = 'The charts show the current cycle of a plan. Earlier ones are in the Feed.';
+  assertEq(await lines(now, now, last, before), [inFeed, '2 sessions from before this cycle are in the Feed.']);
+  assertEq(await lines(now, now, last), [inFeed, '1 session from before this cycle is in the Feed.']);
+  assertEq(await lines(last, last, before), [null, null], 'nothing is left out');
+  assertEq((await lines(now, last))[1], '1 session from before this cycle is in the Feed.', 'nothing done in this one yet');
   resetStorage();
 });
 

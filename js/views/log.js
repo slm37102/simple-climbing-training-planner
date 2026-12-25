@@ -5,7 +5,7 @@
 import { Storage, isAnswerOnly, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring, readinessScore } from '../monitoring.js';
-import { today, snapToMonday } from '../dates.js';
+import { today, snapToMonday, addDays, daysBetween } from '../dates.js';
 import { isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
@@ -325,43 +325,51 @@ export function renderLog(root) {
     requestAnimationFrame(() => {
       const canvas = id => document.getElementById(id);
       if (!canvas('chartRpe')) return; // another tab was opened before this frame
-      const plans = getFilteredPlans(), shown = []; // the plans with something to show
+      const plans = getFilteredPlans(), datesOf = ({ settings }) => [Program.effectiveStart(settings), Program.effectiveEnd(settings)];
       const hbSeries = [], puSeries = [], rpeSeries = [];
       let inCycle = false, before = false, isAnyDone = false; // is there anything to draw in the current cycle, and in earlier ones? Was anything trained at all?
-      let xMin = Infinity, xMax = 0; // the weeks on the axis
 
-      // Range window: keep only the most recent N weeks (relative to each plan's current week).
-      const rangeWeeks = chartRange === 'all' ? Infinity : parseInt(chartRange, 10);
+      // A range is the last weeks on the calendar, up to the one that a plan is in today, or else to the last
+      // week of the plan that ended last. So a plan from months ago has none of them (IB-288).
+      const rangeWeeks = parseInt(chartRange, 10), lastWeek = plans.map(datesOf).filter(([start]) => start && start <= today())
+        .map(([, end]) => snapToMonday(end < today() ? end : today())).sort().at(-1);
+      const mondays = lastWeek && rangeWeeks ? Array.from({ length: rangeWeeks }, (_, i) => addDays(lastWeek, (i + 1 - rangeWeeks) * 7)) : [];
 
-      for (const plan of plans) {
-        const startISO = Program.effectiveStart(plan.settings);
-        const cycleWeeks = Program.cycleWeeksOf(plan.settings);
-        const color    = safeColor(plan.color);
+      const rows = plans.flatMap(plan => Storage.listDays(plan.id).flatMap(([date, entry]) => {
+        const ctx = datesOf(plan)[0] && Program.resolveForSettings(plan.settings, date), isHere = !!ctx && !ctx.outOfCycle;
+        const hasPoint = !!entry.exercises?.some(({ kind, actual }) => (/^(hangboard|pullup)$/.test(kind) && actual?.kg != null) || isEffort(actual?.rpe));
+        if (isHere) inCycle = inCycle || hasPoint; else before = before || hasPoint;
+        isAnyDone = isAnyDone || isSessionDone(entry);
+        return isHere && hasPoint && !(date < mondays[0]) ? [{ plan, date, week: ctx.weekIdx, exercises: entry.exercises }] : [];
+      }));
+      const shown = plans.filter(plan => rows.some(row => row.plan === plan)); // one with nothing to show does not stretch the axis
+
+      // The axis has the weeks of the plan, also to compare the whole of several. But the last weeks of several
+      // plans have to stand in the order they were trained in, so there it has the calendar's.
+      const byDate = !!mondays.length && shown.length > 1;
+      const weekOf = ({ date, week }) => (byDate ? Math.floor(daysBetween(mondays[0], date) / 7) : week);
+      const weekName = week => (byDate ? fmtDateHuman(addDays(mondays[0], week * 7)).split(' ').slice(1, 3).join(' ') : `W${week}`);
+      const spans = shown.map(({ settings }) => {
+        const cycleWeeks = Program.cycleWeeksOf(settings);
+        if (byDate) return [0, rangeWeeks - 1];
+        if (!mondays.length) return [1, cycleWeeks];
+        const inPlan = mondays.map(iso => Program.resolveForSettings(settings, iso)).filter(ctx => !ctx.outOfCycle).map(ctx => ctx.weekIdx);
+        const first = Math.max(1, Math.min(cycleWeeks - rangeWeeks + 1, ...inPlan));
+        return [first, Math.min(cycleWeeks, first + rangeWeeks - 1)];
+      });
+      const xMin = Math.min(...spans.map(([first]) => first)), xMax = Math.max(...spans.map(([, last]) => last), ...rows.map(weekOf)); // next week's session may be done already
+
+      for (const plan of shown) {
+        const color = safeColor(plan.color);
         const puPts = [];
         const rpeMap = {};
         // One point a week, the heaviest hang: Base and Build weeks hold two hang sessions
         // with a load each (ADR-0026), and both would draw as a zigzag.
         const bestHang = {};
 
-        // Current week index for this plan (clamped into cycle) — the range window's right edge.
-        let curWeek = cycleWeeks;
-        if (startISO) {
-          const nowCtx = Program.resolveForSettings(plan.settings, today());
-          if (nowCtx && !nowCtx.outOfCycle) curWeek = nowCtx.weekIdx;
-        }
-        const minWeek = Math.max(1, curWeek - rangeWeeks + 1);
-
-        for (const [date, entry] of Storage.listDays(plan.id)) {
-          const ctx = startISO && Program.resolveForSettings(plan.settings, date);
-          const isHere = !!ctx && !ctx.outOfCycle;
-          const hasPoint = !!entry.exercises?.some(({ kind, actual }) => (/^(hangboard|pullup)$/.test(kind) && actual?.kg != null) || isEffort(actual?.rpe));
-          if (isHere) inCycle = inCycle || hasPoint; else before = before || hasPoint;
-          isAnyDone = isAnyDone || isSessionDone(entry);
-          if (!isHere) continue;
-          const w = ctx.weekIdx;
-          if (w < minWeek) continue;
-
-          for (const ex of (entry.exercises || [])) {
+        for (const row of rows.filter(row => row.plan === plan)) {
+          const w = weekOf(row);
+          for (const ex of row.exercises) {
             const a = ex.actual;
             if (!a || typeof a !== 'object') continue;
             // Max tests (kind 'test') stay out, because one among the training loads hides the trend.
@@ -375,16 +383,9 @@ export function renderLog(root) {
           ({ x: +w, y: arr.reduce((s, v) => s + v, 0) / arr.length }));
         const hangPts = Object.entries(bestHang).map(([w, kg]) => ({ x: +w, y: kg }));
 
-        const weeks = [...hangPts, ...puPts, ...rpePts].map(p => p.x);
-        if (weeks.length) { // a plan with nothing to show does not stretch the axis
-          shown.push(plan);
-          xMin = Math.min(xMin, minWeek);
-          xMax = Math.max(xMax, Math.min(cycleWeeks, minWeek + rangeWeeks - 1), ...weeks); // next week's session may be done already
-        }
-
-        hbSeries.push({ label: plan.name, color, points: hangPts });
-        puSeries.push({ label: plan.name, color, points: puPts });
-        rpeSeries.push({ label: plan.name, color, points: rpePts });
+        hbSeries.push({ color, points: hangPts });
+        puSeries.push({ color, points: puPts });
+        rpeSeries.push({ color, points: rpePts });
       }
 
       // The axis for a set of series: their values with some room around them. Weight taken
@@ -395,7 +396,7 @@ export function renderLog(root) {
         return axisTicks(Math.max(lowest, lo), Math.min(highest, hi));
       }
 
-      if (!xMax) { // no plan has anything to show
+      if (!shown.length) {
         const note = inCycle && chartRange !== 'all' ? `No data in the last ${chartRange}. Try a wider range.`
           : before ? 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.'
           : isAnyDone ? 'No loads or efforts logged yet. Enter kilos or RPE to see charts.'
@@ -406,14 +407,16 @@ export function renderLog(root) {
         return;
       }
 
-      document.querySelector('#logContent .plan-legend')?.remove(); // of an earlier drawing: in a background tab they wait and then all run
+      document.querySelectorAll('#logContent .plan-legend, #logContent [data-earlier-cycles]').forEach(el => el.remove()); // of an earlier drawing: in a background tab they wait and then all run
+      const above = html => document.querySelector('#logContent .seg').insertAdjacentHTML('afterend', html);
+      if (before) above('<p class="muted" data-earlier-cycles style="margin:0;font-size:.8rem">The charts show the current cycle of a plan. Earlier ones are in the Feed.</p>');
       if (shown.length > 1) {
         const items = shown.map(plan => `<span class="plan-legend-item"><span class="plan-dot" style="background:${safeColor(plan.color)}"></span>${esc(plan.name)}</span>`);
-        document.querySelector('#logContent .seg').insertAdjacentHTML('afterend', `<div class="plan-legend">${items.join('')}</div>`);
+        above(`<div class="plan-legend">${items.join('')}</div>`);
       }
-      drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMin, xMax });
-      drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMin, xMax });
-      drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMin, xMax });
+      drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMin, xMax, weekName });
+      drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMin, xMax, weekName });
+      drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMin, xMax, weekName });
     });
   }
 
@@ -464,9 +467,11 @@ export function renderLog(root) {
 
       const rpeByPhase    = { base: [], build: [], peak: [], taper: [] };
       const setsByPhase   = { base: 0, build: 0, peak: 0, taper: 0 };
+      let earlier = 0; // after "Start New Cycle" the plan has the new dates only, and its days still are there
 
       for (const [date, entry] of Storage.listDays(plan.id)) {
         if (!isSessionDone(entry)) continue; // the same rule as for the count above
+        if (date < startISO) earlier++;
         let ph = null;
         if (startISO) {
           const ctx = Program.resolveForSettings(plan.settings, date);
@@ -517,6 +522,7 @@ export function renderLog(root) {
           <b>${esc(plan.name)}</b>
         </div>
         ${phaseRows}
+        ${earlier ? `<p class="muted" data-earlier-cycles style="margin:0;font-size:.8rem">${earlier === 1 ? '1 session from before this cycle is' : `${earlier} sessions from before this cycle are`} in the Feed.</p>` : ''}
       </div>`;
     }).join('');
 
@@ -571,7 +577,7 @@ function axisTicks(lo, hi) {
   return ticks;
 }
 
-function drawLineChart(canvas, seriesList, { ticks, xMin, xMax }) {
+function drawLineChart(canvas, seriesList, { ticks, xMin, xMax, weekName }) {
   // Drawn in the screen's own pixels, or the small numbers blur on a phone.
   const W = canvas.offsetWidth || 400, H = canvas.offsetHeight || 130, scale = window.devicePixelRatio || 1;
   canvas.width = W * scale;
@@ -593,7 +599,7 @@ function drawLineChart(canvas, seriesList, { ticks, xMin, xMax }) {
     ctx.fillStyle = '#838B99'; ctx.textAlign = 'right'; ctx.fillText(v, pad.left - 8, yOf(v));
   }
   ctx.textAlign = 'center';
-  [0, 1, 2, 3].map(i => Math.round(xMin + i * (xMax - xMin) / 3)).forEach(w => ctx.fillText('W' + w, xOf(w), H - 8));
+  [0, 1, 2, 3].map(i => Math.round(xMin + i * (xMax - xMin) / 3)).forEach(w => ctx.fillText(weekName(w), xOf(w), H - 8));
 
   for (const { color, points } of seriesList) {
     const pts = points.slice().sort((a, b) => a.x - b.x);
