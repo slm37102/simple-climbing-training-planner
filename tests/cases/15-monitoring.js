@@ -186,7 +186,7 @@ test('[IB-158] RPE drift is about now: two weeks in a row, of one phase, with no
 test('[IB-161] the advice on pain holds on a day without hangs as well', () => {
   const [amber, red] = [{ value: 4 }, { value: 7 }].map(pain => Monitoring.painCheckInSignal(pain));
   assertEq([amber.message, amber.action], ['Pain in the amber zone.', 'Nothing heavier or harder while it hurts']);
-  assertEq(red.message, 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles.');
+  assertEq(red.message, 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles. If it is your elbow, skip the pull-ups too.', 'the question is about finger and elbow, so the advice is too (IB-187)');
 });
 
 test('[IB-158] the advice to test the max is for a Monday without pain, and not for the taper', () => {

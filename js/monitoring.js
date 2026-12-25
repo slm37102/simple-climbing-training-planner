@@ -159,7 +159,7 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
     return {
       key: 'pain-red',
       severity: 'red',
-      message: 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles.',
+      message: 'Pain above the amber zone (or worse this morning) — suggest skipping finger-loading exercises until it settles. If it is your elbow, skip the pull-ups too.',
       ...(tweakArmed
         ? { action: 'See the return-from-tweak guide', actionKey: 'return-from-tweak' }
         : { action: 'Start a finger-tweak return', actionKey: 'start-tweak-return', guideLabel: 'Read the guide' }),

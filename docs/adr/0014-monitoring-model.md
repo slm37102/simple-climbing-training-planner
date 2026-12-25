@@ -107,3 +107,9 @@ Now a day without an answer reads like a day with pain, everywhere. **Until a ch
 That rising loads don't suit a finger that may still be sore is the safe reading, not a finding (KG-C7 posture).
 
 Pinned by the `[IB-186]` cases in `tests/cases/17-deepening-refactors.js`.
+
+## Addendum (2026-12-25) — with red pain the advice names the pull-ups for an elbow (IB-187)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+The question asks for pain in a finger or an elbow, but the red advice named only the exercises that load the fingers. Someone with a sore elbow could follow it to the letter and still do the heavy pull-ups below it. The advice now ends with "If it is your elbow, skip the pull-ups too." It stays advice: nothing is taken off the page, and the app doesn't ask which of the two it is, because the answer would change nothing but this sentence.
