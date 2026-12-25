@@ -30,14 +30,16 @@ export function renderLog(root) {
   const fmtKg = kg => (kg < 0 ? kgText(kg) : `${kg}kg`);
   const drillName = key => SKILL_DRILLS.find(d => d.key === key)?.name ?? key; // or the key, for a drill that is gone
 
-  function fmtActual(ex) {
+  const gripsOf = (ex, date) => Program.gripsOf(ex, date, Storage.get().benchmarks);
+
+  function fmtActual(ex, date) {
     const a = ex.actual;
     if (!a) return '';
     if (typeof a === 'string') return a;
     const parts = [];
     if (a.drill) parts.push(`✓ ${drillName(a.drill)}`);
     else if (a.done === true) parts.push('✓ done');
-    if (a.sets != null && a.reps != null) parts.push(`${a.sets}×${a.reps}`);
+    if (a.sets != null && a.reps != null) parts.push(`${a.sets}×${a.reps}${gripsOf(ex, date) > 1 ? ' per grip' : ''}`);
     else if (a.reps != null) parts.push(`${a.reps} ${unitLabel(a.reps, repsLabel(ex))}`);
     else if (a.sets != null) parts.push(`${a.sets} ${unitLabel(a.sets, 'sets')}`);
     if (a.kg  != null) parts.push(`@ ${fmtKg(a.kg)}`);
@@ -256,7 +258,7 @@ export function renderLog(root) {
       const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : status !== 'missed' && isRated(e) && `Feel ${feelStars(e.sessionFeel)}`,
         fmtReadiness(e.readiness), fmtPain(e.readiness), e.warmupDrill && `Warm-up drill: ${esc(drillName(e.warmupDrill))}`];
       const exRows = (isCheckIn ? [] : e.exercises || []).map(x => {
-        const actual = fmtActual(x);
+        const actual = fmtActual(x, date);
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +
@@ -489,7 +491,7 @@ export function renderLog(root) {
           const a = ex.actual;
           if (a && typeof a === 'object') {
             if (isEffort(a.rpe)) rpeByPhase[ph].push(a.rpe);
-            if (a.sets > 0) setsByPhase[ph] += a.sets; // an older version could save -1
+            if (a.sets > 0) setsByPhase[ph] += a.sets * gripsOf(ex, date); // an older version could save -1
           }
         }
       }

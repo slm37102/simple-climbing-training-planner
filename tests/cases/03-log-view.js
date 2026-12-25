@@ -6,6 +6,7 @@
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
+import { TweakReturn } from '../../js/tweak-return.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
@@ -737,4 +738,27 @@ test('[IB-101] Log Phases: results count the same in the sessions, the effort an
 test('[IB-143] Log Phases: a number of sets below zero, from an older version, takes nothing off the volume', () => {
   const sets = (iso, n) => ({ [iso]: { status: 'completed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { sets: n, reps: 5 } }] } });
   assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], 'Avg RPE: — · 5 hang + pull-up sets · 2/18 sessions');
+});
+
+test('[IB-277] Log: the repeaters\' sets are per grip, so they count twice, but not in a finger-tweak return, which has them all on one grip', () => {
+  const monday = '2026-05-18', state = { ...TweakReturn.arm('2026-05-16', 0.8) };
+  for (const [what, fingerTweak, shown, volume] of [
+    ['an ordinary Monday', undefined, '7/3 Repeaters: 2×6 per grip RPE 8', '11 hang + pull-up sets'], // 2 per grip, 2 and 5
+    ['a return that began after it', { ...state, armedAt: '2026-05-19' }, '7/3 Repeaters: 2×6 per grip RPE 8', '11 hang + pull-up sets'],
+    ['a Monday of the return', state, '7/3 Repeaters: 4×6 RPE 8', '11 hang + pull-up sets']
+  ]) {
+    const logAll = root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, fingerTweak });
+      const { sessionId, exercises } = Program.build(Storage.getActivePlan(), monday, Storage.get().benchmarks);
+      const done = ex => (['hangboard', 'pullup'].includes(ex.kind) ? { sets: ex.prescribedSets, reps: ex.prescribedReps, rpe: 8 } : {});
+      Storage.setDay(monday, { status: 'completed', phase: 'base', sessionId, exercises: exercises.map(ex => ({ name: ex.name, kind: ex.kind, actual: done(ex) })) });
+      renderLog(root);
+    };
+    onLogTab(null, '2026-05-23', {}, root => {
+      logAll(root);
+      assertEq(openRow(root, monday).entered[0], shown, what);
+      root.querySelector('[data-log-tab="phases"]').click();
+      assert(root.querySelector('#logContent').textContent.includes(volume), `${what}: ${root.querySelector('#logContent .badge.base').parentElement.textContent}`);
+    });
+  }
 });

@@ -13,7 +13,7 @@ import { Loads } from './loads.js';
 import { isSoreOn } from './monitoring.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
 import {
-  BASE_MAX_INTRO, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
+  BASE_MAX_INTRO, BASE_REPEATERS, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
   BELAYER_FLAVOR, buildThuMain, withThursdayHang, buildSat6060Threshold, buildSatMain,
   buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY, PRE_GOAL_REST_DAY, LAST_REST_DAY,
   GOAL_DAY, LAST_LIGHT_DAY
@@ -34,6 +34,10 @@ export const Program = {
   buildPhasePattern,
   cycleDays,
   clampCycleWeeks,
+
+  // On how many grips a logged exercise did its sets: the repeaters log theirs per grip, and there are two
+  // (ADR-0005). In a finger-tweak return all of them are on one (ADR-0017).
+  gripsOf: (ex, dateISO, benchmarks) => (ex.name === BASE_REPEATERS.name && !armedOn(benchmarks, dateISO) ? 2 : 1),
 
   // The context for the page of one day. Ask resolveForSettings about the plan itself.
   //
