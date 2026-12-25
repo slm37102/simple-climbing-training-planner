@@ -89,7 +89,8 @@ async function untilDone(read, seconds, seen = () => {}) {
 // be another download. Resolves to the exit code.
 async function runInWebKit(url) {
   const display = `:${100 + process.pid % 800}`, port = 20000 + process.pid % 20000;
-  const env = { ...process.env, DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1' };
+  // Drawing in layers is off, because with it WebKitGTK can lock itself up after some 100 pages.
+  const env = { ...process.env, DISPLAY: display, GDK_BACKEND: 'x11', LIBGL_ALWAYS_SOFTWARE: '1', WEBKIT_DISABLE_COMPOSITING_MODE: '1' };
   const started = [['Xvfb', display, '-screen', '0', '1280x1000x24'], ['WebKitWebDriver', `--port=${port}`]]
     .map(([command, ...args]) => spawn(command, args, { env, stdio: 'ignore', detached: true }).on('error', () => {}));
   const stop = () => {
