@@ -208,7 +208,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 
 ## Deload Rules
 
-- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks). An 8-week trip or project cycle has one recovery week, wk 5, the first Peak week (`adr/0024-eight-week-trip-recovery-week.md`)
+- Cadence: every 4th week within Base and Build — 3 hard : 1 deload (see `adr/0004-deload-cadence-3-to-1.md`); uniform only up to the Base retest seam, where the run is the remainder (1–4 weeks). After it up to five hard weeks follow (weeks 7–11 of the default plan), six in a plan of 21 to 24 weeks. An 8-week trip or project cycle has one recovery week, wk 5, the first Peak week (`adr/0024-eight-week-trip-recovery-week.md`)
 - Volume cut ~40% (numeric sets ×0.6, min 1) with **intensity held** — kg stays at working level (see `adr/0003-deload-as-volume-cut.md`)
 - Taper weeks apply the same volume cut with intensity held (see `adr/0007-taper-hold-intensity-peaktype.md`)
 - Hangboard days: the S&C / press & shoulder block stays, with every item's volume cut ~40% like the rest of the session

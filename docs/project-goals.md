@@ -50,7 +50,7 @@ When trade-offs bite, the priority order is: **safety (G3) > prescription correc
 | [`coach-review.md`](coach-review.md) | External coaching audit (2026-07-14) — adversarial review of the plan the code actually generates |
 | [`deep-audit.md`](deep-audit.md) | Deep audit (2026-07-25) — 46 verified findings across 12 coaching / sport-science / software dimensions, with provenance caveats |
 | [`improvement-audit.md`](improvement-audit.md) | Engineering findings (sync, correctness, UX, PWA) — not training content |
-| [`training-plan.md`](training-plan.md) | Human-readable prescription tables (mirror of `js/program.js`) |
+| [`training-plan.md`](training-plan.md) | Human-readable prescription tables (mirror of `js/sessions.js` and `js/session-rules.js`) |
 | [`trip-conversion-note.md`](trip-conversion-note.md) | Converting Peak/Taper weeks for an outdoor trip instead of a comp/gym goal (KG-A11 mitigation) |
 | [`end-of-cycle-review.md`](end-of-cycle-review.md) | End-of-cycle review checklist — the manual walkthrough after each macrocycle completes (closes the checklist half of KG-A8/KG-D7) |
 | [`return-from-tweak.md`](return-from-tweak.md) | Return-from-finger-tweak guide — pain gate, de-escalation ladder, reload ramp, red-flag handoff list (closes KG-A7's return-from-tweak half) |

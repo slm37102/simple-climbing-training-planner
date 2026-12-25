@@ -45,7 +45,7 @@ Add a test case before or after any bug fix or input/storage change, so the regr
 
 ## End-to-end checks with Playwright MCP
 
-The Playwright MCP browser is available for driving the app live. Init scripts for `Date` overrides do **not** reliably apply in this project — don't rely on time-travel to simulate "today." Instead, seed fake data directly via module imports, e.g.:
+The Playwright MCP browser is available for driving the app live. To play another day in a script of your own, use Playwright's clock: `page.clock.install({ time })` before the page loads, then `page.clock.setFixedTime(…)`; in the suite, `openApp({ at })` in `tests/cases/22-app.js` or `withToday`. Own init scripts that replace `Date` don't reliably apply. Seed data directly via module imports, e.g.:
 
 ```js
 evaluate('async () => { const {Storage} = await import("/js/storage.js"); ... }')

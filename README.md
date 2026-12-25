@@ -128,7 +128,7 @@ Start at [`docs/project-goals.md`](docs/project-goals.md) — why this exists, t
 docs/project-goals.md         Goals & design principles (entry point)
 docs/knowledge-gaps.md        What we don't know yet — gaps, divergences, open decisions
 docs/training-philosophy.md   What we believe and why (protocols, sources, evidence tiers)
-docs/training-plan.md         Human-readable prescription tables (mirror of js/program.js)
+docs/training-plan.md         Human-readable prescription tables (mirror of js/sessions.js and js/session-rules.js)
 docs/benchmark-norms.md       Grade-anchored finger/pulling-strength norms behind the limiter readout
 docs/adr/                     Decisions and their trade-offs
 docs/specs/                   Locked feature specs awaiting or guiding implementation

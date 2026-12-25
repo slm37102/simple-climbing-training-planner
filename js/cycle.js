@@ -130,7 +130,7 @@ function _composeDouble({ base1, build1, base2, build2, peak, taper }) {
 
 // Back-compat export: the 12-week COMP pattern as a static array.
 // Existing callers that read PHASE_PATTERN keep working; new code should call
-// Program.phasePattern(plan) or buildPhasePattern(weeks, peakType).
+// Program.phasePattern(plan.settings) or buildPhasePattern(weeks, peakType).
 //
 // IB-069 — pinned to a literal 12, not DEFAULT_CYCLE_WEEKS. Both the ADR-0002
 // addendum and the domain-invariants skill describe this as `buildPhasePattern(12)`,
@@ -303,7 +303,7 @@ export const Cycle = {
     return dateISO < first && settings.previousEnd ? { ...ctx, sinceGoal: daysBetween(settings.previousEnd, dateISO) } : ctx;
   },
 
-  // Returns {weekIdx 1..N, dayIdx 0..6, phase, deload, retest, flavor, slot} for a given date relative to startDate.
+  // Returns {weekIdx 1..N, dayInWeek 0..6, phase, deload, retest, flavor, slot} for a given date relative to startDate.
   // cycleWeeks defaults to 12 for back-compat with callers that haven't been updated.
   // peakType (ADR-0007) shapes the taper length; omitted → 'comp'.
   // goalDate (ADR-0028) is the comp the plan ends on; omitted → it ends with its last week.

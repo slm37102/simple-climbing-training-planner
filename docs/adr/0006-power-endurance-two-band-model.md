@@ -26,6 +26,8 @@ Hörst and Lattice describe **two different energy-system bands**, and both fram
 
 > **Amended 2026-07-25 by [ADR-0016](0016-weekly-finger-density-guard.md) — the ≥72h clause as written was unenforceable and unenforced.** On the fixed Mon/Thu/Sat skeleton the gaps are 72h/48h/48h, so ≥72h between *three* hard days is arithmetically impossible; no code ever checked it. The clause is therefore **replaced, not met**: at most **two _full-volume_ near-maximal finger/power days per week, those two 72h apart** (Mon + Thu) — a third would-be near-max day (Saturday, the only slot 48h from both neighbours) gets its volume cut with intensity held, so it remains a high-RPE session at reduced volume. The ≤1-lactic-per-week clause above was already honored in code (30/30 is confined to Peak Thursday) and is unchanged.
 
+> **In hybrid plans replaced by [ADR-0010](0010-hybrid-within-week-mixing.md) (2026-07-15).** Build no longer has boulder weeks and sport weeks there: every Thursday is limit bouldering, and the 60/60 comes on every second Saturday. Since [ADR-0027](0027-lead-or-bouldering-by-belayer.md) the answer about a belayer can change the day once more.
+
 > **Since 2026-12-23** Base and Build Thursdays open with max hangs before the one system they train ([ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md)), so "each session trains a single system" (point 3) no longer holds to the letter there.
 
 **Phasing:** land the two low-risk guardrails first — a `compDate`-anchored density cut and a 2–4-week lactic cap (brief "Option A") — then layer the full band separation.

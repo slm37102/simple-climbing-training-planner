@@ -1,5 +1,5 @@
 // Service worker: the app's files come from the cache, Firestore and Auth from the network.
-const CACHE = 'climb-planner-0a767eac4f41';
+const CACHE = 'climb-planner-53953d35f4a9';
 const SHELL = [
   './',
   './index.html',
@@ -58,7 +58,7 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  // Bypass Firebase / Google APIs — SDK handles its own offline persistence
+  // Bypass Firebase / Google APIs. What could not be sent waits in LocalStorage (ADR-0029).
   if (/firestore\.googleapis\.com|identitytoolkit\.googleapis\.com|securetoken\.googleapis\.com|googleapis\.com\/identitytoolkit|gstatic\.com|googleapis\.com\/oauth2/.test(url.href)) {
     return; // default network handling
   }

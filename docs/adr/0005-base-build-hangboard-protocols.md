@@ -33,7 +33,7 @@ This un-swaps the philosophy table's Base/Build rows (its own "Base = Capacity b
 
 - This is a synthesis — no single source states "repeaters in Base, max hangs in Build" for this athlete — so confidence is medium-high, not high. The strongest counter-reading is strict López (rejected above).
 - Not a conservatism-stacking softening: Build load stays heavy (weighted max hangs); what's cut is unprovenanced junk volume, replaced by verified doses.
-- **Load-convention caveat (flag, don't fix here):** `loadPctRange` multiplies *added* kg (`maxHang20mm`), while Lattice's 80–95% is of *total* load; for a ~70+20 kg athlete the code's 0.80–0.90 of added kg ≈ 96–98% of total. Keep the app-wide added-kg convention (Peak's KG-B1 numbers were adjudicated under it); converting `prescribeLoadKg` to total-load math is a separate candidate gap, not part of this decision.
+- **Load-convention caveat (flag, don't fix here):** `loadPctRange` multiplies *added* kg (`maxHang20mm`), while Lattice's 80–95% is of *total* load; for a ~70+20 kg athlete the code's 0.80–0.90 of added kg ≈ 96–98% of total. Keep the app-wide added-kg convention (Peak's KG-B1 numbers were adjudicated under it); converting `prescribeLoadKg` to total-load math is a separate candidate gap, not part of this decision. *(Converted since, see the addendum of 2026-12-25.)*
 
 ## Implementation checklist (deferred round)
 
@@ -53,3 +53,7 @@ The last consequence above, now marked, kept a second weekly finger stimulus for
 "±2–5 kg between sets by margin" stood on every Build hang card, so also under "progression held": with a sore finger, on a Lighter day and in a recovery week. With 6.5 kg suggested for a sore finger, that line allowed 11.5 kg, and the phase's range below it 13 kg. Now the card shows the rule only on a day whose load may rise. On the others it names the suggested load as the most, instead of the range. That goes for every day until the first check-in without pain, too.
 
 The rule itself stands, in words that say what a margin is: more than 3 s left, add 2–5 kg; nothing left, take 2–5 kg off. New is which set to log, the first. The app goes on from the one load that was logged, so logging the heaviest set raised every set of the next week by that much again, past the top of the range.
+
+## Addendum (2026-12-25) — the percentages are of the total load (IB-273)
+
+The load-convention caveat above kept every percentage on the added kilos. [ADR-0013](0013-total-load-intensity-convention.md) took the separate step it names: all of them are of bodyweight plus added kilos now. At 70 kg bodyweight and a max of +20 kg, Build's 87–92% are 8.5 to 13 kg added, not 17.5 to 18.5.
