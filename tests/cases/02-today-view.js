@@ -1132,6 +1132,15 @@ test('[IB-168] a hang card names the edge, the sets in all, and bodyweight where
   assertEq(['2026-05-18', '2026-05-25'].map(inReturn).map(({ Work, Sets, Load }) => [Work, Sets, Load]), [4, 2].map(sets => ['7s × 6 reps, 20mm edge or bigger', `${sets} sets, all open-hand`, 'bodyweight with 7 kg off']));
 });
 
+test('[IB-234] the repeaters say "per grip" wherever their sets are counted: 2×6 are four sets in all', () => {
+  const card = (i, more = {}) => firstCard('2026-05-18', more, root => ['.acc-sub', `[for="ex-${i}-sets"]`].map(sel => root.querySelector(`[data-ex="${i}"] ${sel}`).textContent));
+  assertEq(card(0), ['2×6 per grip · 7s × 6 reps, 20mm edge · RPE 7.5–8.5', 'Sets per grip']);
+  const [title, label] = card(1);
+  assertEq([/^2×3 · /.test(title), label], [true, 'Sets'], `the max hangs beside them: ${title}`);
+  // A finger-tweak return does the sets of both grips with one.
+  assertEq(card(0, { benchmarks: { fingerTweak: { armedAt: '2026-05-18', ceilingPct: 0.7 } } }), ['4×6 · 7s × 6 reps, 20mm edge or bigger · RPE 7.5–8.5', 'Sets']);
+});
+
 test('[IB-168] every hang of the plan names its edge, and its text counts what its fields do', () => {
   const seen = new Set();
   for (const focus of ['boulder', 'sport', 'hybrid']) for (let d = 0; d < 98; d++) {

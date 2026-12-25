@@ -1043,6 +1043,9 @@ function wireCycleComplete(root) {
   });
 }
 
+// The repeaters are done once with each grip, and their sets are counted for one.
+const isPerGrip = ex => /per grip/.test(ex.sets);
+
 // Build the structured stepper inputs for an exercise.
 function exerciseInputs(i, ex, actual, suggestion, date) {
   if (ex.drills) return ''; // drillPickerHtml renders its own pill picker + focus panel
@@ -1078,7 +1081,7 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   const takesHelp = [kgValue, kgDefault, Storage.get().benchmarks[liftOf(ex)], Loads.tweakCeilingFor({ exercise: ex, dateISO: date })?.kg].some(kg => kg < 0);
   if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
   if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
-  if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), 'Sets', 1, setsIsDefault);
+  if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), isPerGrip(ex) ? 'Sets per grip' : 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
   row += '</div>';
 
@@ -1161,7 +1164,7 @@ function accSub(ex, actual, suggestion) {
   } else {
     const sets = actual.sets ?? ex.prescribedSets;
     const reps = actual.reps ?? ex.prescribedReps;
-    if (sets && reps) parts.push(`${sets}×${reps}`);
+    if (sets && reps) parts.push(`${sets}×${reps}${isPerGrip(ex) ? ' per grip' : ''}`);
     else if (ex.sets) parts.push(ex.sets);
   }
   if (kg != null) {
