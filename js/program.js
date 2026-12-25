@@ -7,7 +7,7 @@
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
 import { SKILL_DRILLS } from './drills.js';
-import { armedOn, checkIn } from './tweak-return.js';
+import { armedOn, checkIn, isRed } from './tweak-return.js';
 import { actualHasResult, hasNumber, isAllDone, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
@@ -1391,7 +1391,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
 // only for this pass, because a deload or a Lighter day may have cut the same session.
 const TWEAK_RETURN_GRIP = 'open-hand';
 
-function applyTweakReturn(session, { logged, sore, completed }) {
+function applyTweakReturn(session, { logged, sore, completed, isRedDay }) {
   const off = (name, then = '') => switchedOff(name, `Off during your finger-tweak return${then}`);
   const exercises = session.exercises.map((ex, i) => {
     const hasResult = actualHasResult(logged?.[i]?.actual);
@@ -1410,8 +1410,11 @@ function applyTweakReturn(session, { logged, sore, completed }) {
   });
   const has = kind => exercises.some(ex => ex.kind === kind);
   let tweakNote = null;
-  if (has('hangboard')) {
-    tweakNote = "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
+  // Thursday's hangs are only here if they are done. What is to come there is the climbing.
+  if (exercises.some(ex => ex.kind === 'hangboard' && !isThursdayHang(ex))) {
+    const hasHung = completed || exercises.some((ex, i) => ex.kind === 'hangboard' && actualHasResult(logged?.[i]?.actual));
+    tweakNote = isRedDay ? `Finger-tweak return — ${hasHung ? 'no more hangs' : 'skip the hangs'} today, because of your pain check-in.`
+      : "Finger-tweak return — hang open-handed, and stay under the cap even if it feels easy. It doesn't cut your sets, so stop early if the finger gets sore.";
   } else if (session.isRetest) {
     // The boulder test is off with pain, and done with a result or a day marked as completed.
     const isBoulderToCome = !sore && !completed
@@ -1419,7 +1422,8 @@ function applyTweakReturn(session, { logged, sore, completed }) {
     tweakNote = 'Finger-tweak return — hang tests are off.'
       + (isBoulderToCome ? " It doesn't scale down the boulder test: stay open-handed and skip hard crimps." : '');
   } else if (exercises.some(ex => CLIMBING_KINDS.has(ex.kind))) {
-    tweakNote = "Finger-tweak return — it doesn't scale down your climbing. Stay open-handed, skip hard crimps, and stop early if the finger gets sore.";
+    tweakNote = `Finger-tweak return — it doesn't scale down your climbing. ${isRedDay ? 'Leave out what loads the finger today, because of your pain check-in.'
+      : 'Stay open-handed, skip hard crimps, and stop early if the finger gets sore.'}`;
   }
   // "Limit Bouldering + Campus" would promise what the session no longer has.
   let { label } = session;
@@ -1830,7 +1834,8 @@ export const Program = {
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
-  // { sore, completed }: a day with an amber or red pain check-in, or marked as completed.
+  // { sore, completed }: a day with an amber or red pain check-in, or marked as completed. { isRedDay }:
+  // a red one, which says to skip what loads the finger.
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -2003,6 +2008,7 @@ export const Program = {
       restOffered: !!readinessCtx?.restOffered,
       logged,
       sore: isSore(day),
+      isRedDay: isRed(day),
       completed: isAllDone(day),
       tweakReturn,
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),

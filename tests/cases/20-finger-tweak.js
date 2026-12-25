@@ -241,6 +241,27 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
   assert(seen.size >= 8, `fixture should cover many climbing sessions, saw ${[...seen]}`);
 });
 
+test('[IB-224] on a red day the note of a return says to skip, like the pain advice on the same page', () => {
+  const noteOn = (iso, day) => Program.build({ ...planOf(), days: { [iso]: day } }, iso, armedBm()).tweakNote;
+  const thursday = addIsoDays(BUILD_MON, 3);
+  for (const red of [pain(6), pain(null, false)]) {
+    assert(/skip the hangs today/.test(noteOn(BUILD_MON, red)) && !/stay under the cap/.test(noteOn(BUILD_MON, red)), noteOn(BUILD_MON, red));
+    assert(/leave out what loads the finger/i.test(noteOn(thursday, red)) && !/open-handed/.test(noteOn(thursday, red)), noteOn(thursday, red));
+    assert(/doesn't scale down your climbing/.test(noteOn(thursday, red)), 'the sessions below it still are the full ones');
+  }
+  for (const other of [pain(5), pain(0), {}]) {
+    assert(/stay under the cap/.test(noteOn(BUILD_MON, other)) && /Stay open-handed/.test(noteOn(thursday, other)), JSON.stringify(other));
+  }
+  // Once Monday's hangs are done there is nothing left to skip.
+  const monday = Program.build(planOf(), BUILD_MON, armedBm()), logged = { sessionId: monday.sessionId, status: 'partial', exercises: [{ ...monday.exercises[0], actual: { kg: 6, rpe: 9 } }, ...monday.exercises.slice(1)] };
+  for (const done of [logged, { ...logged, status: 'completed', exercises: monday.exercises }]) assert(/no more hangs today/.test(noteOn(BUILD_MON, { ...done, ...pain(7) })), noteOn(BUILD_MON, { ...done, ...pain(7) }));
+  // A return that starts after Thursday's hangs: they are done and stay, and the climbing is to come.
+  const { sessionId, exercises } = Program.build(planOf(), thursday, BM), hangsDone = { sessionId, status: 'partial', exercises: [{ ...exercises[0], actual: { kg: 11, rpe: 9 } }, ...exercises.slice(1)] };
+  assertEq(exercises[0].kind, 'hangboard', 'fixture');
+  assert(/leave out what loads the finger/i.test(noteOn(thursday, { ...hangsDone, ...pain(7) })), noteOn(thursday, { ...hangsDone, ...pain(7) }));
+  assert(/Stay open-handed/.test(noteOn(thursday, { ...hangsDone, ...pain(4) })), noteOn(thursday, { ...hangsDone, ...pain(4) }));
+});
+
 test('[IB-009] no second hard fingerboard day while a return runs, and nothing logged moves', () => {
   for (const focus of ['boulder', 'sport', 'hybrid']) {
     for (let w = 0; w < 12; w++) {

@@ -61,6 +61,9 @@ export function checkIn(day) {
   return pain?.value != null ? 'clear' : null;
 }
 
+// The pain advice of such a day says to skip what loads the finger.
+export const isRed = day => painCheckInSignal(day?.readiness?.pain)?.severity === 'red';
+
 // The plan with the pain of every plan in its days, because it is the same finger: a day has one pain
 // row for all of them. A new answer replaces the one of every plan that has one (answerElsewhere in
 // views/today.js), so two of them differ only if an older version saved them, or two devices that had
