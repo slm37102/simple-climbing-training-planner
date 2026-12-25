@@ -462,12 +462,17 @@ export const Loads = {
     const load = this.resolveEffective(options);
     // Is the load lower because of the time off? Today's note on a break may only say so if it is.
     const { suggestedKg } = this.resolveEffective({ ...options, daysSincePrevious: null, lastLoad: options.lastLoad && { ...options.lastLoad, daysOff: null } }) ?? {};
-    // Does the load stay the same only because the sets or the RPE weren't logged (ADR-0023)? Then on target they would
-    // mean more kilos today. A session that was only ticked has a line of its own, and a day whose load is the most asks for no more.
-    const missing = [options.previousActualSets == null && 'sets', options.previousAvgRpe == null && 'RPE'].filter(Boolean);
-    const onTarget = { ...options, previousActualSets: options.previousActualSets ?? exercise.prescribedSets, previousAvgRpe: options.previousAvgRpe ?? exercise.rpeRange?.[0] };
-    if (load && !load.isMost && !options.lastTick && missing.length && this.resolveEffective(onTarget).suggestedKg > load.suggestedKg) {
-      load.reason.push(`you logged no ${missing.join(' and no ')} last time. Log ${missing.length > 1 ? 'both' : missing[0] === 'sets' ? 'them' : 'it'} to step up`);
+    // Does the load stay the same only because there were fewer sets last time, like in a recovery week, or because
+    // they or the RPE weren't logged (ADR-0023)? Then all of it on target would mean more kilos today. A session that
+    // was only ticked has a line of its own, an easy one that went up needs none, and a day whose load is the most asks for no more.
+    const { prescribedSets: sets, prescribedReps: reps, rpeRange } = exercise, { previousActualSets: didSets, previousActualReps: didReps, previousAvgRpe: rpe } = options;
+    const short = [didSets != null && didSets < sets && `${didSets} of today's ${sets} sets`, didReps != null && didReps < reps && `${didReps} of today's ${reps} reps per set`].filter(Boolean).join(' and ');
+    const missing = [didSets == null && 'sets', rpe == null && 'RPE'].filter(Boolean), unlogged = `you logged no ${missing.join(' and no ')}`, both = missing.length > 1 && 'both';
+    const onTarget = { ...options, previousActualSets: sets, previousActualReps: reps, previousAvgRpe: rpe ?? rpeRange?.[0] };
+    const wentUp = load && this.autoAdjust(rpe, rpeRange) > 1 && load.suggestedKg > options.previousActualKg;
+    if (load && !load.isMost && !options.lastTick && !wentUp && (short || missing.length) && this.resolveEffective(onTarget).suggestedKg > load.suggestedKg) {
+      load.reason.push(short ? `last time had ${short}${missing.length ? `, and ${unlogged}` : ''}. Do them all${missing.length ? ` and log ${both || `the ${missing[0]}`}` : ''} to step up`
+        : `${unlogged} last time. Log ${both || (missing[0] === 'sets' ? 'them' : 'it')} to step up`);
     }
     return load && { ...load, isEased: load.suggestedKg < suggestedKg };
   }
