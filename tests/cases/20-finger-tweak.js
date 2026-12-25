@@ -348,9 +348,11 @@ test('[IB-014] it composes with a deload, a Lighter day and the rest swap, and l
 
   const swap = Program.build(planOf(), PEAK_THU, armedBm(), { label: 'suggestRest', acceptRestSwap: true });
   assertEq(swap, Program.build(planOf(), PEAK_THU, BM, { label: 'suggestRest', acceptRestSwap: true }), 'a light day has no finger work to change');
-  for (const iso of ['2026-06-16', '2026-06-17', '2026-06-21']) { // Tue, Wed, Sun
+  for (const iso of ['2026-06-16', '2026-06-17', '2026-05-10']) { // Tue, Wed, Sun
     assertEq(Program.build(planOf(), iso, armedBm()), Program.build(planOf(), iso, BM), iso);
   }
+  const [{ sunHint, notes, ...usual }, { notes: none, ...sunday }] = [BM, armedBm()].map(bm => Program.build(planOf(), '2026-06-21', bm));
+  assertEq([notes, none, sunday], [[sunHint], [], usual], 'before a hard Monday only the hint about it goes (IB-258)');
 });
 
 test('[IB-014] not armed, or before arming, every session is byte-identical', () => {

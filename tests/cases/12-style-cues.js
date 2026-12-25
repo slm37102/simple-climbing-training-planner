@@ -100,6 +100,16 @@ test('[Coach-§8] Sunday before a deload Monday inside Build phase: absent (delo
   assert(!sess.sunHint, 'sunHint must be absent before a deload Build Monday');
 });
 
+test('[IB-258] no "heavy fingers tomorrow" before a Monday that an early volume cut or a finger-tweak return takes the weight off', () => {
+  const SUNDAY = '2026-06-21', hint = (settings, benchmarks = null) => Program.build({ focus: 'hybrid', settings: { startDate: '2026-05-04', cycleWeeks: 12, ...settings }, days: {} }, SUNDAY, benchmarks).sunHint;
+  const cut = (from, to) => ({ earlyVolumeCuts: [{ from, to }] }), tweak = over => ({ bodyweight: 70, maxHang20mm: 20, fingerTweak: { armedAt: '2026-06-19', ceilingPct: 0.85, lastRampIso: '2026-06-19', ...over } });
+  assert(/Heavy fingers tomorrow/.test(hint({})), 'fixture');
+  assertEq(hint(cut('2026-06-17', '2026-06-24')), undefined, 'the cut has two days to go');
+  assert(hint(cut('2026-06-15', '2026-06-22')), 'it ends today');
+  assertEq(hint({}, tweak()), undefined, 'the hangs are under the cap of the return');
+  assert(hint({}, tweak({ stoppedAt: '2026-06-20' })), 'which was stopped');
+});
+
 test('[Coach-§8] preHeavyMonday/sunHint never appear on non-Sunday days', () => {
   // Same week as the hard-Build case above, but check every other day of the week.
   for (const iso of ['2026-06-09', '2026-06-10', '2026-06-11', '2026-06-12', '2026-06-13']) {

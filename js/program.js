@@ -63,7 +63,8 @@ export const Program = {
   // overrides (ADR-0014, optional): { forceVolumeCut, forcedCutWeeks } — the
   // readiness-trend signal's one-tap accept action: is THIS day cut, and which
   // weekIdx (a Set) the Base ramp must not count (ADR-0022). { tweakReturn }: a
-  // finger-tweak return is running on this date (ADR-0017). { thursdayWithoutHang }:
+  // finger-tweak return is running on this date (ADR-0017). { isTomorrowEasier }: for the
+  // Sunday hint. { thursdayWithoutHang }:
   // this week's Thursday was logged before it had hangs (ADR-0026). { belayer: { thu, sat } }:
   // this week's "Belayer today?" answers, true / false / unanswered (ADR-0027). { cycleTest }: which lifts
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
@@ -133,8 +134,9 @@ export const Program = {
       };
       // Coach-review §8: athlete agency is preserved — the prescription and
       // optional status are untouched; this is a hint only, surfaced when
-      // tomorrow is a hard (non-deload/retest) Build or Peak Monday.
-      if (ctx.preHeavyMonday) {
+      // tomorrow is a hard (non-deload/retest) Build or Peak Monday, and neither an early
+      // volume cut nor a finger-tweak return makes it an easier one.
+      if (ctx.preHeavyMonday && !overrides?.isTomorrowEasier) {
         session.sunHint = 'Heavy fingers tomorrow — consider keeping this under ~60 minutes of easy mileage.';
       }
       return finishSession(session, env);
@@ -206,7 +208,7 @@ export const Program = {
     const start = ctx?.start ?? null;
     const cuts = (Array.isArray(plan?.settings?.earlyVolumeCuts) ? plan.settings.earlyVolumeCuts : [])
       .filter(r => r && r.from && r.to);
-    const forceVolumeCut = !!(ctx && !ctx.outOfCycle && cuts.some(r => dateISO >= r.from && dateISO < r.to));
+    const isCut = iso => cuts.some(r => iso >= r.from && iso < r.to), forceVolumeCut = !!(ctx && !ctx.outOfCycle && isCut(dateISO));
     // Same week arithmetic as resolveDate; a range that starts outside the cycle
     // yields an index no week has, so it is never matched. Each is counted from the start
     // of its own date: the plan may have been extended since (ADR-0008). A week can run
@@ -245,6 +247,7 @@ export const Program = {
       isRedDay: isRed(day),
       completed: isAllDone(day),
       tweakReturn,
+      isTomorrowEasier: tweakReturn || isCut(addDays(dateISO, 1)),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
       cycleTest: noRetest === 'sore' ? 'sore' : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn }),
