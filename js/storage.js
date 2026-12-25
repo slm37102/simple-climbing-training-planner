@@ -789,13 +789,13 @@ export const Storage = {
   // patch, feeding the retest-trajectory monitoring signal. date defaults to
   // "now" but callers logging a past day's retest can pass that day's ISO.
   // cycleStart marks the test that opens a cycle (ADR-0025). One day is one entry, so
-  // saving again corrects it. A newer test keeps the max (ADR-0012), unless that is the
-  // result being corrected.
+  // saving again corrects it. A newer test keeps the max (ADR-0012), unless the last test
+  // with that result is the one being corrected.
   saveRetestBenchmarks(patch, date = today(), { cycleStart = false } = {}) {
     const s = this._current(), tests = s.globalBenchmarks;
     const isNewerKept = lift => {
-      const last = lastTested(tests, lift, today()), savedOn = iso => tests.history.find(e => e?.date === iso)?.[lift];
-      return tests[lift] != null && last > date && (savedOn(last) === tests[lift] || savedOn(date) !== tests[lift]);
+      const last = history => lastTested({ history }, lift, today()), isTheMax = e => e?.[lift] === tests[lift];
+      return tests[lift] != null && last(tests.history) > date && last(tests.history.filter(isTheMax)) !== date;
     };
     const history = mergeBenchmarkHistory(s.globalBenchmarks.history, [{
       date,

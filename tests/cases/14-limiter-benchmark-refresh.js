@@ -1432,6 +1432,17 @@ test('[IB-197] a result saved on a day still to come counts as no newer test, an
   } finally { p.root.remove(); }
 });
 
+test('[IB-206] a corrected test takes the max along only if no newer test has the same result', () => {
+  resetStorage();
+  const save = (kg, iso) => { Storage.saveRetestBenchmarks({ maxHang20mm: kg }, iso); return Storage.get().benchmarks.maxHang20mm; };
+  // On Tuesday, first on Wednesday's page by mistake.
+  withToday('2026-07-28', () => assertEq([save(38, '2026-07-29'), save(24, '2026-07-28'), save(24, '2026-07-27')], [38, 24, 24], 'fixture'));
+  withToday('2026-07-30', () => {
+    assertEq(save(14, '2026-07-27'), 24, 'Tuesday still says 24');
+    assertEq(save(20, '2026-07-28'), 20, 'and now no other day does');
+  });
+});
+
 test('[IB-198] the page of a saved test still says so when it is opened again, until a number changes or another max is typed in', () => {
   const p = mountDay('2026-05-04'), DONE = '✓ Benchmarks updated — future loads recalculated';
   const box = () => p.root.querySelector('#retestBenchmarkBox').textContent.trim(), again = () => { p.open('2026-05-05'); p.open('2026-05-04'); return box(); };
