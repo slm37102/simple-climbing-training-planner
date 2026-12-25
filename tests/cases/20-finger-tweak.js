@@ -499,6 +499,10 @@ test('[IB-014] progress() says what the ceiling is waiting for, and what a clear
   assertEq(at([], d3), { status: 'waiting', nextIso: d7, flareIso: null, nextPct: 0.86 });
   assertEq(at([], d9), { status: 'log-pain', nextIso: d7, flareIso: null, nextPct: 0.86 });
   assertEq(at([[d7, pain(5)]], d9), { status: 'held', nextIso: addIsoDays(d7, 7), flareIso: d7, nextPct: 0.86 });
+  assertEq(at([[d9, pain(5)]], d9), { status: 'held', nextIso: addIsoDays(d9, 7), flareIso: d9, nextPct: 0.86 }, 'pain of that very day');
+  // A step has waited out the pain before it. The next one takes a week from that step, not from the pain.
+  const afterStep = st({ ceilingPct: 0.86, lastRampIso: addIsoDays(A, 14) });
+  assertEq(at([[d7, pain(5)]], addIsoDays(A, 16), afterStep), { status: 'waiting', nextIso: addIsoDays(A, 21), flareIso: null, nextPct: 0.87 });
   // Pain on the day it started is why it started, not a hold on top of it.
   assertEq(at([[A, pain(8)]], d3), { status: 'waiting', nextIso: d7, flareIso: null, nextPct: 0.86 });
   // Future-dated entries (another device's clock) say nothing about today.
