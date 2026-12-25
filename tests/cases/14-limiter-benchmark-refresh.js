@@ -2025,9 +2025,24 @@ test('[IB-102] every fold on Today has a name of its own', () => {
   } finally { p.root.remove(); }
 });
 
+test('[IB-203] Today: one tap on the pain row takes the extra volume of a later Base week off the page, and another brings it back', () => {
+  withToday('2026-05-23', () => { // the third Saturday
+    const p = mountDay('2026-05-23', { tested: [[0, 15, 25]], days: { '2026-05-21': { readiness: { pain: { value: 5 } } } } });
+    const says = () => ['no more volume than in the first', 'more aerobic volume planned'].map(text => p.root.textContent.includes(text));
+    const target = () => p.root.querySelector('[data-ex="0"] .callout').textContent.replace(/\s+/g, ' ').trim(), tap = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+    try {
+      assertEq([target(), says()], ["Today's target18 problems", [true, false]], 'pain on Thursday, and no answer since');
+      tap(1);
+      assertEq([target(), says()], ['Ramped target22 problems ↑ from 18 problems', [false, true]]);
+      tap(3);
+      assertEq([target(), says()], ["Today's target18 problems", [true, false]]);
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-100] a pain check-in on a page without a load leaves the cards as they are', () => {
-  withToday('2026-06-06', () => { // a Saturday in Base
-    const p = mountDay('2026-06-06', { tested: [[0, 15, 25]] });
+  withToday('2026-05-30', () => { // the Saturday of a recovery week, with no extra volume for pain to take away
+    const p = mountDay('2026-05-30', { tested: [[0, 15, 25]] });
     try {
       const card = p.root.querySelector('details[data-ex]');
       card.open = !card.open;

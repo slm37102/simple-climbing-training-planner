@@ -79,7 +79,7 @@ function scaleTargetUp(target, mult) {
   return { value: Math.max(1, Math.round(target.value * mult)), unit: target.unit };
 }
 
-function applyBaseVolumeRamp(session, pos) {
+function applyBaseVolumeRamp(session, pos, overrides) {
   if (!session?.exercises || pos == null || pos <= 1) return session;
   // Aerobic sessions only (route pyramid, ARC, and — since KG-B12 closed —
   // the Base boulder-Saturday flash pyramid). Anaerobic Base sessions are
@@ -88,6 +88,9 @@ function applyBaseVolumeRamp(session, pos) {
   if (!/^aerobic/i.test(session.energySystem || '')) return session;
   const mult = Math.min(BASE_RAMP_CAP, 1 + BASE_RAMP_PER_WEEK * (pos - 1));
   if (mult <= 1) return session;
+  // With a sore finger the volume waits like the loads do (ADR-0014).
+  const sore = overrides?.sore;
+  if (sore) return { ...session, rampNote: `Base hard week ${pos}, but no more volume than in the first: ${sore === 'sore' ? 'your check-in was with pain.' : NO_ANSWER}` };
   const out = {
     ...session,
     exercises: session.exercises.map(ex => {
@@ -569,7 +572,7 @@ export const PRESCRIPTION_PASSES = [
     when: (s, env) => env.phase === 'base' && !env.deload && !env.retest,
     apply: (s, env) => applyBaseVolumeRamp(s, env.overrides?.forceVolumeCut
       ? null // about to be cut — see the ordering rule above
-      : hardPhasePos(buildPhasePattern(env.weeks, env.ctx.peakType), env.ctx.weekIdx, env.overrides?.forcedCutWeeks))
+      : hardPhasePos(buildPhasePattern(env.weeks, env.ctx.peakType), env.ctx.weekIdx, env.overrides?.forcedCutWeeks), env.overrides)
   },
   {
     // Retest weeks are only exempt on Monday (KG-B10) — that's the
