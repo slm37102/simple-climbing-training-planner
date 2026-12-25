@@ -186,15 +186,15 @@ export function hardPhasePos(pattern, weekIdx, cutWeeks = new Set()) {
 const readable = iso => (/^\d{4}-/.test(iso) ? iso : null);
 
 // The breaks this plan was extended for (ADR-0008): [{ from, days }], from that Monday on it
-// runs `days` later. A comp date is fixed, so a plan with one has none. One that begins
-// outside the plan doesn't count: the plan was made shorter since, or an older version of
-// the app started a new cycle and left it behind.
+// runs `days` later. A comp date is fixed, so a plan with one has none. It can also be extended in
+// the week after its last one. One that begins outside of that doesn't count: the plan was made
+// shorter since, or an older version of the app started a new cycle and left it behind.
 export function extensionsOf(settings) {
   if (settings?.anchorMode === 'compDate' || !Array.isArray(settings?.extensions)) return [];
   const start = Cycle.effectiveStart(settings);
   let end = start && addDays(start, cycleDays(Cycle.cycleWeeksOf(settings)) - 1);
   return settings.extensions.filter(e => {
-    const counts = Number.isInteger(e?.days) && e.from > start && e.from <= end;
+    const counts = Number.isInteger(e?.days) && e.from > start && e.from <= addDays(end, 1);
     if (counts) end = addDays(end, e.days);
     return counts;
   });
