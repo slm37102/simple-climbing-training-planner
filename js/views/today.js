@@ -910,7 +910,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   function saveActual(i, patch) {
     saveExercise(i, cur => {
       const actual = { ...asActualObj(cur.actual), ...patch };
-      return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), actual };
+      // Sets count for the grips on this page. A finger-tweak return can have begun since the first entry.
+      return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), ...('sets' in patch && { grips: asPlanned(i).grips }), actual };
     });
     const saved = asActualObj(storedOn(session, getDay(date))[i]?.actual);
     const ex = session.exercises[i], card = root.querySelector(`[data-ex="${i}"]`);

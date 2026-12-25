@@ -385,9 +385,10 @@ function notesField(i, value, openByDefault) {
 }
 
 // What a day keeps of the plan for an exercise, for the Log, the load chain and the warnings: the target
-// of that day can't be worked out again once the phase has moved on. A drill is found by its key, so a
-// later change of the list reaches every day (KG-A9 addendum).
-export const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, prescribed: '', actual: {} });
+// of that day can't be worked out again once the phase has moved on, nor the grips of its hangs once a second
+// finger-tweak return has taken the place of the first. A drill is found by its key, so a later change of the
+// list reaches every day (KG-A9 addendum).
+export const planned = ex => ({ name: ex.name, kind: ex.kind, optional: ex.optional, prescribedTarget: ex.prescribedTarget, rpeRange: ex.rpeRange, ...(ex.kind === 'hangboard' && { grips: isPerGrip(ex) ? 2 : 1 }), prescribed: '', actual: {} });
 
 // What is stored on a day for each exercise of a session. After a change of the plan, or from another
 // device, that can be another session, or this one with other exercises. So it goes by name. A test

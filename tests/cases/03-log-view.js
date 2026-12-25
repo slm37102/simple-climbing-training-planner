@@ -6,6 +6,7 @@
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
+import { TweakReturn } from '../../js/tweak-return.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
@@ -737,4 +738,64 @@ test('[IB-101] Log Phases: results count the same in the sessions, the effort an
 test('[IB-143] Log Phases: a number of sets below zero, from an older version, takes nothing off the volume', () => {
   const sets = (iso, n) => ({ [iso]: { status: 'completed', exercises: [{ kind: 'pullup', name: 'Weighted pull-ups', actual: { sets: n, reps: 5 } }] } });
   assertEq(phaseLines({ ...sets('2026-05-18', 5), ...sets('2026-05-25', -1) })[0], 'Avg RPE: — · 5 hang + pull-up sets · 2/18 sessions');
+});
+
+test('[IB-277] Log: the repeaters\' sets are per grip, so they count twice, but not in a finger-tweak return, which has them all on one grip', () => {
+  const monday = '2026-05-18', state = { ...TweakReturn.arm('2026-05-16', 0.8) };
+  for (const [what, fingerTweak, shown, volume] of [
+    ['an ordinary Monday', undefined, '7/3 Repeaters: 2×6 per grip RPE 8', '11 hang + pull-up sets'], // 2 per grip, 2 and 5
+    ['a return that began after it', { ...state, armedAt: '2026-05-19' }, '7/3 Repeaters: 2×6 per grip RPE 8', '11 hang + pull-up sets'],
+    ['a Monday of the return', state, '7/3 Repeaters: 4×6 RPE 8', '11 hang + pull-up sets']
+  ]) {
+    const logAll = root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, fingerTweak });
+      const { sessionId, exercises } = Program.build(Storage.getActivePlan(), monday, Storage.get().benchmarks);
+      const done = ex => (['hangboard', 'pullup'].includes(ex.kind) ? { sets: ex.prescribedSets, reps: ex.prescribedReps, rpe: 8 } : {});
+      Storage.setDay(monday, { status: 'completed', phase: 'base', sessionId, exercises: exercises.map(ex => ({ name: ex.name, kind: ex.kind, actual: done(ex) })) });
+      renderLog(root);
+    };
+    onLogTab(null, '2026-05-23', {}, root => {
+      logAll(root);
+      assertEq(openRow(root, monday).entered[0], shown, what);
+      root.querySelector('[data-log-tab="phases"]').click();
+      assert(root.querySelector('#logContent').textContent.includes(volume), `${what}: ${root.querySelector('#logContent .badge.base').parentElement.textContent}`);
+    });
+  }
+});
+
+test('[IB-277] Log: the grips are those of the page on which the sets were entered', () => {
+  const monday = '2026-05-18', benchmarks = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+  // The return is started between two entries. Before it the sets are per grip, and after it there is one grip.
+  for (const [before, after, shown] of [[['rpe', '8'], ['sets', '4'], '7/3 Repeaters: 4 sets RPE 8'], [['sets', '2'], ['rpe', '8'], '7/3 Repeaters: 2 sets per grip RPE 8'], [['sets', '2'], ['sets', '4'], '7/3 Repeaters: 4 sets']]) {
+    onLogTab(null, monday, {}, root => {
+      const type = (field, value) => { const el = root.querySelector(`#ex-0-${field}`); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      Storage.setGlobalBenchmarks(benchmarks);
+      renderToday(root);
+      type(...before);
+      Storage.setGlobalBenchmarks({ fingerTweak: TweakReturn.arm(monday, 0.8) });
+      renderToday(root);
+      type(...after);
+      assertEq(openRow(root, monday).entered[0], shown);
+    });
+  }
+});
+
+test('[IB-277] Log: a day keeps the grips it was logged with, also when a second finger-tweak return has taken the place of the first', () => {
+  const monday = '2026-05-18', [first, second] = ['2026-05-16', '2026-06-15'].map(iso => TweakReturn.arm(iso, 0.8));
+  for (const [then, sets, shown, volume] of [[first, '4', '7/3 Repeaters: 4×6', 4], [null, '2', '7/3 Repeaters: 2×6 per grip', 4], [null, '3', '7/3 Repeaters: 3 sets per grip', 6], [first, '3', '7/3 Repeaters: 3 sets', 3]]) {
+    onLogTab(null, monday, {}, root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30, fingerTweak: then });
+      renderToday(root);
+      const type = (field, value) => { const el = root.querySelector(`#ex-0-${field}`); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+      type('sets', sets);
+      if (shown.includes('×')) type('reps', '6');
+      root.querySelector('#markCompleted').click();
+      Storage.setGlobalBenchmarks({ fingerTweak: second });
+      withToday('2026-06-20', () => {
+        assertEq(openRow(root, monday).entered[0], shown);
+        root.querySelector('[data-log-tab="phases"]').click();
+        assert(root.querySelector('#logContent').textContent.includes(` ${volume} hang + pull-up sets`), `${shown}: ${root.querySelector('#logContent .badge.base').parentElement.textContent}`);
+      });
+    });
+  }
 });
