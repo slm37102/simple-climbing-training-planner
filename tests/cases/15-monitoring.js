@@ -161,6 +161,14 @@ test('[IB-009] RPE drift compares Monday with Monday and Thursday with Thursday'
   assert(drift(twoLines(mon1, 6, 9.5), twoLines(mon2, 6, 9.5)), 'two are two');
 });
 
+test('[IB-240] RPE drift compares an exercise with itself: a Base Monday has repeaters and max hangs', () => {
+  const monday = (iso, repeaters, maxHangs) => [iso, { exercises: [['7/3 Repeaters', [7.5, 8.5], 0, repeaters], ['Max hangs (intro)', [8, 9], 4.5, maxHangs]].filter(([,,, rpe]) => rpe).map(([name, rpeRange, kg, rpe]) => ({ name, kind: 'hangboard', rpeRange, actual: { kg, rpe } })) }];
+  const drift = (first, second) => Monitoring.rpeDriftSignal([monday('2026-05-11', ...first), monday('2026-05-18', ...second)], '2026-05-19')?.key ?? null;
+  assertEq(drift([8, 9.5], [9]), null, 'hard max hangs one week, hard repeaters the next');
+  assertEq([drift([9, 8.5], [9, 8.5]), drift([8, 9.5], [8, 9.5])], ['rpe-drift', 'rpe-drift'], 'either of them twice');
+  assertEq(drift([9, 8.5], [8, 9.5]), null, 'each of them once');
+});
+
 // Two Mondays above target, a week apart.
 const hardDay = (iso, { kind = 'hangboard', phase = 'build', kg = 12, ...day } = {}) => [iso, { phase, ...day, exercises: [{ kind, rpeRange: [8, 9], actual: { kg, rpe: 9.5 } }] }];
 const hardMondays = more => ['2026-06-15', '2026-06-22'].map(iso => hardDay(iso, more));

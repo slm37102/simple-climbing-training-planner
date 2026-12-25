@@ -59,23 +59,22 @@ export function readinessTrendSignal(days, asOfIso) {
   };
 }
 
-// The last logged occurrence of a given exercise kind, and the one before it on the same
-// weekday, in chronological order — each needs a kg and an effort to count. Monday's
-// and Thursday's hangs have their own loads (ADR-0026), so only the weekday is like for like.
-function lastTwoOccurrences(days, kind, asOfIso) {
+// The exercises of a kind on the last day that has one, each as [the one before it, itself]. The one
+// before it has the same name and is from the same weekday, because a Base Monday has two hangs with
+// their own loads (ADR-0005), and so do Monday and Thursday (ADR-0026). Each needs a kg and an effort.
+function lastTwoOfEach(days, kind, asOfIso) {
   const occ = [];
   for (const [iso, day] of days || []) {
     if (iso > asOfIso) continue;
     for (const ex of (day?.exercises || [])) {
       if (ex.kind !== kind) continue;
       const a = ex.actual;
-      if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, phase: day.phase, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
+      if (a && a.kg != null && isEffort(a.rpe)) occ.push({ iso, name: ex.name, phase: day.phase, kg: a.kg, rpe: a.rpe, rpeRange: ex.rpeRange });
     }
   }
   occ.sort((a, b) => a.iso.localeCompare(b.iso));
-  const latest = occ.pop();
-  const prev = occ.filter(o => o.iso < latest.iso && weekday(o.iso) === weekday(latest.iso)).pop();
-  return [prev, latest];
+  const last = occ.at(-1)?.iso;
+  return occ.filter(({ iso }) => iso === last).map(latest => [occ.findLast(({ iso, name }) => iso < last && name === latest.name && weekday(iso) === weekday(last)), latest]);
 }
 
 const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
@@ -90,9 +89,8 @@ const weekday = iso => WEEKDAYS[mondayDow(new Date(iso + 'T00:00:00'))];
 // when the next Monday is in the taper, and on the hangboard while a finger-tweak return is running
 // (tweakArmed, ADR-0017). It shows on every day of the week, so it names the day for it.
 export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = null, ctx = null, benchmarks = null } = {}) {
-  for (const kind of ['hangboard', 'pullup']) {
-    const [prev, latest] = lastTwoOccurrences(days, kind, asOfIso);
-    if (!prev || !latest || !prev.rpeRange || !latest.rpeRange) continue;
+  for (const kind of ['hangboard', 'pullup']) for (const [prev, latest] of lastTwoOfEach(days, kind, asOfIso)) {
+    if (!prev?.rpeRange || !latest.rpeRange) continue;
     if (daysBetween(prev.iso, latest.iso) > DRIFT_DAYS || daysBetween(latest.iso, asOfIso) > DRIFT_DAYS) continue;
     // The history has the saved tests. The result of a micro-retest is typed into Profile.
     const lift = liftOf({ kind }), tested = lastTested(benchmarks, lift, asOfIso), entered = dateOf(benchmarks ?? {}, lift, benchmarks?.[lift]);
