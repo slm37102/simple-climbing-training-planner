@@ -460,13 +460,12 @@ export function renderLog(root) {
       const pattern = Program.phasePattern(plan.settings);
       const phaseRanges = rangesFromPattern(pattern);
 
-      // The plan's main sessions and those done, by week and slot: after "Extend plan" a week
-      // can run twice (ADR-0008), and it still is the same three sessions.
+      // The plan's sessions and those done, by week and slot: after "Extend plan" a week can
+      // run twice (ADR-0008), and it still is the same three sessions.
       const planned = { base: new Set(), build: new Set(), peak: new Set(), taper: new Set() };
       const done    = { base: new Set(), build: new Set(), peak: new Set(), taper: new Set() };
-      for (const iso of Program.planDays(plan.settings)) {
-        const { isMain, phase, weekIdx, slot } = Program.resolveForSettings(plan.settings, iso);
-        if (!isMain) continue;
+      for (const iso of Program.sessionDays(plan.settings)) {
+        const { phase, weekIdx, slot } = Program.resolveForSettings(plan.settings, iso);
         planned[phase].add(`${weekIdx} ${slot}`);
         if (isSessionDone(plan.days?.[iso])) done[phase].add(`${weekIdx} ${slot}`);
       }

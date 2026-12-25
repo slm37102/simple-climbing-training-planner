@@ -50,7 +50,7 @@ test('Cycle: summary card shows week progress + cycle bests', () => {
   const text = card.textContent.replace(/\s+/g, ' ');
   assert(text.includes('Week 2 of 12'), text);
   assert(text.includes('Base'), text);
-  assert(text.includes('1 / 5 sessions'), text);
+  assert(text.includes('1 / 3 sessions'), text);
   assert(text.includes('30 kg'), text);
   assert(text.includes('42.5 kg'), text);
 });
@@ -62,13 +62,28 @@ test('[IB-101] REGRESSION: Cycle: a session marked completed counts and has its 
   onCycleTab(null, '2026-05-10', (root, text) => {
     assertEq([...root.querySelectorAll('.cyc-cell .cdot:not(.missed)')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-04', '2026-05-07']);
     assertEq([...root.querySelectorAll('.cyc-cell .cdot.missed')].map(dot => dot.closest('[data-date]').dataset.date), ['2026-05-09']);
-    assert(text.includes('2 / 5 sessions'), text.slice(0, 260));
+    assert(text.includes('2 / 3 sessions'), text.slice(0, 260));
   }, days, plan);
   // The last Saturday is the full rest before the last day, so that week has one session less.
   onCycleTab(null, '2026-07-21', (root, text) => {
-    assert(text.includes('Week 12 of 12') && text.includes('0 / 4 sessions'), text.slice(0, 260));
+    assert(text.includes('Week 12 of 12') && text.includes('0 / 2 sessions'), text.slice(0, 260));
     assert(root.querySelector('[data-date="2026-07-25"]').classList.contains('rest'));
   }, {}, plan);
+});
+
+test('[IB-226] a week is done with its three main sessions: the light Tuesday and the optional Sunday are extras, in the Cycle tab as in the Log', () => {
+  const done = { status: 'completed', exercises: [{ kind: 'boulder', name: 'Session', actual: {} }] };
+  const [mon, tue, thu, sat, sun] = ['2026-05-04', '2026-05-05', '2026-05-07', '2026-05-09', '2026-05-10'];
+  for (const [dates, week] of [[[mon, thu, sat], '3 / 3'], [[mon, tue, thu, sun], '2 / 3'], [[tue, sun], '0 / 3']]) {
+    const days = Object.fromEntries(dates.map(iso => [iso, done]));
+    onCycleTab(null, sun, (root, text) => {
+      assert(text.includes(`${week} sessions`), text.slice(0, 260));
+      assertEq(root.querySelectorAll('.cyc-cell .cdot').length, dates.length, 'every one of them has its dot');
+      renderLog(root);
+      root.querySelector('[data-log-tab="phases"]').click();
+      assert(root.textContent.includes(`${week[0]}/18 sessions`), root.textContent.replace(/\s+/g, ' ').slice(0, 260));
+    }, days, { anchorMode: 'startDate', startDate: mon, compDate: null });
+  }
 });
 
 test('Cycle: summary card shows future-cycle messaging', () => {
@@ -227,12 +242,12 @@ test('[IB-091] Cycle: the last week runs on until the comp, and the day after it
   for (const today of ['2026-07-14', '2026-07-19', '2026-07-20', '2026-07-22']) {
     onCycleTab('2026-07-22', today, (_, text) => {
       assert(text.includes('Wk 12 / 12') && text.includes('Week 12 of 12 · Taper'), `${today}: ${text.slice(0, 200)}`);
-      assert(text.includes('1 / 6 sessions'), `${today}: ${text.slice(0, 260)}`);
+      assert(text.includes('1 / 3 sessions'), `${today}: ${text.slice(0, 260)}`);
     }, { '2026-07-13': done });
   }
   onCycleTab('2026-07-22', '2026-04-27', (_, text) => assert(text.includes('Wk 1 / 12') && text.includes('Week 1 of 12'), text.slice(0, 200)));
   onCycleTab('2026-07-22', '2026-04-26', (_, text) => assert(text.includes('Starts 2026-04-27') && text.includes('Cycle not started'), text.slice(0, 200)));
-  onCycleTab('2026-07-23', '2026-07-23', (_, text) => assert(text.includes('Week 12 of 12') && text.includes('0 / 2 sessions'), text.slice(0, 260)));
+  onCycleTab('2026-07-23', '2026-07-23', (_, text) => assert(text.includes('Week 12 of 12') && text.includes('0 / 1 sessions'), text.slice(0, 260)));
   for (const comp of ['2026-07-22', '2026-07-23']) {
     onCycleTab(comp, addIsoDays(comp, 1), (root, text) => {
       assert(/Macrocycle Complete/.test(text), text.slice(0, 120));

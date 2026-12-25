@@ -80,3 +80,5 @@ The retest is on offer for seven days, and it was the same page on each of them:
 ## Addendum (2026-12-25) — "Sessions logged" counts sessions (IB-200)
 
 The card "Cycle Complete" compared the sessions with all days of the plan, so a cycle without one missed session read "59 / 84 days". Now it counts the days that have a session, without rest days and the comp, as the Cycle tab does for a week (`Program.sessionDays`). A week that came again after "Extend plan" counts once, as in the Log.
+
+Later the same day this became the plan's *main* sessions (IB-226). With the light Tuesdays and the optional Sundays in the count, a week with all three main sessions still read "3 / 5", and a cycle that the Log's Phases tab gave as 33 of 35 read "34 / 58" on the card.

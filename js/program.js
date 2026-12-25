@@ -1712,9 +1712,10 @@ export const Program = {
     return days;
   },
 
-  // Those of them with a session: no rest days, and not the comp itself.
+  // Those of them with a main session, three in an ordinary week. A light day or an optional one is
+  // an extra: a week without it is no less complete.
   sessionDays(settings) {
-    return this.planDays(settings).filter(iso => { const ctx = this.resolveForSettings(settings, iso); return !ctx.isRest && ctx.slot !== 'goal'; });
+    return this.planDays(settings).filter(iso => this.resolveForSettings(settings, iso).isMain);
   },
 
   // The context for the page of one day. Ask resolveForSettings about the plan itself.

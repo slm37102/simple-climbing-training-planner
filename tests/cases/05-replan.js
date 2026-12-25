@@ -457,7 +457,7 @@ test('[IB-097] Cycle and Log: an extended plan still shows and counts the weeks 
     assertEq(root.querySelectorAll('.cyc-cell.out').length, 0);
     assert(/4 May.*9 Aug 12 weeks \+ 2 missed/.test(flat(root.querySelector('.cycle-range'))), flat(root.querySelector('.cycle-range')));
     const card = flat(root.querySelector('[data-cycle-summary]'));
-    assert(/Week 5 of 12/.test(card) && /1 \/ 5 sessions/.test(card), card);
+    assert(/Week 5 of 12/.test(card) && /1 \/ 3 sessions/.test(card), card);
     renderLog(root);
     root.querySelector('[data-log-tab="phases"]').click();
     assert(new RegExp(`Base.*?${Object.keys(done.days).length}/18 sessions`).test(flat(root)), flat(root));
