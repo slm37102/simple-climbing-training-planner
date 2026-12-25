@@ -339,6 +339,29 @@ test('[IB-214] Log charts: the axis goes over the chosen weeks and no others, an
   resetStorage();
 });
 
+test('[IB-229] Log charts: with several plans in them, a legend says which colour is which', async () => {
+  const start = datesSnapToMonday(datesToday());
+  const legendOf = async (...plans) => {
+    resetStorage(); // leaves a plan without dates
+    for (const [name, color, actual] of plans) {
+      const id = Storage.addPlan({ name, color, anchorMode: 'startDate', startDate: start });
+      if (actual) Storage.setDay(id, start, { status: 'completed', exercises: [{ ...lifted('pullup'), actual }] });
+    }
+    const root = document.body.appendChild(document.createElement('div'));
+    try {
+      renderLog(root);
+      // Twice before the first drawing, as in a tab in the background, where drawings wait.
+      for (const tab of ['charts', 'charts']) root.querySelector(`[data-log-tab="${tab}"]`).click();
+      await nextFrames();
+      return [...root.querySelectorAll('#logContent .plan-legend-item')].map(item => [item.textContent.trim(), item.querySelector('.plan-dot').style.background]);
+    } finally { root.remove(); }
+  };
+  const lead = ['Lead 7b', '#3FB6A8', { kg: 10 }], trip = ['Trip <b>7A</b>', '#F0607A', { rpe: 8 }], nothing = ['Next year', '#8A93F0', null];
+  assertEq(await legendOf(lead, trip, nothing), [['Lead 7b', 'rgb(63, 182, 168)'], ['Trip <b>7A</b>', 'rgb(240, 96, 122)']], 'the plans that have a line, in the colours of their lines');
+  assertEq(await legendOf(lead, nothing), [], 'one line needs none');
+  resetStorage();
+});
+
 test('[IB-214] Log charts: one number is enough to see them, whichever chart it belongs to', async () => {
   const dotsOf = async exercise => Object.values(await chartsOf({ '2026-05-25': { status: 'completed', exercises: [exercise] } })).map(chart => chart.dots.length);
   assertEq(await dotsOf(lifted('hangboard', 10)), [1, 0, 0]);

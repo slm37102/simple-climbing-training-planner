@@ -339,7 +339,7 @@ export function renderLog(root) {
     requestAnimationFrame(() => {
       const canvas = id => document.getElementById(id);
       if (!canvas('chartRpe')) return; // another tab was opened before this frame
-      const plans = getFilteredPlans();
+      const plans = getFilteredPlans(), shown = []; // the plans with something to show
       const hbSeries = [], puSeries = [], rpeSeries = [];
       let inCycle = false, before = false, isAnyDone = false; // is there anything to draw in the current cycle, and in earlier ones? Was anything trained at all?
       let xMin = Infinity, xMax = 0; // the weeks on the axis
@@ -350,7 +350,7 @@ export function renderLog(root) {
       for (const plan of plans) {
         const startISO = Program.effectiveStart(plan.settings);
         const cycleWeeks = Program.cycleWeeksOf(plan.settings);
-        const color    = plan.color || '#5FD4E8';
+        const color    = safeColor(plan.color);
         const puPts = [];
         const rpeMap = {};
         // One point a week, the heaviest hang: Base and Build weeks hold two hang sessions
@@ -391,6 +391,7 @@ export function renderLog(root) {
 
         const weeks = [...hangPts, ...puPts, ...rpePts].map(p => p.x);
         if (weeks.length) { // a plan with nothing to show does not stretch the axis
+          shown.push(plan);
           xMin = Math.min(xMin, minWeek);
           xMax = Math.max(xMax, Math.min(cycleWeeks, minWeek + rangeWeeks - 1), ...weeks); // next week's session may be done already
         }
@@ -419,6 +420,11 @@ export function renderLog(root) {
         return;
       }
 
+      document.querySelector('#logContent .plan-legend')?.remove(); // of an earlier drawing: in a background tab they wait and then all run
+      if (shown.length > 1) {
+        const items = shown.map(plan => `<span class="plan-legend-item"><span class="plan-dot" style="background:${safeColor(plan.color)}"></span>${esc(plan.name)}</span>`);
+        document.querySelector('#logContent .seg').insertAdjacentHTML('afterend', `<div class="plan-legend">${items.join('')}</div>`);
+      }
       drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMin, xMax });
       drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMin, xMax });
       drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMin, xMax });
