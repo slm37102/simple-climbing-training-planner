@@ -380,6 +380,34 @@ test('[IB-172] asked to rest, the note says what goes for training anyway', () =
   });
 });
 
+test('[IB-287] "Swap for a light day" and "Keep planned session" can be undone, and then the page asks again', () => {
+  onRealDate('2026-06-22', () => withToday('2026-06-22', {}, root => {
+    checkIn(root, 1, 1, 1);
+    renderToday(root);
+    const page = root.innerHTML, usual = dayTitle(root), note = () => root.querySelector('[data-undo-note] p')?.textContent;
+    for (const [button, said, title] of [['[data-readiness-swap-accept]', 'Swapped for a light day.', 'Light: mobility or skill drills'], ['[data-readiness-swap-decline]', 'Planned session kept.', usual]]) {
+      root.querySelector(button).click();
+      assertEq([note(), dayTitle(root), !!swapOffer(root)], [said, title, false]);
+      root.querySelector('[data-undo]').click();
+      assertEq([note(), dayTitle(root), !!swapOffer(root)], [undefined, usual, true]);
+      renderToday(root);
+      assert(root.innerHTML === page, said);
+      // With a better check-in there is nothing to swap, so neither answer counts. With the old one it does again.
+      root.querySelector(button).click();
+      checkIn(root, 4, 4, 4);
+      assertEq([note(), dayTitle(root)], [undefined, usual], `${said} Then corrected`);
+      checkIn(root, 1, 1, 1);
+      assertEq([note(), dayTitle(root)], [said, title], `${said} And back`);
+      root.querySelector('[data-undo]').click();
+      assertEq([note(), !!swapOffer(root)], [undefined, true]);
+    }
+    // The light day was done: it stays.
+    root.querySelector('[data-readiness-swap-accept]').click();
+    root.querySelector('#markCompleted').click();
+    assertEq([note(), dayTitle(root)], [undefined, 'Light: mobility or skill drills']);
+  }));
+});
+
 test('[IB-193] a 30/30 Thursday, too: asked to rest, the note says what goes for training anyway', () => {
   withToday('2026-07-09', { focus: 'sport' }, root => {
     const says = () => /Readiness: [^]*?30\/30\./.exec(root.textContent)?.[0], instead = '60/60 threshold intervals instead of the 30/30.';

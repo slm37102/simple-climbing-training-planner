@@ -95,3 +95,9 @@ The finger counts as sore until a clear check-in (2026-12-24, above), but the pa
 - **The early cut says that it covers the next seven days**, as decided above. "Cut this week's volume" was wrong on every Sunday: nothing of that week was left to cut.
 - **It isn't offered on a Sunday before a recovery or taper week, or on the Saturday once its session is done.** Accepting it there changed nothing but the target of the finished session.
 - **RPE drift names the lift and where its result goes.** "Micro-retest" is what the warm-up calls a max hang ([ADR-0012](0012-benchmark-refresh-slots.md)), so a pull-up that was too hard sent the athlete to the wrong test. The warning ends when the new max of that lift is in Profile.
+
+## Addendum (2026-12-25) — what one tap decided can be undone (IB-287)
+
+Accepting the early cut takes one tap, and so do both answers to a break ([ADR-0008](0008-missed-session-replanning.md)) and to a low check-in ([ADR-0015](0015-readiness-gating-climbing-sessions.md)). The banner was gone after it: nothing said what had happened, and no page could take it back.
+
+Now a line in its place says what was decided, with "Undo" beside it. It stays until something is logged in the plan, or until the same is changed anywhere else. A longer plan and a cut hold for the other days of that week, too, so undoing them later would change sessions under their results. The answer to the offer of a light day also loses its line with a better check-in, which has no such offer. If something is logged already, there is no "Undo", and a short message says what was decided. The line is not stored, so it goes when the app is closed. Dismissing advice has no "Undo": the advice is back the next day. A finger-tweak return has its own way to end ([ADR-0017](0017-finger-tweak-return-state.md)).

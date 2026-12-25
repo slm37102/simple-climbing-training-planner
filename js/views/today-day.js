@@ -30,10 +30,14 @@ export const setSelectedDate = iso => chooseDay(SELECTED_DATE_KEY, iso);
 export let planId = null;
 export const showPlan = id => { planId = id; };
 export const getDay = date => Storage.getDay(planId, date);
+export function isThere(id) {
+  const plan = Storage.getPlan(id);
+  if (!plan) flash('Not saved: this plan was deleted in the meantime.', 4000);
+  return !!plan;
+}
 const inPlan = write => (...entry) => {
-  const isThere = !!Storage.getPlan(planId);
-  if (isThere) Storage[write](planId, ...entry);
-  else flash('Not saved: this plan was deleted in the meantime.', 4000);
-  return isThere;
+  const canSave = isThere(planId);
+  if (canSave) Storage[write](planId, ...entry);
+  return canSave;
 };
 export const setDay = inPlan('setDay'), setPlanSettings = inPlan('setPlanSettings');
