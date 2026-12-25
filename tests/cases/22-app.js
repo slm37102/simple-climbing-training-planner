@@ -1507,6 +1507,17 @@ test('[IB-268] on a narrow phone the buttons of a card are big enough for a thum
   });
 });
 
+test('[IB-293] a date field keeps to its card on an iPhone, and has its height when it is empty', async () => {
+  await openApp({ at: '2026-12-02T10:00' }, async it => {
+    await it.drawn(); await it.tab('log');
+    it.$('[data-log-tab="feed"]').click();
+    // Only an iPhone draws the difference, so this reads the style: with the phone's own look (appearance)
+    // Safari there ignores the page's box-sizing.
+    const look = sel => { const { appearance, boxSizing, minHeight } = it.win.getComputedStyle(it.$(sel)); return [appearance, boxSizing, minHeight].join(' '); };
+    assertEq([look('#logFrom'), look('#logTo')].join(', '), 'none border-box 40px, none border-box 40px');
+  });
+});
+
 test('[IB-292] the page and its full-screen forms keep both edges free for the notch of a phone turned sideways', async () => {
   await openApp({ at: '2026-12-02T10:00' }, async it => {
     await it.drawn();
