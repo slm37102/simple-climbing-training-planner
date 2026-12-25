@@ -666,7 +666,11 @@ export function finishSession(session, env) {
     // How far a target may go is for a day on which nothing changed the target, without a Lighter check-in or
     // a finger-tweak return, and not while the last answer about pain says that something hurts (IB-260).
     const isOrdinary = ex => !ex.originalTarget && !ex.rampedFrom && !isLighter(env) && !env.overrides?.tweakReturn && !env.overrides?.isStillSore?.();
-    out.exercises = out.exercises?.map(({ targetRange, ...ex }) => (targetRange && isOrdinary(ex) ? { ...ex, targetRange } : ex));
+    // No drill with falls with pain or after a low check-in, like the climbing until you fall (IB-172, IB-193). One
+    // that was picked before that check-in stays.
+    const isEasy = isLighter(env) || env.overrides?.sore, pickedOn = i => env.overrides?.logged?.[i]?.actual?.drill;
+    const drillsOf = ({ drills }, i) => drills && { drills: drills.filter(d => !isEasy || !d.falls || d.key === pickedOn(i)) };
+    out.exercises = out.exercises?.map(({ targetRange, ...ex }, i) => ({ ...ex, ...(targetRange && isOrdinary(ex) && { targetRange }), ...drillsOf(ex, i) }));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
   return structuredClone(out);
