@@ -324,6 +324,16 @@ test('[IB-096] REGRESSION: "worse this morning" is red without a pain number too
   });
 });
 
+test('[IB-219] the checklist at the end of a cycle asks for more intervals, not for shorter rests (ADR-0006), and for no more than the sessions do', () => {
+  const plan = { focus: 'sport', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' }, days: {} };
+  const exercises = Array.from({ length: 84 }, (_, day) => Program.build(plan, datesAddDays('2026-05-04', day), { bodyweight: 70 }).exercises ?? []).flat();
+  const numberIn = (re, text) => re.exec(text)?.[1], prescribed = name => exercises.find(ex => ex.name === name).prescribed;
+  const line = numberIn(/(60\/60 and 30\/30[^<]*)/, GUIDES['cycle-review'].body);
+  assert(/more of them/.test(line) && /Leave the rests as they are/.test(line), line);
+  assertEq([numberIn(/up to (\d+) minutes/, line), numberIn(/up to (\d+) sets/, line)],
+    [numberIn(/10–(\d+) min total/, prescribed('60/60 intervals')), numberIn(/2–(\d+) sets/, prescribed('30/30 intervals'))]);
+});
+
 test('[ADR-0014][IB-112] red pain and two flat retests name a guide that the app has, on Today and in the Log', () => {
   const plateau = Monitoring.retestTrajectorySignal([
     { date: '2026-05-01', maxHang20mm: 20, pullup1RM: 30 },

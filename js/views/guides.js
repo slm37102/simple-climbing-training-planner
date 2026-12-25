@@ -57,7 +57,7 @@ const CYCLE_REVIEW = `
   <h2>2. The same again?</h2>
   <ul>
     <li>The app repeats its sessions every cycle. After two cycles with the same hangs and pull-ups, think about another edge, hang time or rhythm.</li>
-    <li>Did the 60/60 and 30/30 intervals feel routine by the end? Then rest a little less next time.</li>
+    <li>Did the 60/60 and 30/30 intervals feel routine by the end? Then do more of them next time, up to 30 minutes and up to 3 sets. Leave the rests as they are.</li>
     <li>The same few drills every time? Pick one from a group you haven't used yet.</li>
   </ul>
   <h2>3. What holds you back</h2>
