@@ -89,3 +89,9 @@ The finger counts as sore until a clear check-in (2026-12-24, above), but the pa
 
 - **The readiness trend needs data**: a full check-in on at least 4 of the last 7 days and 10 of the last 28. Below that there is no signal.
 - **RPE drift compares an exercise with itself.** A Base Monday has repeaters and max hangs. The last one logged of each day was compared, so hard max hangs one week and hard repeaters the next counted as two Mondays above target, and repeaters that were too hard twice went unnoticed when the max hangs were on target.
+
+## Addendum (2026-12-25) — what two of the banners ask for (IB-275, IB-276)
+
+- **The early cut says that it covers the next seven days**, as decided above. "Cut this week's volume" was wrong on every Sunday: nothing of that week was left to cut.
+- **It isn't offered on a Sunday before a recovery or taper week.** Accepting it there changed nothing.
+- **RPE drift names the lift and where its result goes.** "Micro-retest" is what the warm-up calls a max hang ([ADR-0012](0012-benchmark-refresh-slots.md)), so a pull-up that was too hard sent the athlete to the wrong test. The warning ends when the new max of that lift is in Profile.

@@ -1046,6 +1046,24 @@ test('[IB-163] the early volume cut is offered once: not while one runs, nor in 
   assert(offered({ phase: 'base' }, null, {}), 'a broken entry hides nothing');
 });
 
+test('[IB-275] the early volume cut says what it cuts, and is not offered on a Sunday before a week that is cut anyway', () => {
+  const plan = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, main = [1, 4, 6]; // Monday, Thursday, Saturday
+  const seen = {};
+  for (let iso = '2026-05-04'; iso <= '2026-07-26'; iso = addIsoDays(iso, 1)) {
+    const signal = Monitoring.activeSignals({ days: trendDays(iso), asOfIso: iso, ctx: Program.resolveForSettings(plan, iso), settings: plan }).readinessTrend;
+    // What accepting it would change: a main session of the next seven days in a week that is not cut yet.
+    const changes = Array.from({ length: 7 }, (_, i) => addIsoDays(iso, i)).some(day => {
+      const ctx = Program.resolveForSettings(plan, day);
+      return main.includes(new Date(day + 'T00:00:00').getDay()) && !ctx.outOfCycle && !ctx.deload && !ctx.retest && ctx.phase !== 'taper';
+    });
+    const { weekIdx, dayInWeek, deload, retest, phase } = Program.resolveForSettings(plan, iso), isCutWeek = deload || retest || phase === 'taper';
+    assertEq(!!signal, changes && !isCutWeek, `week ${weekIdx}, day ${dayInWeek}`);
+    if (signal) assertEq(signal.action, 'Cut the volume of the next 7 days, like a deload');
+    if (dayInWeek === 6) (seen[!!signal] ??= []).push(weekIdx);
+  }
+  assertEq(seen, { true: [1, 2, 7, 8, 9, 10], false: [3, 4, 5, 6, 11, 12] }, 'Sundays: weeks 4, 6 and 12 are cut anyway');
+});
+
 test('[IB-163] Today and the Log: a cut that was accepted is not offered again the next day', () => {
   resetStorage();
   const root = document.body.appendChild(document.createElement('div')), tired = { sleep: 2, soreness: 2, fatigue: 2 };
