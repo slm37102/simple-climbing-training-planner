@@ -101,6 +101,16 @@ const buildHang = (dateISO, days, history = [], benchmarks = {}, readinessMultip
 });
 const trail = eff => eff.reason.join(' | ');
 
+test('[ADR-0009] "Why … kg?" gives the range, what the load starts from and what changed it, and nothing else', () => {
+  const RANGE = 'range = 87–92% of total max (bodyweight + benchmark)', lines = (days, iso = '2026-06-22') => buildHang(iso, days).reason;
+  assertEq(lines({}), [RANGE, 'midpoint of range 12–16.5kg']);
+  assertEq(lines({ '2026-06-12': hung(5, 'thu-limit') }), [RANGE, 'midpoint of range 12–16.5kg'], 'ten days after other hangs');
+  assertEq(lines({ '2026-06-15': hung(12) }), [RANGE, 'targets hit → +2.5% of total load', 'prev 12kg (RPE 8.5)']);
+  const { exercises: [{ actual: { rpe, ...noEffort } }] } = hung(12);
+  assertEq(lines({ '2026-06-15': { ...hung(12), exercises: [{ kind: 'hangboard', actual: noEffort }] } }),
+    [RANGE, 'prev 12kg × auto-adj 1.000 (RPE —)', 'you logged no RPE last time. Log it to step up']);
+});
+
 test('[IB-013] a max tested since the last session like this replaces its load: start mid-range from the new max', () => {
   const lastCycle = { '2026-06-15': hung(9) };
   const seeded = eff => /prev 9kg/.test(trail(eff));

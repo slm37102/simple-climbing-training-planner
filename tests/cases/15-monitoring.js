@@ -48,6 +48,22 @@ test('[ADR-0014] readinessTrendSignal fires on a genuine 7-day-vs-28-day drop, n
   assertEq([signal(() => [1, 1, 1], 9), !!signal(() => [1, 1, 1], 10)], [null, true]);
 });
 
+test('[ADR-0014] the readiness trend: the last 7 days against the last 28, whole check-ins only, from half a point', () => {
+  const asOf = '2026-07-01', all = score => ({ sleep: score, soreness: score, fatigue: score });
+  const at = (offset, readiness) => [addIsoDays(asOf, -offset), { readiness: typeof readiness === 'number' ? all(readiness) : readiness }];
+  const signal = (...days) => Monitoring.readinessTrendSignal(days, asOf);
+  // Four of the last seven days and ten of the last 28 are the least it needs.
+  const recent = offset => [0, 1, 2, offset].map(o => at(o, 1)), older = offset => [8, 9, 10, 11, 12, offset].map(o => at(o, 5));
+  assertEq([[6, 27], [7, 27], [6, 28]].map(([a, b]) => !!signal(...recent(a), ...older(b))), [true, false, false]);
+  for (const skipped of ['sleep', 'soreness', 'fatigue']) {
+    assertEq(signal(...recent(6), ...older(27).slice(1), at(13, { ...all(5), [skipped]: undefined })), null, `${skipped} was not answered`);
+  }
+
+  const tired = [0, 1, 2, 3, 4].map(o => at(o, 4)), fresh = [8, 9, 10, 11, 12].map(o => at(o, 5));
+  assertEq(signal(...tired, ...fresh)?.message, 'Readiness has trended down: 7-day avg 4.0 vs your 28-day baseline 4.5.');
+  assertEq(signal(...tired, ...fresh, at(13, 4)), null, 'less than half a point');
+});
+
 test('[ADR-0014] readinessTrendSignal returns null with too little history', () => {
   const asOf = '2026-07-01';
   const days = [[asOf, { readiness: { sleep: 1, soreness: 1, fatigue: 1 } }]];
@@ -80,6 +96,16 @@ test('[ADR-0014] rpeDriftSignal fires on 2 consecutive load-matched over-RPE han
   assert(twice(9.5, 9.5), 'fixture');
   assertEq(twice(8.5, 9.5), null, 'one hard session is not a drift');
   assertEq([twice(9, 9.5), twice(9.5, 9), twice(9, 9)], [null, null, null], 'the top of the target is still on target');
+
+  // It names the lift, and looks back from the day on the page.
+  const pulls = days.map(([iso, { exercises: [ex] }]) => [iso, { exercises: [{ ...ex, kind: 'pullup' }] }]), message = list => Monitoring.rpeDriftSignal(list, asOf).message;
+  assertEq([days, pulls].map(list => message(list).split(' RPE ')[0]), ['Hangboard', 'Pull-up']);
+  assertEq(Monitoring.rpeDriftSignal(days, '2026-06-26'), null, 'the second one came later');
+  // Ten days later it still counts, eleven days later no more.
+  assertEq(['2026-07-07', '2026-07-08'].map(iso => !!Monitoring.rpeDriftSignal(days, iso)), [true, false]);
+  // A max from the day of the first session was not tested since.
+  const tested = date => !!Monitoring.rpeDriftSignal(days, asOf, { benchmarks: { maxHang20mm: 20, history: [{ date, maxHang20mm: 20 }] } });
+  assertEq(['2026-06-20', '2026-06-21'].map(tested), [true, false]);
 });
 
 test('[ADR-0014] Today stores the effort target with a set, so that two hard Mondays in a row bring the advice', () => {
@@ -232,6 +258,8 @@ test('[ADR-0014] retestTrajectorySignal fires on 2 flat-or-down retests, not on 
   assertEq(Monitoring.retestTrajectorySignal(improved), null, 'improvement on either benchmark must not read as a plateau');
 
   assertEq(Monitoring.retestTrajectorySignal([flat[0]]), null, 'a single retest is not a trajectory');
+  const { date, ...undated } = flat[1];
+  assertEq([Monitoring.retestTrajectorySignal([flat[0], undated, null]), !!Monitoring.retestTrajectorySignal([null, ...flat, undated])], [null, true], 'an entry without a date is no test');
   assertEq(Monitoring.retestTrajectorySignal([]), null);
 });
 
@@ -251,11 +279,13 @@ test('[IB-013] retestTrajectorySignal compares like with like: start tests with 
 
   assertEq(signal(first, endOfBase, start('2026-08-03', 21, 30)), null, 'a better start than last time');
   assertEq(signal(first, endOfBase, start('2026-08-03', null, 31)), null, 'only the lift tested both times is compared');
+  assert(signal(first, start('2026-08-03', null, 30)) && signal(start('2026-05-04', null, 30), start('2026-08-03', 20, 30)), 'and a lift tested once hides nothing');
+  assertEq(signal(start('2026-05-04', 20, null), start('2026-08-03', null, 30)), null, 'two different lifts');
 
   // A sore finger can spread one test over two Mondays. Those are not two tests to compare.
   const twoMondays = (hang, pull, again = null) => signal(first, endOfBase, start('2026-07-27', null, pull), start('2026-08-03', hang, again));
   assertEq(twoMondays(23, 34, 34), null, 'both lifts are better than last cycle');
-  assertEq([twoMondays(23, 30), twoMondays(20, 34)], [null, null], 'one is');
+  assertEq([twoMondays(23, 30), twoMondays(20, 34), twoMondays(20, 29, 31)], [null, null, null], 'one is');
   assert(twoMondays(20, 30) && twoMondays(20, 30, 30) && twoMondays(19, 29), 'neither is');
   assertEq(signal(start('2026-07-27', null, 34), start('2026-08-03', 23, 34)), null, 'nothing to compare with yet');
 });
@@ -1004,6 +1034,7 @@ test('[IB-163] the early volume cut is offered once: not while one runs, nor in 
   const asOf = '2026-07-01', offered = (ctx, ...cuts) => !!Monitoring.activeSignals({ days: trendDays(asOf), asOfIso: asOf, ctx, settings: { earlyVolumeCuts: cuts } }).readinessTrend;
   const week = from => ({ from, to: addIsoDays(from, 7) }), build = { phase: 'build' };
   assertEq([offered(build), offered(build, week('2026-06-24')), offered(build, week('2026-06-25')), offered(build, week(asOf))], [true, true, false, false], 'the seven days from the tap');
+  assertEq([offered(build, week('2026-07-02')), offered(build, week('2026-06-24'), week('2026-06-26'))], [true, false], 'a later one changes nothing, and any of them counts');
   assertEq([{ ...build, deload: true }, { phase: 'base', retest: true }, { phase: 'taper' }, { phase: 'peak' }].map(ctx => offered(ctx)), [false, false, false, true]);
   assert(offered({ phase: 'base' }, null, {}), 'a broken entry hides nothing');
 });
