@@ -2,11 +2,11 @@
 // day happens on the Today tab via its date navigation — the old in-feed edit
 // form was a second, drift-prone copy of Today's logging surface and was
 // removed deliberately; don't reintroduce it.
-import { Storage, isCheckInOnly, isRated } from '../storage.js';
+import { Storage, isAnswerOnly, isCheckInOnly, isRated } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring, readinessScore } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
+import { isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
 import { SKILL_DRILLS } from '../drills.js';
 import { escHtml as esc, kgText, safeColor, SIGNS, wentHow } from '../ui.js';
 import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';

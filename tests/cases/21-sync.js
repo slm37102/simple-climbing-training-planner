@@ -739,6 +739,18 @@ test('[IB-106] what was taken back stays away after two months as well', () => {
   assertEq(Object.keys(at).sort(), ['*', 'exercises/Thursday max hangs (intro)/kg', 'sessionFeel', 'sessionNotes', 'status', 'updatedAt'], 'only the dates that are needed for that');
 });
 
+test('[IB-286] an answer that was taken back stays away, here and after a sync, until it is given again', () => {
+  const taps = [checkIn(2, 3, 4), page.tap('[data-pill="sessionFeel"][data-val="5"]'), page.tap('[data-pain-pill][data-val="4"]'), page.tap('#markMissed')];
+  const given = use(base(), '08:00', ...taps), back = use(given, '09:00', ...taps);
+  const answers = state => { const { readiness, sessionFeel, status } = onlyPlan(state).days[THU]; return [sorted(readiness), sessionFeel, status]; };
+  const all = [{ fatigue: 4, pain: { value: 4 }, sleep: 2, soreness: 3 }, 5, 'missed'], none = [{ pain: {} }, null, null];
+  assertEq([given, back].map(answers), [all, none], 'fixture');
+  assertEq(answers(both(given, back, answers)), none);
+  assertEq(answers(both(monthsLater(given), monthsLater(back), answers)), none, 'after two months as well');
+  assertEq(answers(both(back, use(given, '10:00', page.tap('[data-pill="sleep"][data-val="1"]')), answers)), [{ pain: {}, sleep: 1 }, null, null], 'a later one from the other device counts');
+  assertEq(answers(both(given, use(back, '10:00', ...taps), answers)), all);
+});
+
 test('[IB-106] one device: the copy it wrote before does not undo a note that was cleared, or a number corrected with it', () => {
   const note = text => page.set('textarea[data-ex-notes="1"]', text), rpe = v => page.set('#ex-0-rpe', v);
   const written = use(base(), '17:00', rpe('8'), note('partner is sick'));

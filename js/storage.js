@@ -269,10 +269,20 @@ export const markOf = day => (day.status === 'partial' && !dateOf(day, 'status',
 // Did somebody rate this day? Up to 25 December 2026 the page stored a 3 with any entry. Among days without
 // dates for their entries that one can't be told from a 3 that was tapped.
 export const isRated = day => day.sessionFeel != null && (!!dateOf(day, 'sessionFeel', day.sessionFeel) || (!day.at && wasTrained(day)));
-// Was nothing entered on this day but the check-in? The page stores the prefilled values along with it.
-export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day.sessionNotes && !day.warmupDrill
-  && Object.entries(PREFILLED).every(([key, value]) => (day[key] ?? value) === value && !dateOf(day, key, day[key]))
-  && ['warmup', 'cooldown'].every(key => !Object.values(day[key] ?? {}).some(Boolean));
+// Is there an answer in the check-in of this day? A box that is not ticked is none (ADR-0014).
+const hasCheckIn = ({ readiness: r }) => ['sleep', 'soreness', 'fatigue'].some(key => r?.[key] != null) || r?.pain?.value != null || r?.pain?.settledByMorning === false;
+// Is there anything else on it that somebody entered? The page stores a status along with any entry, and used to
+// store a 3 as well. Without a date they are not from anybody.
+const hasMore = day => wasTrained(day) || !!day.sessionNotes || !!day.warmupDrill
+  || Object.entries({ status: ['partial', 'rest'], sessionFeel: [3] }).some(([key, filledIn]) => day[key] != null && (!filledIn.includes(day[key]) || !!dateOf(day, key, day[key])))
+  || ['warmup', 'cooldown', 'recovery'].some(key => Object.values(day[key] ?? {}).some(Boolean));
+export const isCheckInOnly = day => !!day && day.status !== 'rest' && hasCheckIn(day) && !hasMore(day);
+
+// Is there nothing on this day? Either "Belayer today?" was answered (ADR-0027) or a signal was dismissed (ADR-0014)
+// and nothing else was saved: whatever is entered on a page is stored with a status or a session (a record from an old
+// version may have only its results). Or all that was entered was taken back, which only a day with dates can tell.
+// So the Log, Profile's day count and the missed-session check skip it.
+export const isAnswerOnly = day => !!day && !wasTrained(day) && ((!day.status && !day.sessionId) || (!!day.at && !hasCheckIn(day) && !hasMore(day)));
 
 // The results of a day go by the names of its exercises, because the other device can have another
 // session that day. A session never has the same name twice, but an old day might.

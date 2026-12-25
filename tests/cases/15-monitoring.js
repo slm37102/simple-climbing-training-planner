@@ -1195,6 +1195,26 @@ test('[IB-162] "Worse this morning" from another plan can be taken back, and the
   } finally { root.remove(); resetStorage(); }
 });
 
+test('[IB-286] an answer about pain from another plan can be taken back, and is gone from every plan', () => {
+  const root = document.body.appendChild(document.createElement('div')), pill = v => root.querySelector(`[data-pain-pill][data-val="${v}"]`), isOn = v => pill(v).getAttribute('aria-pressed');
+  try {
+    for (const iso of ['2026-08-17', '2026-08-21']) withToday(iso, () => { // the second plan's strength test, and a rest day
+      resetStorage();
+      const first = Storage.activeId(), second = Storage.addPlan({ name: 'Boulder block', focus: 'boulder' });
+      Storage.setPlanSettings(first, { anchorMode: 'startDate', startDate: '2026-06-01', cycleWeeks: 12 });
+      Storage.setPlanSettings(second, { anchorMode: 'startDate', startDate: '2026-08-17', cycleWeeks: 12 });
+      renderToday(root);
+      pill(7).click();
+      Storage.setActivePlan(second);
+      renderToday(root);
+      assertEq(isOn(7), 'true', 'fixture');
+      pill(7).click();
+      assertEq([isOn(7), !!root.querySelector('[data-signal-banner="painCheckIn"]')], ['false', false], iso);
+      assertEq([first, second].map(id => Storage.getDay(id, iso)?.readiness.pain), [{}, {}], iso);
+    });
+  } finally { root.remove(); resetStorage(); }
+});
+
 test('[IB-162] Today, Cycle and Log: pain entered in one plan takes the max test off in the other, until it is answered there', () => {
   resetStorage();
   const root = document.body.appendChild(document.createElement('div')), first = Storage.activeId(), monday = '2026-08-17';

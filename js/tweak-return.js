@@ -116,15 +116,15 @@ export function progress(state, { days, asOfIso, exitPct }) {
 // Silence never moves it up — missing data must not argue for more load.
 export function advance(state, { days, asOfIso, exitPct }) {
   const answers = (days || []).filter(([iso]) => iso === asOfIso).map(([, day]) => checkIn(day));
-  if (answers.includes('flare')) {
-    // A corrected mis-tap: this day's "clear" check-in earned a step it should not have.
-    // If that step finished the return, it is running again. The day the return starts
-    // carries the same date but has no step to undo.
+  if (answers.includes('flare') || !answers.includes('clear')) {
+    // A corrected mis-tap, or one that was taken back: this day's "clear" check-in earned a step
+    // it should not have. If that step finished the return, it is running again. The day the
+    // return starts carries the same date but has no step to undo.
     if (state.lastRampIso !== asOfIso || state.armedAt === asOfIso) return state;
     const { endedAt, ...running } = state;
     return { ...running, ceilingPct: roundPct(state.ceilingPct - RAMP_PCT), lastRampIso: addDays(asOfIso, -RAMP_DAYS) };
   }
-  if (state.endedAt || !answers.includes('clear')) return state;
+  if (state.endedAt) return state;
   const { status, nextPct } = progress(state, { days, asOfIso, exitPct });
   if (status !== 'log-pain') return state;
   const stepped = { ...state, ceilingPct: roundPct(state.ceilingPct + RAMP_PCT), lastRampIso: asOfIso };

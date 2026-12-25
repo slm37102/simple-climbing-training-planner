@@ -100,14 +100,6 @@ export function hasEntry(ex) {
   return !!ex?.notes || Object.values(ex?.actual || {}).some(v => v != null && v !== false && v !== '');
 }
 
-// A day where "Belayer today?" was answered (ADR-0027) or a signal was dismissed (ADR-0014)
-// and nothing else was saved: whatever is logged on a page is stored with a status or a
-// session id (a record from an old version may have only its results). So the Log, Profile's
-// day count and the missed-session check skip it.
-export function isAnswerOnly(day) {
-  return !!day && !day.status && !day.sessionId && !wasTrained(day);
-}
-
 // Is there work on this day? Results are matched to exercises by position, so from then on
 // the day has to keep the session it was logged with. "Completed" counts without results:
 // the athlete did what was on the screen.

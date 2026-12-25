@@ -1,6 +1,6 @@
 // Cycle view — ASCENT "Macrocycle": the whole cycle as a month-grouped week grid,
 // phase-tinted day cells, a sign for how a day is marked, comp marker, tap → day detail card.
-import { Storage, isCheckInOnly } from '../storage.js';
+import { Storage, isAnswerOnly, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
 import { isSessionDone } from '../exercise-inputs.js';
 import { escHtml as esc, rpeText, SIGNS, wentHow } from '../ui.js';
@@ -186,7 +186,7 @@ export function renderCalendar(root) {
     }
     let session = null;
     try { session = Program.build(activePlan, iso, Storage.get().benchmarks, Program.readinessCtxOf(activePlan.days[iso]), today()); } catch (_) { /* ignore */ }
-    const log = Storage.getDay(activePlan.id, iso), mark = isCheckInOnly(log) ? 'check-in only' : wentHow(log);
+    const log = Storage.getDay(activePlan.id, iso), mark = isAnswerOnly(log) ? '' : isCheckInOnly(log) ? 'check-in only' : wentHow(log);
     const said = [mark && `<span class="badge">${esc(mark)}</span>`, log?.sessionNotes && `<span class="muted">${esc(log.sessionNotes)}</span>`].filter(Boolean).join(' ');
     const isGoal = Program.goalDateOf(activePlan.settings) === iso;
 

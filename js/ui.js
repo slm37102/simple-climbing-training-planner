@@ -132,6 +132,17 @@ export function skipDoubleTap() {
   setTimeout(() => removeEventListener('click', skip, true), 400);
 }
 
+// A second tap on a choice takes it back, but not the second half of a double tap: whoever does that
+// means one. By the name of the button, because the first tap can have drawn the page anew. A key on
+// the keyboard is left alone here, too.
+let lastTap = {};
+addEventListener('click', e => {
+  const button = e.target.closest?.('[aria-pressed]'), name = button && button.id + JSON.stringify(button.dataset);
+  const isDouble = !!name && name === lastTap.name && e.timeStamp - lastTap.at < 400 && e.detail > 0;
+  lastTap = { name, at: e.timeStamp };
+  if (isDouble) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
 // Closed by any [data-close] inside it, by Escape and by the phone's back gesture.
 export function openScreen(id, html) {
   const dialog = document.createElement('dialog');

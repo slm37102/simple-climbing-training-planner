@@ -301,25 +301,29 @@ function painRowHtml(pain) {
     </div>`;
 }
 
+// Chooses the pill that was tapped, or takes it back if it was the chosen one. Returns whether it is chosen now.
+function choose(pill, pills = pill.parentElement.children) {
+  const isChosen = pill.getAttribute('aria-pressed') !== 'true';
+  for (const p of pills) { p.classList.toggle('active', isChosen && p === pill); p.setAttribute('aria-pressed', isChosen && p === pill); }
+  return isChosen;
+}
+
 function wirePainRow(root, save) {
   root.querySelectorAll('button[data-pain-pill]').forEach(p => {
-    p.addEventListener('click', () => {
-      const group = root.querySelector('[data-pill-group="pain"]');
-      group.querySelectorAll('.pill').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
-      p.classList.add('active'); p.setAttribute('aria-pressed', 'true');
-      save({ value: parseInt(p.dataset.val, 10) }, `[data-pain-pill][data-val="${p.dataset.val}"]`);
-    });
+    p.addEventListener('click', () => save({ value: choose(p) ? parseInt(p.dataset.val, 10) : null }, `[data-pain-pill][data-val="${p.dataset.val}"]`));
   });
   root.querySelector('[data-pain-worse]')?.addEventListener('change', (e) => {
     save({ settledByMorning: !e.target.checked }, '[data-pain-worse]');
   });
 }
 
+// Answers with one of them changed, or taken back (null): then it is gone, as if it had never been given.
+const withAnswer = (answers, patch) => Object.fromEntries(Object.entries({ ...answers, ...patch }).filter(([, value]) => value != null));
 // A day's check-in with a pain answer changed: { value } or { settledByMorning }.
-const withPain = (day, patch) => ({ ...day.readiness, pain: { ...day.readiness?.pain, ...patch } });
+const withPain = (day, patch) => ({ ...day.readiness, pain: withAnswer(day.readiness?.pain, patch) });
 
 // The pain row is that of all plans (withEveryPain). So a new answer replaces the one of every plan
-// that has one for that day, or the older one would still count.
+// that has one for that day, or the older one would still count. The same goes for taking it back.
 function answerElsewhere(date, patch) {
   const [key] = Object.keys(patch);
   for (const { id, days } of Storage.listPlans()) {
@@ -938,24 +942,19 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     p.addEventListener('click', () => {
       const key = p.dataset.pill;
       if (key !== 'sessionFeel' && movedToNewDay()) return;
-      const val = parseInt(p.dataset.val, 10);
-      // Toggle active state for siblings
-      const group = root.querySelector(`[data-pill-group="${key}"]`);
-      group.querySelectorAll('.pill').forEach(s => { s.classList.remove('active'); s.setAttribute('aria-pressed', 'false'); });
-      p.classList.add('active'); p.setAttribute('aria-pressed', 'true');
-
+      const val = choose(p) ? parseInt(p.dataset.val, 10) : null;
       if (key === 'sessionFeel') {
         persist({ sessionFeel: val });
         return;
       }
       // readiness keys
-      const r = { ...saved().readiness, [key]: val };
+      const r = withAnswer(saved().readiness, { [key]: val });
       const readiness = Loads.computeReadinessMultiplier(r);
       persist({ readiness: r });
       // IB-058: the check-in must reach the session below, not just this line. Targets, the RPE
       // cap, the pre-filled kg and the rest-swap banner are all built at render. A check-in that
       // reads the same as before can still complete a trend, and that is a banner.
-      refresh(root, page, `[data-pill="${key}"][data-val="${val}"]`, readiness.multiplier !== readinessMult);
+      refresh(root, page, `[data-pill="${key}"][data-val="${p.dataset.val}"]`, readiness.multiplier !== readinessMult);
     });
   });
 
@@ -991,13 +990,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   root.querySelectorAll('button[data-drill-pill]').forEach(btn => {
     btn.addEventListener('click', () => {
       const slug = btn.dataset.drillSlug, ex = session.exercises[slug]; // none for the warm-up
-      const drill = btn.classList.contains('active') ? null
-        : (ex?.drills ?? WARMUP_DRILLS).find(d => d.key === btn.dataset.drillPill);
-
-      root.querySelectorAll(`button[data-drill-pill][data-drill-slug="${slug}"]`).forEach(b => {
-        const isChosen = !!drill && b === btn;
-        b.classList.toggle('active', isChosen); b.setAttribute('aria-pressed', isChosen);
-      });
+      const isChosen = choose(btn, root.querySelectorAll(`button[data-drill-pill][data-drill-slug="${slug}"]`)); // of any category
+      const drill = isChosen ? (ex?.drills ?? WARMUP_DRILLS).find(d => d.key === btn.dataset.drillPill) : null;
       root.querySelector(`#drill-focus-${slug}`).innerHTML = drillFocusHtml(drill);
       if (!ex) {
         persist({ warmupDrill: drill?.key ?? null });
@@ -1178,8 +1172,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // Missed lives here now that the Log tab is a read-only feed — the
   // The ✗ on Cycle depends on this status being settable somewhere.
   for (const [button, status] of [['#markCompleted', 'completed'], ['#markPartial', 'partial'], ['#markMissed', 'missed']]) {
-    root.querySelector(button)?.addEventListener('click', () => {
-      persist({ status });
+    root.querySelector(button)?.addEventListener('click', e => {
+      persist({ status: e.currentTarget.getAttribute('aria-pressed') === 'true' ? null : status });
       refresh(root, page, button);
     });
   }
