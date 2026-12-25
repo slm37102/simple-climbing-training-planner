@@ -1379,6 +1379,19 @@ test('[IB-150] the tests have a storage of their own, so what this browser has s
   } finally { frame.remove(); }
 });
 
+test('[IB-255] the browser is asked not to delete the training when the phone runs out of space, once there is some', async () => {
+  for (const [days, asks] of [[0, 0], [1, 1]]) {
+    await openApp({
+      at: '2026-12-10T19:00',
+      script: `window.asks = 0; Object.defineProperty(navigator, 'storage', { value: { persist: async () => { window.asks++; return true; } } });`,
+      prepare() { if (days) withToday('2026-12-07', () => Storage.setDay('2026-12-07', { status: 'completed' })); }
+    }, async it => {
+      await it.drawn();
+      assertEq(it.win.asks, asks, `${days} days logged`); // Firefox puts the question to the athlete
+    });
+  }
+});
+
 test('[IB-148] "Local only": Profile says that the training is only in this browser, and when Safari can delete it', async () => {
   const warns = async options => {
     let text;

@@ -145,6 +145,10 @@ function init() {
     if (needsAuthGate) showAuthGate();
   });
 
+  // The browser may otherwise delete the training when the phone runs out of space (IB-255). Firefox
+  // puts the question to the athlete, so it waits until there is something to lose.
+  if (Storage.listPlans().some(plan => Object.keys(plan.days).length)) navigator.storage?.persist?.().catch(console.warn);
+
   if ('serviceWorker' in navigator) {
     // On a first-ever visit the worker takes over the page it was installed from. That is not an
     // update. Any later one is, also for a page that was loaded past the worker (Ctrl+Shift+R).
