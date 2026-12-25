@@ -79,12 +79,13 @@ function testResults(session, date) {
 }
 
 // One result is enough to save. The other lift can follow later that day.
-function retestBenchmarkContent(session, date, saved = false) {
-  const { kg, missing } = testResults(session, date);
-  if (kg.maxHang20mm == null && kg.pullup1RM == null) return { button: '', line: '' };
-  const name = lift => (lift === 'pullup1RM' ? 'pull-up' : 'max hang');
-  if (saved) {
-    const newer = Object.keys(kg).filter(lift => kg[lift] != null && isTestedSince(Storage.get().benchmarks, lift, date));
+function retestBenchmarkContent(session, date) {
+  const { kg, missing } = testResults(session, date), { benchmarks } = Storage.get();
+  const lifts = Object.keys(kg).filter(lift => kg[lift] != null), name = lift => (lift === 'pullup1RM' ? 'pull-up' : 'max hang');
+  if (!lifts.length) return { button: '', line: '' };
+  const saved = benchmarks.history.find(e => e?.date === date), newer = lifts.filter(lift => isTestedSince(benchmarks, lift, date));
+  // Nothing on the page is new, and nobody typed in another max since.
+  if (lifts.every(lift => saved?.[lift] === kg[lift] && (newer.includes(lift) || benchmarks[lift] === kg[lift]))) {
     const text = newer.length ? `✓ Saved — your newer ${newer.map(name).join(' and ')} still count${newer.length > 1 ? '' : 's'}` : '✓ Benchmarks updated — future loads recalculated';
     // As tall as the button it takes the place of, or the end of the page would move.
     return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line: '' };
@@ -1574,10 +1575,10 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // The button only when it changes: a tap on it also ends the edit of a field, and would miss a
   // button that is drawn again at that moment.
   let buttonDrawn = retestBenchmarkContent(session, date).button;
-  function refreshRetestBenchmarkBox(saved = false) {
+  function refreshRetestBenchmarkBox() {
     const box = root.querySelector('#retestBenchmarkBox');
     if (!box) return;
-    const { button, line } = retestBenchmarkContent(session, date, saved), [top, below] = box.children;
+    const { button, line } = retestBenchmarkContent(session, date), [top, below] = box.children;
     // The line keeps its place when it goes, or at the end of the page the button moves away from the tap.
     below.style.minHeight = `${below.offsetHeight}px`;
     below.textContent = line;
@@ -1719,7 +1720,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     // There is nothing else to do on the page after a goal, and it has no button for this.
     if (session.sessionId === 'post-goal-retest') persist({ status: 'completed' });
     keepUnderThumb(root, '#retestBenchmarkBox', () => {
-      refreshRetestBenchmarkBox(true);
+      refreshRetestBenchmarkBox();
       redrawBanners(root, page); // flat results raise a warning, and better ones take it away
     });
   });

@@ -53,6 +53,8 @@ The build-up hangs now go with the day's hangs instead of with the name of the s
 
 An older test can be opened and saved again, to correct it. That used to put its result back over the max of a newer test. Now it corrects the history, and the newest test of each lift sets the max (IB-197).
 
+The page of a saved test says so whenever it is open, and has the button again once a number on it changes or another max was typed in since (IB-198). It used to forget that after the tap, and asked to save the same result again.
+
 What the next Monday asks for hasn't changed ([ADR-0025](0025-cycle-start-strength-test.md)). On the Monday that opens a cycle, one of the two tests is enough, unless pain or a light day put the other one off.
 
 ## Addendum (2026-12-25) — the short hang test says where its result goes (IB-183)

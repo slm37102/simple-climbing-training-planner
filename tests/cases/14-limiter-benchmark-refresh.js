@@ -1358,6 +1358,32 @@ test('[IB-197] an older test that is saved again corrects the history, but the m
   } finally { p.root.remove(); }
 });
 
+test('[IB-198] the page of a saved test still says so when it is opened again, until a number changes or another max is typed in', () => {
+  const p = mountDay('2026-05-04'), DONE = '✓ Benchmarks updated — future loads recalculated';
+  const box = () => p.root.querySelector('#retestBenchmarkBox').textContent.trim(), again = () => { p.open('2026-05-05'); p.open('2026-05-04'); return box(); };
+  try {
+    p.log(0, 24);
+    assert(p.save() && box() !== DONE, 'fixture: not saved yet');
+    p.save().click();
+    assertEq([again(), !!p.save()], [DONE, false], 'one result');
+    p.log(1, 30);
+    assert(p.save(), 'a second one asks to be saved, too');
+    p.save().click();
+    assertEq(again(), DONE);
+    p.log(0, 25);
+    assert(p.save(), 'a corrected number');
+    p.log(0, 24);
+    assertEq(box(), DONE, 'and the saved one again');
+    Storage.setGlobalBenchmarks({ maxHang20mm: 20 });
+    again();
+    assert(p.save(), 'the result no longer counts, so it can be saved again');
+    p.save().click();
+    assertEq([again(), ...savedMaxes()], [DONE, 24, 30, 1]);
+    p.log(0, ''); p.log(1, '');
+    assertEq([box(), p.root.querySelector('#retestBenchmarkBox').style.display], ['', 'none'], 'nothing to save');
+  } finally { p.root.remove(); }
+});
+
 // The days of a stretch on which the plan in use offers the retest after a goal.
 const daysTo = (from, to) => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addIsoDays(from, i));
 const retestDays = (from, to) => daysTo(from, to).filter(iso => Program.build(Storage.getActivePlan(), iso).sessionId === 'post-goal-retest');
