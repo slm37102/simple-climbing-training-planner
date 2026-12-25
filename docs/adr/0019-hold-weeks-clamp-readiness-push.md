@@ -98,3 +98,5 @@ The clamp is written as one condition, `if (holdProgression && readinessMultipli
 - Tapping a readiness or pain pill does not redraw the loads already on the session cards, so amber pain entered *after* the page has drawn only changes the suggested load once Today is reopened. That predates this change and affects the +2.5% hold and Lighter in the same way.
 
 **Since [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) (2026-12-23), a retest week does carry a weighted exercise:** Thursday's hangs. The clamp reaches them through the same flag, so the "harmless no-op" above now does something: a Push check-in that day leaves the load where it was.
+
+**With a sore finger or elbow the thermostat raises nothing any more** ([ADR-0014](0014-monitoring-model.md), addendum of 2026-12-25). In the other hold weeks it runs as described here.

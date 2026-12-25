@@ -90,3 +90,22 @@ The goal is a grade, but the app never stored one that was climbed. "No improvem
 - **They don't share one field either,** because the other device can still run the version from before, and that one merges the benchmarks field by field. It was tried with all climbs in one field. A new bodyweight saved on that device took the climbs of the last test away, and then the two devices uploaded for ever.
 
 Known limit: a climb can only be corrected on the page of its test. If the start of the plan moves, that page is gone.
+
+## Addendum (2026-12-25) — after pain nothing goes up until a check-in without it (IB-186)
+
+Built on a recommendation. It goes live only with the athlete's yes.
+
+The advice on a sore day is "Nothing heavier or harder while it hurts", but in two ways a load still went up:
+
+- **Without an answer.** After pain the finger counts as sore until a check-in without it, and since IB-121 no new phase starts before that. Within a phase the loads went on rising all the same. With pain 4 on a Thursday of Build and no answer after it, the hangs went from 11 to 13 kg on the next Monday, for an athlete of 70 kg with a max of +20.
+- **After an easy session.** The ×1.05 for a low effort still counted on a sore day: 17 kg after 16.
+
+Now a day without an answer reads like a day with pain, everywhere. **Until a check-in without pain (0–2, not worse this morning) or a new max, no load goes up:** no step, no Push and no ×1.05. This holds for the hangs and the pull-ups, because the question is about finger and elbow. A load that was too hard still goes down.
+
+- **One tap ends it**, on any day, rest days included. The page says what is missing: "Why … kg?" names the hold, and Today reminds of the question.
+- **It doesn't run out by itself.** A date can't say that a finger is fine. Whoever never answers keeps the same loads, which costs progress and no more.
+- **For pain only, this departs from [ADR-0019](0019-hold-weeks-clamp-readiness-push.md)**, which keeps the ×1.05 on a hold because it leads back to the load of the plan. In a recovery or taper week that is right, and it stays so there. With pain the plan's load is not the target.
+
+That rising loads don't suit a finger that may still be sore is the safe reading, not a finding (KG-C7 posture).
+
+Pinned by the `[IB-186]` case in `tests/cases/17-deepening-refactors.js`.

@@ -226,7 +226,7 @@ test('[ADR-0013] the load seeds from the last one, also from above the range, an
   const above = 'your last load was above this phase\'s range';
   assert(res.reason.includes(`${above}. If it felt on target, your saved max may be out of date`), JSON.stringify(res.reason));
   // A sore finger is no day to test a max (IB-167).
-  for (const sore of [{ holdProgression: 'pain-amber' }, { wasSore: true }]) {
+  for (const sore of [{ holdProgression: 'pain-amber' }, { holdProgression: 'unanswered' }]) {
     const { reason } = Loads.resolveEffective({ exercise: hang, previousActualKg: 16, previousAvgRpe: 8.5, daysSincePrevious: 5, benchmarks, ...sore });
     assert(reason.includes(above) && !reason.some(r => /saved max/.test(r)), JSON.stringify(reason));
   }
