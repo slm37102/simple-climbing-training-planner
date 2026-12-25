@@ -342,9 +342,10 @@ export function renderLog(root) {
       const plans = getFilteredPlans();
       const hbSeries = [], puSeries = [], rpeSeries = [];
       let inCycle = false, before = false, isAnyDone = false; // is there anything to draw in the current cycle, and in earlier ones? Was anything trained at all?
+      let xMin = Infinity, xMax = 0; // the weeks on the axis
 
       // Range window: keep only the most recent N weeks (relative to each plan's current week).
-      const rangeWeeks = chartRange === 'all' ? null : parseInt(chartRange, 10);
+      const rangeWeeks = chartRange === 'all' ? Infinity : parseInt(chartRange, 10);
 
       for (const plan of plans) {
         const startISO = Program.effectiveStart(plan.settings);
@@ -362,7 +363,7 @@ export function renderLog(root) {
           const nowCtx = Program.resolveForSettings(plan.settings, today());
           if (nowCtx && !nowCtx.outOfCycle) curWeek = nowCtx.weekIdx;
         }
-        const minWeek = rangeWeeks ? Math.max(1, curWeek - rangeWeeks + 1) : 1;
+        const minWeek = Math.max(1, curWeek - rangeWeeks + 1);
 
         for (const [date, entry] of Storage.listDays(plan.id)) {
           const ctx = startISO && Program.resolveForSettings(plan.settings, date);
@@ -386,8 +387,15 @@ export function renderLog(root) {
 
         const rpePts = Object.entries(rpeMap).map(([w, arr]) =>
           ({ x: +w, y: arr.reduce((s, v) => s + v, 0) / arr.length }));
+        const hangPts = Object.entries(bestHang).map(([w, kg]) => ({ x: +w, y: kg }));
 
-        hbSeries.push({ label: plan.name, color, points: Object.entries(bestHang).map(([w, kg]) => ({ x: +w, y: kg })) });
+        const weeks = [...hangPts, ...puPts, ...rpePts].map(p => p.x);
+        if (weeks.length) { // a plan with nothing to show does not stretch the axis
+          xMin = Math.min(xMin, minWeek);
+          xMax = Math.max(xMax, Math.min(cycleWeeks, minWeek + rangeWeeks - 1), ...weeks); // next week's session may be done already
+        }
+
+        hbSeries.push({ label: plan.name, color, points: hangPts });
         puSeries.push({ label: plan.name, color, points: puPts });
         rpeSeries.push({ label: plan.name, color, points: rpePts });
       }
@@ -400,10 +408,7 @@ export function renderLog(root) {
         return axisTicks(Math.max(lowest, lo), Math.min(highest, hi));
       }
 
-      const allEmpty = hbSeries.every(s => !s.points.length) &&
-                       puSeries.every(s => !s.points.length) &&
-                       rpeSeries.every(s => !s.points.length);
-      if (allEmpty) {
+      if (!xMax) { // no plan has anything to show
         const note = inCycle && chartRange !== 'all' ? `No data in the last ${chartRange}. Try a wider range.`
           : before ? 'The charts show the current cycle, and it has no loads or efforts yet. Earlier ones are in the Feed.'
           : isAnyDone ? 'No loads or efforts logged yet. Enter kilos or RPE to see charts.'
@@ -414,12 +419,9 @@ export function renderLog(root) {
         return;
       }
 
-      // Use the largest cycle length across plans for the chart x-axis.
-      const xMax = Math.max(...plans.map(p => Program.cycleWeeksOf(p.settings)), Program.DEFAULT_CYCLE_WEEKS);
-
-      drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMax });
-      drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMax });
-      drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMax });
+      drawLineChart(canvas('chartHangboard'), hbSeries, { ticks: axisFor(hbSeries, [0, 50]), xMin, xMax });
+      drawLineChart(canvas('chartPullup'), puSeries, { ticks: axisFor(puSeries, [0, 50]), xMin, xMax });
+      drawLineChart(canvas('chartRpe'), rpeSeries, { ticks: axisFor(rpeSeries, [5, 10], [0, 10]), xMin, xMax });
     });
   }
 
@@ -578,7 +580,7 @@ function axisTicks(lo, hi) {
   return ticks;
 }
 
-function drawLineChart(canvas, seriesList, { ticks, xMax }) {
+function drawLineChart(canvas, seriesList, { ticks, xMin, xMax }) {
   // Drawn in the screen's own pixels, or the small numbers blur on a phone.
   const W = canvas.offsetWidth || 400, H = canvas.offsetHeight || 130, scale = window.devicePixelRatio || 1;
   canvas.width = W * scale;
@@ -589,7 +591,7 @@ function drawLineChart(canvas, seriesList, { ticks, xMax }) {
 
   const pad = { top: 12, right: 16, bottom: 24, left: 36 };
   const yMin = ticks[0], yMax = ticks.at(-1);
-  const xOf = week => pad.left + (week - 1) / (xMax - 1) * (W - pad.left - pad.right);
+  const xOf = week => pad.left + (week - xMin) / (xMax - xMin) * (W - pad.left - pad.right);
   const yOf = value => H - pad.bottom - (value - yMin) / (yMax - yMin) * (H - pad.top - pad.bottom);
 
   // A line and a number for each step. Zero, bodyweight alone, stands out a little.
@@ -600,7 +602,7 @@ function drawLineChart(canvas, seriesList, { ticks, xMax }) {
     ctx.fillStyle = '#838B99'; ctx.textAlign = 'right'; ctx.fillText(v, pad.left - 8, yOf(v));
   }
   ctx.textAlign = 'center';
-  [0, 1, 2, 3].map(i => Math.round(1 + i * (xMax - 1) / 3)).forEach(w => ctx.fillText('W' + w, xOf(w), H - 8));
+  [0, 1, 2, 3].map(i => Math.round(xMin + i * (xMax - xMin) / 3)).forEach(w => ctx.fillText('W' + w, xOf(w), H - 8));
 
   for (const { color, points } of seriesList) {
     const pts = points.slice().sort((a, b) => a.x - b.x);

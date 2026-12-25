@@ -23,9 +23,9 @@ import { renderProfile } from '../../js/views/profile.js';
 
 const nextFrames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-// Opens the Charts tab and gives what was drawn, in CSS pixels, and the canvas with its title:
+// Opens the Charts tab, with a range or as it opens, and gives what was drawn, in CSS pixels, and the canvas with its title:
 // { chartHangboard: { dots, texts, width, height, canvas, title }, … }.
-async function drawnCharts(render = renderLog) {
+async function drawnCharts(render = renderLog, range) {
   const drawn = {}, proto = CanvasRenderingContext2D.prototype, { arc, fillText } = proto;
   const on = canvas => (drawn[canvas.id] = drawn[canvas.id] || { dots: [], texts: [] });
   proto.arc = function (x, y, ...rest) { on(this.canvas).dots.push({ x, y }); return arc.call(this, x, y, ...rest); };
@@ -36,6 +36,11 @@ async function drawnCharts(render = renderLog) {
     render(root);
     root.querySelector('[data-log-tab="charts"]').click();
     await nextFrames();
+    if (range) {
+      for (const id in drawn) delete drawn[id];
+      root.querySelector(`[data-chart-range="${range}"]`).click();
+      await nextFrames();
+    }
     for (const id in drawn) {
       const canvas = root.querySelector(`#${id}`);
       Object.assign(drawn[id], { canvas, width: canvas.offsetWidth, height: canvas.offsetHeight, title: canvas.previousElementSibling.textContent });
@@ -296,6 +301,49 @@ test('[IB-165] charts without a point say why: nothing logged at all, nothing in
   assertEq(await said('4w', last, before), 'No data in the last 4w. Try a wider range.');
   assertEq(await said('all', last, before), null, 'fixture: here they are drawn');
   resetStorage();
+});
+
+test('[IB-214] Log charts: the axis goes over the chosen weeks and no others, and each dot stands at its week', async () => {
+  const monday = datesSnapToMonday(datesToday()), upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  // Each plan: its length, the week it is in today (a later one: it is over), and the weeks with a hang.
+  const weeksOn = async (range, ...plans) => {
+    resetStorage(); // leaves a plan without dates
+    for (const [cycleWeeks, week, hangs = upTo(1, Math.min(week, cycleWeeks))] of plans) {
+      const start = addIsoDays(monday, (1 - week) * 7), id = Storage.addPlan({ name: 'Plan', anchorMode: 'startDate', startDate: start });
+      Storage.setPlanSettings(id, { cycleWeeks });
+      for (const w of hangs) Storage.setDay(id, addIsoDays(start, (w - 1) * 7), { status: 'completed', exercises: [lifted('hangboard', 10, 8)] });
+    }
+    const { chartHangboard, chartRpe } = await drawnCharts(renderLog, range);
+    const [hangs, efforts] = [chartHangboard, chartRpe].map(({ dots, texts }) => {
+      const axis = texts.filter(t => /^W\d+$/.test(t.text)).map(t => ({ week: +t.text.slice(1), x: t.x })), [first, last] = [axis[0], axis.at(-1)];
+      return [axis.map(t => t.week), dots.map(d => Math.round((first.week + (d.x - first.x) / (last.x - first.x) * (last.week - first.week)) * 100) / 100)];
+    });
+    assertEq(efforts, hangs, 'one axis for all charts');
+    return hangs;
+  };
+  const running = [40, 26], over = [12, 14], empty = [24, 0, []];
+  assertEq(await weeksOn('4w', running), [[23, 24, 25, 26], upTo(23, 26)]);
+  assertEq(await weeksOn('8w', running), [[19, 21, 24, 26], upTo(19, 26)]);
+  assertEq(await weeksOn('12w', running), [[15, 19, 22, 26], upTo(15, 26)]);
+  assertEq(await weeksOn('all', running), [[1, 14, 27, 40], upTo(1, 26)]);
+  assertEq(await weeksOn('4w', [40, 26, [24]]), [[23, 24, 25, 26], [24]], 'a week without a hang keeps its place');
+  assertEq(await weeksOn('4w', [40, 26, [24, 27]]), [[23, 24, 26, 27], [24, 27]], 'the session of next Monday, done early, is there too');
+  assertEq(await weeksOn('4w', over), [[9, 10, 11, 12], upTo(9, 12)], 'its last weeks');
+  // In the second week of eight: there are no four weeks behind it, and no twelve at all.
+  assertEq(await weeksOn('4w', [8, 2]), [[1, 2, 3, 4], [1, 2]]);
+  for (const range of ['8w', '12w', 'all']) assertEq(await weeksOn(range, [8, 2]), [[1, 3, 6, 8], [1, 2]], range);
+  // Plans side by side: from the first week that one of them shows to the last. A plan with nothing to show does not count.
+  assertEq(await weeksOn('4w', empty, running), [[23, 24, 25, 26], upTo(23, 26)]);
+  assertEq(await weeksOn('4w', [8, 6], [16, 10], empty), [[3, 5, 8, 10], [...upTo(3, 6), ...upTo(7, 10)]]);
+  assertEq(await weeksOn('all', [16, 10], [8, 6], empty), [[1, 6, 11, 16], [...upTo(1, 10), ...upTo(1, 6)]]);
+  resetStorage();
+});
+
+test('[IB-214] Log charts: one number is enough to see them, whichever chart it belongs to', async () => {
+  const dotsOf = async exercise => Object.values(await chartsOf({ '2026-05-25': { status: 'completed', exercises: [exercise] } })).map(chart => chart.dots.length);
+  assertEq(await dotsOf(lifted('hangboard', 10)), [1, 0, 0]);
+  assertEq(await dotsOf(lifted('pullup', 10)), [0, 1, 0]);
+  assertEq(await dotsOf({ kind: 'boulder', name: 'Flash pyramid', actual: { rpe: 8 } }), [0, 0, 1]);
 });
 
 // ─── IB-091 / ADR-0028: a plan that ends on the comp ──────────────────────
