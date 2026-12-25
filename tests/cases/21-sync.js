@@ -1018,7 +1018,8 @@ test('[IB-106] a cleared note or number leaves nothing behind that changes the s
   assert(suggested(useOn('2026-12-14', start, '18:00', enter(1, numbers))) > 20, 'fixture');
   const load = suggested(useOn('2026-12-14', start, '18:00', enter(1, numbers), enter(1, { kg: '' })));
   assert(load < 10, `a week later: ${load} kg`);
-  useOn('2026-11-30', start, '18:00', enter(0, { kg: 60 }), enter(1, { kg: 34 }), enter(0, { kg: '' }), root => assert(!root.querySelector('[data-retest-benchmark]'), 'nothing to save as a max hang'));
+  useOn('2026-11-30', start, '18:00', enter(0, { kg: 60 }), enter(1, { kg: 34 }), enter(0, { kg: '' }), page.tap('[data-retest-benchmark]'),
+    () => assertEq(['maxHang20mm', 'pullup1RM'].map(lift => Storage.get().benchmarks[lift]), [20, 34], 'nothing to save as a max hang'));
 });
 
 test('[IB-106] a notice that was dismissed on one device does not show another one again', () => {

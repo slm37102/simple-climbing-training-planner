@@ -694,9 +694,8 @@ test('[IB-013] the first Monday is a test page: saving both results sets the max
     assert(p.badges().includes('Test') && !p.badges().includes('Retest'), JSON.stringify(p.badges()));
     assert(/Check your bodyweight in Profile/.test(p.root.textContent));
     p.log(0, 23);
-    assert(!p.save(), 'one result is not the test yet');
     p.log(1, 33);
-    // The button only appears now, so the note has to name it: a max that is logged but not saved sets nothing.
+    // The button only appears with a result, so the note has to name it: a max that is logged but not saved sets nothing.
     const buttonName = p.save().textContent.replace(/[^\w ]/g, '').trim();
     assert(p.root.textContent.includes(`tap "${buttonName}"`), `the note must name the button "${buttonName}"`);
     p.save().click();
@@ -720,10 +719,13 @@ test('[IB-013] the first Monday is a test page: saving both results sets the max
 test('[IB-092] REGRESSION: "Save as Benchmark" stays in place while a result is corrected, so the tap that ends the edit counts', () => {
   const p = mountDay('2026-05-04');
   try {
-    p.log(0, 23); p.log(1, 33);
+    p.log(0, 23);
     const button = p.save();
-    p.log(0, 23.5);
-    assert(p.save() === button, 'a button drawn again between the touch and the click misses the tap');
+    // Also when the line below it comes or goes, because the other lift gets a result or loses it (IB-178).
+    for (const [i, kg] of [[1, 33], [0, ''], [0, 23], [0, 23.5]]) {
+      p.log(i, kg);
+      assert(p.save() === button, `a button drawn again between the touch and the click misses the tap: ${i}, ${kg}`);
+    }
     button.click();
     assertEq(savedMaxes(), [23.5, 33, 1]);
     p.log(0, 24);
@@ -813,10 +815,9 @@ test('[IB-092] the retest after a goal has a field for the pull-up: tested there
     const box = () => p.root.querySelector('#retestBenchmarkBox');
     assertEq([box().style.display, box().textContent.trim()], ['none', ''], 'nothing to say before the first result');
     p.log(1, 37);
-    assert(!p.save(), 'the hang is the one that has to be done');
-    assert(box().style.display !== 'none' && /max hang/i.test(box().textContent), 'and the page says so: ' + box().textContent);
+    assert(box().style.display !== 'none' && /max hang/i.test(box().textContent), 'the hang is the one to do, and the page says so: ' + box().textContent);
     p.log(0, 24);
-    assert(!/add your/i.test(box().textContent), box().textContent);
+    assert(!/max hang/i.test(box().textContent), box().textContent);
     p.save().click();
     assertEq(savedMaxes(), [24, 37, 1]);
     assertEq(Storage.get().benchmarks.history[0], { date: '2026-07-29', maxHang20mm: 24, pullup1RM: 37 });
@@ -827,14 +828,41 @@ test('[IB-092] the retest after a goal has a field for the pull-up: tested there
   } finally { p.root.remove(); }
 });
 
-test('[IB-092] with one of two required results, a test page says which one is missing', () => {
-  const p = mountDay('2026-06-08', { tested: [[0, 15, 25]] });
-  const box = () => p.root.querySelector('#retestBenchmarkBox').textContent;
+test('[IB-178] one test result can be saved by itself, a line says which lift has none yet, and that one can follow later in the day', () => {
+  const NO_HANG = 'No max hang result yet. You can save without it.', NO_PULLUP = 'No pull-up result yet. You can save without it.';
+  // The test that opens a cycle, the retest that ends Base, and the one after a goal, where the pull-up is optional.
+  for (const [iso, tested, line] of [['2026-05-04', [], NO_PULLUP], ['2026-06-08', [[0, 15, 25]], NO_PULLUP], ['2026-07-29', [[0, 15, 25]], '']]) for (const first of [0, 1]) withToday(iso, () => {
+    const p = mountDay(iso, { tested }), msg = `${iso}, ${first ? 'pull-up' : 'hang'} first`;
+    const says = () => [!!p.save(), p.root.querySelector('#retestBenchmarkBox').textContent.replace('📊 Save as Benchmark', '').trim()];
+    const today = () => Storage.get().benchmarks.history.filter(entry => entry.date === iso);
+    try {
+      p.log(first, 40);
+      assertEq(says(), [true, first ? NO_HANG : line], msg);
+      p.save().click();
+      assertEq(savedMaxes(), [first ? 15 : 40, first ? 40 : 25, tested.length + 1], `${msg}: the other lift keeps its max`);
+      const entry = { date: iso, maxHang20mm: first ? null : 40, pullup1RM: first ? 40 : null, ...(iso === '2026-05-04' && { cycleStart: true }) };
+      assertEq(today(), [entry], `${msg}: not tested is no repeat of the old max`);
+      assertEq(says(), [false, '✓ Benchmarks updated — future loads recalculated'], msg);
+      p.log(1 - first, 41);
+      assertEq(says(), [true, ''], `${msg}, then the other`);
+      p.save().click();
+      const both = first ? [41, 40] : [40, 41];
+      assertEq([savedMaxes(), today()], [[...both, tested.length + 1], [{ ...entry, maxHang20mm: both[0], pullup1RM: both[1] }]], `${msg}: one entry for the day`);
+    } finally { p.root.remove(); }
+  });
+});
+
+test('[IB-178] half a test after the goal: the next cycle asks for the other lift', () => {
+  const p = mountDay('2026-07-29'); // goal day + 3
   try {
-    p.log(0, 24);
-    assert(!p.save() && /pull-up/i.test(box()) && !/hang/i.test(box()), box());
     p.log(1, 37);
-    assert(p.save() && !/add your/i.test(box()), box());
+    p.save().click();
+    Storage.setPlanSettings(Storage.getActivePlan().id, { startDate: '2026-08-03' });
+    p.open('2026-08-03');
+    assertEq([...p.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()), ['Max 10s hang on 20mm edge', '1RM weighted pull-up (optional)']);
+    p.log(0, 24);
+    p.save().click();
+    assertEq(savedMaxes(), [24, 37, 2]);
   } finally { p.root.remove(); }
 });
 
@@ -1049,6 +1077,10 @@ test('[IB-092] what pain put off on the first Monday comes a week later, and onl
   assertEq(page(p => { p.log(0, 21); p.pain(4); }), [PULL], 'also if it was not saved');
   assertEq(page(p => { p.log(0, 21); p.log(1, 34); p.pain(4); }), [], 'both were');
   assertEq(page(p => p.log(0, 21)), [], 'without pain, one of the two is enough, as before');
+  assertEq(page(p => { p.log(0, 21); p.save().click(); }), [], 'saved or not (IB-178)');
+  assertEq(page(p => { p.log(1, 34); p.save().click(); }), []);
+  assertEq(page(p => { p.log(0, 21); p.save().click(); p.pain(4); }), [PULL], 'the pain came after it was saved');
+  assertEq(page(p => { p.log(1, 34); p.save().click(); p.pain(4); }), [HANG, `${PULL} (optional)`]);
   assertEq(page(p => { note(p, 0); p.pain(4); p.complete(); assertEq(p.kg(0), null, 'not back on by completing the rest'); }), [HANG, PULL], 'a note on a test is no result');
   assertEq(page(p => { note(p, 0); note(p, 1); p.pain(4); p.complete(); }), [HANG, PULL]);
   assertEq(page(p => { press(p); p.pain(4); p.complete(); p.pain(1); }), [HANG, PULL], 'completed without them, whatever the check-in says later');

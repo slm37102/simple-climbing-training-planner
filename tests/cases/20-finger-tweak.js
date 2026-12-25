@@ -1000,17 +1000,17 @@ test('[IB-014] Today: a retest Monday saves the pull-up on its own and leaves th
     assert(!root.querySelector('[data-retest-benchmark]'), 'nothing measured yet');
     const pull = root.querySelector('#ex-1-kg');
     pull.value = '32'; pull.dispatchEvent(new Event('change', { bubbles: true }));
+    assert(!/hang result/.test(root.querySelector('#retestBenchmarkBox').textContent), 'the hang test is off, so nothing is missing');
     root.querySelector('[data-retest-benchmark]').click();
     const { maxHang20mm, pullup1RM, bodyweight, history } = Storage.get().benchmarks;
     assertEq({ maxHang20mm, pullup1RM, bodyweight }, { maxHang20mm: 20, pullup1RM: 32, bodyweight: 70 });
     assertEq(history, [{ date: RETEST_MON, maxHang20mm: null, pullup1RM: 32 }], 'the hang is "not tested", not a repeat of 20');
     assert(tweakState(), 'the return goes on');
   });
-  // Not armed, both results are still needed before anything can be saved.
   onDay(RETEST_MON, {}, root => {
     const pull = root.querySelector('#ex-1-kg');
     pull.value = '32'; pull.dispatchEvent(new Event('change', { bubbles: true }));
-    assert(!root.querySelector('[data-retest-benchmark]'), 'the hang test is on, so it is not optional');
+    assert(/No max hang result yet/.test(root.querySelector('#retestBenchmarkBox').textContent), 'not armed, the hang test is on');
   });
 });
 

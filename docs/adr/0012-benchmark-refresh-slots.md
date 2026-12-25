@@ -29,7 +29,7 @@ Two refresh slots, both feeding the existing `setGlobalBenchmarks` path (no hist
 
 [ADR-0025](0025-cycle-start-strength-test.md) starts every cycle with a test of both maxes, and the newest test now sets the loads. Before, a new cycle carried on from last cycle's loads, whatever this slot had measured. A lift measured here in the two weeks before the next cycle's first Monday is not tested again.
 
-The optional pull-up had only a "Done" tick, so its result could not be recorded and the next cycle always tested it. Since IB-092 it has the same fields as the hang. Left empty, it still doesn't stop the hang from being saved. A pull-up alone can't be saved, and the page then says that the hang is missing.
+The optional pull-up had only a "Done" tick, so its result could not be recorded and the next cycle always tested it. Since IB-092 it has the same fields as the hang. Left empty, it still doesn't stop the hang from being saved. A pull-up alone can't be saved, and the page then says that the hang is missing. *(Since 2026-12-25, IB-178, it can: see below.)*
 
 The Build-Monday micro-retest is unchanged. It goes by the newest measured max hang, and a start-of-cycle test counts as one.
 
@@ -46,3 +46,9 @@ A max that was never tested took the date of the last save in Profile. So a new 
 The page of the post-goal retest showed a max hang and no warm-up. It has the same one now as every hangboard day: the general part, the light no-hangs of [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) and the three build-up steps of hangs. If pain has switched both tests off, there is none.
 
 The build-up hangs now go with the day's hangs instead of with the name of the session. So the retest that ends Base no longer asks for hangs at up to 80% during a finger-tweak return, where its hang test is off ([ADR-0017](0017-finger-tweak-return-state.md)).
+
+## Addendum (2026-12-25) — one result is enough to save (IB-178)
+
+"Save as Benchmark" used to wait for every lift that the page tests. Whoever did only one of the two could save nothing, and the loads went on from the old max. Now every test page has the button from the first result on, and a line below it says which lift has none yet. A lift that wasn't tested keeps its saved max and is `null` in the history. A second result later that day goes into the same entry.
+
+What the next Monday asks for hasn't changed ([ADR-0025](0025-cycle-start-strength-test.md)). On the Monday that opens a cycle, one of the two tests is enough, unless pain or a light day put the other one off.
