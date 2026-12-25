@@ -18,11 +18,12 @@ const TWO_STAGE_WARMUP = [
   'Shoulder band routine: external rotations, Y-T-W (10–12 reps each)'
 ];
 
-// Shares of the max with bodyweight in it, like every load range (ADR-0013).
-const HANGBOARD_PROGRESSION = [
+// Shares of the max with bodyweight in it, like every load range (ADR-0013). With pain, after a break,
+// on a Lighter day or in a finger-tweak return, the day's own load can be under 80% (IB-192).
+const hangboardProgression = hasLoad => [
   '3 progressive hangs on jug @ 40% of your max, bodyweight included · 5s',
   '3 progressive hangs @ 60% of your max, bodyweight included · 5s',
-  '2 hangs @ 80% of your max, bodyweight included · 5s'
+  `2 hangs @ 80% of your max, bodyweight included${hasLoad ? ', but never above today\'s load' : ''} · 5s`
 ];
 
 const CLIMBING_PROGRESSION = [
@@ -75,10 +76,11 @@ export const Warmup = {
     // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
     const hasHangs = !!session.exercises?.some(ex => liftOf(ex) === 'maxHang20mm');
     const isHangboard = hasHangs && !isClimbing, hangsFirst = hasHangs && isClimbing;
+    const buildUp = hangboardProgression(session.exercises?.some(ex => ex.kind === 'hangboard' && ex.loadPctRange));
 
     const steps = [...numbered(TWO_STAGE_WARMUP, 0), { key: 'light', text: LIGHT_NO_HANGS }];
-    if (isHangboard) steps.push(...numbered(HANGBOARD_PROGRESSION, 4));
-    if (hangsFirst)  steps.push(...HANGBOARD_PROGRESSION.map((text, i) => ({ key: `hang-${i}`, text })));
+    if (isHangboard) steps.push(...numbered(buildUp, 4));
+    if (hangsFirst)  steps.push(...buildUp.map((text, i) => ({ key: `hang-${i}`, text })));
     if (isClimbing)  steps.push(...numbered(hangsFirst ? CLIMBING_AFTER_HANGS : CLIMBING_PROGRESSION, 4));
     if (opts?.microRetest && isHangboard) { // not when the session was swapped for a light day
       steps.push({ key: 7, text: '15-min micro-retest: find today\'s heaviest 10s max hang on 20mm (RPE 9.5 cap) · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5) — '

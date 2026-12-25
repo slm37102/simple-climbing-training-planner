@@ -209,6 +209,10 @@ Text that would have contradicted the state is silent while it runs: the weekly 
 
 [ADR-0026](0026-light-no-hangs-daily-second-hard-hang-day.md) gives Base and Build a second hard fingerboard day, on Thursday. A return switches it off in place, like campus, so a sore finger has one hard hang day a week. §2 still holds for the sessions that stay: none of them loses a set. The light no-hangs stay as well, with their "stop if it hurts". The density guard still counts that Thursday, so a sport-focus Saturday doesn't get its volume back for being injured, which is why the pass runs last (§4).
 
+## Addendum (2026-12-25) — the warm-up stays below the day's load (IB-192)
+
+The last two hangs of the warm-up are at 80% of the max. The cap of a return starts at 85%, but the day's load can be lower than the cap, and also lower than 80%. The same can happen with pain, on a Lighter day and on the first day back from a break. The line now ends with "but never above today's load". A day with a max test has no such load, and its line stays as it was. Pinned by the `[IB-192]` case in `tests/cases/08-drills.js`.
+
 ## Sources
 
 - [`return-from-tweak.md`](../return-from-tweak.md) — §1 pain gate (Silbernagel, EXTRAPOLATION), §2 grip mechanism (**VALIDATED**) and ladder (CONVENTION), §3 reload ramp (CONVENTION), §4 red flags. Evidence mapping: [`research/return-from-tweak-evidence.md`](../research/return-from-tweak-evidence.md).

@@ -169,7 +169,14 @@ test('[IB-009] Thursday warms up once for both: general, light hangs, hang build
 
 test('[IB-160] the warm-up hangs say what their shares are of: "load" beside a field for added kilos reads as those', () => {
   const lines = Warmup.forSession(warmDay('2026-06-15')).warmup.filter(line => /\d% /.test(line) && !/no-hangs/.test(line));
-  assertEq(lines.map(line => line.match(/\d+% [^·]*/)[0].trim()), [40, 60, 80].map(pct => `${pct}% of your max, bodyweight included`));
+  assertEq(lines.map(line => /\d+% of your max, bodyweight included/.exec(line)?.[0]), [40, 60, 80].map(pct => `${pct}% of your max, bodyweight included`));
+});
+
+test('[IB-192] the last warm-up hangs are never above the load of the day', () => {
+  // With pain, after a break, on a Lighter day or in a finger-tweak return that load can be under 80% of the max.
+  const last = iso => Warmup.forSession(warmDay(iso)).warmup.find(line => /@ 80%/.test(line)), limit = /, but never above today's load · 5s$/;
+  for (const iso of ['2026-05-18', '2026-05-21', '2026-06-22', '2026-06-25', '2026-07-06', '2026-07-20']) assert(limit.test(last(iso)), `${iso}: ${last(iso)}`);
+  for (const iso of ['2026-05-04', '2026-06-08', '2026-07-28']) assert(last(iso) && !/today's load/.test(last(iso)), `${iso}, a max test: ${last(iso)}`);
 });
 
 // Ticks are stored per line. Before ADR-0026 the key was the line's position, so a line
