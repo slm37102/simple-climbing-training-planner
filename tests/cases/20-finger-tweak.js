@@ -2,7 +2,7 @@
 // state that caps hang intensity, forces an open-hand grip and switches campus off
 // while a tweaked finger comes back. Same import block as the other case files,
 // plus the two modules this feature adds.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday, fingerTap } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/program.js';
 import { Loads } from '../../js/loads.js';
@@ -581,7 +581,8 @@ test('[IB-112] Today: "Read the guide" opens the guide over the page, with every
     guideEl().querySelector('[data-close]').click();
     assert(!guideEl() && root.contains(btn), 'back on the same page');
     assertEq(document.activeElement, btn, 'at the button it was opened with');
-    assertEq(getComputedStyle(btn).pointerEvents, 'none', 'a double tap on Close does nothing on that page');
+    fingerTap(btn);
+    assert(!guideEl(), 'a double tap on Close does nothing on that page');
 
     root.querySelector('[data-signal-accept="painCheckIn"]').click();
     const asked = flags(screenEl());
@@ -601,9 +602,18 @@ test('[IB-112] a moment after a screen has closed, the page takes taps again', a
     root.querySelector('[data-signal-banner="painCheckIn"] [data-guide]').click();
     guideEl().querySelector('[data-close]').click();
   });
-  assertEq(document.body.style.pointerEvents, 'none', 'fixture: it takes none at first');
-  await new Promise(done => setTimeout(done, 600));
-  assertEq(document.body.style.pointerEvents, '');
+  const btn = document.body.appendChild(document.createElement('button'));
+  let taps = 0;
+  btn.onclick = () => { taps++; };
+  try {
+    fingerTap(btn);
+    assertEq(taps, 0, 'fixture: it takes none at first');
+    btn.click();
+    assertEq(taps, 1, 'a key on the keyboard is no tap');
+    await new Promise(done => setTimeout(done, 600));
+    fingerTap(btn);
+    assertEq(taps, 2);
+  } finally { btn.remove(); }
 });
 
 test('[IB-014] Today: logging red pain shows the banner straight away, and open cards are left alone', () => {

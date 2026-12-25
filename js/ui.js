@@ -105,6 +105,15 @@ export function screenHtml({ id, title, body, foot, top = '' }) {
     <div class="wizard-foot">${foot}</div>`;
 }
 
+// For a page that gives way to another one: the second half of a double tap must not land on what is
+// there now, such as "Next" on the next page or the tab bar. Only taps, because a swipe has to scroll
+// that page. The click of a key on the keyboard has no count (`detail`), and is left alone.
+export function skipDoubleTap() {
+  const skip = e => { if (e.detail > 0) { e.preventDefault(); e.stopPropagation(); } };
+  addEventListener('click', skip, true);
+  setTimeout(() => removeEventListener('click', skip, true), 400);
+}
+
 // Closed by any [data-close] inside it, by Escape and by the phone's back gesture.
 export function openScreen(id, html) {
   const dialog = document.createElement('dialog');
@@ -114,9 +123,7 @@ export function openScreen(id, html) {
   const close = () => {
     dialog.close();
     dialog.remove();
-    // The second half of a double tap must not land on what was underneath, such as the tab bar.
-    document.body.style.pointerEvents = 'none';
-    setTimeout(() => { document.body.style.pointerEvents = ''; }, 400);
+    skipDoubleTap();
   };
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); }); // Escape and the back gesture
   dialog.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });

@@ -10,6 +10,10 @@ import { Storage } from '../js/storage.js';
 export const tests = [];
 export function test(name, fn) { tests.push({ name, fn }); }
 export function assert(cond, msg) { if (!cond) throw new Error(msg || 'Assertion failed'); }
+// A tap as a finger makes it. Its click has a count, and that of a key or of click() has none.
+export function fingerTap(el) {
+  el.dispatchEvent(new el.ownerDocument.defaultView.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+}
 export function assertEq(actual, expected, msg) {
   const a = JSON.stringify(actual), b = JSON.stringify(expected);
   if (a !== b) throw new Error(`${msg || 'assertEq failed'}: expected ${b}, got ${a}`);

@@ -1,6 +1,6 @@
 // The app as a whole: the real index.html and js/app.js in a frame, on a date of its own. The frame
 // shares the storage of the tests, as a second tab would.
-import { test, assert, assertEq, resetStorage, withToday } from '../harness.js';
+import { test, assert, assertEq, resetStorage, withToday, fingerTap } from '../harness.js';
 import { Storage } from '../../js/storage.js';
 
 const HOME = new URL('../../', import.meta.url).href;
@@ -374,6 +374,7 @@ test('[IB-142] the schedule step stays where it was scrolled to, so the second o
     it.$('#new-plan-btn').click();
     const next = () => it.$('[data-ob="next"]').click(), body = () => it.$('.wizard-body'), scrollTo = y => { body().scrollTop = y; assertEq(body().scrollTop, y, 'fixture: it scrolls'); };
     next(); next(); next();
+    await sleep(450); // a new page takes no taps at first (IB-209)
     scrollTo(350);
     const { left, top } = it.$('[data-cal-nav="1"]').getBoundingClientRect();
     for (const month of ['2027-01-01', '2027-02-01']) {
@@ -387,6 +388,34 @@ test('[IB-142] the schedule step stays where it was scrolled to, so the second o
     scrollTo(60);
     it.$('[data-ob="back"]').click();
     assertEq(body().scrollTop, 0, 'also on the way back');
+  });
+});
+
+test('[IB-209] in the new-plan wizard a double tap on "Next" goes one page on, not two', async () => {
+  await openApp({ at: '2026-12-10T19:00' }, async it => {
+    await it.drawn();
+    await it.tab('profile');
+    const page = () => it.$('.wizard .stepno')?.textContent.slice(-5) ?? null, grade = () => it.$('.bs-val').textContent;
+    const next = '[data-ob="next"]', tap = (...sels) => { for (const sel of sels) fingerTap(it.$(sel)); };
+    tap('#new-plan-btn', next);
+    assertEq(page(), '1 / 5');
+    await sleep(450);
+    tap(next, next);
+    assertEq(page(), '2 / 5', 'the second tap hits the next page');
+    // Only the taps are off for that moment. A swipe has to scroll this page, not the one behind it.
+    assertEq(it.win.getComputedStyle(it.$('.wizard-body')).pointerEvents, 'auto');
+    await sleep(450);
+    assertEq(grade(), 'V6', 'fixture');
+    tap('[data-grade="1"]', '[data-grade="1"]');
+    assertEq(grade(), 'V8', 'two quick taps on + still count twice');
+    tap('[data-ob="back"]', '[data-ob="cancel"]');
+    assertEq(page(), '1 / 5', 'also on the way back, where "Cancel" is in its place');
+    await sleep(450);
+    tap('[data-ob="cancel"]', '#new-plan-btn');
+    assertEq(page(), null, 'and what was under "Cancel" is not hit');
+    await sleep(450);
+    tap('#new-plan-btn');
+    assertEq(page(), '1 / 5');
   });
 });
 
@@ -826,7 +855,7 @@ test('[IB-144] a row of the Log reacts to a tap wherever it is touched, and "Can
 
     await it.tab('profile');
     it.$('#new-plan-btn').click();
-    for (const step of [1, 2, 3]) { assert(reachOf(it.$('.wizard .cancel')).high >= 44, `step ${step}`); it.$('[data-ob="next"]').click(); }
+    for (const step of [1, 2, 3]) { await sleep(450); assert(reachOf(it.$('.wizard .cancel')).high >= 44, `step ${step}`); it.$('[data-ob="next"]').click(); }
     it.$('.wizard .cancel').click();
   });
 });

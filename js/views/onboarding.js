@@ -7,7 +7,7 @@
 import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
-import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg } from '../ui.js';
+import { flash, PLAN_COLORS, confirmBelowZero, checkBodyweight, escHtml, addedKg, skipDoubleTap } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const V_GRADES = ['V4', 'V5', 'V6', 'V7', 'V8', 'V9', 'V10', 'V11'];
@@ -49,6 +49,7 @@ export function openOnboarding({ onDone } = {}) {
 
   function close(done = false) {
     overlay.remove();
+    skipDoubleTap();
     if (done && typeof onDone === 'function') onDone();
   }
 
@@ -331,6 +332,7 @@ export function openOnboarding({ onDone } = {}) {
   function render() {
     // The same step stays where it was scrolled to, or the next of two quick taps hits something else.
     const scrolled = drawn === state.step ? overlay.querySelector('.wizard-body').scrollTop : 0;
+    if (drawn !== state.step) skipDoubleTap();
     const used = overlay.contains(document.activeElement) ? JSON.stringify(document.activeElement.dataset) : null;
     drawn = state.step;
     const bodies = [s0Html, s1Html, s2Html, s3Html, s4Html];
