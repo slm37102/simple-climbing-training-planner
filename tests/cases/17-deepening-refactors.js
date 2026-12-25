@@ -637,7 +637,7 @@ test('[IB-043] deload callout leads with the cut value, original demoted to dimm
     const html = root.innerHTML;
     assert(/deload-target/.test(html), 'a deload-target callout should render on this day');
     // headline cut value renders BEFORE the dimmed strikethrough (value-first)
-    assert(/<span class="v">[^<]+<span style="opacity:\.6"><s>/.test(html),
+    assert(/<span class="v">[^<]+<span><s>/.test(html),
       'deload callout must lead with the cut value, then a dimmed <s> of the original');
     // the pre-IB-043 order (strikethrough immediately after .v, full opacity) is gone
     assert(!/<span class="v"><s>/.test(html),

@@ -41,7 +41,7 @@ function targetBit(ex) {
   if (ex.rampedFrom && ex.rampedFrom.value !== t.value) {
     return `target today: ${t.value} ${label} (ramped up from ${ex.rampedFrom.value})`;
   }
-  return `target: ${t.value} ${label}`;
+  return `target: ${t.value} ${label}${ex.targetRange ? ` (${ex.targetRange.join('–')})` : ''}`;
 }
 
 function exLine(ex) {

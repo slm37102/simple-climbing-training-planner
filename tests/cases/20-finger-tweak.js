@@ -232,7 +232,8 @@ test('[IB-014] climbing sessions get an honest note and are otherwise unchanged'
       const armed = Program.build(planOf({}, focus), iso, armedBm());
       seen.add(free.sessionId);
       armed.exercises.forEach((ex, i) => {
-        if (!['campus', 'hangboard'].includes(free.exercises[i].kind)) assertEq(ex, free.exercises[i], `${focus} ${iso} ${ex.name}`);
+        const { targetRange, ...same } = free.exercises[i]; // how far the target may go is not for a sore finger (IB-260)
+        if (!['campus', 'hangboard'].includes(same.kind)) assertEq(ex, same, `${focus} ${iso} ${ex.name}`);
       });
       assert(/finger-tweak return/i.test(armed.tweakNote || ''), `${iso} ${free.sessionId}: no note`);
       assert(/doesn't scale down/i.test(armed.tweakNote), 'the note must admit this session was not reduced');
@@ -348,11 +349,12 @@ test('[IB-014] it composes with a deload, a Lighter day and the rest swap, and l
 
   const swap = Program.build(planOf(), PEAK_THU, armedBm(), { label: 'suggestRest', acceptRestSwap: true });
   assertEq(swap, Program.build(planOf(), PEAK_THU, BM, { label: 'suggestRest', acceptRestSwap: true }), 'a light day has no finger work to change');
-  for (const iso of ['2026-06-16', '2026-06-17', '2026-05-10']) { // Tue, Wed, Sun
+  for (const iso of ['2026-06-16', '2026-06-17']) { // Tue, Wed
     assertEq(Program.build(planOf(), iso, armedBm()), Program.build(planOf(), iso, BM), iso);
   }
-  const [{ sunHint, notes, ...usual }, { notes: none, ...sunday }] = [BM, armedBm()].map(bm => Program.build(planOf(), '2026-06-21', bm));
-  assertEq([notes, none, sunday], [[sunHint], [], usual], 'before a hard Monday only the hint about it goes (IB-258)');
+  const [{ sunHint, notes, exercises: [short], ...usual }, { notes: none, exercises: [climb], ...sunday }] = [BM, armedBm()].map(bm => Program.build(planOf(), '2026-06-21', bm));
+  delete short.targetRange;
+  assertEq([notes, none, sunday, climb], [[sunHint], [], usual, short], 'on a Sunday only the hint about a hard Monday goes (IB-258), and the range beside the target (IB-260)');
 });
 
 test('[IB-014] not armed, or before arming, every session is byte-identical', () => {

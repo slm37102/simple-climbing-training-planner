@@ -69,6 +69,8 @@ Mirror in `js/views/log.js`'s edit form for parity.
 
 Both texts are cleaned up since 2026-12-25: the limit-boulder card has no "2–3 sets" any more, and the Base projecting card no "4×4-style", which is Saturday's format (IB-241).
 
+A card names one amount since 2026-12-25 (IB-260). "3–5 problems" beside a target of 4 read like two targets, and on a recovery week the text still asked for the full number. The amount is only in the target box now: the working number, and beside it the range it was picked from (`targetRange`) while nothing has cut, ramped or eased the target. With pain, on a Lighter day and during a finger-tweak return the range is gone, because its upper end is more climbing. No text beside a target names an amount in its unit; a test goes through every plan for that.
+
 Target `value`s are a single working number picked from each current range (roughly the midpoint, rounded to a sensible unit); the athlete adjusts from there. The corrected/dropped numbers from KG-B7/B8/B9 are already reflected above.
 
 ## 4. How-to text — hybrid authoring (Q4, confirmed)

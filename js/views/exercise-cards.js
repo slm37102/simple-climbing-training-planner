@@ -180,7 +180,7 @@ function targetCalloutHtml(ex) {
     if (rv !== value || base) {
       const fromTxt = rv !== value ? `↓ from ${rv} ${unitLabel(rv, ru)}` : '';
       const baseTxt = base && base.value !== rv ? `${fromTxt ? ' · ' : ''}template ${base.value} ${unitLabel(base.value, base.unit)}` : '';
-      return `<div class="callout"><span class="k">Readiness target</span><span class="v">${value} ${label} <span style="opacity:.6">${fromTxt}${baseTxt}</span></span></div>`;
+      return `<div class="callout"><span class="k">Readiness target</span><span class="v">${value} ${label} <span>${fromTxt}${baseTxt}</span></span></div>`;
     }
   }
   if (ex.originalTarget) {
@@ -188,14 +188,16 @@ function targetCalloutHtml(ex) {
     // dimmed provenance, mirroring the readiness/ramp branches — on a deload day
     // the number the athlete acts on should be the headline, not the old template.
     const { value: ov, unit: ou } = ex.originalTarget;
-    return `<div class="callout deload-target"><span class="k">Reduced target</span><span class="v">${value} ${label} <span style="opacity:.6"><s>${ov} ${unitLabel(ov, ou)}</s></span></span></div>`;
+    return `<div class="callout deload-target"><span class="k">Reduced target</span><span class="v">${value} ${label} <span><s>${ov} ${unitLabel(ov, ou)}</s></span></span></div>`;
   }
   // ADR-0009 Base aerobic ramp — volume stepped up from the phase template.
   if (ex.rampedFrom) {
     const { value: rv, unit: ru } = ex.rampedFrom;
-    return `<div class="callout"><span class="k">Ramped target</span><span class="v">${value} ${label} <span style="opacity:.6">↑ from ${rv} ${unitLabel(rv, ru)}</span></span></div>`;
+    return `<div class="callout"><span class="k">Ramped target</span><span class="v">${value} ${label} <span>↑ from ${rv} ${unitLabel(rv, ru)}</span></span></div>`;
   }
-  return `<div class="callout"><span class="k">Today's target</span><span class="v">${value} ${label}</span></div>`;
+  // The range that the target was taken from (finishSession leaves it only on an ordinary day).
+  const range = ex.targetRange ? ` <span>${ex.targetRange.join('–')} is fine</span>` : '';
+  return `<div class="callout"><span class="k">Today's target</span><span class="v">${value} ${label}${range}</span></div>`;
 }
 
 // Glanceable execution cues (gym-ready spec §4 — hybrid how-to).

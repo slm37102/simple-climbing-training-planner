@@ -1466,3 +1466,45 @@ test('[IB-113] a date that was chosen counts on that day only, also when the pho
     withToday(BUILD_SAT, () => { renderToday(root); assertEq(dateNav(root), '‹ Sat · 20 Jun (Today) ›', `${shown} was on Thursday`); });
   });
 });
+
+// ─── IB-260 to IB-269: the look of the page and of its cards ──────────────
+
+test('[IB-260] a text beside a target names no amount in its unit, in any plan, and a target that was changed has no range', () => {
+  const named = new Set(), ranges = { usual: 0, changed: 0 };
+  for (const focus of ['boulder', 'sport', 'hybrid']) for (const peakType of ['comp', 'trip']) for (const cycleWeeks of [12, 24]) for (const belayer of [undefined, true]) {
+    for (let day = 0; day < cycleWeeks * 7; day++) {
+      const iso = addIsoDays('2026-05-04', day);
+      const session = Program.build({ focus, settings: { startDate: '2026-05-04', cycleWeeks, peakType }, days: { [iso]: { belayer } } }, iso);
+      for (const { name, prescribed = '', prescribedTarget, targetRange, originalTarget, rampedFrom } of session.exercises ?? []) {
+        if (targetRange) ranges[originalTarget || rampedFrom ? 'changed' : 'usual']++;
+        // What one set is, how long to rest or try, and the other form of ARC are amounts of something else.
+        const text = prescribed.replace(/= 1 set|\S+( min)?( rest)? between \w+|\d+\+? min (rest|limit)|easy laps \(90 min in a full week\)/g, '');
+        const hit = prescribedTarget && new RegExp(`\\d (\\S+ )?${prescribedTarget.unit.split(' ')[0].replace(/s$/, '')}s?\\b`).exec(text);
+        if (hit) named.add(`${name}: ${hit[0]}`);
+      }
+    }
+  }
+  assertEq([[...named], ranges.usual > 100, ranges.changed], [[], true, 0]);
+});
+
+test('[IB-260] a target says how far it may go, but only where nothing changed it', () => {
+  const target = (iso, day, dayBefore) => {
+    let text;
+    onDay(iso, { focus: 'boulder', days: { ...(dayBefore && { [addIsoDays(iso, -1)]: dayBefore }), ...(day && { [iso]: day }) } }, root => { text = root.querySelector('.callout .v').textContent; });
+    return text;
+  };
+  const THU = '2026-06-18';
+  assertEq(target(THU), '4 problems 3–5 is fine');
+  assertEq(target(THU, { readiness: { sleep: 3, soreness: 3, fatigue: 3 } }), '3 problems ↓ from 4 problems');
+  assertEq(['2026-05-30', '2026-07-23'].map(iso => target(iso)), ['10 problems 18 problems', '3 problems 6 problems'], 'a recovery week, and the last week');
+  assertEq(['2026-05-17', '2026-06-21'].map(iso => target(iso)), ['60 min 45–90 is fine', '60 min 45–60 is fine'], 'before heavy fingers the Sunday gets no longer than its note says');
+  const sore = { readiness: { sleep: 4, soreness: 4, fatigue: 4, pain: { value: 3 } } }, tired = { readiness: { sleep: 2, soreness: 3, fatigue: 3 } };
+  assertEq([THU, '2026-05-17'].flatMap(iso => [target(iso, sore), target(iso, tired)]), ['4 problems', '3 problems ↓ from 4 problems', '60 min', '60 min'], 'nothing above the target with pain or a Lighter check-in');
+  const clear = { readiness: { pain: { value: 1 } } };
+  assertEq([target(THU, null, sore), target(THU, clear, sore)], ['4 problems', '4 problems 3–5 is fine'], 'nor on the day after pain, until a check-in without it');
+  onDay(THU, { focus: 'boulder', days: { '2026-06-07': sore } }, root => {
+    Storage.saveRetestBenchmarks({ maxHang20mm: 20 }, '2026-06-08');
+    renderToday(root);
+    assertEq(root.querySelector('.callout .v').textContent, '4 problems 3–5 is fine', 'a max hang since then ends it, too');
+  });
+});

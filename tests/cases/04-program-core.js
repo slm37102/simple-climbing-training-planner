@@ -276,7 +276,7 @@ test('[ADR-0001] Thu Peak campus is gated basic ladders at sub-max RPE', () => {
   const campus = sess.exercises.find(e => e.kind === 'campus');
   assert(campus, 'Thu peak boulder session keeps a campus exercise');
   assert(/ladder/i.test(campus.name), `campus should be basic ladders, got "${campus.name}"`);
-  assert(/gate/i.test(campus.prescribed), 'campus prescription must carry the readiness gate');
+  assert(/only if you can do/.test(campus.prescribed), 'campus prescription must carry the readiness gate');
   assert(campus.rpeRange[1] <= 9, `campus RPE ceiling should be ≤9, got ${campus.rpeRange[1]}`);
 });
 
@@ -301,15 +301,15 @@ test('[ADR-0001] Peak limit-boulder volume reduced (quality over fatigue)', () =
   const thu = Program.prescribeForContext(Program.resolveDate('2026-07-09', '2026-05-04', 12), 'boulder');
   const limit = thu.exercises.find(e => e.kind === 'limit-boulder');
   assert(limit, 'Thu peak should have limit boulders');
-  assert(/1–3/.test(limit.prescribed) && /power drops/i.test(limit.prescribed),
-    `expected reduced-volume prescription, got "${limit.prescribed}"`);
+  assertEq(limit.targetRange, [1, 3]);
+  assert(/power drops/i.test(limit.prescribed), limit.prescribed);
   // KG-A13: comp peakType's Peak Saturday is now the comp simulation
   // (sat-comp-sim-boulder) — use 'trip' explicitly to keep exercising the
   // original project-boulder session this test targets.
   const sat = Program.prescribeForContext(Program.resolveDate('2026-07-11', '2026-05-04', 12, 'trip'), 'boulder');
   const proj = sat.exercises.find(e => e.kind === 'limit-boulder');
-  assert(proj && /1–3/.test(proj.prescribed) && /power drops/i.test(proj.prescribed),
-    `expected reduced Sat project volume, got "${proj && proj.prescribed}"`);
+  assert(proj.prescribedTarget.value <= 2, `${proj.prescribedTarget.value} problems`);
+  assert(/power drops/i.test(proj.prescribed), proj.prescribed);
 });
 
 // ─── ADR-0005: hangboard protocol ladder (closes KG-B2) ──────────────────
@@ -849,7 +849,7 @@ test('[IB-092] a retest Monday with something logged keeps the session it was lo
   assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
 });
 
-test('[IB-092] in every plan shape pain takes away the tests, and changes no other session', () => {
+test('[IB-092] in every plan shape pain takes away the tests, and from other sessions only how far a target may go', () => {
   const sore = { readiness: { pain: { value: 4 } } };
   for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
     const plan = cyclePlan({ cycleWeeks, peakType });
@@ -857,7 +857,7 @@ test('[IB-092] in every plan shape pain takes away the tests, and changes no oth
     for (const iso of Program.planDays(plan.settings)) {
       const s = Program.build(plan, iso, NEVER), withPain = Program.build({ ...plan, days: { [iso]: sore } }, iso, NEVER);
       const msg = `${cycleWeeks}wk ${peakType}, ${iso}`;
-      if (!s.isRetest) { assertEq(withPain, s, msg); continue; }
+      if (!s.isRetest) { assertEq(withPain, { ...s, exercises: s.exercises?.map(({ targetRange, ...ex }) => ex) }, msg); continue; } // IB-260
       if (s.sessionId === 'mon-retest') retests++;
       assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
     }

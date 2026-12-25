@@ -10,6 +10,7 @@ import { armedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
 import { lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
+import { isSoreOn } from './monitoring.js';
 import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
 import {
   BASE_MAX_INTRO, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
@@ -70,7 +71,7 @@ export const Program = {
   // this Monday tests, 'full' or 'pullup', or 'sore' if pain put a test off (ADR-0025).
   // { logged }: the stored exercises of a day with something logged, or null (IB-092).
   // { sore, completed }: a day with an amber or red pain check-in, or marked as completed. { isRedDay }:
-  // a red one, which says to skip what loads the finger.
+  // a red one, which says to skip what loads the finger. { isStillSore }: no check-in without pain since.
   // { retestOff }: a retest week whose Monday is not a retest. { lastTest }: see applyRetested.
   prescribeForContext(ctx, focus = 'hybrid', benchmarks = null, overrides = null) {
     const weeks = ctx?.cycleWeeks ?? DEFAULT_CYCLE_WEEKS;
@@ -127,7 +128,7 @@ export const Program = {
         label: 'Optional: easy open climb or rest',
         energySystem: 'Aerobic base',
         exercises: [
-          { kind:'open-climb', name: 'Easy open climbing (optional)', prescribed: '45–90 min mileage well below max', rpeRange: [4, 6], optional: true, prescribedTarget: { value: 60, unit: 'min' },
+          { kind:'open-climb', name: 'Easy open climbing (optional)', prescribed: 'mileage well below max', rpeRange: [4, 6], optional: true, prescribedTarget: { value: 60, unit: 'min' }, targetRange: [45, 90],
             // ADR-0027: the possible third lead day. Wording only, so it stays easy.
             ...(focus !== 'boulder' && { howto: 'Easy mileage. Move well, don\'t push grade. With a belayer, make it easy lead routes: smooth clips, relaxed rests.' }) }
         ]
@@ -138,6 +139,7 @@ export const Program = {
       // volume cut nor a finger-tweak return makes it an easier one.
       if (ctx.preHeavyMonday && !overrides?.isTomorrowEasier) {
         session.sunHint = 'Heavy fingers tomorrow — consider keeping this under ~60 minutes of easy mileage.';
+        session.exercises[0].targetRange = [45, 60];
       }
       return finishSession(session, env);
     }
@@ -245,6 +247,7 @@ export const Program = {
       restOffered: !!readinessCtx?.restOffered,
       logged,
       sore: isSore(day),
+      isStillSore: () => isSoreOn(Object.entries(plan?.days ?? {}).sort(), dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO)),
       isRedDay: isRed(day),
       completed: isAllDone(day),
       tweakReturn,

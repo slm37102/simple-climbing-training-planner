@@ -212,7 +212,7 @@ function applyPeakLacticSwap(session, { restOffered, readinessLabel }) {
     sessionId: session.sessionId,
     label: '60/60 threshold intervals (instead of 30/30)',
     energySystem: 'Aerobic power',
-    exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
+    exercises: [SIXTY_SIXTY_EXERCISE],
     readinessNote: isLighterNow ? lighterNote(restOffered, instead) : `${instead}, because you logged them.`
   };
   // A cut was made on the 30/30 that is gone now, so make it here: an accepted early cut
@@ -518,7 +518,8 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
 //     readiness gate keeps to it too: it never scales a target already cut.
 //   • A pass that scales a prescribedTarget records provenance on the
 //     exercise: originalTarget (cuts), rampedFrom (ramp), readinessScaledFrom
-//     (readiness gate). Views render target provenance from these.
+//     (readiness gate). Views render target provenance from these. finishSession
+//     leaves targetRange only on a target with none of them.
 //   • A pass with something to tell the athlete writes its note field
 //     (deloadNote / taperNote / rampNote / densityNote / readinessNote /
 //     testNote / tweakNote); finishSession collects every note into session.notes[] in
@@ -662,6 +663,10 @@ export function finishSession(session, env) {
     out.retest = env.retest;
     out.weekIdx = env.ctx.weekIdx;
     out.cycleWeeks = env.weeks;
+    // How far a target may go is for a day on which nothing changed the target, without a Lighter check-in or
+    // a finger-tweak return, and not while the last answer about pain says that something hurts (IB-260).
+    const isOrdinary = ex => !ex.originalTarget && !ex.rampedFrom && !isLighter(env) && !env.overrides?.tweakReturn && !env.overrides?.isStillSore?.();
+    out.exercises = out.exercises?.map(({ targetRange, ...ex }) => (targetRange && isOrdinary(ex) ? { ...ex, targetRange } : ex));
   }
   out.notes = NOTE_FIELDS.map(f => out[f]).filter(Boolean);
   return structuredClone(out);

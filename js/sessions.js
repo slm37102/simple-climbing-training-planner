@@ -133,10 +133,10 @@ export const ANTAGONIST_BLOCK = [
 // front lever is a standard graduated progression (negative tuck → tuck →
 // advanced tuck → straddle) that builds the hollow-body tension steep
 // climbing actually uses, unlike a flat plank.
-const CORE_BASE = { kind: 'core', name: 'Core', prescribed: 'choose 1: 3 × 60–90s plank · 3 × 10 HKR · 3 × 10s L-sit · 60s rest between sets' };
+const CORE_BASE = { kind: 'core', name: 'Core', prescribed: 'choose one · 3 × 60–90s plank · or 3 × 10 hanging knee raises · or 3 × 10s L-sit · 60s rest between sets' };
 // A week that cuts the volume leaves this out.
 export const CORE_PROGRESS = ' · increase hold time or reps week to week as each becomes controlled';
-const CORE_TENSION = { kind: 'core', name: 'Core', prescribed: `choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets${CORE_PROGRESS}` };
+const CORE_TENSION = { kind: 'core', name: 'Core', prescribed: `choose one · 3 × 10–20s tuck front lever hold · or 3 × 8 hanging leg raises to toes · or 3 × 10s L-sit · 60s rest between sets${CORE_PROGRESS}` };
 
 // ~10-minute Tuesday version — a subset sized for the light day, distinct from
 // Monday's full block so a skipped/short session is visible in the logs.
@@ -244,7 +244,7 @@ export function buildMonHangboard(phase, isDeload, focus = 'hybrid') {
     ...pullupPrescription(phase)
   });
   if (focus === 'boulder' && phase === 'build') {
-    exercises.push({ kind: 'campus', name: 'Campus warmup ladders', prescribed: '2–3 ladders × 5 min rest', rpeRange: [7, 8], prescribedTarget: { value: 3, unit: 'ladders' } });
+    exercises.push({ kind: 'campus', name: 'Campus warmup ladders', prescribed: '5 min rest between ladders', rpeRange: [7, 8], prescribedTarget: { value: 3, unit: 'ladders' }, targetRange: [2, 3] });
   }
   // No campus on Peak Mondays: 7-53 hangs + max pull-ups + campus in one session
   // stacks max stimuli beyond this athlete's connective-tissue recovery — ADR-0001.
@@ -284,11 +284,11 @@ function densityRest(weeksLeft) {
 // ADR-0006 band 1 exercise content, shared between sport-focus Build Thursday
 // (thu-6060-threshold) and hybrid Build's even-week Saturday (ADR-0010,
 // sat-6060-threshold) — extracted so the two sessions can never drift apart.
-export const SIXTY_SIXTY_EXERCISE = { kind:'circuit', name: '60/60 intervals', prescribed: '60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5)', rpeRange: [7, 8.5], prescribedTarget: { value: 20, unit: 'min' }, howto: 'Climb for 60 seconds, rest for 60, and repeat until the time is up. Make it easier as soon as the pump builds up, so that it never gets deep.' };
+export const SIXTY_SIXTY_EXERCISE = { kind:'circuit', name: '60/60 intervals', prescribed: '60s moderately hard climbing / 60s rest · stop before the deep pump (never above 8.5)', rpeRange: [7, 8.5], prescribedTarget: { value: 20, unit: 'min' }, targetRange: [10, 30], howto: 'Climb for 60 seconds, rest for 60, and repeat until the time is up. Make it easier as soon as the pump builds up, so that it never gets deep.' };
 
 // The redpoint numbers, shared by the Peak Saturday redpoint session and the lead
 // Thursdays (ADR-0027) so the two can never drift apart.
-const REDPOINT_EXERCISE = { kind: 'route', name: 'Redpoint attempts', prescribed: '2–4 quality redpoint attempts · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 3, unit: 'attempts' } };
+const REDPOINT_EXERCISE = { kind: 'route', name: 'Redpoint attempts', prescribed: 'quality over quantity · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 3, unit: 'attempts' }, targetRange: [2, 4] };
 
 // ============== Lead sessions (ADR-0027) ==============
 // The stored answer to "Belayer today?" → which version of the day to build.
@@ -334,7 +334,7 @@ function buildLeadSession(day, phase, isDeload, weeksLeft, peakType) {
       label: 'Double route laps on lead (Build)',
       energySystem: 'Aerobic power',
       exercises: [
-        { kind: 'route', name: 'Double route laps', prescribed: 'lead a route, lower, then lead it again straight away = 1 set · 5 sets · at least 10 min rest between sets · 1–2 grades below your onsight level', rpeRange: [7, 8.5], prescribedTarget: { value: 5, unit: 'sets' },
+        { kind: 'route', name: 'Double route laps', prescribed: 'lead a route, lower, then lead it again straight away = 1 set · at least 10 min rest between sets · 1–2 grades below your onsight level', rpeRange: [7, 8.5], prescribedTarget: { value: 5, unit: 'sets' },
           howto: 'Climb both laps the same way: same rests, same clipping stances, steady breathing. The second lap should be hard but controlled. If a deep pump makes you rush your clips, stop for the day.' }
       ]
     };
@@ -355,8 +355,8 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Limit Bouldering + Campus (Peak)',
         energySystem: 'Strength → Power',
         exercises: [
-          { kind:'limit-boulder', name: 'Limit boulders', prescribed: '1–3 limit move-sequences (3–5 moves) · 4–8 attempts each · 3–5 min rest · stop when power drops (~20–30 min)', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'sequences' } },
-          { kind:'campus', name: 'Campus board: basic ladders (1-3-5, matched feet)', prescribed: '2–3 attempts × 2 sets · 3–5 min rest · gate: 15–20 strict pull-ups + 1-2-3-4-5 ladder without matching · skip on any finger tweak', rpeRange: [8.5, 9], prescribedTarget: { value: 2, unit: 'sets' } }
+          { kind:'limit-boulder', name: 'Limit boulders', prescribed: 'limit sequences of 3–5 moves · 4–8 attempts each · 3–5 min rest · stop when power drops (~20–30 min)', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'sequences' }, targetRange: [1, 3] },
+          { kind:'campus', name: 'Campus board: basic ladders (1-3-5, matched feet)', prescribed: '2–3 attempts per set · 3–5 min rest · only if you can do 15–20 strict pull-ups and a 1-2-3-4-5 ladder without matching · skip on any finger tweak', rpeRange: [8.5, 9], prescribedTarget: { value: 2, unit: 'sets' } }
         ]
       };
     }
@@ -366,7 +366,7 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Limit Bouldering (Build)',
         energySystem: 'Strength',
         exercises: [
-          { kind:'limit-boulder', name: 'Limit boulders', prescribed: '3–5 problems · 3–5 attempts each · 3–5 min rest', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' } }
+          { kind:'limit-boulder', name: 'Limit boulders', prescribed: '3–5 attempts each · 3–5 min rest', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' }, targetRange: [3, 5] }
         ]
       };
     }
@@ -378,27 +378,27 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
       if (peakType === 'comp') {
         // Single-cut convention (KG-B13): prescribedTarget authored at the
         // FULL pre-cut volume (6) — applyTaperVolume's single 0.6× cut
-        // (floor(6 × 0.6) = 3) lands on the "3–4 problems" the text argues
-        // for; don't pre-reduce this number too.
+        // (floor(6 × 0.6) = 3) lands on the 3–4 problems that are meant;
+        // don't pre-reduce this number too.
         return {
           sessionId: 'thu-comp-touch-boulder',
           label: 'Comp-format touch — boulder (Taper)',
           energySystem: 'Power',
           exercises: [
-            { kind:'boulder', name: 'Unseen-style problems — comp touch', prescribed: '3–4 problems below max · comp round format (~4 min limit, single-attempt rhythm, no beta rehearsal) · full rest between', rpeRange: [7.5, 9], prescribedTarget: { value: 6, unit: 'problems' },
+            { kind:'boulder', name: 'Unseen-style problems — comp touch', prescribed: 'below max · comp round format (~4 min limit, single-attempt rhythm, no beta rehearsal) · full rest between', rpeRange: [7.5, 9], prescribedTarget: { value: 6, unit: 'problems' },
               howto: 'Treat each problem like a single competition go — read, commit, one clean attempt, move on. Short and sharp, not a volume session; stay fresh for comp day.' }
           ]
         };
       }
       // KG-B13: prescribedTarget authored at full pre-cut volume (14) so
       // applyTaperVolume's single ×0.6 cut lands the target at the intended
-      // 8 problems the "6–10" text already argues for.
+      // 8 problems (6–10).
       return {
         sessionId: 'thu-flash',
         label: 'Flash-grade boulders (Taper)',
         energySystem: 'Power',
         exercises: [
-          { kind:'boulder', name: 'Flash-grade boulders', prescribed: '6–10 problems below max · long rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'problems' },
+          { kind:'boulder', name: 'Flash-grade boulders', prescribed: 'below max · long rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'problems' },
             howto: 'Flash or send quickly on problems below your max. Long rest between goes — stay fresh, don’t chase pump.' }
         ]
       };
@@ -409,7 +409,7 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
       label: 'Projecting / technique boulders',
       energySystem: 'Skill / Strength',
       exercises: [
-        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
+        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: 'projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' }, targetRange: [60, 90],
           howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
       ]
     };
@@ -427,7 +427,7 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
         // KG-B9: RPE capped 7.5–9 → 7–8 so Build's 60/60 threshold work remains
         // a genuine step up — otherwise base already runs near-Build intensity
         // and the base→build progression flattens.
-        { kind:'route', name: 'Route pyramid', prescribed: 'pyramid 4-3-2-1 routes · walking rest between routes; 1 grade below redpoint', rpeRange: [7, 8], prescribedTarget: { value: 10, unit: 'routes' },
+        { kind:'route', name: 'Route pyramid', prescribed: '4-3-2-1 when the target is 10 · walking rest between routes · 1 grade below redpoint', rpeRange: [7, 8], prescribedTarget: { value: 10, unit: 'routes' },
           howto: 'Climb 4 routes, then 3, 2 and 1, and walk around to rest between them. If today’s target isn’t 10, do fewer or more of the first 4. Comfortably hard — save intensity for Build.' }
       ]
     };
@@ -455,7 +455,7 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
       label: '30/30 lactic sharpening (Peak)',
       energySystem: 'Anaerobic lactic',
       exercises: [
-        { kind:'circuit', name: '30/30 intervals', prescribed: `30s all-out / 30s rest × 6 = 1 set · ${rest} between sets · 2–3 sets · deep pump expected, stop when movement degrades`, rpeRange: [9.5, 10], prescribedTarget: { value: 2, unit: 'sets' },
+        { kind:'circuit', name: '30/30 intervals', prescribed: `30s all-out / 30s rest × 6 = 1 set · ${rest} between sets · deep pump expected, stop when movement degrades`, rpeRange: [9.5, 10], prescribedTarget: { value: 2, unit: 'sets' }, targetRange: [2, 3],
           howto: 'All-out 30s bursts, full 30s rest, 6 = 1 set. Expect a deep pump — that\'s the point. Stop the session when movement quality degrades.' }
       ]
     };
@@ -468,27 +468,27 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
   if (peakType === 'comp') {
     // Single-cut convention (KG-B13): prescribedTarget authored at the FULL
     // pre-cut volume (4) — applyTaperVolume's single 0.6× cut
-    // (floor(4 × 0.6) = 2) lands on the "2–3 routes" the text argues for;
+    // (floor(4 × 0.6) = 2) lands on the 2–3 routes that are meant;
     // don't pre-reduce this number too.
     return {
       sessionId: 'thu-comp-touch-sport',
       label: 'Comp-format touch — sport (Taper)',
       energySystem: 'Sport-specific',
       exercises: [
-        { kind:'route', name: 'Unseen-route touches — comp touch', prescribed: '2–3 routes, ideally unfamiliar · brief preview only (no beta rehearsal), one attempt each · full rest between', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'routes' },
+        { kind:'route', name: 'Unseen-route touches — comp touch', prescribed: 'ideally unfamiliar routes · brief preview only (no beta rehearsal), one attempt each · full rest between', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'routes' },
           howto: 'Simulate the comp read-and-go rhythm on routes you haven\'t worked — one committed attempt, no rehearsing moves. Stay sharp, not fatigued.' }
       ]
     };
   }
   // KG-B13: prescribedTarget authored at full pre-cut volume (4) so
-  // applyTaperVolume's single ×0.6 cut lands at the intended 2 goes the
-  // "2–3 quality goes" text already argues for (was shipping as 1).
+  // applyTaperVolume's single ×0.6 cut lands at the intended 2 goes, out of
+  // 2–3 (was shipping as 1).
   return {
     sessionId: 'thu-projects',
     label: 'Project routes (Taper)',
     energySystem: 'Sport-specific',
     exercises: [
-      { kind:'route', name: 'Project / redpoint attempts', prescribed: '2–3 quality goes on a project · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 4, unit: 'goes' },
+      { kind:'route', name: 'Project / redpoint attempts', prescribed: 'quality goes on a project · 20+ min rest between goes', rpeRange: [9, 9.5], prescribedTarget: { value: 4, unit: 'goes' },
         howto: 'A few quality, well-rested goes on your project. Stop while still fresh — don’t grind out fatigued attempts.' }
     ]
   };
@@ -538,7 +538,7 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
           label: 'Boulder comp simulation (Peak)',
           energySystem: 'Strength / Power',
           exercises: [
-            { kind: 'limit-boulder', name: 'Unseen problems — comp rounds', prescribed: '4–5 unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' },
+            { kind: 'limit-boulder', name: 'Unseen problems — comp rounds', prescribed: 'unseen (or long-unseen) problems · one round each, ~4 min limit · max 4–5 attempts per problem, no beta rehearsal · full rest between rounds', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' },
               howto: 'Climb each problem like a comp round: read it, then use your few attempts well. Rest fully between rounds. Stop the session when power output drops.' }
           ]
         };
@@ -548,22 +548,21 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Project boulder session',
         energySystem: 'Strength / Power',
         exercises: [
-          { kind: 'limit-boulder', name: 'Project attempts', prescribed: '1–3 hard problems · max 5 quality attempts each · 5+ min rest · stop when power drops', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'problems' } },
-          { kind: 'boulder', name: 'Flash/onsight attempts', prescribed: '3–5 problems at 1 grade below max · full rest between attempts', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'problems' },
+          { kind: 'limit-boulder', name: 'Project attempts', prescribed: 'hard problems · max 5 quality attempts each · 5+ min rest · stop when power drops', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'problems' } },
+          { kind: 'boulder', name: 'Flash/onsight attempts', prescribed: '1 grade below max · full rest between attempts', rpeRange: [8, 9], prescribedTarget: { value: 4, unit: 'problems' },
             howto: 'Pick problems you have not tried before, and go for the first try. Rest until fresh between attempts.' }
         ]
       };
     }
     if (phase === 'taper') {
       // KG-B13: prescribedTarget authored at full pre-cut volume (80) so
-      // applyTaperVolume's single ×0.6 cut lands at the intended 50 min the
-      // "45–60 min" text already argues for.
+      // applyTaperVolume's single ×0.6 cut lands at the intended 50 min (45–60).
       return {
         sessionId: 'sat-volume-down',
         label: 'Low volume bouldering (Taper)',
         energySystem: 'Maintenance',
         exercises: [
-          { kind: 'boulder', name: 'Fun submaximal bouldering', prescribed: '45–60 min at 2–3 grades below max · no projecting', rpeRange: [6, 7.5], prescribedTarget: { value: 80, unit: 'min' },
+          { kind: 'boulder', name: 'Fun submaximal bouldering', prescribed: '2–3 grades below max · no projecting', rpeRange: [6, 7.5], prescribedTarget: { value: 80, unit: 'min' },
             howto: 'Easy, fun mileage well below max. No projecting — this is about staying sharp and fresh, not building fitness.' }
         ]
       };
@@ -580,7 +579,7 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Flash pyramid (Base)',
         energySystem: 'Aerobic capacity',
         exercises: [
-          { kind:'boulder', name: 'Flash pyramid', prescribed: '15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems', rpeRange: [6, 7.5], prescribedTarget: { value: 18, unit: 'problems' },
+          { kind:'boulder', name: 'Flash pyramid', prescribed: 'well below max · pyramid up and down through 2–3 grades · brief rest between problems', rpeRange: [6, 7.5], prescribedTarget: { value: 18, unit: 'problems' }, targetRange: [15, 20],
             howto: 'Climb a high volume of problems 2–3 grades below your flash level, pyramiding up and down through that grade band. Rest just enough to reset between problems — this is mileage and movement quality, not projecting. Stay comfortably hard throughout.' }
         ]
       };
@@ -596,8 +595,8 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
         // KG-B7 / ADR-0006 addendum: grade corrected "1–2" → "2–3 grades below max" —
         // 1–2 below collapsed the intensity gap with dedicated limit bouldering,
         // losing the distinct power-endurance "engine" stimulus this format needs.
-        { kind:'circuit', name: 'Boulder triples (4×4)', prescribed: `4 boulders · climbed back-to-back · ${triplesRest} rest · 3–4 sets · 2–3 grades below max`, rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'sets' } },
-        { kind:'open-climb', name: 'Open climbing (technique)', prescribed: '30–45 min mileage on submax problems', rpeRange: [6, 7.5], optional: true, prescribedTarget: { value: 40, unit: 'min' } }
+        { kind:'circuit', name: 'Boulder triples (4×4)', prescribed: `4 boulders back-to-back = 1 set · ${triplesRest} rest between sets · 2–3 grades below max`, rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'sets' } },
+        { kind:'open-climb', name: 'Open climbing (technique)', prescribed: 'mileage on submax problems', rpeRange: [6, 7.5], optional: true, prescribedTarget: { value: 40, unit: 'min' } }
       ]
     };
   }
@@ -624,7 +623,7 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
       label: '4×4 power-endurance (Build)',
       energySystem: 'Anaerobic capacity',
       exercises: [
-        { kind: 'circuit', name: '4×4 circuits', prescribed: `4 routes/links back-to-back · ${rest} rest · 3 sets · at 50–60% redpoint`, rpeRange: [8.5, 9.5], prescribedTarget: { value: 3, unit: 'sets' } }
+        { kind: 'circuit', name: '4×4 circuits', prescribed: `4 routes/links back-to-back = 1 set · ${rest} rest between sets · at 50–60% redpoint`, rpeRange: [8.5, 9.5], prescribedTarget: { value: 3, unit: 'sets' } }
       ]
     };
   }
@@ -640,7 +639,7 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Lead comp simulation (Peak)',
         energySystem: 'Sport-specific',
         exercises: [
-          { kind: 'route', name: 'Unseen routes — single-attempt simulation', prescribed: '2–3 unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one redpoint-style attempt each · full rest between routes', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'routes' } }
+          { kind: 'route', name: 'Unseen routes — single-attempt simulation', prescribed: 'unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one redpoint-style attempt each · full rest between routes', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'routes' } }
         ]
       };
     }
@@ -653,13 +652,13 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
   }
   // taper (and any other phase) — KG-B13: prescribedTarget authored at full
   // pre-cut volume (14) so applyTaperVolume's single ×0.6 cut lands at the
-  // intended 8 routes the "6–10" text already argues for.
+  // intended 8 routes (6–10).
   return {
     sessionId: 'sat-route-mileage',
     label: 'Sport route mileage',
     energySystem: 'Aerobic power',
     exercises: [
-      { kind:'route', name: 'Route mileage', prescribed: '6–10 routes 1–2 grades below redpoint, walking rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'routes' },
+      { kind:'route', name: 'Route mileage', prescribed: '1–2 grades below redpoint · walking rest', rpeRange: [7, 8.5], prescribedTarget: { value: 14, unit: 'routes' },
         howto: 'Stay clearly below your limit, and walk around between routes to recover.' }
     ]
   };

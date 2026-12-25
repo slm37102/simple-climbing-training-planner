@@ -68,7 +68,9 @@ test('[ADR-0015] Lighter day on Peak-Thursday sport-flavor swaps 30/30 lactic fo
   // Shared-template guarantee (ADR-0010): identical to whatever Build would prescribe that week.
   const buildSport = Program.build(plan, '2026-06-25'); // wk8 Thu, build sport
   assertEq(buildSport.sessionId, 'thu-6060-threshold');
-  assertEq(swapped, buildSport.exercises.find(e => e.kind === 'circuit'));
+  // Only how far the target may go is left out: 30 minutes are too many on a tired day (IB-260).
+  const { targetRange, ...sameWork } = buildSport.exercises.find(e => e.kind === 'circuit');
+  assertEq([swapped, targetRange], [sameWork, [10, 30]], 'and no more than the target on a tired day (IB-260)');
 });
 
 test('[IB-098] an accepted early cut holds on the day a Lighter check-in swaps 30/30 for 60/60', () => {
