@@ -80,3 +80,7 @@ The finger counts as sore until a clear check-in (2026-12-24, above), but the pa
 - **It is a second form of the pain check-in signal, with a key of its own** (`pain-unanswered`). So "Got it" hides it for that day only, and never the advice on an answer.
 - **It isn't shown** during a finger-tweak return, whose card asks already, nor on the goal day and outside the cycle. The seven days after the goal have it, because their retest is a max hang.
 - **It changes no load and no session.** Whether a day without an answer should be held like a sore one is still open.
+
+## Addendum (2026-12-25) — a session without kilos counts, too (IB-205)
+
+"No heavier than the last load" looked at logged kilos only. Whoever just marks the sessions as completed had none, so with pain on the first Monday of Build the page still went from 4.5 to 11 kg, beside "Nothing heavier or harder while it hurts". A session that was done without its kilos now counts with the load that its page showed. The last load that was logged still counts as well, each with the check-in of its own day, and the lower one is the limit, because nobody says how the session after it went. A Lighter day counts like any other, as it does when its kilos are logged (IB-129).

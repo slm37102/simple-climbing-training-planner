@@ -308,6 +308,33 @@ test('[IB-121] on a day with pain, a new phase starts no heavier than the last l
   assertEq(last({ '2026-09-03': hung(-25, 'thu-limit') }, { maxHang20mm: -10 }).suggestedKg, -25, 'assisted: no less help than last time');
 });
 
+test('[IB-205] on a day with pain, a new phase starts no heavier either if the sessions before it were only marked as completed', () => {
+  const base = (kg, more) => ticked(kg, { sessionId: 'thu-limit', phase: 'base', ...more }); // the load that the page showed
+  const on = (days, cause = 'pain-amber') => newPhase('2026-09-14', { '2026-09-03': base(5), '2026-09-07': testDay(24), ...days }, cause);
+  assertEq(on({}, null).suggestedKg, 14.5, 'fixture');
+  const held = on({});
+  assertEq(held.suggestedKg, 5);
+  assert(/progression held.*your last load, 5kg/.test(trail(held)), trail(held));
+  assertEq(on({ '2026-09-10': { readiness: { pain: { value: 4 } } } }, null).suggestedKg, 5, 'and without an answer since the pain');
+  for (const [what, days, kg] of [
+    ['only the effort was logged', { '2026-09-03': base(5, { status: 'partial', actual: { rpe: 8 } }) }, 5],
+    ['more was hung than shown', { '2026-09-03': base(5, { actual: { kg: 6, rpe: 8 } }) }, 6],
+    ['a page that was only opened', { '2026-09-03': base(5, { status: 'partial' }) }, 14.5],
+    ['a page without a load', { '2026-09-03': base(null) }, 14.5],
+    ['the last one with numbers was heavier', { '2026-09-01': hung(6, 'mon-hangboard-base') }, 5],
+    ['it was lighter, and nobody says how the one after it went', { '2026-09-01': hung(4, 'mon-hangboard-base') }, 4],
+    ['the numbers came later', { '2026-09-04': hung(6, 'thu-limit') }, 6],
+    ['another lift', { '2026-09-03': base(5, { ex: { kind: 'pullup' } }) }, 14.5]
+  ]) assertEq(on(days).suggestedKg, kg, what);
+
+  // Within a phase each of the two loads counts with the check-in of its own day.
+  const build = (day, more) => ({ ...day, phase: 'build', ...more }), thu = { sessionId: 'thu-limit' };
+  const later = (...days) => newPhase('2026-09-28', { '2026-09-14': build(hung(14.5), fine), ...Object.fromEntries(days) }, 'pain-amber').suggestedKg;
+  const hurt = ['2026-09-17', build(sore(11), thu)];
+  assertEq([later(), later(hurt)], [14.5, 11], 'fixture');
+  assertEq(later(hurt, ['2026-09-24', ticked(8.5, { ...thu, ...fine })]), 11, 'a page ticked since then, on a day without pain, takes nothing back');
+});
+
 test('[IB-121] the first check-in without pain starts the phase, as if it had begun that day', () => {
   const next = (days, ...rest) => newPhase('2026-09-21', { ...ENDED_BASE, '2026-09-21': fine, ...days }, ...rest);
   const started = next({ '2026-09-14': sore(5) });

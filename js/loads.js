@@ -439,8 +439,7 @@ export const Loads = {
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
     // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
     // no answer since the pain is no reason to start a phase.
-    const last = lastLoad(list, lift, dateISO);
-    const isCapped = last && (isSore ? startsPhase || isSoreOn(list, last.date, tested) : startsPhase && wasSore);
+    const limits = lastLoads(list, lift, dateISO).filter(({ date }) => (isSore ? startsPhase || isSoreOn(list, date, tested) : startsPhase && wasSore));
     const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,
@@ -455,7 +454,7 @@ export const Loads = {
       holdProgression,
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
       testedOn,
-      lastLoad: isCapped ? { kg: last.kg, daysOff } : null,
+      lastLoad: limits.length ? { kg: Math.min(...limits.map(({ kg }) => kg)), daysOff } : null,
       wasSore,
       soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
     };
@@ -515,12 +514,17 @@ function lastLifted(days, lift, tested, dateISO) {
   return last && start && start <= last ? last : null;
 }
 
-// The heaviest set of a lift on the latest earlier day that has one, in any session, as { date, kg }.
-// A max test is no training load. Null if there is none.
-function lastLoad(days, lift, dateISO) {
-  const loads = entry => (entry?.exercises || []).filter(ex => ex?.kind !== 'test' && liftOf(ex) === lift).map(ex => ex.actual?.kg).filter(kg => kg != null);
-  const last = days.findLast(([d, entry]) => d < dateISO && loads(entry).length);
-  return last ? { date: last[0], kg: Math.max(...loads(last[1])) } : null;
+// The heaviest set of a lift on the latest earlier day that has one, in any session, as { date, kg }. If
+// the lift was done since then without its kilos, the load that its page showed comes with it, because
+// nobody says how that one went. A max test is no training load.
+function lastLoads(days, lift, dateISO) {
+  const latest = kgOf => {
+    const loads = entry => (entry?.exercises || []).filter(ex => ex?.kind !== 'test' && liftOf(ex) === lift).map(ex => kgOf(ex, entry)).filter(kg => kg != null);
+    const last = days.findLast(([d, entry]) => d < dateISO && loads(entry).length);
+    return last ? { date: last[0], kg: Math.max(...loads(last[1])) } : null;
+  };
+  const logged = latest(ex => ex.actual?.kg), shown = latest((ex, entry) => (ex.actual?.kg == null && wasDone(entry, ex) ? ex.suggestedKg : null));
+  return [logged, shown].filter(load => load && !(load.date < logged?.date));
 }
 
 // ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
