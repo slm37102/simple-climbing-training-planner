@@ -67,3 +67,7 @@ Two claims above about the code were wrong. Neither changes the decision:
 ## Addendum (2026-12-23) — the full rest is now the day before the comp on every weekday (IB-091)
 
 "Mandatory full rest day before the goal" only held for a comp on a Sunday. For any other weekday the plan ended the Sunday before the comp, and the rest came one to six days too soon. [ADR-0028](0028-plan-ends-on-the-comp.md) ends the plan on the comp and adds a comp day without training. The taper lengths stand: one week for a comp, two for a trip or project, give or take the days between the comp and the nearest Sunday.
+
+## Build note (2026-12-25) — the cut reaches Core and the press block too (IB-237)
+
+"Reusing `applyDeloadVolume`" was built as a cut of numbers only. Core and the S&C / press & shoulder block have their sets in a text, so on the Mondays of the taper they stayed at 3 × each, word for word as in Peak, under "Taper — volume cut". They now say "Taper: drop ~40% volume", as they do in a recovery week. Nothing else in these sessions changed.

@@ -806,9 +806,24 @@ test('[IB-173] Core asks for more from week to week, but not in a week that cuts
   const usual = core('2026-06-15'), without = usual.replace(CLAUSE, '');
   assert(usual.endsWith(CLAUSE), usual);
   assertEq(core('2026-06-15', {}, { label: 'lighter' }), usual, 'a Lighter check-in leaves core alone');
-  assertEq(core('2026-07-20'), without, 'taper');
+  assertEq(core('2026-07-20'), without + CUT.replace('Deload', 'Taper'), 'taper');
   assertEq(core('2026-07-13', { cycleWeeks: 14 }), without + CUT, 'recovery week');
   assertEq(core('2026-06-15', { earlyVolumeCuts: [{ from: '2026-06-15', to: '2026-06-22' }] }), without + CUT, 'accepted early cut');
+});
+
+test('[IB-237] the Mondays before the goal cut Core and the press block like the rest of the session', () => {
+  // The notes about a cut on Core and on each item of the block.
+  const notes = (iso, settings) => {
+    const { exercises } = Program.build(rampPlan('hybrid', { cycleWeeks: 12, ...settings }), iso);
+    const texts = exercises.flatMap(ex => (ex.kind === 'core' ? [ex.prescribed] : ex.kind === 'antagonist-block' ? ex.items.map(item => item.prescribed) : []));
+    return [texts.length, [...new Set(texts.map(text => text.match(/ · (Taper|Deload): drop ~40% volume/g)?.join() ?? ''))]];
+  };
+  const trip = { peakType: 'trip' }, taper = [6, [' · Taper: drop ~40% volume']];
+  assertEq(notes('2026-07-20'), taper, 'the week of a comp');
+  assertEq([notes('2026-07-13', trip), notes('2026-07-20', trip)], [taper, taper], 'both weeks before a trip');
+  assertEq(notes('2026-07-13'), [6, ['']], 'Peak');
+  assertEq(notes('2026-05-25'), [6, [' · Deload: drop ~40% volume']], 'a recovery week');
+  assertEq(notes('2026-07-21'), [2, ['']], 'Tuesday has a short block of its own');
 });
 
 test('[KG-A7] Tuesday light day carries a short antagonist/shoulder block (2x/week dosing)', () => {

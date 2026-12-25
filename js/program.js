@@ -952,29 +952,17 @@ function applyDeloadVolume(session) {
 
 function applyDeloadToExercise(ex) {
   if (!ex) return ex;
-  const next = { ...ex };
-  if (typeof next.prescribedSets === 'number' && next.prescribedSets > 1) {
-    next.prescribedSets = Math.max(1, Math.floor(next.prescribedSets * DELOAD_VOLUME_MULTIPLIER));
-  }
-  if (next.prescribedTarget) {
-    next.originalTarget = next.prescribedTarget;
-    next.prescribedTarget = scaleTarget(next.prescribedTarget);
-  }
-  if (next.kind === 'antagonist-block' && Array.isArray(next.items)) {
-    next.items = next.items.map(i => ({ ...i, prescribed: appendDeloadNote(i.prescribed) }));
-  }
-  // Climbing-kind exercises now show the concrete scaled prescribedTarget
-  // instead — appending the vague "drop ~40% volume" suffix to their text
-  // would restate the same information less precisely.
-  if (typeof next.prescribed === 'string' && !next.prescribedTarget) next.prescribed = appendDeloadNote(next.prescribed.replace(CORE_PROGRESS, ''));
+  const next = noteCut(cutExerciseVolume(ex), 'Deload');
   if (next.sets) next.sets += ` · Deload: ${next.prescribedSets} instead of ${ex.prescribedSets}`;
   return next;
 }
 
-function appendDeloadNote(text) {
-  if (!text) return text;
-  if (/deload/i.test(text)) return text;
-  return text + ' · Deload: drop ~40% volume';
+// Core and the press block have their sets in a text, which can't be scaled, so the text says it.
+// An exercise with a target shows the cut number instead.
+function noteCut(ex, week) {
+  const note = text => `${text} · ${week}: drop ~40% volume`;
+  if (ex.items) return { ...ex, items: ex.items.map(item => ({ ...item, prescribed: note(item.prescribed) })) };
+  return ex.prescribed && !ex.prescribedTarget ? { ...ex, prescribed: note(ex.prescribed) } : ex;
 }
 
 // ADR-0012: identifies the first week of ANY Build run — both blocks of a
@@ -1048,12 +1036,8 @@ function applyBaseVolumeRamp(session, pos) {
   return out;
 }
 
-// ADR-0007: the taper is a step volume cut with intensity held — the same
-// mechanics as a deload week, but labelled as the taper so the athlete knows
-// this is sharpening, not recovery. Loads stay near peak (see HANGBOARD.taper).
-// The "cut volume, hold intensity" lever, shared by the taper cut (ADR-0007)
-// and the finger-density guard (ADR-0016). Unlike applyDeloadToExercise it adds
-// nothing to the prescription TEXT — both callers scale concrete numbers only.
+// The "cut volume, hold intensity" lever, shared by the deload cut (ADR-0003), the taper
+// cut (ADR-0007) and the finger-density guard (ADR-0016).
 function cutExerciseVolume(ex) {
   if (!ex) return ex;
   const next = { ...ex };
@@ -1068,9 +1052,12 @@ function cutExerciseVolume(ex) {
   return next;
 }
 
+// ADR-0007: the taper is a step volume cut with intensity held — the same
+// mechanics as a deload week, but labelled as the taper so the athlete knows
+// this is sharpening, not recovery. Loads stay near peak (see HANGBOARD.taper).
 function applyTaperVolume(session) {
   if (!session?.exercises) return session;
-  const out = { ...session, exercises: session.exercises.map(cutExerciseVolume) };
+  const out = { ...session, exercises: session.exercises.map(ex => noteCut(cutExerciseVolume(ex), 'Taper')) };
   out.taperNote = 'Taper — volume cut, intensity held. Short, crisp, stop fresh.';
   return out;
 }

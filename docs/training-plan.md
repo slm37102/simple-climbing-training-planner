@@ -507,8 +507,8 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Mon** — Hangboard (taper) + S&C *(Strength / alactic)* — _taper: volume cut, intensity held_
   - **Near-max hangs (taper touch)** — 10s, 20mm edge, 2–3 hangs × 1 set in all — short & crisp, stop fresh · rest 3 min · 90–94% of max-hang total load · RPE 8.5–9
   - **Weighted pull-ups** — 2 × 2 · 3 min between sets · 87–90% of 1RM total load · RPE 9–9.5
-  - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets
-  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets; Wrist extensor curls: 3 × 20 · 60s rest between sets; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets
+  - **Core** — choose 1: 3 × 10–20s tuck front lever hold · 3 × 8 hanging leg raise to toes · 3 × 10s L-sit · 60s rest between sets · Taper: drop ~40% volume
+  - **S&C / press & shoulder block** — Push-ups: 3 × 15–25 · 60–90s rest between sets · Taper: drop ~40% volume; Pike push-ups: 3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled · Taper: drop ~40% volume; Band cactus (external rotation): 3 × 10–15 · 60–90s rest between sets · Taper: drop ~40% volume; Wrist extensor curls: 3 × 20 · 60s rest between sets · Taper: drop ~40% volume; Farmer's carry: 3 × 20–30 steps · 60–90s rest between sets · Taper: drop ~40% volume
 - **Tue** — Light: mobility or skill drills
   - **15–20 min mobility** — shoulders, hips, wrists
   - **Skill drill (optional, no fingers)** — pick one drill to focus on today · *(optional)*
