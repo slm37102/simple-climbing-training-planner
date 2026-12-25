@@ -259,8 +259,8 @@ function summaryCardHtml(settings, days = {}) {
     ${windowHtml}
     <div class="row" style="gap:20px;flex-wrap:wrap">
       <div><span class="muted">${statusLabel}</span><br><b>${statusValue}</b></div>
-      <div><span class="muted">Best hang</span><br><b>${formatKg(best.maxHang20mm)}</b></div>
-      <div><span class="muted">Best pull</span><br><b>${formatKg(best.pullup1RM)}</b></div>
+      <div><span class="muted">Heaviest hang</span><br><b>${formatKg(best.maxHang20mm)}</b></div>
+      <div><span class="muted">Heaviest pull</span><br><b>${formatKg(best.pullup1RM)}</b></div>
     </div>
   </div>`;
 }

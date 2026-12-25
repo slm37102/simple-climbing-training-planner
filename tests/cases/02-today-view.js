@@ -1214,7 +1214,7 @@ test('[IB-091] Today: the cycle is complete from the day after the comp, counted
   onCompPlan('2026-07-22', '2026-07-23', { days }, root => {
     const card = root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' ');
     assert(/Cycle end: 2026-07-22/.test(card), card);
-    assert(/2 \/ 36/.test(card) && /Best hang ?25 kg/.test(card), `the day after the comp doesn't count: ${card}`);
+    assert(/2 \/ 36/.test(card) && /Heaviest hang ?25 kg/.test(card), `the day after the comp doesn't count: ${card}`);
     assert(root.querySelector('[data-post-goal-retest]'), 'and the retest is on offer');
   });
   // IB-101: marked completed counts without numbers too, but the comp is no training session.

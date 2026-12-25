@@ -1421,17 +1421,17 @@ test('[IB-132] a tap on the page after the goal leaves an open new-cycle form as
   } finally { p.root.remove(); }
 }));
 
-test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s best hang and best pull', () => {
+test('[IB-013] the end-of-cycle card counts both tests in the cycle\'s heaviest hang and pull', () => {
   const testMonday = (hang, pull) => ({ exercises: [{ kind: 'test', name: 'Max 10s hang on 20mm edge', actual: { kg: hang } }, { kind: 'test', name: '1RM weighted pull-up', actual: { kg: pull } }] });
   const card = days => { const p = mountDay('2026-08-10', { days }); p.root.remove(); return p.root.querySelector('[data-cycle-complete]').textContent.replace(/\s+/g, ' '); };
   const text = card({ '2026-05-04': testMonday(21, 34) });
-  assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+  assert(/Heaviest hang ?21 kg/.test(text) && /Heaviest pull ?34 kg/.test(text), text);
   // For an athlete with an assisted max, a field without a number must not read as 0 kg.
   const assisted = card({ '2026-05-04': testMonday(-8, -5), '2026-06-08': testMonday(null, undefined) });
-  assert(/Best hang ?-8 kg/.test(assisted) && /Best pull ?-5 kg/.test(assisted), assisted);
+  assert(/Heaviest hang ?-8 kg/.test(assisted) && /Heaviest pull ?-5 kg/.test(assisted), assisted);
 });
 
-// The end-of-cycle card: sessions, best hang, best pull.
+// The end-of-cycle card: sessions, heaviest hang, heaviest pull.
 const cycleStats = root => [...root.querySelectorAll('[data-cycle-complete] b')].map(b => b.textContent);
 
 test('[IB-182] the end-of-cycle card has the best lifts of the retest after the goal as soon as that is saved, and so has the Cycle tab', () => withToday('2026-07-29', () => {

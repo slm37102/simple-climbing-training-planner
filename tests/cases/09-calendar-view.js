@@ -171,7 +171,7 @@ test('[IB-008] Calendar: the day card shows the session the belayer answer picke
 
 const HANG_TEST = 'Max 10s hang on 20mm edge', PULL_TEST = '1RM weighted pull-up';
 
-test('[IB-013] Cycle: a 1RM test counts as the best pull, not as a hang', () => {
+test('[IB-013] Cycle: a 1RM test counts as the heaviest pull, not as a hang', () => {
   resetStorage();
   const monday = datesSnapToMonday(datesToday());
   Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'startDate', startDate: monday });
@@ -179,7 +179,7 @@ test('[IB-013] Cycle: a 1RM test counts as the best pull, not as a hang', () => 
   const root = document.createElement('div');
   renderCalendar(root);
   const text = root.querySelector('[data-cycle-summary]').textContent.replace(/\s+/g, ' ');
-  assert(/Best hang ?21 kg/.test(text) && /Best pull ?34 kg/.test(text), text);
+  assert(/Heaviest hang ?21 kg/.test(text) && /Heaviest pull ?34 kg/.test(text), text);
 });
 
 test('[IB-013] Cycle: the first Monday opens as the strength test, and the next one only if that was missed', () => {
