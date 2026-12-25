@@ -336,8 +336,9 @@ export const Loads = {
     // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
     // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
     // still applies (rest has already returned). The line names no cause because
-    // it also shows on a sore-finger day in an ordinary loading week.
-    if ((holdProgression || lastLoad) && readinessMultiplier > 1.0) {
+    // it also shows on a sore-finger day in an ordinary loading week. After pain, and
+    // no answer since, a phase starts without the Push as well (ADR-0014).
+    if ((holdProgression || lastLoad || (wasSore && previousActualKg == null)) && readinessMultiplier > 1.0) {
       reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
       readinessMultiplier = 1.0;
     }

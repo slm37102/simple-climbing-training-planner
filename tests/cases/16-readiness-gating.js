@@ -550,6 +550,21 @@ test('[IB-233] a Push that ends at the cap of a step raises no load, and the lin
   }));
 });
 
+test('[IB-239] the line under the check-in doesn\'t promise a Push that the loads don\'t get, after pain and no answer since', () => {
+  const pain = value => ({ readiness: { pain: { value, settledByMorning: true } } });
+  onRealDate('2026-06-15', () => withToday('2026-06-15', {}, root => { // the first Monday of Build
+    const lineAfter = (...days) => {
+      for (const [iso, day] of days) Storage.setDay(iso, day);
+      renderToday(root);
+      checkIn(root, 5, 5, 5);
+      return [readinessLine(root), /Push held/.test(root.querySelector('[data-ex="0"] [data-load-reason]').textContent)];
+    };
+    assertEq(lineAfter(), ['Avg 5.0 → Push (×1.05)', false]);
+    assertEq(lineAfter(['2026-06-11', pain(7)]), ['Avg 5.0 → Normal (no Push: your last check-in was with pain)', true]);
+    assertEq(lineAfter(['2026-06-12', pain(0)]), ['Avg 5.0 → Push (×1.05)', false], 'one without pain ends it');
+  }));
+});
+
 test('[IB-058] a tapped straight-3 still reads Lighter (thresholds untouched)', () => {
   withToday('2026-05-09', {}, root => {
     checkIn(root, 3, 3, 3);

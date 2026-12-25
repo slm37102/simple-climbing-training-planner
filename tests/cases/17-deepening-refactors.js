@@ -397,6 +397,13 @@ test('[IB-121] after a day with pain, a phase does not start on a day without a 
   assertEq(on('2026-09-14', { '2026-09-03': { ...hung(5, 'thu-limit'), ...pain(4) } }).suggestedKg, 14.5, 'a max hang was tested since');
 });
 
+test('[IB-239] after a day with pain, a Push adds nothing to a load that comes from the max alone', () => {
+  const push = days => newPhase('2026-09-17', { '2026-09-07': testDay(24), '2026-09-10': { readiness: { pain: { value: 4 } } }, ...days }, null, {}, BUILD_HANG, 1.05);
+  const held = push({});
+  assertEq([held.suggestedKg, /Push held/.test(trail(held))], [14.5, true], 'nobody has said yet that the pain is gone');
+  assertEq([push({ '2026-09-14': fine }), push({ '2026-09-17': fine })].map(eff => eff.suggestedKg), [15, 15], 'now somebody has');
+});
+
 test('[IB-121] the finger is still sore: no more than on the last sore day, whatever Thursday was', () => {
   const again = (days, cause = 'pain-amber') => newPhase('2026-09-21', { ...ENDED_BASE, '2026-09-21': { readiness: { pain: { value: 4 } } }, ...days }, cause);
   assertEq(again({ '2026-09-14': sore(5) }).suggestedKg, 5);
