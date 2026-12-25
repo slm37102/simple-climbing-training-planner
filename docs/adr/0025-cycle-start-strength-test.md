@@ -97,3 +97,9 @@ The retest after a goal and the first Monday of the next cycle can be the same d
 
 - **The max hang came again** although it had been tested days before: saved on Saturday, the pull-up on Monday, and the next cycle started right after it. The hang is off now, as it was on the retest page ([ADR-0012](0012-benchmark-refresh-slots.md), IB-199), and the note says "pull-ups only". This holds for every Monday that has to stay a test page: a max hang from the two weeks before the cycle is not repeated, as in section 2. Its card gives the date, because two weeks have two Mondays. A hang with a result on that Monday keeps its field.
 - **A page with both tests off counted as a test page** once there was a note on it, and asked for both. They were off because both had been tested, or because of pain. Such a Monday is an ordinary one now. After pain, the test comes a week later.
+
+## Addendum (2026-12-25) — so can the one after the goal (IB-280)
+
+The addendum of 2026-12-24 left out the retest after the goal, "because the taper and the goal come right before it". That is so only if the plan was trained to its end. After three weeks off, the first hang was a full max, and nothing on the page said to hold back.
+
+Its two tests now carry the same text, but from two weeks without the lift on. The last hangs of a full taper are up to 13 days back in that week (up to 16 with a comp from Monday to Wednesday), and after a taper a max is meant to be a max ([ADR-0012](0012-benchmark-refresh-slots.md)). The card no longer calls it "a fresh, tapered measurement" either, because the app can't know that.
