@@ -4,9 +4,9 @@
 // *detects* — any schedule change is a user action wired in the Today view. What such
 // a change means for days already logged is done by reopenRetests below.
 import { Program } from './program.js';
-import { Storage } from './storage.js';
+import { Storage, isAnswerOnly } from './storage.js';
 import { daysBetween, addDays, snapToMonday } from './dates.js';
-import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
+import { isSessionDone, wasTrained } from './exercise-inputs.js';
 import { isRetestWeek } from './max-tests.js';
 
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
