@@ -539,7 +539,7 @@ export function renderProfile(root) {
         render();
         break;
       case 'delete':
-        if (confirm('Delete this plan? This cannot be undone.')) {
+        if (confirm(`Delete ${Storage.getPlan(pid)?.name ? `"${Storage.getPlan(pid).name}"` : 'this plan'} and everything logged in it? This cannot be undone.`)) {
           try {
             Storage.deletePlan(pid);
             flash('Plan deleted.');

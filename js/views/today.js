@@ -1007,7 +1007,7 @@ function wireCycleComplete(root) {
 }
 
 // Build the structured stepper inputs for an exercise.
-function exerciseInputs(i, ex, actual, suggestion) {
+function exerciseInputs(i, ex, actual, suggestion, date) {
   if (ex.drills) return ''; // drillPickerHtml renders its own pill picker + focus panel
   const vis = inputVisibility(ex);
   if (vis.none) return '';
@@ -1037,7 +1037,9 @@ function exerciseInputs(i, ex, actual, suggestion) {
   const count = [vis.sets, vis.kg, vis.reps, vis.rpe].filter(Boolean).length;
   const rowCls = count >= 4 ? 'stepper-row four' : count === 2 ? 'stepper-row two' : count === 1 ? 'stepper-row one' : 'stepper-row';
   let row = `<div class="${rowCls}">`;
-  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  kgValue < 0 || kgDefault < 0 ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
+  // Help is typed with a minus, so say it where help is likely: in the log, in the suggestion, for the max, or under the cap of a return.
+  const takesHelp = [kgValue, kgDefault, Storage.get().benchmarks[liftOf(ex)], Loads.tweakCeilingFor({ exercise: ex, dateISO: date })?.kg].some(kg => kg < 0);
+  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
   if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault);
   if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), 'Sets', 1, setsIsDefault);
   if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
@@ -1323,7 +1325,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
     <div class="acc-body">
       ${prescribeBlock}
       ${loadReasonHtml(ex, suggestion)}
-      ${exerciseInputs(i, ex, actual, suggestion)}
+      ${exerciseInputs(i, ex, actual, suggestion, date)}
       ${notesField(i, notes, !!notes)}
     </div>
   </details>`;

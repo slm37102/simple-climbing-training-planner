@@ -1088,6 +1088,12 @@ test('[IB-169] a load below zero reads as assistance wherever a card names it', 
   const logged = (maxHang20mm, kg) => firstCard('2026-06-22', { today: hung(kg), benchmarks: { bodyweight: 80, maxHang20mm } }, root => ['[for="ex-0-kg"]', '[data-suggest-btn]'].map(what => root.querySelector(what).textContent));
   assertEq(logged(2, 1), ['Load · kg (− = assistance)', 'Suggested: 6.5 kg of assistance → tap to use']);
   assertEq(logged(10, -3), ['Load · kg (− = assistance)', 'Suggested: 1 kg → tap to use']);
+  // And with a max below zero in every field for that lift: 8 typed as help was stored as 8 kg more (IB-195).
+  const label = (iso, benchmarks) => firstCard(iso, { benchmarks }, root => root.querySelector('[for="ex-0-kg"]').textContent), [plain, signed] = ['Added load · kg', 'Load · kg (− = assistance)'];
+  assertEq([20, 0, null, -2].map(maxHang20mm => label('2026-05-18', { maxHang20mm })), [plain, plain, plain, signed], 'hangs without a load of their own');
+  assertEq([20, -2].map(maxHang20mm => label('2026-06-08', { maxHang20mm })), [plain, signed], 'the max test');
+  const inReturn = { bodyweight: 70, maxHang20mm: 5, fingerTweak: { armedAt: '2026-05-11', ceilingPct: 0.85, lastRampIso: '2026-05-11' } };
+  assertEq(label('2026-05-18', inReturn), signed, 'a return that takes weight off');
 });
 
 // ─── IB-091 / ADR-0028: comp day and the days around it ───────────────────

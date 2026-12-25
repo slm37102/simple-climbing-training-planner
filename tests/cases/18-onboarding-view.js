@@ -375,3 +375,15 @@ test('[IB-091] Profile: a plan\'s dates and progress run to the comp', () => {
   assertEq(at('2026-07-19', '2026-07-22'), ['2026-04-27 → 2026-07-22', '97%'], 'the last Sunday is not the end');
   assertEq(at('2026-07-22', '2026-07-22')[1], '100%');
 });
+
+test('[IB-195] the question before a plan is deleted names the plan and says that its days go, too', () => {
+  resetStorage();
+  const root = document.body.appendChild(document.createElement('div')), c = stubConfirm(false, true);
+  try {
+    const old = Storage.addPlan({ name: 'Old <b>block</b>', focus: 'sport' });
+    renderProfile(root);
+    const left = () => { root.querySelector(`[data-action="delete"][data-pid="${old}"]`).click(); return !!Storage.getPlan(old); };
+    assertEq([left(), left()], [true, false], 'declined, then accepted');
+    assertEq(c.asked, Array(2).fill('Delete "Old <b>block</b>" and everything logged in it? This cannot be undone.'));
+  } finally { c.restore(); root.remove(); resetStorage(); }
+});
