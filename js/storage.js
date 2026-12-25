@@ -221,8 +221,15 @@ function migrate(s) {
     plan.benchmarks = { ...defaultBenchmarks(), ...(plan.benchmarks || {}) };
     if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
     plan.days = plan.days || {};
-    for (const day of Object.values(plan.days)) {
+    for (const [date, day] of Object.entries(plan.days)) {
       if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) dropDates(day);
+      // Until December 2026, saving the retest after a goal copied the pull-up max into its result, done
+      // or not (IB-243). The lift had this name there then. Now it ends in "(optional)". In another plan it
+      // can have been tested that day, as the start of the next cycle.
+      if (day.sessionId === 'post-goal-retest' && day.exercises?.some(ex => ex.name === '1RM weighted pull-up' && ex.actual?.kg == null)
+        && !Object.values(s.plans).some(({ days }) => days?.[date]?.exercises?.some(ex => /^1RM weighted pull-up/.test(ex?.name) && ex.actual?.kg != null))) {
+        for (const test of s.globalBenchmarks.history) if (test?.date === date) test.pullup1RM = null;
+      }
     }
   }
 

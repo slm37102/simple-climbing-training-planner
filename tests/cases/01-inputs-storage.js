@@ -181,6 +181,35 @@ test('[IB-061] v3→v6 load-path migration wraps a legacy flat state into a plan
   assert(Array.isArray(raw.globalBenchmarks.history), 'globalBenchmarks.history is an array after v6');
 });
 
+test('[IB-243] saving the retest after a goal used to copy the pull-up max: not done, it is no test', () => {
+  // As the version of August 2026 stored it, with the pull-up only ticked, left alone, or done.
+  const saved = actual => ({
+    version: 6, activePlanId: 'p', globalSettings: {},
+    plans: { p: { id: 'p', name: 'Autumn', settings: { startDate: '2026-09-28', cycleWeeks: 12 }, days: { '2026-12-21': { sessionId: 'post-goal-retest', status: 'partial', exercises: [
+      { name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 23 } }, { name: '1RM weighted pull-up', kind: 'test', optional: true, actual }
+    ] } } } },
+    globalBenchmarks: { bodyweight: 70, maxHang20mm: 23, pullup1RM: 31, history: [{ date: '2026-11-02', maxHang20mm: 21, pullup1RM: 31 }, { date: '2026-12-21', maxHang20mm: 23, pullup1RM: 31 }], updatedAt: '2026-12-21T18:00:00.000Z' }
+  });
+  const pullups = () => Storage.get().benchmarks.history.map(test => test.pullup1RM);
+  for (const [actual, tested] of [[{ done: true }, null], [{}, null], [{ kg: 31 }, 31]]) {
+    localStorage.setItem('climb-planner:state', JSON.stringify(saved(actual)));
+    Storage.init();
+    assertEq([pullups(), Storage.get().benchmarks.pullup1RM], [[31, tested], 31], `${JSON.stringify(actual)}: the max itself stays`);
+    Storage.mergeRemote(saved(actual));
+    assertEq(pullups(), [31, tested], 'and the synced copy does not bring it back');
+  }
+  // The next cycle can begin on that day with a real test. And on the page of another test an empty result says nothing.
+  const [next, other] = [saved({}), saved({})], day = next.plans.p.days['2026-12-21'];
+  next.plans.q = { id: 'q', name: 'Winter', settings: { startDate: '2026-12-21', cycleWeeks: 12 }, days: { '2026-12-21': { ...day, sessionId: 'mon-cycle-test', exercises: [{ name: '1RM weighted pull-up', kind: 'test', actual: { kg: 31 } }] } } };
+  other.plans.p.days['2026-12-21'] = { ...day, sessionId: 'mon-retest' };
+  for (const state of [next, other]) {
+    localStorage.setItem('climb-planner:state', JSON.stringify(state));
+    Storage.init();
+    assertEq(pullups(), [31, 31]);
+  }
+  resetStorage();
+});
+
 test('[IB-061] load-path migration is idempotent — re-init on the migrated state does not corrupt it', () => {
   resetStorage();
   const legacy = {
