@@ -305,7 +305,7 @@ export function openOnboarding({ onDone } = {}) {
       <div>
         <div class="section-label" style="margin-bottom:9px">Peaking for</div>
         <div class="choice-row">${peak('comp', 'Comp')}${peak('trip', 'Trip')}${peak('project', 'Project')}</div>
-        <div style="font:400 11px 'Archivo';color:var(--muted);margin-top:8px">Comp: 1-week taper + full rest before the day. Trip / project: 2-week taper riding the peak window.</div>
+        <div style="font:400 11px 'Archivo';color:var(--muted);margin-top:8px">Comp: 1-week taper. Trip / project: 2-week taper riding the peak window. The day before is a full rest day in all three.</div>
       </div>
       <div>
         <div class="section-label" style="margin-bottom:9px">I know my…</div>

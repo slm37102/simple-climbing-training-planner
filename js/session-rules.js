@@ -264,10 +264,11 @@ function weekNearMaxDays(env, satSession) {
   return [mon, thu, satSession].filter(isNearMaxDay).length;
 }
 
-function applyDensityGuard(session) {
+function applyDensityGuard(session, isTweakReturn) {
   if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(cutExerciseVolume) };
-  out.densityNote = 'The plan\'s third hard finger day this week — volume cut, intensity held, so only Mon/Thu (72h apart) carry full-volume maximal work.';
+  // In a finger-tweak return neither of the two is at full volume: Thursday's hangs are off, and Monday's have a cap.
+  out.densityNote = `The plan's third hard finger day this week — volume cut, intensity held${isTweakReturn ? '' : ', so only Mon/Thu (72h apart) carry full-volume maximal work'}.`;
   return out;
 }
 
@@ -587,7 +588,7 @@ export const PRESCRIPTION_PASSES = [
     when: (s, env) => env.slot === 'sat-main' && !s.isRest && !s.isRetest
       && !env.deload && env.phase !== 'taper' && !env.overrides?.forceVolumeCut
       && weekNearMaxDays(env, s) > MAX_NEAR_MAX_DAYS_PER_WEEK,
-    apply: s => applyDensityGuard(s)
+    apply: (s, env) => applyDensityGuard(s, !!env.overrides?.tweakReturn)
   },
   {
     // ADR-0015: readiness gating for climbing sessions. Downward-only:

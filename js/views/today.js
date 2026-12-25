@@ -111,7 +111,7 @@ function displayTitle(session) {
 // (session.styleFlavor), not the week's turn.
 function flavorLabel(flavor) {
   const name = { boulder: 'bouldering', sport: 'sport / route climbing', lead: 'lead climbing' }[flavor] || flavor;
-  return `This session's focus: ${name}. On a hybrid plan the emphasis alternates week to week and each session is labelled by what it actually trains.`;
+  return `This session's focus: ${name}. A hybrid plan trains both, and each session says which one it is for.`;
 }
 
 const noteHtml = note => `<div class="deload-note" style="margin-top:10px">⚙ ${note}</div>`;

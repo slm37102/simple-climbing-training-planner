@@ -220,7 +220,7 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
   has({ previousAvgRpe: 9.8 }, /^RPE above target → −2\.5% of total load$/);
   has({ previousAvgRpe: 5 }, /^prev 20kg of assistance, auto-adj → 5% less assistance \(RPE 5\)$/);
   has(TARGETS_HIT, /^targets hit → \+2\.5% of total load, up to the top of the range$/);
-  has({ daysSincePrevious: 60 }, /^layoff decay → 15% more assistance \(60 days since this session type\)$/);
+  has({ daysSincePrevious: 60 }, /^layoff decay → 15% more assistance \(60 days since the last session that counts\)$/);
   has({ readinessMultiplier: 0.85 }, /^readiness ×0\.85 → 15% more assistance$/);
   has({ previousAvgRpe: 5, readinessMultiplier: 1.05 }, /^capped at 5% less assistance per session$/);
   has({}, /^prev 20kg of assistance × auto-adj 1\.000 \(RPE 8\.5\)$/);
@@ -234,7 +234,7 @@ test('[IB-084] the reason trail tells an assisted athlete what actually happened
 test('[IB-084] positive control: added-weight loads and their trail are unchanged', () => {
   const layoff = resolveFrom(12, { daysSincePrevious: 60 }, 20);
   assertEq(layoff.suggestedKg, 10);
-  assertEq(layoff.reason.slice(-2), ['prev 12kg × auto-adj 1.000 (RPE 8.5)', 'layoff decay ×0.85 (60 days since this session type)']);
+  assertEq(layoff.reason.slice(-2), ['prev 12kg × auto-adj 1.000 (RPE 8.5)', 'layoff decay ×0.85 (60 days since the last session that counts)']);
   const stacked = resolveFrom(12, { previousAvgRpe: 5, readinessMultiplier: 1.05 }, 20);
   assertEq(stacked.suggestedKg, 12.5);
   assertEq(stacked.reason.slice(-3), ['prev 12kg × auto-adj 1.050 (RPE 5)', 'readiness ×1.05', 'capped at +5% of the added kg per session']);
@@ -337,7 +337,7 @@ test('[IB-086] a break holds the step, so it cannot refund the layoff cut', () =
   for (const daysSincePrevious of [11, 14, 21, 60, 200]) eachLoad(kg => {
     const back = stepFrom(kg, { daysSincePrevious });
     assert(back.suggestedKg <= kg, `${kg} after ${daysSincePrevious} days off came back heavier: ${back.suggestedKg}`);
-    assert(back.reason.some(r => /first time in over 10 days — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
+    assert(back.reason.some(r => /no load logged in over 10 days — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
   });
   assertEq(buildFrom(13, { ...TOO_HARD, daysSincePrevious: 60 }).suggestedKg, 9, 'too hard, then a break: both cuts count (13 × 0.85 = 11, less a step), not just the bigger');
 });

@@ -201,7 +201,7 @@ test('[IB-161] the advice on pain holds on a day without hangs as well', () => {
 
 test('[IB-158] the advice to test the max is for a Monday without pain, and not for the taper', () => {
   const ctx = { phase: 'build', slot: 'rest' }, advice = (asOf, days, more) => Monitoring.activeSignals({ days, asOfIso: asOf, ctx, ...more }).rpeDrift;
-  assert(/micro-retest on a Monday/.test(advice('2026-06-24', hardMondays()).action), 'it also shows on rest days, and is no work for one');
+  assertEq(advice('2026-06-24', hardMondays()).action, 'Test your max hang on a Monday, when you are fresh, and enter the result in Profile before adjusting anything', 'it also shows on rest days, and is no work for one');
   // The finger counts as sore until a check-in without pain, for the loads and for this (ADR-0014).
   const sore = [hardDay('2026-06-15'), hardDay('2026-06-22', { readiness: { pain: { value: 6 } } })], next = pain => ['2026-06-23', { exercises: [], readiness: { pain } }];
   for (const [what, days, key] of [

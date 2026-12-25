@@ -109,7 +109,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
         ...(noMaxTest
           ? { action: `No max test ${noMaxTest} — go lighter until the RPE is back on target`, actionKey: 'go-lighter' }
-          : { action: 'Confirm with a micro-retest on a Monday, when you are fresh, before adjusting anything', actionKey: 'confirm-retest' })
+          : { action: `Test your ${kind === 'hangboard' ? 'max hang' : 'pull-up max'} on a Monday, when you are fresh, and enter the result in Profile before adjusting anything`, actionKey: 'confirm-retest' })
       };
     }
   }

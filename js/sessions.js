@@ -385,7 +385,7 @@ export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType
           energySystem: 'Power',
           exercises: [
             { kind:'boulder', name: 'Unseen-style problems — comp touch', prescribed: 'below max · comp round format (~4 min limit, single-attempt rhythm, no beta rehearsal) · full rest between', rpeRange: [7.5, 9], prescribedTarget: { value: 6, unit: 'problems' },
-              howto: 'Treat each problem like a single competition go — read, commit, one clean attempt, move on. Short and sharp, not a volume session; stay fresh for comp day.' }
+              howto: 'Treat each problem like a single competition go — read, commit, one clean attempt, move on. Short and sharp, not a volume session: finish fresh.' }
           ]
         };
       }
@@ -638,7 +638,7 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
         label: 'Lead comp simulation (Peak)',
         energySystem: 'Sport-specific',
         exercises: [
-          { kind: 'route', name: 'Unseen routes — single-attempt simulation', prescribed: 'unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one redpoint-style attempt each · full rest between routes', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'routes' } }
+          { kind: 'route', name: 'Unseen routes — single-attempt simulation', prescribed: 'unseen (or long-unseen) routes · brief preview only, no beta rehearsal · one onsight-style attempt each · full rest between routes', rpeRange: [9, 9.5], prescribedTarget: { value: 2, unit: 'routes' } }
         ]
       };
     }

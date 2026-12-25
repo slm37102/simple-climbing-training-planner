@@ -583,11 +583,11 @@ test('[IB-257] the line under the check-in says why there is no Push on the firs
     return line;
   };
   const noPush = why => `Avg 5.0 → Normal (no Push: ${why})`;
-  assertEq(lineOn('2026-06-29', { '2026-06-15': [hang, pull] }), noPush('first time in over 10 days'));
+  assertEq(lineOn('2026-06-29', { '2026-06-15': [hang, pull] }), noPush('no load logged in over 10 days'));
   assertEq(lineOn('2026-06-29', { '2026-06-15': [hang, pull], '2026-06-22': [hang, { ...pull, actual: {} }] }), 'Avg 5.0 → Push (×1.05)', 'the hangs are not back from a break');
   // The first Monday of Build, two weeks after the last one in Base. Pain in between holds the loads by itself.
   const base = { '2026-06-01': { sessionId: 'mon-hangboard-base', phase: 'base', week: 5, status: 'completed', exercises: [{ ...hang, name: 'Max hangs (intro)' }, pull] } }, pain = { readiness: { pain: { value: 5 } } };
-  assertEq(lineOn('2026-06-15', base), noPush('first time in over 10 days'), 'this session was never done before');
+  assertEq(lineOn('2026-06-15', base), noPush('no load logged in over 10 days'), 'this session was never done before');
   assertEq(lineOn('2026-06-15', { ...base, '2026-06-05': pain }), noPush('your last check-in was with pain'));
 });
 

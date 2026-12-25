@@ -2044,3 +2044,24 @@ test('[IB-270] the card at the end of a cycle has one solid button: to start the
     assertEq([open.textContent, solid()], ['Start New Cycle', ['Start New Cycle']]);
   } finally { p.root.remove(); }
 }));
+
+test('[IB-276] Profile says in which week of the plan today is, and calls no week over that is not', () => {
+  const hint = (now, mode, date) => {
+    let text;
+    withToday(now, () => {
+      const p = mountDay(now);
+      p.root.remove();
+      Storage.setPlanSettings(Storage.activeId(), { anchorMode: mode, startDate: null, compDate: null, [mode]: date, cycleWeeks: 12 });
+      onView(renderProfile, root => {
+        root.querySelector('[data-action="edit"]').click();
+        text = root.querySelector(mode === 'compDate' ? '#pf-comp-hint' : '#pf-start-hint').textContent;
+      });
+    });
+    return /\(12 wk\)\.?\s*(.*)$/.exec(text)[1];
+  };
+  // Twelve weeks up to Saturday 25 July start on Monday 4 May.
+  for (const [now, expected] of [
+    ['2026-05-01', ''], ['2026-05-04', ''], ['2026-05-05', ''], ['2026-05-10', ''], // it said "early weeks already passed" on the second day
+    ['2026-05-11', 'Today is in week 2.'], ['2026-07-25', 'Today is in week 12.'], ['2026-07-28', 'These dates are already over.']
+  ]) assertEq([hint(now, 'compDate', '2026-07-25'), hint(now, 'startDate', '2026-05-04')], [expected, expected], now);
+});

@@ -301,7 +301,7 @@ export const Loads = {
       }
       const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
       reason.push(`prev ${kgText(previousActualKg)}${autoText} (RPE ${previousAvgRpe ?? '—'})`);
-      if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
+      if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since the last session that counts)`);
       if (soreStart === 'unanswered') reason.push('that session was after a check-in with pain. One without pain starts this phase\'s loads');
     } else {
       // start at midpoint of range
@@ -597,8 +597,9 @@ const HOLD_PROGRESSION_REASONS = {
   retest: 'retest week — progression held (ADR-0009)',
   taper: 'taper week — progression held (ADR-0007)',
   'early-cut': 'early volume cut — progression held (ADR-0022)',
-  // holdProgressionFor can't see these two (ADR-0023).
-  layoff: `first time in over ${LAYOFF_GRACE_DAYS} days — progression held (ADR-0023)`,
+  // holdProgressionFor can't see these two (ADR-0023). It can also be somebody who trained: a Lighter day,
+  // or one with pain, that was only marked completed doesn't count (IB-154).
+  layoff: `no load logged in over ${LAYOFF_GRACE_DAYS} days — progression held (ADR-0023)`,
   lighter: 'Lighter check-in — progression held (ADR-0023)'
 };
 // Cause-neutral fallback for a bare `true` (or any unrecognised value): still a

@@ -157,8 +157,8 @@ test('[IB-042] Today: flavor badge carries an explanatory title (not bare jargon
     // (day-level styleFlavor), so it describes the session rather than the week.
     assert(/This session's focus:/.test(title),
       'flavor badge must explain itself via a title, like the energy badge does');
-    // It still notes hybrid week-to-week alternation so the label is not read as fixed.
-    assert(/alternates week to week/.test(title), 'title should note hybrid week-to-week alternation');
+    // It doesn't promise a change from week to week: Build Thursdays are always bouldering (ADR-0010).
+    assert(/A hybrid plan trains both/.test(title) && !/alternat/.test(title), title);
   } finally { root.remove(); }
 });
 
