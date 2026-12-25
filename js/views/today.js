@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf, lastTested } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKgRange, addStep, rpeText } from '../ui.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmMax, kgText, addedKg, addedKgRange, addStep, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import { openOnboarding } from './onboarding.js';
@@ -1307,7 +1307,10 @@ function renderExercise(ex, i, stored, suggestion, date, isOpen) {
     const { suggestedKg = null, range: [lo, hi] = [], isMost, tweakCeiling } = suggestion || {};
     // A finger-tweak ceiling under the whole band leaves one number: a cap, not a range. So does a day
     // whose load may not rise, and asked to rest, there is no load at all.
-    let loadStr = suggestedKg == null ? '' : isMost ? capText(suggestedKg) : tweakCeiling && lo === hi ? capText(hi) : addedKgRange([lo, hi]);
+    const usual = suggestedKg == null ? '' : addedKgRange([lo, hi]);
+    let loadStr = !usual ? '' : isMost ? capText(suggestedKg)
+      : suggestedKg >= lo && suggestedKg <= hi ? (tweakCeiling && lo === hi ? capText(hi) : usual)
+      : `${addedKg(suggestedKg)} today (${tweakCeiling ? `cap of your return: ${capText(tweakCeiling.kg)}` : `usual in this phase: ${usual}`})`;
     // ADR-0013: a kg range needs bodyweight AND the kind's benchmark — resolve
     // returns null (never a silent added-only fallback) when either is unset.
     // Name exactly what's missing so the empty load field isn't a mystery

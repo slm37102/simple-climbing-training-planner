@@ -1158,6 +1158,24 @@ test('[IB-168] every hang of the plan names its edge, and its text counts what i
   assertEq(seen.size, 7, [...seen].join(', '));
 });
 
+test('[IB-236] a load outside the range of its phase stands beside that range, not under it', () => {
+  const card = (kg, benchmarks) => firstCard('2026-06-29', { days: { '2026-06-22': hung(kg) }, benchmarks }, root => [root.querySelector('[data-ex="0"] .acc-sub').textContent.split(' · ')[1], cardRows(root).Load]);
+  assertEq(card(4), ['6 kg suggested', '+6 kg today (usual in this phase: +8.5–13 kg)'], 'on the way up');
+  assertEq(card(6.5), ['8.5 kg suggested', '+8.5–13 kg'], 'arrived');
+  assertEq(card(16), ['16 kg suggested', '+16 kg today (usual in this phase: +8.5–13 kg)'], 'past it');
+  assertEq(card(-14, { bodyweight: 80, maxHang20mm: 2 }), ['12.5 kg of assistance suggested', '12.5 kg of assistance today (usual in this phase: 4.5–8.5 kg of assistance)']);
+});
+
+test('[IB-236] in a finger-tweak return today\'s load stands beside the cap, under the range as well as within it', () => {
+  const load = (ceilingPct, kg, rpe) => firstCard('2026-06-29', {
+    days: { '2026-06-22': hung(kg, { exercises: [{ name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg, sets: 2, reps: 4, rpe } }] }) },
+    benchmarks: { fingerTweak: { armedAt: '2026-06-01', ceilingPct, lastRampIso: '2026-06-29', redFlagsAckAt: '2026-06-01' } }
+  }, root => cardRows(root).Load);
+  assertEq(load(.85, 6, 9.5), '+4 kg today (cap of your return: up to 6.5 kg added)', 'too hard last week, and the cap is under the range of Build');
+  assertEq(load(.89, 8.5, 9.5), '+6.5 kg today (cap of your return: up to 10 kg added)', 'the same with a cap within the range, which goes up to 13');
+  assertEq([load(.85, 6.5, 8.5), load(.89, 8.5, 8.5)], ['up to 6.5 kg added', '+8.5–10 kg'], 'on target');
+});
+
 test('[IB-169] a load below zero reads as assistance wherever a card names it', () => {
   const card = (bodyweight, maxHang20mm, more = {}) => firstCard('2026-06-22', { ...more, benchmarks: { bodyweight, maxHang20mm } }, root => {
     const el = root.querySelector('[data-ex="0"]'), [title, why, reasons, label] = ['.acc-sub', '[data-load-reason] summary', '[data-load-reason] ul', '[for="ex-0-kg"]'].map(what => el.querySelector(what).textContent);
