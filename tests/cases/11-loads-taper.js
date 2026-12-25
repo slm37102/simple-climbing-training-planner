@@ -287,7 +287,7 @@ test('[IB-086] steps climb to the top of the range and stop there', () => {
   assert(outOfDate(light) && outOfDate(buildFrom(13, TOO_EASY)), `an easy week at the top points at the max, got ${JSON.stringify(light.reason)}`);
   assert(!outOfDate(buildFrom(12, TOO_EASY)) && !outOfDate(buildFrom(13)), 'but not while the load can still rise, nor when the effort was on target');
   assertEq(buildFrom(16, TOO_EASY).reason.filter(l => /saved max/.test(l)).length, 1, 'above the range it is said once');
-  for (const sore of [{ holdProgression: 'pain-red' }, { wasSore: true }]) assert(!outOfDate(buildFrom(13, { ...TOO_EASY, ...sore })), 'and a sore finger is no reason to test it, also without an answer today (IB-194)');
+  for (const sore of [{ holdProgression: 'pain-red' }, { holdProgression: 'unanswered' }]) assert(!outOfDate(buildFrom(13, { ...TOO_EASY, ...sore })), 'and a sore finger is no reason to test it, also without an answer today (IB-194)');
   // With a lot of help the 5% is more than a step, all through the range and below it (IB-123).
   const helped = kg => stepFrom(kg, { ...TOO_EASY, exercise: { ...STEP_HANG, loadPctRange: [0.80, 0.85] }, benchmarks: { maxHang20mm: -14, bodyweight: 64 } });
   assertEq(helped(-26).range, [-24, -21.5], 'fixture');
