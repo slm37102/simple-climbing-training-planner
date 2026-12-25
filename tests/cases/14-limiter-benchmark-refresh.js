@@ -1106,6 +1106,26 @@ test('[IB-092] a sore finger takes the retest off the page at once, and a correc
   } finally { p.root.remove(); }
 });
 
+test('[IB-196] Today: a retest and the short hang test wait for the pain question, and one tap brings them back', () => {
+  const thursday = pain => ({ readiness: { pain } }), pill = (p, v) => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click();
+  withToday('2026-06-08', () => {
+    const p = mountDay('2026-06-08', { tested: [[0, 15, 25]], days: { '2026-06-04': thursday({ value: 5 }) } }), says = text => p.root.textContent.includes(text);
+    try {
+      assert(/Hangboard/.test(p.title()) && says('No strength test yet') && says('Your last pain check-in: 5 (Thu · 4 Jun). Nothing since.'), p.title());
+      pill(p, 1);
+      assert(/Re-test/.test(p.title()) && !says('No strength test yet') && !says('Nothing since'), p.title());
+      pill(p, 4);
+      assert(/Hangboard/.test(p.title()) && says('No strength test today, because of your pain check-in'), p.title());
+    } finally { p.root.remove(); }
+  });
+  withToday('2026-06-15', () => {
+    const p = mountDay('2026-06-15', { tested: [[0, 15, 25]], days: { '2026-06-14': thursday({ settledByMorning: false }) } }), asks = () => /micro-retest/.test(p.root.textContent);
+    try {
+      assertEq([asks(), (pill(p, 0), asks())], [false, true]);
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-092] on the Monday that opens Build, pain takes the short hang test out of the warm-up at once', () => {
   const p = mountDay('2026-06-15', { tested: [[0, 15, 25]] }); // six weeks ago, and no retest since
   const asks = () => /micro-retest/.test(p.root.textContent);
@@ -1273,7 +1293,7 @@ test('[IB-092] what pain put off on the first Monday comes a week later, and onl
   const tests = p => [...p.root.querySelectorAll('[data-ex] .acc-title')].map(el => el.textContent.trim()).filter(name => /Max 10s hang|1RM/.test(name));
   const [HANG, PULL] = ['Max 10s hang on 20mm edge', '1RM weighted pull-up'], page = (first, tested) => {
     const p = mountDay('2026-05-04', { tested }), pain = v => p.root.querySelector(`[data-pain-pill][data-val="${v}"]`).click(), complete = () => p.root.querySelector('#markCompleted').click();
-    try { first({ ...p, pain, complete }); p.open('2026-05-11'); return tests(p); } finally { p.root.remove(); }
+    try { first({ ...p, pain, complete }); p.open('2026-05-11'); pain(0); return tests(p); } finally { p.root.remove(); } // the answer comes first (IB-196)
   };
   const note = (p, i) => { const el = p.root.querySelector(`[data-ex-notes="${i}"]`); el.value = 'press 3x8'; el.dispatchEvent(new Event('change', { bubbles: true })); };
   const press = p => note(p, 3);
@@ -1305,6 +1325,7 @@ test('[IB-092] the pull-up done, the hang left for a sore finger: a week later t
     p.root.querySelector('[data-pain-pill][data-val="4"]').click();
     p.save().click();
     p.open('2026-05-11');
+    p.root.querySelector('[data-pain-pill][data-val="0"]').click();
     assertEq([...p.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()), ['Max 10s hang on 20mm edge', '1RM weighted pull-up (optional)']);
     assert(/you tested your pull-up recently/.test(p.root.textContent), p.root.textContent.slice(0, 900));
     p.log(0, 23);

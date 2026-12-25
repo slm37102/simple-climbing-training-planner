@@ -97,3 +97,17 @@ The retest after a goal and the first Monday of the next cycle can be the same d
 
 - **The max hang came again** although it had been tested days before: saved on Saturday, the pull-up on Monday, and the next cycle started right after it. The hang is off now, as it was on the retest page ([ADR-0012](0012-benchmark-refresh-slots.md), IB-199), and the note says "pull-ups only". This holds for every Monday that has to stay a test page: a max hang from the two weeks before the cycle is not repeated, as in section 2. Its card gives the date, because two weeks have two Mondays. A hang with a result on that Monday keeps its field.
 - **A page with both tests off counted as a test page** once there was a note on it, and asked for both. They were off because both had been tested, or because of pain. Such a Monday is an ordinary one now. After pain, the test comes a week later.
+
+## Addendum (2026-12-25) — after pain a max test waits for an answer (IB-196)
+
+Built on a recommendation, together with IB-186 ([ADR-0014](0014-monitoring-model.md)). It goes live only with the athlete's yes.
+
+The rule above goes by the check-in of the day itself. With pain on Sunday and nothing entered on Monday, the page asked for a max hang, the heaviest load of the cycle, on a finger that was sore the day before.
+
+Now a day without an answer counts as sore if the last check-in was with pain, as it does for the loads. **Until there is one without pain (0–2, not worse this morning), no page asks for a max test:** not on the Monday that opens a cycle or ends Base, not in the week after the goal, not in the warm-up of the first Build Monday. The page then says what it is waiting for, and one tap brings the test back at once.
+
+- **A max hang saved since the pain counts as an answer.** Someone who could hang their max has tested the finger. A pull-up says nothing about it.
+- **Looking ahead, the plan counts.** Next Monday's test stays in the Cycle tab, because the question can still be answered by then.
+- **A test put off on the first Monday comes a week later**, as with pain logged on the day, also when a clear answer comes on a later day. Only pain entered on that Monday and then changed to none there is gone, and the reason with it. A finger-tweak return that ran on that Monday stays a reason of its own (§4).
+
+Pinned by the `[IB-196]` cases in `tests/cases/04-program-core.js` and `14-limiter-benchmark-refresh.js`.
