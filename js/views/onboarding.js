@@ -26,6 +26,16 @@ export function pretty(iso) {
   const d = new Date(iso + 'T00:00:00');
   return `${d.getDate()} ${MON_SHORT[d.getMonth()]} ${d.getFullYear()}`;
 }
+// What the dates of a new plan mean today, and what nobody picked: only the calendar would show it.
+// startDate: the start that was picked, if there was one.
+export function datesNote(settings, startDate) {
+  const start = Program.effectiveStart(settings), { weekIdx, diffDays } = (start && Program.resolveForSettings(settings, today())) || {};
+  return [
+    startDate && start && start !== startDate && `Plans start on a Monday, so this one starts on ${prettyDay(start)}.`,
+    diffDays >= 0 && !weekIdx && 'These dates are already over.',
+    weekIdx > 1 && `The first ${weekIdx > 2 ? `${weekIdx - 1} weeks are` : 'week is'} already over: you would start in week ${weekIdx}.`
+  ].filter(Boolean).join(' ');
+}
 // "4 May → 26 Jul 2026", with both years only if there are two
 export const prettyRange = (from, to) => `${from.slice(0, 4) === to.slice(0, 4) ? pretty(from).slice(0, -5) : pretty(from)} → ${pretty(to)}`;
 const prettyDay = iso => (iso ? `${DOW_SHORT[mondayDow(new Date(iso + 'T00:00:00'))]} ${pretty(iso)}` : '—');
@@ -120,14 +130,11 @@ export function openOnboarding({ onDone } = {}) {
       'end-weeks': ['Cycle starts', pretty(start)],
       'start-end': ['Duration', weeks ? `${weeks} weeks` : '—']
     }[schedMode];
-    // What nobody picked, and only the calendar would show.
-    const now = today(), { weekIdx } = (start && Program.resolveForSettings(settings, now)) || {};
+    const isHeld = schedMode === 'start-end' && between !== weeks;
     const note = [
       schedMode === 'start-end' && startDate && endDate && !weeks && 'The end has to come after the start.',
-      between !== weeks && schedMode === 'start-end' ? `A plan takes ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} weeks, so this one starts on ${prettyDay(start)}.`
-        : start && schedMode !== 'end-weeks' && start !== startDate && `Plans start on a Monday, so this one starts on ${prettyDay(start)}.`,
-      end < now && end && 'These dates are already over.',
-      weekIdx > 1 && `The first ${weekIdx > 2 ? `${weekIdx - 1} weeks are` : 'week is'} already over: you would start in week ${weekIdx}.`
+      isHeld && `A plan takes ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} weeks, so this one starts on ${prettyDay(start)}.`,
+      start && datesNote(settings, schedMode !== 'end-weeks' && !isHeld && startDate)
     ].filter(Boolean).join(' ');
     return { settings, weeks, start, end, derivedLabel, derivedValue, noteHtml: note && `<div class="wiz-sub" data-dates-note style="flex-basis:100%;margin:0">${note}</div>` };
   }

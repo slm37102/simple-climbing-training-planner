@@ -680,6 +680,24 @@ test('[IB-166] "Start New Cycle" with a comp that is less than a cycle away open
   }
 });
 
+test('[IB-283] "Start New Cycle" says what the dates mean, as the setup of a plan does: weeks that are over, and the Monday it starts on', () => {
+  const plan = { focus: 'hybrid', days: {}, settings: { anchorMode: 'startDate', startDate: '2026-03-02', cycleWeeks: 12, peakType: 'comp' } };
+  onExtendedPlan(plan, '2026-06-17', root => { // a Wednesday
+    renderToday(root);
+    const note = () => root.querySelector('[data-cycle-note]').textContent;
+    const pick = (id, iso) => { const input = root.querySelector(id); input.value = iso; input.dispatchEvent(new Event('change', { bubbles: true })); return note(); };
+    const mode = value => { root.querySelector(`input[name="cycleAnchorMode"][value="${value}"]`).click(); return note(); };
+    root.querySelector('[data-cycle-open]').click();
+    assertEq(note(), '', 'the next Monday');
+    assertEq([pick('#newCycleStartDate', '2026-06-25'), pick('#newCycleStartDate', '2026-06-15'), pick('#newCycleStartDate', '2026-06-01'), pick('#newCycleStartDate', '')], [
+      'Plans start on a Monday, so this one starts on Mon 22 Jun 2026.', '', 'The first 2 weeks are already over: you would start in week 3.', '']);
+    assertEq(mode('compDate'), '', 'the comp it proposes is a cycle away');
+    assertEq([pick('#newCycleCompDate', '2026-09-06'), pick('#newCycleCompDate', '2026-08-30'), pick('#newCycleCompDate', '2026-07-25'), pick('#newCycleCompDate', '2026-06-13')], [
+      '', 'The first week is already over: you would start in week 2.', 'The first 6 weeks are already over: you would start in week 7.', 'These dates are already over.']);
+    assertEq(mode('startDate'), '');
+  });
+});
+
 test('[IB-124] "Start New Cycle" proposes the next Monday, never one that is already over', () => {
   // [comp, today, proposed]. "Tomorrow" was in the week of the comp for the first two, and the plan went back to its Monday.
   for (const [compDate, now, monday] of [['2026-07-24', '2026-07-25', '2026-07-27'], ['2026-07-22', '2026-07-23', '2026-07-27'], ['2026-07-26', '2026-07-27', '2026-07-27'], ['2026-07-26', '2026-07-28', '2026-08-03']]) {
