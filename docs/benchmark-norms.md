@@ -42,7 +42,7 @@ added kg  = bodyweight_kg × (ADDED %BW ÷ 100)
 This is *nearly* — but **not exactly** — the measurement this app's `maxHang20mm` benchmark tracks. Both
 are two-arm added kg on a 20mm edge in half-crimp or open, but the **hang durations differ**: the Lattice
 table above is a **7-second** hang, while the app tests a **10-second** hold ("Max 10s hang on 20mm edge",
-`HANG_TEST` in sessions.js; labelled "best 10s hang on 20mm" in Profile and onboarding). An earlier version
+`hangTest` in sessions.js; labelled "best 10s hang on 20mm" in Profile and onboarding). An earlier version
 of this line claimed the two were the same measurement; that was wrong, and `js/limiter.js` compares them
 directly with **no 7s↔10s conversion** (**IB-020**).
 
