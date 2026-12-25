@@ -1,5 +1,5 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
-import { today } from './dates.js';
+import { today, addDays } from './dates.js';
 import { hasEntry, hasNumber, isBodyweight, wasTrained } from './exercise-inputs.js';
 import { lastTested } from './max-tests.js';
 
@@ -221,22 +221,32 @@ function migrate(s) {
     plan.benchmarks = { ...defaultBenchmarks(), ...(plan.benchmarks || {}) };
     if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
     plan.days = plan.days || {};
-    for (const [date, day] of Object.entries(plan.days)) {
+    for (const day of Object.values(plan.days)) {
       // Until 24 December 2026 an entry could leave an empty place in the list (IB-252).
       if ('exercises' in day) day.exercises = Object.values(day.exercises ?? {}).filter(Boolean);
       if (day.at && Date.parse(day.updatedAt) < Date.now() - DATED_DAYS * 864e5) dropDates(day);
-      // Until December 2026, saving the retest after a goal copied the pull-up max into its result, done
-      // or not (IB-243). The lift had this name there then. Now it ends in "(optional)". In another plan it
-      // can have been tested that day, as the start of the next cycle.
-      if (day.sessionId === 'post-goal-retest' && day.exercises?.some(ex => ex.name === '1RM weighted pull-up' && ex.actual?.kg == null)
-        && !Object.values(s.plans).some(({ days }) => days?.[date]?.exercises?.some(ex => /^1RM weighted pull-up/.test(ex?.name) && ex.actual?.kg != null))) {
-        for (const test of s.globalBenchmarks.history) if (test?.date === date) test.pullup1RM = null;
-      }
     }
   }
+  if (s.plans) dropCopiedPullUps(s);
 
   return s;
 }
+
+// Until December 2026, saving the retest after a goal copied the pull-up max into its result, done or not (IB-243).
+// The lift had a tick there, but no number. Its name was this one, and now it ends in "(optional)". A max that
+// differs from the result before it was typed in Profile since, so it stays. Without a result before it, the
+// tick decides. In another plan the lift can have been tested that day, as the start of the next cycle.
+function dropCopiedPullUps({ plans, globalBenchmarks }) {
+  let before = null;
+  for (const test of globalBenchmarks.history.filter(test => test?.pullup1RM != null).sort(byDate)) {
+    const lifts = Object.values(plans).flatMap(({ days }) => (days[test.date]?.exercises ?? [])
+      .filter(ex => /^1RM weighted pull-up/.test(ex.name)).map(({ name, actual }) => ({ name, ...actual, sessionId: days[test.date].sessionId })));
+    const lift = lifts.find(({ name, sessionId }) => sessionId === 'post-goal-retest' && name === '1RM weighted pull-up');
+    const isCopy = lift && lifts.every(({ kg }) => kg == null) && (before == null ? !lift.done : test.pullup1RM === before);
+    if (isCopy) test.pullup1RM = null; else before = test.pullup1RM;
+  }
+}
+const byDate = (a, b) => String(a.date).localeCompare(String(b.date));
 
 // Union two append-only retest-history arrays by date (IB-059). globalBenchmarks
 // `history` is append-only (ADR-0014, v6), but mergeRemote used to LWW-replace
@@ -244,11 +254,11 @@ function migrate(s) {
 // device. Union by date instead, sorted ascending so the retest-trajectory signal
 // reads chronologically. Results of the same day become one entry (IB-013).
 function mergeBenchmarkHistory(earlier, later) {
-  const byDate = new Map();
+  const days = new Map();
   for (const e of [...(earlier || []), ...(later || [])]) {
-    if (e && e.date) byDate.set(e.date, byDate.has(e.date) ? joinTestDay(byDate.get(e.date), e) : e);
+    if (e && e.date) days.set(e.date, days.has(e.date) ? joinTestDay(days.get(e.date), e) : e);
   }
-  return [...byDate.values()].sort((x, y) => String(x.date).localeCompare(String(y.date)));
+  return [...days.values()].sort(byDate);
 }
 
 // Two saves of one test day. A later value replaces an earlier one, but a lift the later
@@ -305,8 +315,12 @@ const resultsOf = (list = []) => Object.fromEntries(list.map(({ actual, notes },
 const testsOf = history => Object.fromEntries(mergeBenchmarkHistory(history).map(({ date, ...lifts }) => [date, lifts]));
 
 // When a finger-tweak return was last started or stopped by somebody. `fingerTweak` itself has the date of its last
-// change, which can be a step that the app took by itself (IB-248).
-const startOf = record => dateOf(record, 'fingerTweak/start') || dateOf(record, 'fingerTweak', record.fingerTweak);
+// change, which can be a step that the app took by itself (IB-248). An older version of the app only moves that one.
+// So the date of the start counts while the return runs, and if it is not from before the day it started on.
+const startOf = record => {
+  const { armedAt, stoppedAt } = record.fingerTweak ?? {}, start = dateOf(record, 'fingerTweak/start');
+  return armedAt && !stoppedAt && start > addDays(armedAt, -1) ? start : dateOf(record, 'fingerTweak', record.fingerTweak);
+};
 
 // The entries under one key of a record, by their paths.
 const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
@@ -360,8 +374,9 @@ function mergeRecord(own, theirs) {
     if ((isObject(mine) || isObject(other)) && HOLDS_ENTRIES.includes(path.split('/')[0])) {
       return Object.fromEntries(Object.keys({ ...mine, ...other }).map(key => [key, pick(`${path}/${key}`, mine?.[key], other?.[key])]).filter(([, value]) => value !== undefined));
     }
-    const [value, date] = newest(path, mine, other) === theirs ? [other, dateOf(theirs, path, other)] : [mine, dateOf(own, path, mine)];
+    const from = newest(path, mine, other), [value, date] = from === theirs ? [other, dateOf(theirs, path, other)] : [mine, dateOf(own, path, mine)];
     at[path] = date;
+    if (path === 'fingerTweak') at['fingerTweak/start'] = startOf(from);
     return date ? value : value ?? other ?? mine;
   };
 
@@ -865,9 +880,10 @@ export const Storage = {
   // Was a copy of the state saved by a newer version of the app than this one?
   isNewer(copy) { return copy?.version > SCHEMA_VERSION; },
 
-  // Does this device have anything the synced copy lacks? The same merge, the other way round.
+  // Does this device have anything the synced copy lacks? The same merge, the other way round. What migrate()
+  // clears must be gone from both, or two copies send it back and forth.
   hasNewsFor(remote) {
-    return mergeState(migrate(copy(remote)), copy(this._current()));
+    return mergeState(migrate(copy(remote)), migrate(copy(this._current())));
   },
 
   // Wipe everything (used when switching auth accounts).

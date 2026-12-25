@@ -199,15 +199,25 @@ test('[IB-243] saving the retest after a goal used to copy the pull-up max: not 
     Storage.mergeRemote(saved(actual));
     assertEq(pullups(), [31, tested], 'and the synced copy does not bring it back');
   }
-  // The next cycle can begin on that day with a real test. And on the page of another test an empty result says nothing.
-  const [next, other] = [saved({}), saved({})], day = next.plans.p.days['2026-12-21'];
+  // There was no field for the number. So a new max was typed in Profile, and saving put that into the result.
+  const load = state => { localStorage.setItem('climb-planner:state', JSON.stringify(state)); Storage.init(); return pullups(); };
+  for (const [actual, first] of [[{ done: true }, 33], [{}, null]]) {
+    const state = saved(actual), { history } = state.globalBenchmarks;
+    state.globalBenchmarks.pullup1RM = history[1].pullup1RM = 33;
+    assertEq(load(state), [31, 33], `${JSON.stringify(actual)}: it differs from the result before it`);
+    history.shift();
+    assertEq(load(state), [first], `${JSON.stringify(actual)}: the first result of all`);
+  }
+  const late = saved({ done: true });
+  late.globalBenchmarks.history.reverse(); // a test that was saved for an earlier day
+  assertEq(load(late), [null, 31]);
+  // The next cycle can begin on that day with a real test. And on the page of another test, or of a newer version,
+  // an empty result says nothing.
+  const [next, other, newer] = [saved({}), saved({}), saved({})], day = next.plans.p.days['2026-12-21'];
+  newer.plans.p.days['2026-12-21'].exercises[1].name += ' (optional)';
   next.plans.q = { id: 'q', name: 'Winter', settings: { startDate: '2026-12-21', cycleWeeks: 12 }, days: { '2026-12-21': { ...day, sessionId: 'mon-cycle-test', exercises: [{ name: '1RM weighted pull-up', kind: 'test', actual: { kg: 31 } }] } } };
   other.plans.p.days['2026-12-21'] = { ...day, sessionId: 'mon-retest' };
-  for (const state of [next, other]) {
-    localStorage.setItem('climb-planner:state', JSON.stringify(state));
-    Storage.init();
-    assertEq(pullups(), [31, 31]);
-  }
+  for (const state of [next, other, newer]) assertEq(load(state), [31, 31]);
   resetStorage();
 });
 

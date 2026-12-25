@@ -858,6 +858,45 @@ test('[IB-248] the weekly step of that return, which the app takes by itself, un
   assertEq([lost, both(lost, back, tweak)].map(state => tweak(state).ceilingPct), [0.85, 0.83], 'one step back after pain, before that');
   // An older version only knows one date, so a step has to move it.
   assert(back.globalBenchmarks.at.fingerTweak > newer.globalBenchmarks.at.fingerTweak, JSON.stringify(back.globalBenchmarks.at));
+  // On the laptop it leaves the date of the start as it was, or there is none. Then it gets the update.
+  const byOlder = (state, made) => {
+    const saved = clone(made), start = state.globalBenchmarks.at['fingerTweak/start'];
+    if (start) saved.globalBenchmarks.at['fingerTweak/start'] = start; else delete saved.globalBenchmarks.at['fingerTweak/start'];
+    return saved;
+  };
+  const FRI = '2026-12-18', stoppedFirst = change(start, WEEK, state => TweakReturn.stop(state, WEEK)), anew = byOlder(start, change(start, FRI, () => TweakReturn.arm(FRI, 0.85)));
+  assertEq(tweak(both(stoppedFirst, anew, tweak)), tweak(anew), 'started again there after the stop here: the new cap counts');
+  const noDate = { globalBenchmarks: { at: {} } };
+  for (const running of [start, byOlder(noDate, start)]) {
+    const stepped = useOn(WEEK, running, '18:00', pain(0));
+    assertEq(tweak(stepped).ceilingPct, 0.86, 'fixture');
+    for (const next of [state => TweakReturn.stop(state, WEEK), () => TweakReturn.arm(WEEK, 0.85)]) {
+      const laptop = byOlder(running, change(running, WEEK, next));
+      assertEq(tweak(both(stepped, laptop, tweak)), tweak(laptop), 'and no step undoes what was done there');
+    }
+  }
+  // Three on one day: started, stopped a little later, and started there. The last one counts, whatever meets first.
+  const halted = go(older, '08:30', () => Storage.setGlobalBenchmarks({ fingerTweak: TweakReturn.stop(tweak(Storage.raw()), WEEK) })), there = byOlder(noDate, newer);
+  assertEq(tweak(both(both(older, there, tweak), halted, tweak)), tweak(there));
+});
+
+test('[IB-243] a pull-up result that turns into a copied one while the app is open: two copies do not send it back and forth', async () => {
+  const D = '2026-12-21', T = `${D}T18:00:00.000Z`, hang = { name: 'Max 10s hang on 20mm edge', kind: 'test', actual: { kg: 23 } };
+  const plan = (id, startDate, sessionId, pullup) => ({ id, name: id, createdAt: startDate, updatedAt: T, settings: { startDate, cycleWeeks: 12, updatedAt: T }, days: { [D]: { sessionId, status: 'completed', updatedAt: T, exercises: [hang, { name: '1RM weighted pull-up', kind: 'test', ...pullup }] } } });
+  const state = {
+    version: 6, activePlanId: 'winter', globalSettings: {}, deletedPlans: {},
+    plans: { autumn: plan('autumn', '2026-09-28', 'post-goal-retest', { optional: true, actual: {} }), winter: plan('winter', D, 'mon-cycle-test', { actual: { kg: 31 } }) },
+    globalBenchmarks: { bodyweight: 70, maxHang20mm: 23, pullup1RM: 31, history: [{ date: '2026-11-02', maxHang20mm: 21, pullup1RM: 31 }, { date: D, maxHang20mm: 23, pullup1RM: 31 }], updatedAt: T, at: { history: T, updatedAt: T } }
+  };
+  await phone({ prepare() { localStorage.setItem(KEY, JSON.stringify(state)); Storage.init(); server.write('me', state); } }, async it => {
+    await it.synced();
+    Storage.deletePlan('winter'); // it had the real test of that day
+    await it.until(() => !server.read('me').plans.winter);
+    await it.synced();
+    const before = server.transactions;
+    await sleep(150); // the save delay, many times over
+    assertEq([server.transactions - before, /^synced/.test(it.status)], [0, true]);
+  });
 });
 
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
