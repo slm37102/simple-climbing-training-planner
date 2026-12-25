@@ -1145,7 +1145,9 @@ test('[IB-178] the line below "Save as Benchmark" comes and goes, and the button
 });
 
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
-  await openApp({ at: '2026-12-10T19:00' }, async it => {
+  // In the first week: later there is more volume, and pain would take it away inside a card.
+  const prepare = () => Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-12-07' });
+  await openApp({ at: '2026-12-10T19:00', prepare }, async it => {
     await it.drawn();
     const open = () => [...it.doc.querySelectorAll('details[open]')].map(d => d.dataset.fold);
     it.$('[data-ex="1"]').open = it.$('[data-fold="cooldown"]').open = true;

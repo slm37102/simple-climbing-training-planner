@@ -873,15 +873,21 @@ test('[IB-092] a retest Monday with something logged keeps the session it was lo
   assertEq(on({ ...retestLog({ value: 7 }, 'mon-retest'), status: 'missed' }), 'mon-hangboard-base', 'nothing was done');
 });
 
-test('[IB-092] in every plan shape pain takes away the tests, and changes no other session', () => {
+test('[IB-092] in every plan shape pain takes away the tests, and changes no other session, except that extra volume waits', () => {
   const sore = { readiness: { pain: { value: 4 } } };
+  const withoutRamp = s => ({ ...s, exercises: s.exercises.map(({ rampedFrom, ...ex }) => (rampedFrom ? { ...ex, prescribedTarget: rampedFrom } : ex)) });
   for (const peakType of ['comp', 'trip']) for (let cycleWeeks = MIN_CYCLE_WEEKS; cycleWeeks <= MAX_CYCLE_WEEKS; cycleWeeks++) {
     const plan = cyclePlan({ cycleWeeks, peakType });
     let retests = 0;
     for (const iso of Program.planDays(plan.settings)) {
       const s = Program.build(plan, iso, NEVER), withPain = Program.build({ ...plan, days: { [iso]: sore } }, iso, NEVER);
       const msg = `${cycleWeeks}wk ${peakType}, ${iso}`;
-      if (!s.isRetest) { assertEq(withPain, s, msg); continue; }
+      if (!s.isRetest) {
+        const { rampNote, notes } = withPain;
+        assertEq(withPain, s.rampNote ? { ...withoutRamp(s), rampNote, notes } : s, msg);
+        assertEq(/but no more volume/.test(rampNote), !!s.rampNote, msg);
+        continue;
+      }
       if (s.sessionId === 'mon-retest') retests++;
       assertEq([withPain.sessionId, !!withPain.testNote, withPain.exercises.some(ex => ex.kind === 'test')], [`mon-hangboard-${s.phase}`, true, false], msg);
     }
