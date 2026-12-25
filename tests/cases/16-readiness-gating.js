@@ -320,7 +320,7 @@ test('[IB-172] the Lighter note names what changes on that page and nothing else
   for (const focus of ['hybrid', 'boulder', 'sport']) for (const settings of plans) for (const benchmarks of [fit, inReturn]) for (let day = 0; day < 98; day++) {
     const plan = lighterPlan(focus, settings), date = addIsoDays('2026-05-04', day);
     const usual = Program.build(plan, date, benchmarks), lighter = Program.build(plan, date, benchmarks, LIGHTER), says = lighter.readinessNote;
-    if (!says || /swapped/.test(says)) continue;
+    if (!says || /instead of the 30\/30/.test(says)) continue;
     const some = test => lighter.exercises.some((ex, i) => test(ex, usual.exercises[i]));
     const isLift = ex => ['hangboard', 'pullup'].includes(ex.kind), at = `${focus} ${JSON.stringify(settings)} ${date}: ${says}`;
     assertEq([/suggested loads/, /climbing targets/, /RPE 8\.5/].map(part => part.test(says)), [
@@ -376,6 +376,36 @@ test('[IB-172] asked to rest, the note says what goes for training anyway', () =
   });
 });
 
+test('[IB-193] a 30/30 Thursday, too: asked to rest, the note says what goes for training anyway', () => {
+  withToday('2026-07-09', { focus: 'sport' }, root => {
+    const says = () => /Readiness: [^]*?30\/30\./.exec(root.textContent)?.[0], instead = '60/60 threshold intervals instead of the 30/30.';
+    checkIn(root, 1, 1, 1);
+    assertEq([says(), !!root.querySelector('[data-readiness-swap-decline]')], [`Readiness: rest suggested. If you train anyway: ${instead}`, true]);
+    root.querySelector('[data-readiness-swap-decline]').click();
+    assertEq(says(), `Readiness: lighter — ${instead}`, 'declined');
+  });
+});
+
+test('[IB-193] without a saved max there is no suggested load, so the Lighter note names none', () => {
+  const says = (date, benchmarks, focus = 'hybrid') => Program.build(lighterPlan(focus), date, benchmarks, LIGHTER).readinessNote;
+  const [none, onlyPull] = [{ bodyweight: 70 }, { bodyweight: 70, pullup1RM: 30 }], lighter = 'loads lighter than usual';
+  assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, none)), [`Readiness: lighter — ${lighter}.`, `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`]);
+  assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, onlyPull)), [note(LOADS), `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`], 'a Monday still has its pull-ups');
+  assertEq(says('2026-06-22', { maxHang20mm: 20, pullup1RM: 30 }), `Readiness: lighter — ${lighter}.`, 'no bodyweight');
+});
+
+test('[IB-193] with pain there is no cue to climb until you fall', () => {
+  // The advice of that day is "Nothing heavier or harder while it hurts".
+  const cues = (date, pain) => Program.build({ ...lighterPlan('sport'), days: { [date]: { belayer: true, readiness: { pain } } } }, date, null).exercises.map(howto);
+  let usual = 0;
+  for (const date of ['2026-07-11', '2026-07-18']) for (const [pain, isSore] of [[undefined, false], [{ value: 2 }, false], [{ value: 3 }, true], [{ value: 8 }, true], [{ settledByMorning: false }, true]]) {
+    const falls = cues(date, pain).filter(cue => /until you fall/.test(cue)).length;
+    usual += isSore ? 0 : falls;
+    if (isSore) assertEq(falls, 0, `${date} ${JSON.stringify(pain)}`);
+  }
+  assert(usual > 0, 'fixture: the usual day has it');
+});
+
 test('[IB-172] 60/60 instead of 30/30: Today, the Cycle tab and the Log name what is done', () => {
   const date = '2026-07-09', full = '60/60 threshold intervals (instead of 30/30)';
   withToday(date, { focus: 'sport' }, root => {
@@ -410,7 +440,7 @@ test('[IB-180] after any check-in, the Cycle tab and the Log name the session th
     // The name is on the row, or after a check-in alone in its details (IB-176).
     if (row) assertEq((/Plan: ([^·]*)/.exec(row.nextElementSibling.textContent)?.[1] ?? text(row, '.muted').split(' · ')[0]).trim(), cycle[0], `Log, ${what}`);
   });
-  assertEq(got['2026-06-25 1,1,1 accept'], ['Light: mobility or skill drills', ['15–20 min mobility', 'Skill drill (optional, no fingers)', 'Tuesday antagonist/shoulder block']]);
+  assertEq(got['2026-06-25 1,1,1 accept'], ['Light: mobility or skill drills', ['15–20 min mobility', 'Skill drill (optional, no fingers)', 'Short antagonist/shoulder block']]);
   assertEq(got['2026-06-25 3,3,3'][1], ['Thursday max hangs · RPE 8–9', 'Limit boulders · RPE ≤8.5']);
   assertEq(got['2026-07-09 3,3,3'], ['60/60 threshold intervals (instead of 30/30)', ['60/60 intervals · RPE 7–8.5']]);
 });
@@ -601,7 +631,7 @@ test('[IB-092] REGRESSION: Peak Thursday keeps the intervals its reps were logge
     enterValue(root, '#ex-0-reps', '18');
     checkIn(root, 4, 4, 4);
     assertEq(shown(root), ['60/60 intervals', '18']);
-    assert(/swapped 30\/30 lactic for 60\/60/.test(root.textContent), 'the page still says why it is not the 30/30');
+    assert(/60\/60 threshold intervals instead of the 30\/30, because you logged them\./.test(root.textContent) && !/Readiness: lighter/.test(root.textContent), 'the page still says why it is not the 30/30');
     assertEq(inCycleTab(root), ['60/60 intervals']);
   });
   // In Build the 60/60 is the session itself, so having it in the log means nothing there.

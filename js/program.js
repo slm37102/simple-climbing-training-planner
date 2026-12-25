@@ -457,7 +457,7 @@ const BELAYER_FLAVOR = { true: 'lead', false: 'boulder' };
 //
 // The cues are coaching convention, not measured doses (technique-drill-candidates.md
 // §3.3, §4.2, §4.3, §5.2).
-const UNTIL_YOU_FALL = ' When the fall is clean, climb until you fall or reach the anchor.'; // not on a Lighter day
+const UNTIL_YOU_FALL = ' When the fall is clean, climb until you fall or reach the anchor.'; // not on a Lighter day or with pain
 const LEAD_CUES = {
   'thu-route-pyramid': 'Lead every route. Spot the rests and clipping stances from the ground, then use them on the way up.',
   'thu-projects': 'Rest and clip exactly where you planned to.',
@@ -881,7 +881,7 @@ const LIGHT_DAY = {
     { kind:'skill', name: 'Skill drill (optional, no fingers)', prescribed: 'pick one drill to focus on today', drills: SKILL_DRILLS, optional: true },
     // KG-A7: 2x/week antagonist/shoulder dosing — a short ~10-min version here,
     // distinct from Monday's full block, so the block never disappears entirely.
-    { kind: 'antagonist-block', name: 'Tuesday antagonist/shoulder block', items: TUE_ANTAGONIST_BLOCK }
+    { kind: 'antagonist-block', name: 'Short antagonist/shoulder block', items: TUE_ANTAGONIST_BLOCK }
   ]
 };
 
@@ -1041,8 +1041,8 @@ function applyBaseVolumeRamp(session, pos) {
       return { ...ex, rampedFrom: ex.prescribedTarget, prescribedTarget: scaleTargetUp(ex.prescribedTarget, mult) };
     })
   };
-  // No percentage: the rounded targets don't have the same one.
-  out.rampNote = `Base hard week ${pos} — more aerobic volume than in the first.`;
+  // No percentage: the rounded targets don't have the same one. "Planned", because a Lighter day can end up below.
+  out.rampNote = `Base hard week ${pos} — more aerobic volume planned than in the first.`;
   return out;
 }
 
@@ -1098,7 +1098,7 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // already lowered carries originalTarget and is left alone, because both cuts
 // round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
 // which is not a cut, so a ramped target still scales.
-function applyReadinessLighter(session, { tweakReturn, restOffered }) {
+function applyReadinessLighter(session, { tweakReturn, restOffered }, benchmarks) {
   if (!session?.exercises) return session;
   const out = {
     ...session,
@@ -1121,15 +1121,23 @@ function applyReadinessLighter(session, { tweakReturn, restOffered }) {
   // a Saturday the other way round. A finger-tweak return is about to switch two things off.
   const goesOff = ex => tweakReturn && (isThursdayHang(ex) || ex.kind === 'campus');
   const some = test => out.exercises.some(ex => ex && !goesOff(ex) && test(ex));
+  // Without a saved max there is no suggested load (ADR-0013).
+  const isLoaded = ex => ex.loadPctRange || ex.pctRange, isSuggested = ex => isLoaded(ex) && (!benchmarks || !!Loads.prescribeLoadKg(ex, benchmarks));
   const scaled = [
-    some(ex => ex.loadPctRange || ex.pctRange) && 'suggested loads',
+    some(isSuggested) && 'suggested loads',
     some(ex => ex.readinessScaledFrom) && 'climbing targets'
   ].filter(Boolean).join(' and ');
-  const changes = [scaled && `${scaled} ×0.85`, some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'].filter(Boolean).join(', ');
-  // Asked to rest, the page has no loads until the planned session is kept.
-  out.readinessNote = `Readiness: ${restOffered ? 'rest suggested. If you train anyway:' : 'lighter —'} ${changes || 'the volume is cut already, so nothing more changes'}.`;
+  const changes = [
+    scaled && `${scaled} ×0.85`,
+    some(isLoaded) && !some(isSuggested) && 'loads lighter than usual',
+    some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'
+  ].filter(Boolean).join(', ');
+  out.readinessNote = lighterNote(restOffered, changes || 'the volume is cut already, so nothing more changes');
   return out;
 }
+
+// Asked to rest, the page has no loads until the planned session is kept.
+const lighterNote = (restOffered, changes) => `Readiness: ${restOffered ? 'rest suggested. If you train anyway:' : 'lighter —'} ${changes}.`;
 
 // The single adopted substitution: Peak-Thursday sport-flavor 30/30 lactic
 // (RPE 9.5–10) swaps to the 60/60 threshold template on a Lighter day —
@@ -1143,13 +1151,15 @@ function lacticSwapped(session, env) {
     && (logged ? logged[0]?.name === SIXTY_SIXTY_EXERCISE.name : isLighter(env));
 }
 
-function applyPeakLacticSwap(session) {
+function applyPeakLacticSwap(session, { restOffered, readinessLabel }) {
+  // Once logged they stay, whatever the check-in says next.
+  const isLighterNow = isLighter({ overrides: { readinessLabel } }), instead = '60/60 threshold intervals instead of the 30/30';
   const swapped = {
     sessionId: session.sessionId,
     label: '60/60 threshold intervals (instead of 30/30)',
     energySystem: 'Aerobic power',
     exercises: [{ ...SIXTY_SIXTY_EXERCISE }],
-    readinessNote: 'Readiness: lighter — swapped 30/30 lactic for 60/60 threshold (ADR-0015).'
+    readinessNote: isLighterNow ? lighterNote(restOffered, instead) : `${instead}, because you logged them.`
   };
   // A cut was made on the 30/30 that is gone now, so make it here: an accepted early cut
   // (ADR-0014), or the recovery week that an 8-week trip or project cycle has in Peak (ADR-0024).
@@ -1512,7 +1522,7 @@ const PRESCRIPTION_PASSES = [
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
-      return lacticSwapped(s, env) ? applyPeakLacticSwap(s) : applyReadinessLighter(s, env.overrides);
+      return lacticSwapped(s, env) ? applyPeakLacticSwap(s, env.overrides) : applyReadinessLighter(s, env.overrides, env.benchmarks);
     }
   },
   {
@@ -1539,6 +1549,12 @@ const PRESCRIPTION_PASSES = [
     name: 'sore-test-guard',
     when: (s, env) => !!env.overrides?.sore && !!s.isRetest,
     apply: (s, env) => applySoreDay(s, env.overrides)
+  },
+  {
+    // "Nothing heavier or harder while it hurts" (ADR-0014), so no climbing until you fall either (IB-193).
+    name: 'sore-cue',
+    when: (s, env) => !!env.overrides?.sore && !s.isRest,
+    apply: s => ({ ...s, exercises: s.exercises.map(ex => (ex.howto ? { ...ex, howto: ex.howto.replace(UNTIL_YOU_FALL, '') } : ex)) })
   }
 ];
 

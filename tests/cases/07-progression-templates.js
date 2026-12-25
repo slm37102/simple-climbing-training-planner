@@ -36,7 +36,7 @@ test('[ADR-0009] hardPhasePos: counts hard weeks per phase run, null on deload/r
 });
 
 // The rounded targets are 10 to 33% up, so the note gives no percentage (IB-173).
-const RAMP_NOTE = week => `Base hard week ${week} — more aerobic volume than in the first.`;
+const RAMP_NOTE = week => `Base hard week ${week} — more aerobic volume planned than in the first.`;
 
 test('[IB-173] every session with the note of a ramped week does have more than in the first one', () => {
   const seen = new Set();
@@ -907,7 +907,7 @@ test('[IB-024] Tuesday keeps its prehab-only pair: no press, and band cactus rea
   const blockOn = iso => Program.prescribeForContext(Program.resolveDate(iso, '2026-05-04', 12), 'hybrid')
     .exercises.find(e => e.kind === 'antagonist-block');
   const mon = blockOn('2026-05-04'), tue = blockOn('2026-05-05'); // wk1, base
-  assertEq(tue.name, 'Tuesday antagonist/shoulder block');
+  assertEq(tue.name, 'Short antagonist/shoulder block', 'no weekday: a light day in place of a Thursday has it, too (IB-193)');
   assertEq(tue.items.length, 2, 'Tuesday stays the two-item ~10-min subset');
   assert(!tue.items.some(i => /push-up|press/i.test(i.name)), `pressing is Monday-only (ADR-0018 §3), got ${JSON.stringify(tue.items.map(i => i.name))}`);
   const monCactus = mon.items.find(i => /cactus/i.test(i.name));

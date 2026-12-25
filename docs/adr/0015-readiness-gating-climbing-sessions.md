@@ -148,3 +148,10 @@ The decision above says that declining the swap "keeps the planned session with 
 ## Addendum (2026-12-25) — every page shows the session that the check-in left (IB-180)
 
 Today and the Log told `Program.build` about the day's check-in, the Cycle tab did not. After "Swap for a light day" its card still listed the hard hangs, and on a Peak Thursday with a Lighter check-in it said 30/30 where Today said 60/60. `Program.readinessCtxOf(day)` now turns a day's log into that argument for all three pages, and it also decides whether Today still offers the light day. The efforts in the card's list have the cap of a Lighter day as well, written as on Today ("RPE ≤8.5"). Days without a check-in look as before. Pinned by the `[IB-180]` case in `tests/cases/16-readiness-gating.js`.
+
+## Addendum (2026-12-25) — notes and cues that didn't fit the day (IB-193)
+
+- **Asked to rest on a Peak Thursday**, the page said "Readiness: lighter — swapped 30/30 lactic for 60/60 threshold" beside the open offer of a light day. Now it says "rest suggested. If you train anyway: …", like every other session. If the check-in changes once the 60/60 is logged, the note says that it stays because it was logged.
+- **Without a saved max** no card has a suggested load, but the note promised "suggested loads ×0.85". It asks for loads lighter than usual.
+- **In Base** a Lighter day can end up with less volume than the first hard week, under a note that said "more aerobic volume than in the first". It says "planned" now.
+- **With pain, the cue to climb until you fall is gone**, as on a Lighter day. The advice of that day is "Nothing heavier or harder while it hurts" ([ADR-0014](0014-monitoring-model.md)).
