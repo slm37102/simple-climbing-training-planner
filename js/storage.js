@@ -81,20 +81,7 @@ function defaultState() {
     activePlanId: id,
     plans: { [id]: plan },
     deletedPlans: {}, // id → when, so a deleted plan does not come back from another device
-    globalSettings: {},
-    globalBenchmarks: {
-      bodyweight: null,
-      maxHang20mm: null,
-      pullup1RM: null,
-      sportGrade: '',
-      boulderGrade: '',
-      dominantStyle: 'crimp',
-      dominantAngle: 'slight-overhang',
-      // ADR-0014 (v6): retest history — each entry a dated snapshot, appended
-      // (never overwritten) by Storage.saveRetestBenchmarks, feeding the
-      // retest-trajectory monitoring signal.
-      history: [],
-    },
+    globalBenchmarks: defaultBenchmarks(),
   };
 }
 
@@ -121,10 +108,6 @@ function migrateExercises(exs) {
       next.actual = parseLegacyActual(next.actual);
     } else if (next.actual == null) {
       next.actual = {};
-    } else if (typeof next.actual === 'object' && next.actual.raw == null && (next.actual.kg != null || next.actual.sets != null || next.actual.reps != null || next.actual.rpe != null)) {
-      // Already structured — leave alone.
-    } else if (typeof next.actual === 'object') {
-      // Object but no fields — keep as-is.
     }
     return next;
   });
@@ -143,14 +126,6 @@ function migrate(s) {
     };
   }
 
-  // Ensure pre-v4 intermediate fields exist for subsequent migration steps
-  if (s.version < 4 && !s.plans) {
-    s.benchmarks = s.benchmarks || defaultBenchmarks();
-    if (!Array.isArray(s.benchmarks.history)) s.benchmarks.history = [];
-    s.days = s.days || {};
-    s.settings = { ...defaultSettings(), ...(s.settings || {}) };
-  }
-
   // v2 → v3: structure exercise.actual
   if (s.version < 3) {
     for (const date of Object.keys(s.days || {})) {
@@ -165,13 +140,9 @@ function migrate(s) {
     if (!s.plans) {
       const planId = makeUUID();
       const plan = defaultPlan(planId, 'Plan 1');
-      plan.settings = { ...plan.settings, ...(s.settings || {}) };
-      plan.benchmarks = { ...defaultBenchmarks(), ...(s.benchmarks || {}) };
-      if (!Array.isArray(plan.benchmarks.history)) plan.benchmarks.history = [];
-      plan.days = s.days || {};
+      Object.assign(plan, { settings: s.settings, benchmarks: s.benchmarks, days: s.days });
       s.activePlanId = planId;
       s.plans = { [planId]: plan };
-      s.globalSettings = {};
       delete s.settings;
       delete s.benchmarks;
       delete s.days;
@@ -201,20 +172,12 @@ function migrate(s) {
   // trajectory monitoring signal — the retest save previously overwrote,
   // discarding the app's only climbing-validated longitudinal signal.
   if (s.version < 6) {
-    if (s.globalBenchmarks && !Array.isArray(s.globalBenchmarks.history)) {
-      s.globalBenchmarks.history = [];
-    }
     s.version = 6;
   }
 
   // Normalise all plans — fills in missing fields on freshly-loaded or newly-added plans
-  s.globalSettings = s.globalSettings || {};
   s.deletedPlans = s.deletedPlans || {};
-  s.globalBenchmarks = s.globalBenchmarks || {
-    bodyweight: null, maxHang20mm: null, pullup1RM: null,
-    sportGrade: '', boulderGrade: '', dominantStyle: 'crimp', dominantAngle: 'slight-overhang',
-    history: [],
-  };
+  s.globalBenchmarks = s.globalBenchmarks || defaultBenchmarks();
   if (!Array.isArray(s.globalBenchmarks.history)) s.globalBenchmarks.history = [];
   for (const plan of Object.values(s.plans || {})) {
     plan.settings   = { ...defaultSettings(),   ...(plan.settings   || {}) };
@@ -744,23 +707,6 @@ export const Storage = {
     plan.settings = enter(plan.settings, changesIn(plan.settings, patch));
     plan.updatedAt = stamp(plan.updatedAt);
     plan.auto = false; // first real edit clears the auto-default flag (S4)
-    this._save(); emit();
-  },
-
-  setPlanBenchmarks(planId, patch, { archive = false } = {}) {
-    const s = this._current();
-    const plan = s.plans[planId];
-    if (!plan) throw new Error(`Plan not found: ${planId}`);
-    if (archive && plan.benchmarks.maxHang20mm != null) {
-      // IB-088: the snapshot must not carry `history` — spreading it copies the
-      // array by reference into an element of that same array (a cycle), and the
-      // cycle lands in `state` before _save(), so JSON.stringify throws on this
-      // and every later save.
-      const { history, ...snapshot } = plan.benchmarks;
-      history.push({ ...snapshot, archivedAt: new Date().toISOString() });
-    }
-    plan.benchmarks = { ...plan.benchmarks, ...patch, updatedAt: new Date().toISOString() };
-    plan.updatedAt  = new Date().toISOString();
     this._save(); emit();
   },
 

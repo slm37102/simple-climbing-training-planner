@@ -86,14 +86,11 @@ export const Loads = {
     const { benchmarks } = benchmarksOverride ? { benchmarks: benchmarksOverride } : Storage.get();
     const bw = benchmarks.bodyweight;
     let baseMax = null;
-    let isAddedWeight = false;
 
     if (exercise.kind === 'hangboard') {
       baseMax = benchmarks.maxHang20mm; // added kg, may be negative
-      isAddedWeight = true;
     } else if (exercise.kind === 'pullup') {
       baseMax = benchmarks.pullup1RM; // added kg
-      isAddedWeight = true;
     } else {
       return null;
     }
@@ -123,12 +120,9 @@ export const Loads = {
     const lo = round(Math.min(loAdded, hiAdded));
     const hi = round(Math.max(loAdded, hiAdded));
     return {
-      isAddedWeight,
       baseMax,
       bodyweight: bw,
       addedKgRange: [lo, hi],
-      // Total system weight (info only) — derived from the same clamped bounds.
-      totalKgRange: [round(bw + lo), round(bw + hi)],
       // ADR-0013: convention statement, the first line under "Why … kg?" on Today.
       conventionNote: `range = ${Math.round(pctRange[0] * 100)}–${Math.round(pctRange[1] * 100)}% of total max (bodyweight + benchmark)`
     };

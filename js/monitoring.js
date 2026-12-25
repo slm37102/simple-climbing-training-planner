@@ -22,7 +22,7 @@ const READINESS_DROP_THRESHOLD = 0.5; // 1-5 scale points, app convention
 const DRIFT_DAYS = 10; // a pause of that many days still costs no load (ADR-0008)
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-function readinessScore(r) {
+export function readinessScore(r) {
   if (!r) return null;
   const { sleep, soreness, fatigue } = r;
   if (sleep == null || soreness == null || fatigue == null) return null;

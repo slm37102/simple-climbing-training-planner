@@ -11,12 +11,8 @@ import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
 export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
 
-// Mon/Thu/Sat — mirrors the main slots of DOW_TO_SLOT in cycle.js.
-const MAIN_DOWS = new Set([1, 4, 6]);
-
-function isMainDow(iso) {
-  return MAIN_DOWS.has(new Date(iso + 'T00:00:00').getDay());
-}
+// By the weekday alone, so a day logged before the plan's start counts, too.
+const isMainDow = iso => Program.resolveDate(iso, snapToMonday(iso)).isMain;
 
 export const Replan = {
   // Returns null when there is no actionable gap, else
