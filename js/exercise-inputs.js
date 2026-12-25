@@ -1,5 +1,5 @@
 // Shared mapping of exercise kind/flags → which input fields to show.
-// Used by both Today tab (today.js) and Log edit form (log.js) so they stay in sync.
+// Used by Today (today.js), and by the Log (log.js) for the unit behind a count.
 //
 // kg     — weighted load (only meaningful for weighted hangs / pull-ups / test 1RMs)
 // sets   — number of sets (skip for single-effort or time-based: test, arc, open-climb)

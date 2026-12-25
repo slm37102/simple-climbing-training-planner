@@ -901,6 +901,21 @@ test('[IB-152] a row of the Log says in full what was trained, also on a narrow 
   });
 });
 
+test('[IB-212] the plan that a row of the Log is from does not make the page wider than a narrow phone', async () => {
+  const names = ['Trip to Railay with the whole gym crew, second attempt', 'Wettkampfvorbereitungsphase2027FrühlingBouldernUndSeilklettern'];
+  await openApp({ at: '2027-01-08T19:00', prepare: () => names.forEach(name => Storage.setDay(Storage.addPlan({ name }), '2027-01-07', { status: 'completed', label: 'Limit Bouldering' })) }, async it => {
+    await it.drawn();
+    await it.tab('log');
+    for (const width of [320, 375]) {
+      it.win.frameElement.style.width = `${width}px`;
+      const lines = [...it.doc.querySelectorAll('.log-row-header .muted')];
+      assertEq(lines.map(el => el.textContent).sort(), names.map(name => `${name} · Limit Bouldering`));
+      for (const el of lines) assert(el.getBoundingClientRect().right <= width - 16, `${width}: ${el.textContent} ends at ${el.getBoundingClientRect().right}`);
+      assert(it.doc.documentElement.scrollWidth <= width, `${width}: the page is ${it.doc.documentElement.scrollWidth} wide`);
+    }
+  });
+});
+
 test('[IB-155] every button has a name for a screen reader, and pale numbers can still be read', async () => {
   const prepare = () => { Storage.setGlobalBenchmarks(MAXES); Storage.setDay('2026-12-07', { status: 'completed' }); Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate: '2027-02-25' }); };
   await openApp({ at: '2026-12-08T19:00', prepare }, async it => {

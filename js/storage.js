@@ -280,7 +280,7 @@ const datesOf = ({ at, updatedAt }) => (at && at.updatedAt === updatedAt ? at : 
 export const dateOf = (record, path, value) => datesOf(record)[path]
   ?? (value == null || value === '' || value === PREFILLED[path] ? '' : datesOf(record)['*'] ?? '');
 // Was nothing entered on this day but the check-in? The page stores the prefilled values along with it.
-export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day.sessionNotes
+export const isCheckInOnly = day => !!day?.readiness && !wasTrained(day) && !day.sessionNotes && !day.warmupDrill
   && Object.entries(PREFILLED).every(([key, value]) => (day[key] ?? value) === value && !dateOf(day, key, day[key]))
   && ['warmup', 'cooldown'].every(key => !Object.values(day[key] ?? {}).some(Boolean));
 

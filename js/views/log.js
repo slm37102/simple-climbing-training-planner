@@ -2,12 +2,13 @@
 // day happens on the Today tab via its date navigation — the old in-feed edit
 // form was a second, drift-prone copy of Today's logging surface and was
 // removed deliberately; don't reintroduce it.
-import { Storage, isCheckInOnly } from '../storage.js';
+import { Storage, isCheckInOnly, dateOf } from '../storage.js';
 import { Program } from '../program.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
-import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
-import { escHtml as esc, safeColor } from '../ui.js';
+import { isAnswerOnly, isEffort, isSessionDone, repsLabel, unitLabel, wasTrained } from '../exercise-inputs.js';
+import { SKILL_DRILLS } from '../drills.js';
+import { escHtml as esc, kgText, safeColor } from '../ui.js';
 import { tweakArmed, openRedFlagScreen, planToRead, daysOf } from './tweak-return.js';
 import { guideButton } from './guides.js';
 
@@ -26,14 +27,20 @@ export function renderLog(root) {
     return planFilter === 'all' ? all : all.filter(p => p.id === planFilter);
   }
 
-  function fmtActual(a) {
+  const fmtKg = kg => (kg < 0 ? kgText(kg) : `${kg}kg`);
+  const drillName = key => SKILL_DRILLS.find(d => d.key === key)?.name ?? key; // or the key, for a drill that is gone
+
+  function fmtActual(ex) {
+    const a = ex.actual;
     if (!a) return '';
     if (typeof a === 'string') return a;
     const parts = [];
-    if (a.done === true) parts.push('✓ done');
+    if (a.drill) parts.push(`✓ ${drillName(a.drill)}`);
+    else if (a.done === true) parts.push('✓ done');
     if (a.sets != null && a.reps != null) parts.push(`${a.sets}×${a.reps}`);
-    else if (a.reps != null) parts.push(`${a.reps}`);
-    if (a.kg  != null) parts.push(`@ ${a.kg}kg`);
+    else if (a.reps != null) parts.push(`${a.reps} ${unitLabel(a.reps, repsLabel(ex))}`);
+    else if (a.sets != null) parts.push(`${a.sets} ${unitLabel(a.sets, 'sets')}`);
+    if (a.kg  != null) parts.push(`@ ${fmtKg(a.kg)}`);
     if (a.rpe != null) parts.push(`RPE ${a.rpe}`);
     return parts.join(' ') || (a.raw || '');
   }
@@ -93,7 +100,7 @@ export function renderLog(root) {
       if (a.kg != null) {
         const label = esc(ex.name || ex.kind);
         const rpe = a.rpe != null ? ` @${esc(a.rpe)}` : '';
-        parts.push(`${label} ${esc(a.kg)}kg${rpe}`);
+        parts.push(`${label} ${esc(fmtKg(a.kg))}${rpe}`);
       }
     }
     if (parts.length) return parts.join(' · ');
@@ -221,6 +228,8 @@ export function renderLog(root) {
       return;
     }
 
+    const isMixed = new Set(allDays.map(d => d.plan.id)).size > 1; // two plans can have the same day
+
     el.innerHTML = allDays.map(row => {
       const { date, entry: e, plan } = row;
       const phase      = e.phase  || '';
@@ -241,17 +250,19 @@ export function renderLog(root) {
         ${e.isDeload ? '<span class="badge deload">Deload</span>' : ''}
         ${statusDot}
         <span class="log-row-arrow" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
-        <span class="muted">${lineOf(row)}</span>
+        <span class="muted">${isMixed ? `${esc(plan.name)} · ` : ''}${lineOf(row)}</span>
       </button>`;
 
       if (!isExpanded) {
         return `<div class="card" style="padding:10px 12px">${header}</div>`;
       }
 
-      // Expanded detail
-      const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : e.sessionFeel != null && `Feel ${feelStars(e.sessionFeel)}`, fmtReadiness(e.readiness), fmtPain(e.readiness)];
+      // Expanded detail. The middle one of "Feel" is stored with any entry, and has no date of its own then.
+      const hasFeel = e.sessionFeel != null && status !== 'missed' && (wasTrained(e) || dateOf(e, 'sessionFeel', e.sessionFeel));
+      const facts = [isCheckIn ? `Plan: ${esc(nameOf(row))}` : hasFeel && `Feel ${feelStars(e.sessionFeel)}`,
+        fmtReadiness(e.readiness), fmtPain(e.readiness), e.warmupDrill && `Warm-up drill: ${esc(drillName(e.warmupDrill))}`];
       const exRows = (isCheckIn ? [] : e.exercises || []).map(x => {
-        const actual = fmtActual(x.actual);
+        const actual = fmtActual(x);
         if (!x.name && !actual) return '';
         return `<li class="muted" style="padding:2px 0">` +
           `<b style="color:var(--text)">${esc(x.name || '')}</b>` +

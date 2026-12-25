@@ -401,6 +401,75 @@ test('[IB-152] Log: a day without a load shows the effort and what was trained',
   });
 });
 
+// The Log's row of a day, opened: its line and what is below it.
+function openRow(root, iso) {
+  renderLog(root);
+  root.querySelector(`[data-log-toggle$=":${iso}"]`).click();
+  const row = root.querySelector(`[data-log-toggle$=":${iso}"]`);
+  return { line: row.querySelector('.muted').textContent, details: row.nextElementSibling, entered: [...row.nextElementSibling.querySelectorAll('li')].map(li => li.textContent) };
+}
+
+test('[IB-212] Log: a row says what was entered: help as help, sets without reps, and what a count counts', () => {
+  const entered = [
+    [{ kind: 'hangboard', actual: { sets: 2, reps: 1, kg: -6.5, rpe: 8.5 } }, '2×1 @ 6.5 kg of assistance RPE 8.5'],
+    [{ kind: 'pullup', actual: { sets: 3, kg: 12.5 } }, '3 sets @ 12.5kg'],
+    [{ kind: 'pullup', actual: { sets: 1, kg: 0 } }, '1 set @ 0kg'],
+    [{ kind: 'pullup', actual: { reps: 5 } }, '5 reps'],
+    [{ kind: 'route', prescribedTarget: { value: 3, unit: 'goes' }, actual: { reps: 1, rpe: 9 } }, '1 go RPE 9'],
+    [{ kind: 'arc', prescribedTarget: { value: 45, unit: 'min per set' }, actual: { reps: 40 } }, '40 min per set'],
+    [{ kind: 'core', actual: { done: true } }, '✓ done'],
+    [{ kind: 'hangboard', actual: '5x2 @ 62kg, <i>easy</i>' }, '5x2 @ 62kg, <i>easy</i>'] // from an old backup
+  ].map(([ex, text], i) => [{ name: `Nr ${i}`, ...ex }, `Nr ${i}: ${text}`]);
+  onLogTab(null, '2026-05-23', { '2026-05-18': { status: 'completed', exercises: entered.map(([ex]) => ex) } }, root => {
+    const row = openRow(root, '2026-05-18');
+    assertEq(row.entered, entered.map(([, text]) => text));
+    assertEq(row.line, 'Nr 0 6.5 kg of assistance @8.5 · Nr 1 12.5kg · Nr 2 0kg');
+  });
+});
+
+test('[IB-212] Log: the drill that was chosen is there by its name, and "Feel" only if there was a session or somebody chose it', () => {
+  const [monday, tuesday, thursday] = ['2026-05-18', '2026-05-19', '2026-05-21'];
+  onLogTab(null, '2026-05-23', {}, root => {
+    const after = (iso, ...taps) => { setSelectedDate(iso); renderToday(root); for (const sel of taps) root.querySelector(sel).click(); return openRow(root, iso); };
+    const flagging = '[data-drill-pill="flagging"]', skill = 'Skill drill (optional, no fingers)', facts = row => row.details.firstElementChild.textContent.replace(/\s+/g, ' ').trim();
+    assertEq(after(tuesday, flagging).entered[1], `${skill}: ✓ Flagging`);
+    assertEq(after(thursday, '[data-pain-pill][data-val="1"]').line, 'Check-in only · pain 1');
+    const chosen = after(thursday, flagging);
+    assertEq([chosen.line, facts(chosen)], ['Max hangs + Projecting / technique boulders · pain 1', 'pain 1 · Warm-up drill: Flagging'], 'more than a check-in, but no session yet');
+    assertEq(facts(after(thursday, '[data-pill="sessionFeel"][data-val="3"]')), 'Feel ★★★☆☆ · pain 1 · Warm-up drill: Flagging');
+    // A drill that the app no longer has.
+    const gone = '<i>gone</i>', { exercises } = Storage.getDay(tuesday);
+    Storage.setDay(tuesday, { warmupDrill: gone, exercises: exercises.map(ex => (ex.actual.drill ? { ...ex, actual: { ...ex.actual, drill: gone } } : ex)) });
+    const row = openRow(root, tuesday);
+    assertEq([row.entered[1], facts(row)], [`${skill}: ✓ ${gone}`, `Feel ★★★☆☆ · Warm-up drill: ${gone}`]);
+    assertEq(after(tuesday, '[data-drill-chip="positioning"]', '[data-drill-pill="quiet-hands"]').entered[1], `${skill}: ✓ Quiet hands`);
+    assertEq(after(tuesday, '[data-drill-pill="quiet-hands"]').entered[1], skill, 'taken back');
+
+    assertEq(facts(after(monday, '[data-pain-pill][data-val="1"]', '#markMissed')), 'pain 1');
+    assertEq(facts(after(monday, '#markPartial')), 'pain 1');
+    assertEq(facts(after(monday, '#markCompleted')), 'Feel ★★★☆☆ · pain 1');
+  });
+});
+
+test('[IB-212] Log: with rows of more than one plan, each says which plan it is from', () => {
+  const climbed = { label: 'Flash pyramid (Base)', status: 'completed', exercises: [{ name: 'Flash pyramid', kind: 'boulder', actual: { rpe: 7 } }] };
+  onLogTab(null, '2026-05-24', { '2026-05-09': climbed, '2026-05-23': climbed }, root => {
+    const lines = () => [...root.querySelectorAll('[data-log-toggle] .muted')].map(el => el.textContent), line = 'RPE 7 · Flash pyramid (Base)';
+    const choose = (sel, value) => { const field = root.querySelector(sel); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true })); };
+    const other = Storage.addPlan({ name: 'Trip <b>2027</b>' });
+    renderLog(root);
+    assertEq(lines(), [line, line], 'the other plan has no rows yet');
+    Storage.setDay(other, '2026-05-23', climbed);
+    renderLog(root);
+    assertEq(lines().sort(), [`Plan 1 · ${line}`, `Plan 1 · ${line}`, `Trip <b>2027</b> · ${line}`]);
+    choose('#logTo', '2026-05-20');
+    assertEq(lines(), [line], 'only one plan is left');
+    choose('#logTo', '');
+    choose('#logPlanFilter', other);
+    assertEq(lines(), [line], 'the plan is chosen above');
+  });
+});
+
 test('[IB-176] a day on which only the check-in was tapped is shown as a check-in, in the Log and on the Cycle tab', () => {
   const pain = v => `[data-pain-pill][data-val="${v}"]`, pill = (key, v) => `[data-pill="${key}"][data-val="${v}"]`;
   // The Log's row of that day, closed and opened, and what the Cycle tab calls the day.
