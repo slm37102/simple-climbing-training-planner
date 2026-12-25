@@ -211,8 +211,7 @@ function summaryCardHtml(settings, days = {}) {
   }
 
   const cycleWeeks = Program.cycleWeeksOf(settings);
-  const planDays   = Program.planDays(settings);
-  const cycleEndIso = planDays.at(-1);
+  const cycleEndIso = Program.planDays(settings).at(-1);
   const pattern    = Program.buildPhasePattern(cycleWeeks, settings?.peakType);
   const todayIso = today();
   const on = iso => Program.resolveForSettings(settings, iso);
@@ -227,9 +226,9 @@ function summaryCardHtml(settings, days = {}) {
 
   // Not simply seven days: the last week runs on until the comp (ADR-0028). And after the
   // plan was extended the same week number can come twice, first missed, then trained.
-  for (const iso of planDays) {
+  for (const iso of Program.sessionDays(settings)) {
     const ctx = on(iso);
-    if (ctx.start !== now.start || ctx.weekIdx !== now.weekIdx || ctx.isRest || ctx.slot === 'goal') continue;
+    if (ctx.start !== now.start || ctx.weekIdx !== now.weekIdx) continue;
     scheduledSessions++;
     if (isSessionDone(days[iso])) loggedSessions++;
   }

@@ -1242,9 +1242,9 @@ const cycleStats = root => [...root.querySelectorAll('[data-cycle-complete] b')]
 test('[IB-182] the end-of-cycle card has the best lifts of the retest after the goal as soon as that is saved, and so has the Cycle tab', () => withToday('2026-07-29', () => {
   const tested = (sessionId, hang, pull) => ({ sessionId, status: 'completed', exercises: [['Max 10s hang on 20mm edge', hang], ['1RM weighted pull-up', pull]].map(([name, kg]) => ({ kind: 'test', name, actual: { kg } })) });
   const p = mountDay('2026-07-29', { days: { '2026-04-20': tested('post-goal-retest', 40, 50), '2026-06-08': tested('mon-retest', 24.5, 36) } }); // the first one is of the cycle before
-  const form = () => p.root.querySelector('[data-cycle-form]'), date = () => p.root.querySelector('#newCycleStartDate'), after = ['1 / 84 days', '26 kg', '36 kg'];
+  const form = () => p.root.querySelector('[data-cycle-form]'), date = () => p.root.querySelector('#newCycleStartDate'), after = ['1 / 59', '26 kg', '36 kg'];
   try {
-    assertEq(cycleStats(p.root), ['1 / 84 days', '24.5 kg', '36 kg'], 'fixture');
+    assertEq(cycleStats(p.root), ['1 / 59', '24.5 kg', '36 kg'], 'fixture');
     p.root.querySelector('[data-cycle-open]').click();
     date().value = '2026-08-10';
     p.log(0, 26);
@@ -1259,6 +1259,24 @@ test('[IB-182] the end-of-cycle card has the best lifts of the retest after the 
     assertEq([...cycle.querySelectorAll('[data-cycle-summary] b')].map(b => b.textContent), ['2026-07-26', '26 kg', '36 kg']);
   } finally { p.root.remove(); }
 }));
+
+test('[IB-200] "Sessions logged" on the end-of-cycle card counts the sessions of the plan, without rest days and the comp', () => {
+  const done = { status: 'completed', exercises: [{ kind: 'boulder', name: 'x', actual: { rpe: 7 } }] };
+  for (const [settings, from, to, after, expected] of [
+    [{}, '2026-05-04', '2026-07-26', '2026-07-29', ['0 / 59', '59 / 59']], // 12 weeks of five, less the rest day before the goal
+    [{ anchorMode: 'compDate', compDate: '2026-07-25' }, '2026-05-04', '2026-07-25', '2026-07-29', ['0 / 58', '58 / 58']], // a comp on Saturday, and Friday is a rest day anyway
+    [{ extensions: [{ from: '2026-06-01', days: 14 }] }, '2026-05-04', '2026-08-09', '2026-08-11', ['0 / 59', '59 / 59']],
+    [{ extensions: [{ from: '2026-06-01', days: 14 }] }, '2026-06-01', '2026-08-09', '2026-08-11', ['0 / 59', '49 / 59']] // two weeks that come again count once, and without weeks 1 and 2 ten are missing
+  ]) withToday(after, () => {
+    const p = mountDay(after), id = Storage.getActivePlan().id, seen = () => { p.open(after); return cycleStats(p.root)[0]; };
+    try {
+      Storage.setPlanSettings(id, settings);
+      const before = seen();
+      for (const iso of daysTo(from, to)) Storage.setDay(iso, done); // also on rest days, and on the comp itself
+      assertEq([before, seen()], expected, JSON.stringify(settings));
+    } finally { p.root.remove(); }
+  });
+});
 
 test('[IB-182] saving the retest after a goal marks its day as completed, which no other test page does', async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), DONE = '✓ Benchmarks updated — future loads recalculated';
