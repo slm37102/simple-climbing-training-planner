@@ -28,6 +28,3 @@ export function lastTested(benchmarks, lift, dateISO) {
   const days = (benchmarks?.history || []).filter(e => e?.date <= dateISO && e[lift] != null).map(e => e.date);
   return days.sort().pop() ?? null;
 }
-
-// Was that lift tested again after that day? Then the older result doesn't set the max any more.
-export const isTestedSince = (benchmarks, lift, dateISO) => (benchmarks?.history || []).some(e => e?.date > dateISO && e[lift] != null);

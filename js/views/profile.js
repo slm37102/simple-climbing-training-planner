@@ -8,6 +8,7 @@ import { flash, escHtml, safeColor, PLAN_COLORS, confirmBelowZero, checkBodyweig
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
+import { reopenRetests } from '../replan.js';
 import { isAnswerOnly } from '../exercise-inputs.js';
 
 
@@ -484,6 +485,7 @@ export function renderProfile(root) {
     if (Storage.getPlan(editId)) {
       Storage.updatePlan(editId, changesSince(formOpened, details));
       Storage.setPlanSettings(editId, formSettings());
+      reopenRetests(editId);
       const weeks = currentCycleWeeks();
       if (document.getElementById('pf-cycleWeeks').value === String(weeks)) flash('Plan updated.');
       else flash(`Plan updated. It is ${weeks} weeks long now: ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} are possible.`, 4000);

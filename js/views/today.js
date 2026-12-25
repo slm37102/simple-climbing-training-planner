@@ -4,11 +4,11 @@ import { Storage } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Warmup } from '../warmup.js';
-import { Replan } from '../replan.js';
+import { Replan, reopenRetests } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
-import { liftOf, isTestedSince } from '../max-tests.js';
+import { liftOf, lastTested } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
@@ -60,46 +60,59 @@ function asActualObj(a) {
 
 function n(v) { return v == null || v === '' ? '' : v; }
 
-// The test results on a page: kg per benchmark, and the lift that has none yet. One that the
-// page calls optional, like the pull-up after the goal (ADR-0012), is not missing. What a page
+// The test results on a page: kg per benchmark, the lifts without one, and the lift that is missing.
+// One that the page calls optional, like the pull-up after the goal (ADR-0012), is not. What a page
 // tests varies: a finger-tweak return switches the hang off (ADR-0017), and a cycle can open
 // with the pull-up alone (ADR-0025).
 function testResults(session, date) {
   const logged = storedOn(session, getDay(date));
   const kg = { maxHang20mm: null, pullup1RM: null };
+  const empty = [];
   let missing = null;
   session.exercises.forEach((ex, i) => {
     const lift = ex.kind === 'test' ? liftOf(ex) : null;
     if (!lift) return;
     const value = asActualObj(logged[i]?.actual).kg;
     if (Number.isFinite(value)) kg[lift] = value;
-    else if (!ex.optional) missing = lift;
+    else {
+      empty.push(lift);
+      if (!ex.optional) missing = lift;
+    }
   });
-  return { kg, missing };
+  return { kg, empty, missing };
 }
+
+const dayName = iso => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 // One result is enough to save. The other lift can follow later that day.
 function retestBenchmarkContent(session, date) {
-  const { kg, missing } = testResults(session, date), { benchmarks } = Storage.get();
+  const { kg, empty, missing } = testResults(session, date), { benchmarks } = Storage.get();
   const lifts = Object.keys(kg).filter(lift => kg[lift] != null), name = lift => (lift === 'pullup1RM' ? 'pull-up' : 'max hang');
-  if (!lifts.length) return { button: '', line: '' };
-  const saved = benchmarks.history.find(e => e?.date === date), newer = lifts.filter(lift => isTestedSince(benchmarks, lift, date));
-  // Nothing on the page is new, and nobody typed in another max since.
-  if (lifts.every(lift => saved?.[lift] === kg[lift] && (newer.includes(lift) || benchmarks[lift] === kg[lift]))) {
-    const text = newer.length ? `✓ Saved — your newer ${newer.map(name).join(' and ')} still count${newer.length > 1 ? '' : 's'}` : '✓ Benchmarks updated — future loads recalculated';
+  const saved = benchmarks.history.find(e => e?.date === date);
+  // One that was saved and then emptied still sets the max.
+  const still = empty.filter(lift => saved?.[lift] != null && saved[lift] === benchmarks[lift]).map(lift => `${name(lift)} ${esc(saved[lift])} kg`).join(', ');
+  const line = still ? `Still saved from this day: ${still}. To correct it, enter the right number and save it.` : '';
+  if (!lifts.length) return { button: '', line };
+  // A newer test sets the max instead. One on a day still to come was saved there by mistake.
+  const testedOn = lift => lastTested(benchmarks, lift, todayIso());
+  const others = lifts.filter(lift => benchmarks[lift] !== kg[lift]), days = [...new Set(others.map(testedOn))];
+  // Nothing on the page is new, and nobody typed in another max since, or emptied it.
+  if (lifts.every(lift => saved?.[lift] === kg[lift]) && others.every(lift => benchmarks[lift] != null && testedOn(lift) > date)) {
+    const text = !others.length ? '✓ Benchmarks updated — future loads recalculated'
+      : `✓ Saved. You tested again on ${days.map(dayName).join(' and ')}. Your loads go by a ${others.map(lift => `${name(lift)} of ${esc(benchmarks[lift])} kg`).join(' and a ')}.`;
     // As tall as the button it takes the place of, or the end of the page would move.
-    return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line: '' };
+    return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line, isSaved: true };
   }
   return {
     button: '<button class="primary" type="button" data-retest-benchmark>📊 Save as Benchmark</button>',
-    line: missing ? `No ${name(missing)} result yet. You can save without it.` : ''
+    line: line || (missing ? `No ${name(missing)} result yet. You can save without it.` : '')
   };
 }
 
 function retestBenchmarkSection(session, date) {
   if (!session?.isRetest) return '';
   const { button, line } = retestBenchmarkContent(session, date);
-  return `<div class="field" id="retestBenchmarkBox" style="${button ? '' : 'display:none'}"><div>${button}</div><p class="muted" style="margin:8px 0 0">${line}</p></div>`;
+  return `<div class="field" id="retestBenchmarkBox" style="${button || line ? '' : 'display:none'}"><div>${button}</div><p class="muted" style="margin:8px 0 0">${line}</p></div>`;
 }
 
 function warmupFoldHtml({ warmup, warmupKeys, skillDrills }, dayLog) {
@@ -994,8 +1007,7 @@ function wireCycleComplete(root) {
       Storage.setActivePlan(planId);
       const start = Program.effectiveStart(Storage.getPlan(planId).settings);
       setSelectedDate(start > now ? start : now);
-      // Today is a day of the new cycle then, and the retest is only a part of its session.
-      if (start <= now && getDay(now)?.sessionId === 'post-goal-retest') setDay(now, { status: 'partial' });
+      reopenRetests(planId);
     }
     renderToday(root);
   });
@@ -1581,11 +1593,20 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     const { button, line } = retestBenchmarkContent(session, date), [top, below] = box.children;
     // The line keeps its place when it goes, or at the end of the page the button moves away from the tap.
     below.style.minHeight = `${below.offsetHeight}px`;
-    below.textContent = line;
+    below.innerHTML = line;
+    box.style.display = button || line ? '' : 'none';
     if (button === buttonDrawn) return;
     buttonDrawn = button;
-    box.style.display = button ? '' : 'none';
     top.innerHTML = button;
+  }
+
+  // The page after a goal has nothing else to do, and no button for "completed". So its day is when the
+  // results on it are saved, and no longer when they are gone.
+  function markRetestDay() {
+    if (session.sessionId !== 'post-goal-retest') return;
+    const { button, isSaved } = retestBenchmarkContent(session, date), was = saved().status;
+    const status = isSaved ? 'completed' : button ? was : 'partial';
+    if (status !== was) persist({ status });
   }
 
   // Only this field: another device may have changed the others since the page was drawn. An empty
@@ -1594,6 +1615,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     if (inp.validity.badInput) return;
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
     saveActual(i, { [field]: inp.value === '' ? undefined : value });
+    markRetestDay();
     refreshRetestBenchmarkBox();
   }
 
@@ -1717,8 +1739,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       ...(values.maxHang20mm != null && { maxHang20mm: values.maxHang20mm }),
       ...(values.pullup1RM != null && { pullup1RM: values.pullup1RM })
     }, date, { cycleStart: !!session.cycleStart });
-    // There is nothing else to do on the page after a goal, and it has no button for this.
-    if (session.sessionId === 'post-goal-retest') persist({ status: 'completed' });
+    markRetestDay();
     keepUnderThumb(root, '#retestBenchmarkBox', () => {
       refreshRetestBenchmarkBox();
       redrawBanners(root, page); // flat results raise a warning, and better ones take it away

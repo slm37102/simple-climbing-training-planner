@@ -51,9 +51,9 @@ The build-up hangs now go with the day's hangs instead of with the name of the s
 
 "Save as Benchmark" used to wait for every lift that the page tests. Whoever did only one of the two could save nothing, and the loads went on from the old max. Now every test page has the button from the first result on, and a line below it says which lift has none yet. A lift that wasn't tested keeps its saved max and is `null` in the history. A second result later that day goes into the same entry.
 
-An older test can be opened and saved again, to correct it. That used to put its result back over the max of a newer test. Now it corrects the history, and the newest test of each lift sets the max (IB-197).
+An older test can be opened and saved again, to correct it. That used to put its result back over the max of a newer test. Now it corrects the history, and the newest test of each lift sets the max (IB-197). The page says so, with the day of that test and the max. A result on a day still to come doesn't count as newer: with the retest on offer for a week, one page too far is quickly saved. A max that came from the corrected test follows the correction, whatever was saved on another day, and an empty max takes any result (IB-204).
 
-The page of a saved test says so whenever it is open, and has the button again once a number on it changes or another max was typed in since (IB-198). It used to forget that after the tap, and asked to save the same result again.
+The page of a saved test says so whenever it is open, and has the button again once a number on it changes or another max was typed in since (IB-198). It used to forget that after the tap, and asked to save the same result again. Emptying a field doesn't take a saved result back, because the history only grows ([ADR-0014](0014-monitoring-model.md)). So the page says that it still counts, and how to correct it.
 
 What the next Monday asks for hasn't changed ([ADR-0025](0025-cycle-start-strength-test.md)). On the Monday that opens a cycle, one of the two tests is enough, unless pain or a light day put the other one off.
 
@@ -65,7 +65,7 @@ The page of the first Build Monday has no field for the micro-retest, because it
 
 The card "Cycle Complete" stands on the same page as the retest, and it kept the best hang of the training weeks after a better one had been saved. Its best hang and pull now count the retest too, and so do those on the Cycle tab. The number of sessions doesn't, because it counts the days of the plan.
 
-That page has no "Mark completed", so its day stayed partial in the Log for good. Now "Save as Benchmark" marks it as completed. Elsewhere that word stands for every exercise on the page, but here one of the two lifts can still be without a result. So only a result counts on such a day (`isAllDone` in `js/exercise-inputs.js`): with pain the open test goes off, and the next loads don't take the lift for trained. A new cycle that starts on the same day takes the mark back, because its first Monday has more to do.
+That page has no "Mark completed", so its day stayed partial in the Log for good. Now "Save as Benchmark" marks it as completed. Elsewhere that word stands for every exercise on the page, but here one of the two lifts can still be without a result. So only a result counts on such a day (`isAllDone` in `js/exercise-inputs.js`): with pain the open test goes off, and the next loads don't take the lift for trained. The mark goes when the page has no result any more, and when new dates put that day inside a cycle, because its first Monday has more to do (`reopenRetests` in `js/replan.js`).
 
 ## Addendum (2026-12-25) — the retest stays when the next cycle is planned (IB-179)
 

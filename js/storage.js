@@ -1,7 +1,7 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
 import { hasEntry, hasNumber, isBodyweight, wasTrained } from './exercise-inputs.js';
-import { isTestedSince } from './max-tests.js';
+import { lastTested } from './max-tests.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -789,16 +789,21 @@ export const Storage = {
   // patch, feeding the retest-trajectory monitoring signal. date defaults to
   // "now" but callers logging a past day's retest can pass that day's ISO.
   // cycleStart marks the test that opens a cycle (ADR-0025). One day is one entry, so
-  // saving again corrects it.
+  // saving again corrects it. A newer test keeps the max (ADR-0012), unless that is the
+  // result being corrected.
   saveRetestBenchmarks(patch, date = today(), { cycleStart = false } = {}) {
-    const s = this._current();
+    const s = this._current(), tests = s.globalBenchmarks;
+    const isNewerKept = lift => {
+      const last = lastTested(tests, lift, today()), savedOn = iso => tests.history.find(e => e?.date === iso)?.[lift];
+      return tests[lift] != null && last > date && (savedOn(last) === tests[lift] || savedOn(date) !== tests[lift]);
+    };
     const history = mergeBenchmarkHistory(s.globalBenchmarks.history, [{
       date,
       maxHang20mm: patch.maxHang20mm ?? null,
       pullup1RM: patch.pullup1RM ?? null,
       ...(cycleStart && { cycleStart: true })
     }]);
-    const newest = Object.fromEntries(Object.entries(patch).filter(([lift]) => !isTestedSince(s.globalBenchmarks, lift, date)));
+    const newest = Object.fromEntries(Object.entries(patch).filter(([lift]) => !isNewerKept(lift)));
     s.globalBenchmarks = enter(s.globalBenchmarks, { ...newest, history });
     this._save(); emit();
   },

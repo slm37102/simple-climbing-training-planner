@@ -1431,8 +1431,8 @@ function applyTweakReturn(session, { logged, sore, completed }) {
 //     after every volume pass, mirroring where the kg chain applies its own
 //     readiness multiplier; the start-of-cycle test is laid over the result
 //     (ADR-0025); the finger-tweak guard runs after that, mirroring where the
-//     kg chain applies its ceiling (ADR-0017), and pain switches off what is
-//     left of a test last of all.
+//     kg chain applies its ceiling (ADR-0017). Pain comes last: it switches off
+//     what is left of a test, and takes the cue to fall away.
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once. The

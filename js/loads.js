@@ -396,8 +396,6 @@ export const Loads = {
   resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
     const list = days || [], bm = benchmarks ?? Storage.get().benchmarks;
     const lift = liftOf(exercise), tested = lastTested(bm, lift, dateISO);
-    // The finger is sore from a check-in with pain until one without, or until a max is tested. A
-    // day without one says nothing.
     // Only marked completed, without a number: that is no time off, but no load to go on from (ADR-0008, IB-154). It
     // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
     // the loads down (a sore finger or elbow, a Lighter day).

@@ -1,8 +1,10 @@
 // Missed-session gap detection (ADR-0008, closes KG-A3/KG-D3).
 // The plan itself is pure calendar math (see program.js); this module is the one
-// place that compares the calendar against what was actually logged. It only
-// *detects* — any schedule change is a user action wired in the Today view.
+// place that compares the calendar against what was actually logged. `Replan` only
+// *detects* — any schedule change is a user action wired in the Today view. What such
+// a change means for days already logged is done by reopenRetests below.
 import { Program } from './program.js';
+import { Storage } from './storage.js';
 import { daysBetween, addDays, snapToMonday } from './dates.js';
 import { isAnswerOnly, isSessionDone, wasTrained } from './exercise-inputs.js';
 
@@ -85,3 +87,13 @@ export const Replan = {
     };
   }
 };
+
+// After new dates: a retest day that is inside the cycle now has more to do than the retest (ADR-0012).
+export function reopenRetests(planId) {
+  const { settings, days } = Storage.getPlan(planId);
+  for (const [iso, day] of Object.entries(days)) {
+    if (day.sessionId !== 'post-goal-retest' || day.status !== 'completed') continue;
+    const ctx = Program.resolveForSettings(settings, iso); // null without a start date
+    if (ctx && !ctx.outOfCycle) Storage.setDay(planId, iso, { status: 'partial' });
+  }
+}

@@ -1280,11 +1280,17 @@ test('[IB-182] saving the retest after a goal marks its day as completed, which 
     } finally { p.root.remove(); }
   }
 
-  const p = mountDay('2026-07-29'), c = stubConfirm(false);
+  const p = mountDay('2026-07-29'), c = stubConfirm(false), status = () => Storage.getDay('2026-07-29').status;
   try {
     p.log(0, -4);
     p.save().click();
-    assertEq([c.asked.length, Storage.getDay('2026-07-29').status], [1, 'partial'], 'declined, so not saved');
+    assertEq([c.asked.length, status()], [1, 'partial'], 'declined, so not saved');
+    p.log(0, 24); p.save().click(); p.log(1, 31); p.log(0, '');
+    assertEq(status(), 'completed', 'a result is left');
+    p.log(1, '');
+    assertEq([status(), dotOf('2026-07-29')], ['partial', '🟡'], 'none is');
+    p.log(0, 24);
+    assertEq([status(), p.save()], ['completed', null], 'the saved one again, which leaves nothing to tap');
   } finally { c.restore(); p.root.remove(); }
 });
 
@@ -1319,20 +1325,27 @@ test('[IB-182] the completed day of a retest says nothing about the lift that ha
 }));
 
 test('[IB-182] a new cycle that starts on the day of the retest has the rest of its first Monday still to do', () => {
-  // Started on that Monday, or a week later.
-  for (const [start, page, status] of [['2026-07-27', ['Strength test + S&C', 'Mark completed'], 'partial'], ['2026-08-03', null, 'completed']]) withToday('2026-07-27', () => {
-    const p = mountDay('2026-07-27', { tested: [[0, 15, 25]] });
-    try {
-      p.log(0, 23);
-      p.save().click();
-      p.root.querySelector('[data-cycle-open]').click();
-      p.root.querySelector('#newCycleStartDate').value = start;
-      p.root.querySelector('[data-cycle-start]').click();
-      assertEq(Storage.get().settings.startDate, start, 'fixture');
-      if (page) assertEq([p.title(), p.root.querySelector('#markCompleted').textContent], page);
-      assertEq(Storage.getDay('2026-07-27').status, status, start);
-    } finally { p.root.remove(); }
-  });
+  // Started on that Monday, or a week later. Planned on Today or in Profile, on the same day or on the Tuesday.
+  for (const [start, page, status] of [['2026-07-27', ['Strength test + S&C', 'Mark completed'], 'partial'], ['2026-08-03', null, 'completed']])
+    for (const plan of [planInToday, planInProfile]) for (const now of ['2026-07-27', '2026-07-28']) withToday(now, () => {
+      const light = { '2026-07-28': { status: 'completed', sessionId: 'tue-light', exercises: [] } };
+      const p = mountDay('2026-07-27', { tested: [[0, 15, 25]], days: light }), msg = `${start}, ${plan === planInToday ? 'Today' : 'Profile'}, on ${now}`;
+      try {
+        p.log(0, 23);
+        p.save().click();
+        plan('startDate', start);
+        assertEq(Storage.get().settings.startDate, start, `fixture: ${msg}`);
+        p.open('2026-07-27');
+        if (page) assertEq([p.title(), p.root.querySelector('#markCompleted').textContent], page, msg);
+        assertEq([Storage.getDay('2026-07-27').status, Storage.getDay('2026-07-28').status], [status, 'completed'], msg);
+      } finally { p.root.remove(); }
+    });
+  // Without a start date there is no cycle for that day to be in.
+  const retest = { status: 'completed', sessionId: 'post-goal-retest', exercises: [] };
+  mountDay('2026-07-27', { days: { '2026-07-27': retest } }).root.remove();
+  Storage.setPlanSettings(Storage.getActivePlan().id, { startDate: null });
+  onView(renderProfile, root => { root.querySelector('[data-action="edit"]').click(); root.querySelector('#pf-save').click(); });
+  assertEq([Storage.get().settings.startDate, Storage.getDay('2026-07-27').status], [null, 'completed']);
 });
 
 test('[IB-197] an older test that is saved again corrects the history, but the max stays that of the newer one', () => {
@@ -1350,11 +1363,54 @@ test('[IB-197] an older test that is saved again corrects the history, but the m
     const says = save('2026-05-04', 29, 26);
     assertEq(savedMaxes(), [24, 26, 2], 'the pull-up was not tested since');
     assertEq(history(), [['2026-05-04', 29, 26], ['2026-06-08', 24, null]]);
-    assert(says.includes('your newer max hang still counts'), says);
+    assertEq(says, '✓ Saved. You tested again on Mon, Jun 8. Your loads go by a max hang of 24 kg.');
     assert(/Benchmarks updated/.test(save('2026-06-08', 23, 27)), 'the newest test itself');
     assertEq(savedMaxes(), [23, 27, 2]);
-    assert(save('2026-05-04', 31, 28).includes('your newer max hang and pull-up still count'));
+    assert(save('2026-05-04', 31, 28).endsWith('Your loads go by a max hang of 23 kg and a pull-up of 27 kg.'));
     assertEq(savedMaxes(), [23, 27, 2]);
+    // An empty max takes any result: there is none to keep.
+    Storage.setGlobalBenchmarks({ maxHang20mm: null });
+    p.open('2026-05-04');
+    assert(p.save() && !p.root.textContent.includes('null kg'), 'the button is back');
+    p.save().click();
+    assertEq(savedMaxes(), [31, 27, 2]);
+  } finally { p.root.remove(); }
+});
+
+test('[IB-197] a result saved on a day still to come counts as no newer test, and the page of an older one names the day of the newer', () => {
+  const p = mountDay('2026-07-28', { tested: [[0, 15, 25]] }), box = () => p.root.querySelector('#retestBenchmarkBox').textContent.trim();
+  const save = (iso, ...results) => { p.open(iso); results.forEach((kg, i) => p.log(i, kg)); p.save().click(); return box(); };
+  try {
+    withToday('2026-07-28', () => {
+      save('2026-07-29', 38);
+      assert(/Benchmarks updated/.test(save('2026-07-28', 24)), 'Wednesday was one page too far');
+      assertEq(savedMaxes(), [24, 25, 3]);
+      Storage.setGlobalBenchmarks({ maxHang20mm: 30 });
+      p.open('2026-07-28');
+      assert(p.save(), 'typed into Profile since, which is no newer test either');
+      p.save().click();
+    });
+    withToday('2026-07-30', () => {
+      p.open('2026-07-28');
+      assert(/Benchmarks updated/.test(box()), `it still does when that day has come: ${box()}`);
+      // Wednesday's 38 never set the max. It is Tuesday's, so it follows when that one is corrected.
+      assert(/Benchmarks updated/.test(save('2026-07-28', 14)), box());
+      assertEq(savedMaxes(), [14, 25, 3]);
+      save('2026-07-29', 26, 31);
+      save('2026-07-28', 26, 31); // the same on both days, and then corrected
+      assertEq(save('2026-07-28', 25, 30), '✓ Saved. You tested again on Wed, Jul 29. Your loads go by a max hang of 26 kg and a pull-up of 31 kg.');
+      Storage.setGlobalBenchmarks({ maxHang20mm: 27 });
+      assertEq(save('2026-07-28', 24.5, 31), '✓ Saved. You tested again on Wed, Jul 29. Your loads go by a max hang of 27 kg.', 'typed into Profile since');
+      // A max from a crafted backup is text like any other.
+      const crafted = '<b data-crafted>30</b>';
+      Storage.setGlobalBenchmarks({ maxHang20mm: crafted });
+      p.open('2026-07-28');
+      assert(box().endsWith(`a max hang of ${crafted} kg.`), box());
+      Storage.saveRetestBenchmarks({ maxHang20mm: crafted }, '2026-07-30');
+      p.open('2026-07-30');
+      p.log(0, 20); p.log(0, '');
+      assert(box().includes(`max hang ${crafted} kg`) && !p.root.querySelector('[data-crafted]'), box());
+    });
   } finally { p.root.remove(); }
 });
 
@@ -1379,8 +1435,18 @@ test('[IB-198] the page of a saved test still says so when it is opened again, u
     assert(p.save(), 'the result no longer counts, so it can be saved again');
     p.save().click();
     assertEq([again(), ...savedMaxes()], [DONE, 24, 30, 1]);
-    p.log(0, ''); p.log(1, '');
-    assertEq([box(), p.root.querySelector('#retestBenchmarkBox').style.display], ['', 'none'], 'nothing to save');
+    // Emptied, a saved result still sets the max, so the page doesn't keep that to itself.
+    const STILL = lifts => `Still saved from this day: ${lifts}. To correct it, enter the right number and save it.`;
+    p.log(0, '');
+    assertEq([box(), !!p.save()], [`${DONE}${STILL('max hang 24 kg')}`, false]);
+    p.log(1, 31);
+    assertEq([p.root.querySelector('#retestBenchmarkBox p').textContent, !!p.save()], [STILL('max hang 24 kg'), true], 'and with a new result beside it');
+    const state = () => [box(), !!p.save(), p.root.querySelector('#retestBenchmarkBox').style.display];
+    p.log(1, '');
+    assertEq([state(), (again(), state())], Array(2).fill([STILL('max hang 24 kg, pull-up 30 kg'), false, '']));
+    Storage.setGlobalBenchmarks({ maxHang20mm: 20, pullup1RM: 28 });
+    again();
+    assertEq(state(), ['', false, 'none'], 'nothing to save, and nothing that counts');
   } finally { p.root.remove(); }
 });
 
