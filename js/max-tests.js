@@ -1,7 +1,7 @@
 // Max tests (ADR-0025): which lift a logged exercise is, and when that lift was last
 // tested. A lift goes by the benchmark it sets: 'maxHang20mm' or 'pullup1RM'.
 //
-// No imports on purpose: program.js, loads.js and the views all read it.
+// No imports on purpose: program.js, loads.js, storage.js and the views all read it.
 
 // A test result counts as fresh for two weeks. An app convention, unvalidated (KG-C7 posture).
 export const TEST_FRESH_DAYS = 14;
@@ -28,3 +28,6 @@ export function lastTested(benchmarks, lift, dateISO) {
   const days = (benchmarks?.history || []).filter(e => e?.date <= dateISO && e[lift] != null).map(e => e.date);
   return days.sort().pop() ?? null;
 }
+
+// Was that lift tested again after that day? Then the older result doesn't set the max any more.
+export const isTestedSince = (benchmarks, lift, dateISO) => (benchmarks?.history || []).some(e => e?.date > dateISO && e[lift] != null);

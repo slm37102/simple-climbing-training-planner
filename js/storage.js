@@ -1,6 +1,7 @@
 // LocalStorage layer with schema versioning, change events, JSON import/export.
 import { today } from './dates.js';
 import { hasEntry, hasNumber, isBodyweight, wasTrained } from './exercise-inputs.js';
+import { isTestedSince } from './max-tests.js';
 
 const KEY = 'climb-planner:state';
 const LOCAL_ONLY_KEY = 'climb-planner:localOnly';
@@ -797,7 +798,8 @@ export const Storage = {
       pullup1RM: patch.pullup1RM ?? null,
       ...(cycleStart && { cycleStart: true })
     }]);
-    s.globalBenchmarks = enter(s.globalBenchmarks, { ...patch, history });
+    const newest = Object.fromEntries(Object.entries(patch).filter(([lift]) => !isTestedSince(s.globalBenchmarks, lift, date)));
+    s.globalBenchmarks = enter(s.globalBenchmarks, { ...newest, history });
     this._save(); emit();
   },
 

@@ -1335,6 +1335,29 @@ test('[IB-182] a new cycle that starts on the day of the retest has the rest of 
   });
 });
 
+test('[IB-197] an older test that is saved again corrects the history, but the max stays that of the newer one', () => {
+  const p = mountDay('2026-05-04'), history = () => Storage.get().benchmarks.history.map(e => [e.date, e.maxHang20mm, e.pullup1RM]);
+  const save = (iso, ...results) => {
+    p.open(iso);
+    results.forEach((kg, i) => p.log(i, kg));
+    p.save().click();
+    return p.root.querySelector('#retestBenchmarkBox').textContent;
+  };
+  try {
+    save('2026-05-04', 30, 25);
+    assert(/Benchmarks updated/.test(save('2026-06-08', 24)), 'only the hang');
+    assertEq(savedMaxes(), [24, 25, 2], 'fixture');
+    const says = save('2026-05-04', 29, 26);
+    assertEq(savedMaxes(), [24, 26, 2], 'the pull-up was not tested since');
+    assertEq(history(), [['2026-05-04', 29, 26], ['2026-06-08', 24, null]]);
+    assert(says.includes('your newer max hang still counts'), says);
+    assert(/Benchmarks updated/.test(save('2026-06-08', 23, 27)), 'the newest test itself');
+    assertEq(savedMaxes(), [23, 27, 2]);
+    assert(save('2026-05-04', 31, 28).includes('your newer max hang and pull-up still count'));
+    assertEq(savedMaxes(), [23, 27, 2]);
+  } finally { p.root.remove(); }
+});
+
 // The days of a stretch on which the plan in use offers the retest after a goal.
 const daysTo = (from, to) => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addIsoDays(from, i));
 const retestDays = (from, to) => daysTo(from, to).filter(iso => Program.build(Storage.getActivePlan(), iso).sessionId === 'post-goal-retest');

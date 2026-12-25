@@ -8,7 +8,7 @@ import { Replan } from '../replan.js';
 import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isAllDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
-import { liftOf } from '../max-tests.js';
+import { liftOf, isTestedSince } from '../max-tests.js';
 import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
@@ -82,11 +82,16 @@ function testResults(session, date) {
 function retestBenchmarkContent(session, date, saved = false) {
   const { kg, missing } = testResults(session, date);
   if (kg.maxHang20mm == null && kg.pullup1RM == null) return { button: '', line: '' };
-  // As tall as the button it takes the place of, or the end of the page would move.
-  if (saved) return { button: '<div class="muted" style="padding:13px 0;font-weight:600">✓ Benchmarks updated — future loads recalculated</div>', line: '' };
+  const name = lift => (lift === 'pullup1RM' ? 'pull-up' : 'max hang');
+  if (saved) {
+    const newer = Object.keys(kg).filter(lift => kg[lift] != null && isTestedSince(Storage.get().benchmarks, lift, date));
+    const text = newer.length ? `✓ Saved — your newer ${newer.map(name).join(' and ')} still count${newer.length > 1 ? '' : 's'}` : '✓ Benchmarks updated — future loads recalculated';
+    // As tall as the button it takes the place of, or the end of the page would move.
+    return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line: '' };
+  }
   return {
     button: '<button class="primary" type="button" data-retest-benchmark>📊 Save as Benchmark</button>',
-    line: missing ? `No ${missing === 'pullup1RM' ? 'pull-up' : 'max hang'} result yet. You can save without it.` : ''
+    line: missing ? `No ${name(missing)} result yet. You can save without it.` : ''
   };
 }
 
