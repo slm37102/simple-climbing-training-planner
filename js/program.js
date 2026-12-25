@@ -10,6 +10,7 @@ import { SKILL_DRILLS } from './drills.js';
 import { armedOn, checkIn } from './tweak-return.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, TEST_FRESH_DAYS } from './max-tests.js';
+import { Loads } from './loads.js';
 
 export const MIN_CYCLE_WEEKS = 8;
 export const MAX_CYCLE_WEEKS = 40;
@@ -1901,6 +1902,15 @@ export const Program = {
     return null;
   },
 
+  // The readinessCtx that build() takes, from a day's log. Every page that shows the session of a day gets it
+  // here, so that they all name the same one (IB-180).
+  readinessCtxOf(day) {
+    const label = this.readinessGateLabel(Loads.computeReadinessMultiplier(day?.readiness).key);
+    const acceptRestSwap = day?.acceptedReadinessSwap === true;
+    const restOffered = label === 'suggestRest' && !acceptRestSwap && !day.declinedReadinessSwap && !wasTrained(day);
+    return { label, acceptRestSwap, restOffered };
+  },
+
   // Primary entry point: builds a session from a plan object and an ISO date string.
   // benchmarks (KG-A10, optional) — see prescribeForContext; also carries the
   // finger-tweak state (ADR-0017), read against the date. ADR-0014: reads
@@ -1912,7 +1922,7 @@ export const Program = {
   // week holding each range's START date, exactly one per acceptance.
   // readinessCtx (ADR-0015, optional): { label: 'lighter'|'suggestRest'|'push'|'normal', acceptRestSwap, restOffered }
   // — label maps from Loads.computeReadinessMultiplier's key; 'push'/'normal'/absent are no-ops. restOffered:
-  // the page still asks whether to swap the session for a light day.
+  // the page still asks whether to swap the session for a light day. Pages take it from readinessCtxOf().
   // todayISO (ADR-0025, optional): the real date, so a start-of-cycle test that week 1
   // missed can move to week 2. Pages pass it; without it you get the plan as scheduled.
   build(plan, dateISO, benchmarks = null, readinessCtx = null, todayISO = null) {

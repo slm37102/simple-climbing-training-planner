@@ -4,7 +4,6 @@
 // removed deliberately; don't reintroduce it.
 import { Storage, isCheckInOnly } from '../storage.js';
 import { Program } from '../program.js';
-import { Loads } from '../loads.js';
 import { Monitoring } from '../monitoring.js';
 import { today, snapToMonday } from '../dates.js';
 import { isAnswerOnly, isEffort, isSessionDone, wasTrained } from '../exercise-inputs.js';
@@ -79,8 +78,7 @@ export function renderLog(root) {
   function nameOf({ date, entry, withPain }) {
     const trained = wasTrained(entry);
     if (trained && entry.label) return entry.label;
-    const checkIn = Program.readinessGateLabel(Loads.computeReadinessMultiplier(entry.readiness).key);
-    const { sessionId, label } = Program.build(withPain, date, Storage.get().benchmarks, { label: checkIn, acceptRestSwap: entry.acceptedReadinessSwap === true }, today());
+    const { sessionId, label } = Program.build(withPain, date, Storage.get().benchmarks, Program.readinessCtxOf(entry), today());
     if (entry.sessionId === sessionId || (trained ? !entry.sessionId : sessionId !== 'out-of-cycle')) return label;
     return entry.label || (entry.exercises || []).map(ex => ex.name).join(', ') || entry.sessionId || label;
   }

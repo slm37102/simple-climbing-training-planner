@@ -67,6 +67,9 @@ export const addedKg = kg => (kg < 0 ? '' : '+') + kgText(kg);
 export const addedKgRange = ([low, high]) => (high <= 0 ? `${-high}–${kgText(low)}`
   : low < 0 ? `${kgText(low)} to ${addedKg(high)}` : `+${low}–${kgText(high)}`);
 
+// An effort range. The cap of a Lighter day (ADR-0015) can leave one number.
+export const rpeText = ([low, high]) => (low < high ? `${low}–${high}` : `≤${high}`);
+
 // Escapes & < > " — enough for text nodes and DOUBLE-quoted attributes, which
 // is every interpolation site in this app. It deliberately does NOT escape `'`,
 // so do not introduce a single-quoted attribute around an escHtml() call.

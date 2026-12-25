@@ -9,7 +9,7 @@ import { Monitoring } from '../monitoring.js';
 import { today as todayIso, addDays as addDaysIso, snapToMonday } from '../dates.js';
 import { inputVisibility, repsLabel, isEffort, isSessionDone, isOff, hasEntry, actualHasResult, wasTrained, wasTrainedPastHangs, howto, unitLabel } from '../exercise-inputs.js';
 import { liftOf } from '../max-tests.js';
-import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange } from '../ui.js';
+import { escHtml as esc, safeColor, flash, isTyping, keepFolds, confirmBelowZero, kgText, addedKgRange, rpeText } from '../ui.js';
 import { DRILL_CATEGORIES, WARMUP_DRILLS } from '../drills.js';
 import { guideButton } from './guides.js';
 import {
@@ -605,8 +605,7 @@ const TOP_BANNERS = [
     // Only where taking it changes the session, so not on a rest day, a Tuesday, a Sunday
     // or in a comp's last days. And only until something is logged: results are matched to
     // exercises by position.
-    model: env => env.readinessGateLabel === 'suggestRest'
-      && !env.dayLog.acceptedReadinessSwap && !env.dayLog.declinedReadinessSwap && !wasTrained(env.dayLog)
+    model: env => Program.readinessCtxOf(env.dayLog).restOffered
       && Program.build(env.activePlan, env.date, Storage.get().benchmarks, { label: 'suggestRest', acceptRestSwap: true }, todayIso()).sessionId === 'readiness-rest-swap',
     html: () => readinessSwapBannerHtml(),
     wire: (root, _m, env) => wireReadinessSwapBanner(root, env.date)
@@ -676,18 +675,10 @@ function buildPage(activePlan, date) {
   const dayLog = activePlan.days[date] || {}, days = daysOf(activePlan), { benchmarks } = Storage.get();
   const ctx = Program.resolveDay(activePlan, date);
   const readiness = Loads.computeReadinessMultiplier(dayLog.readiness);
-  // ADR-0015: readiness gating for climbing (non-kg) sessions. The key→label
-  // adapter is Program's (IB-032) — it owns the label vocabulary its
-  // readiness-gate pass matches on.
-  const readinessGateLabel = Program.readinessGateLabel(readiness.key);
+  const readinessCtx = Program.readinessCtxOf(dayLog), session = Program.build(activePlan, date, benchmarks, readinessCtx, todayIso());
   // Whoever declines the light day, or trains without an answer, keeps the planned session as on a
   // Lighter day. That goes for its loads too.
-  const multiplier = readiness.multiplier || (dayLog.declinedReadinessSwap || wasTrained(dayLog) ? Loads.LIGHTER : 0);
-  const session = Program.build(activePlan, date, benchmarks, {
-    label: readinessGateLabel,
-    acceptRestSwap: dayLog.acceptedReadinessSwap === true,
-    restOffered: !multiplier
-  }, todayIso());
+  const multiplier = readiness.multiplier || (readinessCtx.restOffered ? 0 : Loads.LIGHTER);
   // ADR-0012: Build-Monday micro-retest gate. The staleness rule itself is
   // Warmup's (IB-032) — it lives beside the threshold and the warm-up step it
   // gates; the view only supplies the day's context and the stored benchmarks.
@@ -696,7 +687,7 @@ function buildPage(activePlan, date) {
   const gap = date === todayIso() ? Replan.detectGap(activePlan, date) : null;
   const loads = (session.exercises || []).map((ex, i) => suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, gap }));
   const routine = Warmup.forSession(session, { microRetest, hasNoMax: benchmarks.maxHang20mm == null });
-  return { readiness, readinessGateLabel, gap, content: { session, routine, loads, status: dayLog.status || 'partial' } };
+  return { readiness, gap, content: { session, routine, loads, status: dayLog.status || 'partial' } };
 }
 
 export function renderToday(root) {
@@ -792,11 +783,11 @@ export function renderToday(root) {
 
   const dayLog = activePlan.days[date] || {};
   const readiness = dayLog.readiness || null;
-  const { readiness: checkIn, readinessGateLabel, gap, content } = buildPage(activePlan, date);
+  const { readiness: checkIn, gap, content } = buildPage(activePlan, date);
   const { session, routine } = content, { cooldown } = routine;
 
   const env = bannerEnv({
-    activePlan, date, ctx, gap, readinessGateLabel, session, content: JSON.stringify(content),
+    activePlan, date, ctx, gap, session, content: JSON.stringify(content),
     hasLoads: content.loads.some(load => load?.suggestedKg != null),
     isEased: content.loads.some(load => load?.isEased),
     painOnly: session.isRest ? { sessionId: 'rest', label: session.label, status: 'rest' } : null
@@ -1005,9 +996,6 @@ function wireCycleComplete(root) {
     renderToday(root);
   });
 }
-
-// The cap of a Lighter day (ADR-0015) can leave a range of one number.
-const rpeText = ([low, high]) => (low < high ? `${low}–${high}` : `≤${high}`);
 
 // Build the structured stepper inputs for an exercise.
 function exerciseInputs(i, ex, actual, suggestion) {
