@@ -234,7 +234,7 @@ export const Loads = {
 
     // Nothing may lift today's load above the suggested one: with pain, on a Lighter day, in a recovery
     // week or a taper, and on the first day back. So the card names it as the most, without the range.
-    const isMost = !!holdProgression || wasSore || readinessMultiplier < 1 || this.layoffDecay(daysSincePrevious) < 1;
+    const isBack = this.layoffDecay(daysSincePrevious) < 1, isMost = !!holdProgression || wasSore || readinessMultiplier < 1 || isBack;
 
     // C3: when readiness score says "rest", signal that to the UI rather than suggesting 0 kg.
     if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
@@ -337,8 +337,10 @@ export const Loads = {
     // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
     // still applies (rest has already returned). The line names no cause because
     // it also shows on a sore-finger day in an ordinary loading week. After pain, and
-    // no answer since, a phase starts without the Push as well (ADR-0014).
-    if ((holdProgression || lastLoad || (wasSore && previousActualKg == null)) && readinessMultiplier > 1.0) {
+    // no answer since, a phase starts without the Push as well (ADR-0014). On the first day
+    // back it would take back the cut, like the step (ADR-0023).
+    const isAfterPain = !!lastLoad || (wasSore && previousActualKg == null);
+    if ((holdProgression || isAfterPain || isBack) && readinessMultiplier > 1.0) {
       reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
       readinessMultiplier = 1.0;
     }
@@ -381,7 +383,7 @@ export const Loads = {
       reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
     }
 
-    return { suggestedKg: round(kg), ...shown, isMost, isPushed: readinessMultiplier > 1, reason };
+    return { suggestedKg: round(kg), ...shown, isMost, isAfterPain, isPushed: readinessMultiplier > 1, reason };
   },
 
   // History-aware resolve: owns the "what did the athlete last do for this
@@ -590,8 +592,8 @@ const HOLD_PROGRESSION_REASONS = {
   retest: 'retest week — progression held (ADR-0009)',
   taper: 'taper week — progression held (ADR-0007)',
   'early-cut': 'early volume cut — progression held (ADR-0022)',
-  // Only resolveEffective can see these two, so it sets them itself (ADR-0023).
-  layoff: 'first time back at this session — progression held (ADR-0023)',
+  // holdProgressionFor can't see these two (ADR-0023).
+  layoff: `first time in over ${LAYOFF_GRACE_DAYS} days — progression held (ADR-0023)`,
   lighter: 'Lighter check-in — progression held (ADR-0023)'
 };
 // Cause-neutral fallback for a bare `true` (or any unrecognised value): still a

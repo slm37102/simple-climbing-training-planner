@@ -337,7 +337,7 @@ test('[IB-086] a break holds the step, so it cannot refund the layoff cut', () =
   for (const daysSincePrevious of [11, 14, 21, 60, 200]) eachLoad(kg => {
     const back = stepFrom(kg, { daysSincePrevious });
     assert(back.suggestedKg <= kg, `${kg} after ${daysSincePrevious} days off came back heavier: ${back.suggestedKg}`);
-    assert(back.reason.some(r => /first time back at this session — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
+    assert(back.reason.some(r => /first time in over 10 days — progression held/.test(r)), `the trail must say why, got ${JSON.stringify(back.reason)}`);
   });
   assertEq(buildFrom(13, { ...TOO_HARD, daysSincePrevious: 60 }).suggestedKg, 9, 'too hard, then a break: both cuts count (13 × 0.85 = 11, less a step), not just the bigger');
 });

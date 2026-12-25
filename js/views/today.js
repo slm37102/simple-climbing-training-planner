@@ -574,12 +574,12 @@ function wireTopBanners(root, env) {
 
 // What the check-in does to this page. The factor is for loads in kg. All that a Push does is raise them
 // (ADR-0015), so it is none where they may not go up (ADR-0019), and on a page without any.
-function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised }) {
+function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised, isAfterPain }) {
   const { avg, label, multiplier, key } = Loads.computeReadinessMultiplier(dayLog.readiness), isHeld = key === 'push' && !isPushed;
   let detail = '';
   if (hasLoads && isHeld) {
     const cause = Loads.holdProgressionFor({ ctx, dayLog, session });
-    detail = `no Push: ${cause ? Loads.heldBecause(cause) : 'your last check-in was with pain'}`;
+    detail = `no Push: ${!cause && isAfterPain ? 'your last check-in was with pain' : Loads.heldBecause(cause ?? 'layoff')}`;
   } else if (hasLoads && multiplier) detail = key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
   return `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${isHeld ? 'Normal' : label}</b>${detail && ` (${detail})`}`;
 }
@@ -700,6 +700,7 @@ export function renderToday(root) {
     activePlan, date, ctx, gap, session, content: JSON.stringify(content),
     hasLoads: content.loads.some(load => load?.suggestedKg != null),
     isPushed: content.loads.some(load => load?.isPushed),
+    isAfterPain: content.loads.some(load => load?.isAfterPain),
     isRaised: content.loads.some(load => load?.isRaised),
     isEased: content.loads.some(load => load?.isEased),
     painOnly: session.isRest ? { sessionId: 'rest', label: session.label, status: 'rest' } : null

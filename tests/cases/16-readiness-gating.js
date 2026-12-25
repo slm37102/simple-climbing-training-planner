@@ -567,6 +567,28 @@ test('[IB-239] the line under the check-in doesn\'t promise a Push that the load
   }));
 });
 
+test('[IB-257] the line under the check-in says why there is no Push on the first day back', () => {
+  const hang = { name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg: 9, sets: 2, reps: 4, rpe: 9 } }, pull = { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: 14.5, sets: 5, reps: 3, rpe: 9 } };
+  const lineOn = (today, days) => {
+    let line;
+    onRealDate(today, () => withToday(today, {}, root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+      for (const [iso, day] of Object.entries(days)) Storage.setDay(iso, Array.isArray(day) ? { sessionId: 'mon-hangboard-build', phase: 'build', week: 7, status: 'completed', exercises: day } : day);
+      renderToday(root);
+      checkIn(root, 5, 5, 5);
+      line = readinessLine(root);
+    }));
+    return line;
+  };
+  const noPush = why => `Avg 5.0 → Normal (no Push: ${why})`;
+  assertEq(lineOn('2026-06-29', { '2026-06-15': [hang, pull] }), noPush('first time in over 10 days'));
+  assertEq(lineOn('2026-06-29', { '2026-06-15': [hang, pull], '2026-06-22': [hang, { ...pull, actual: {} }] }), 'Avg 5.0 → Push (×1.05)', 'the hangs are not back from a break');
+  // The first Monday of Build, two weeks after the last one in Base. Pain in between holds the loads by itself.
+  const base = { '2026-06-01': { sessionId: 'mon-hangboard-base', phase: 'base', week: 5, status: 'completed', exercises: [{ ...hang, name: 'Max hangs (intro)' }, pull] } }, pain = { readiness: { pain: { value: 5 } } };
+  assertEq(lineOn('2026-06-15', base), noPush('first time in over 10 days'), 'this session was never done before');
+  assertEq(lineOn('2026-06-15', { ...base, '2026-06-05': pain }), noPush('your last check-in was with pain'));
+});
+
 test('[IB-058] a tapped straight-3 still reads Lighter (thresholds untouched)', () => {
   withToday('2026-05-09', {}, root => {
     checkIn(root, 3, 3, 3);

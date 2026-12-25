@@ -102,3 +102,7 @@ The clamp is written as one condition, `if (holdProgression && readinessMultipli
 ## Addendum (2026-12-25): the check-in line says it too (IB-233)
 
 The line under the check-in went on saying "Push (×1.05)" on days that hold it, in a recovery week as well as right after a pain score of 4. Only the fold "Why … kg?" said that nothing goes up. It now reads "Normal (no Push: deload week)", with the cause from `holdProgressionFor`. And it names a factor only on a page with loads in kg, because on a climbing day or a test day there is nothing it could apply to.
+
+## Addendum (2026-12-25): the first day back after a break holds it too (IB-257)
+
+Only the step was held there. A Push took back the cut that the break had just cost, see the addendum of that day in [ADR-0023](0023-progression-step-of-total-load.md).

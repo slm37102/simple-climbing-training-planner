@@ -183,12 +183,12 @@ test('[IB-154] a session marked completed without numbers is no time off, and th
   const logged = { '2026-06-15': hung(12.5) };
   assertEq(buildHang('2026-06-22', logged).suggestedKg, 14.5, 'fixture: a week after 12.5 kg on target');
   for (const [iso, days, what] of [
-    ['2026-06-29', { ...logged, '2026-06-22': ticked() }, 'one Monday (was 12, "first time back")'],
+    ['2026-06-29', { ...logged, '2026-06-22': ticked() }, 'one Monday (was 12, "first time back" at that time)'],
     ['2026-07-13', { ...logged, '2026-06-22': ticked(), '2026-06-29': ticked(), '2026-07-06': ticked() }, 'three in a row (was 11.5)']
   ]) {
     const eff = buildHang(iso, days);
     assertEq(eff.suggestedKg, 14.5, `${what}: ${trail(eff)}`);
-    assert(!/layoff|first time back/.test(trail(eff)) && /completed without numbers/.test(trail(eff)), `${what}: ${trail(eff)}`);
+    assert(!/layoff|first time in/.test(trail(eff)) && /completed without numbers/.test(trail(eff)), `${what}: ${trail(eff)}`);
   }
   assertEq(buildHang('2026-07-06', { ...logged, '2026-06-22': ticked(), '2026-06-29': hung(14.5) }).suggestedKg, 16.5, 'the next step needs its numbers');
   assertEq(buildHang('2026-07-06', { '2026-06-08': hung(13.5), '2026-06-15': ticked(15.5), '2026-06-22': ticked(15.5), '2026-06-29': hung(12.5) }).suggestedKg, 14.5, 'and three weeks with only a tick are no break, after which the steps would stop at 13.5 first');
