@@ -881,7 +881,7 @@ export function renderToday(root) {
   // Warm-up — collapsed
   if (routine.warmup.length) body += `<div class="card" style="padding-top:6px;padding-bottom:6px">${warmupFoldHtml(routine, dayLog)}</div>`;
 
-  // Exercises — accordion cards, first open. Comp day has none.
+  // Exercises — accordion cards, the next one open. Comp day has none.
   if (session.exercises.length) {
     body += `<div style="display:flex;flex-direction:column;gap:10px">
     <div class="section-label">Session · tap to open &amp; log</div>
@@ -1119,10 +1119,14 @@ function loadReasonHtml(ex, suggestion) {
     <ul>${suggestion.reason.map(line => `<li>${esc(line)}</li>`).join('')}</ul></details>`;
 }
 
+// Is this exercise finished? The effort is what is entered last, and a max test has only its load.
+const isFinished = (ex, { kg, rpe, done }) => (ex.kind === 'test' && liftOf(ex) ? kg != null : inputVisibility(ex).rpe ? rpe != null : !!done);
+
 // One-line summary under the accordion title: "2×5 · 62 kg suggested · RPE 8–9"
-// (hangboard/pullup) or "4 problems · RPE 8–9" (climbing-kind, from prescribedTarget)
+// (hangboard/pullup) or "4 problems · RPE 8–9" (climbing-kind, from prescribedTarget). What was
+// logged takes the place of what was planned: "✓ 2×5 · 60 kg · RPE 8.5".
 function accSub(ex, actual, suggestion) {
-  const parts = [];
+  const parts = [], { kg, rpe } = actual;
   if (ex.drills) {
     const chosen = ex.drills.find(d => d.key === actual.drill);
     parts.push(chosen ? `✓ ${chosen.name}` : 'pick a drill to focus on');
@@ -1136,7 +1140,9 @@ function accSub(ex, actual, suggestion) {
     if (sets && reps) parts.push(`${sets}×${reps}`);
     else if (ex.sets) parts.push(ex.sets);
   }
-  if (suggestion?.suggestedKg != null) {
+  if (kg != null) {
+    parts.push(kgText(kg));
+  } else if (suggestion?.suggestedKg != null) {
     parts.push(`${kgText(suggestion.suggestedKg)} suggested`);
   } else if (suggestion?.restSuggested) {
     parts.push('rest suggested');
@@ -1145,8 +1151,9 @@ function accSub(ex, actual, suggestion) {
   } else if (!ex.prescribedTarget && ex.prescribed) {
     parts.push(ex.prescribed.length > 46 ? ex.prescribed.slice(0, 44) + '…' : ex.prescribed);
   }
-  if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
-  return parts.join(' · ');
+  if (rpe != null) parts.push(`RPE ${rpe}`);
+  else if (ex.rpeRange) parts.push(`RPE ${rpeText(ex.rpeRange)}`);
+  return (isFinished(ex, actual) ? '✓ ' : '') + parts.join(' · ');
 }
 
 // Crisp headline target for climbing-kind exercises (gym-ready spec §2):
@@ -1234,20 +1241,27 @@ function warmupDrillPickerHtml(drills, selectedKey) {
   </div>`;
 }
 
-// suggestions: from suggestionFor, or null for an exercise without a load.
-function exercisesHtml(session, dayLog, suggestions, date) {
-  const stored = storedOn(session, dayLog);
-  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date)).join('');
+// The card that is open when the page opens: the one after the last that is finished, so a reload
+// between two exercises doesn't start over.
+function openCard({ exercises }, day, stored) {
+  const next = isAllDone(day) ? 0 : (exercises.findLastIndex((ex, i) => isFinished(ex, asActualObj(stored[i]?.actual))) + 1) % exercises.length;
+  return Math.max(0, exercises.findIndex((ex, i) => i >= next && !isOff(ex))); // a card that is switched off has nothing to do
 }
 
-function renderExercise(ex, i, stored, suggestion, date) {
+// suggestions: from suggestionFor, or null for an exercise without a load.
+function exercisesHtml(session, dayLog, suggestions, date) {
+  const stored = storedOn(session, dayLog), open = openCard(session, dayLog, stored);
+  return session.exercises.map((ex, i) => renderExercise(ex, i, stored[i] || {}, suggestions[i], date, i === open)).join('');
+}
+
+function renderExercise(ex, i, stored, suggestion, date, isOpen) {
   const actual = asActualObj(stored.actual);
   const notes = stored.notes || '';
   let prescribedStr = '';
 
   if (ex.kind === 'antagonist-block') {
     const items = ex.items.map(it => `<div class="item-row" style="padding:5.5px 0"><span class="item-name">${it.name}</span><span class="muted" style="text-align:right">${it.prescribed}</span></div>`).join('');
-    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}">
+    return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
       <summary>
         <div>
           <div class="acc-title">${ex.name}</div>
@@ -1326,8 +1340,7 @@ function renderExercise(ex, i, stored, suggestion, date) {
     ? prescribedStr
     : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
 
-  const openAttr = i === 0 ? ' open' : '';
-  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${openAttr}>
+  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}>
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>
@@ -1435,6 +1448,8 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const actual = { ...asActualObj(cur.actual), ...patch };
       return { ...(isOff(cur) && actualHasResult(actual) && asPlanned(i)), actual };
     });
+    const saved = asActualObj(storedOn(session, getDay(date))[i]?.actual);
+    root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent = accSub(session.exercises[i], saved, loads[i]);
   }
 
   const movedToNewDay = newDayGuard(root, date);
@@ -1533,7 +1548,6 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       }
 
       const actual = { drill: drill?.key ?? null, done: !!drill };
-      root.querySelector(`[data-ex="${slug}"] .acc-sub`).textContent = accSub(ex, actual);
       saveActual(+slug, actual);
       if (!drill) refresh(root, page, `[data-drill-pill="${btn.dataset.drillPill}"][data-drill-slug="${slug}"]`);
     });

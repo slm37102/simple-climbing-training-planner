@@ -809,8 +809,8 @@ test('[IB-143] the page follows an entry made with "+" or typed, and quick taps 
     Storage.setGlobalBenchmarks({ ...MAXES, history: [{ date: '2026-11-30', maxHang20mm: 20, pullup1RM: 30, cycleStart: true }] });
     Storage.setDay(iso, { readiness: { sleep: 1, soreness: 1, fatigue: 1 } });
   };
-  for (const [iso, field, loads] of [['2026-12-07', 'ex-1-kg', ['rest suggested', 'kg suggested']], ['2026-12-12', 'ex-0-reps', [undefined, undefined]]]) {
-    const asksForRest = it => [!!it.$('[data-readiness-swap-banner]'), it.$(`[data-ex="${field[3]}"] .acc-sub`).textContent.match(/(rest|kg) suggested/)?.[0]];
+  for (const [iso, field, loads] of [['2026-12-07', 'ex-1-kg', ['rest suggested', 'kg']], ['2026-12-12', 'ex-0-reps', [undefined, undefined]]]) {
+    const asksForRest = it => [!!it.$('[data-readiness-swap-banner]'), it.$(`[data-ex="${field[3]}"] .acc-sub`).textContent.match(/rest suggested|kg/)?.[0]];
     await openApp({ at: `${iso}T19:00`, prepare: tired(iso) }, async it => {
       await it.drawn();
       assertEq(asksForRest(it), [true, loads[0]], 'fixture');

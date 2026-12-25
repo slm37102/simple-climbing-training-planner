@@ -604,6 +604,7 @@ const belayer = (root, answer) => root.querySelector(`[data-belayer="${answer}"]
 const tapBelayer = (root, answer) => { belayer(root, answer).focus(); belayer(root, answer).click(); };
 const pressed = root => ['yes', 'no'].filter(a => belayer(root, a).getAttribute('aria-pressed') === 'true');
 const title = root => root.querySelector('.display-title').textContent.trim();
+const type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
 // These cases are about the climbing, so they find it by the end of the title and as the
 // last card. That keeps them true if other work comes before it on the same day.
 const shows = (root, climbing, msg = '') => assert(title(root).endsWith(climbing), `${msg} title should end in "${climbing}", got "${title(root)}"`);
@@ -785,7 +786,6 @@ test('[IB-008] Today: an accepted light day hides the question, and Saturday rea
 
 test('[IB-132] a day logged before the plan changed shows its results where they belong, and says where the others are', () => {
   const change = ({ focus, ...settings }) => { if (focus) Storage.updatePlan(Storage.activeId(), { focus }); Storage.setPlanSettings(Storage.activeId(), settings); };
-  const type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
   const changes = [
     ['2026-05-07', { focus: 'boulder' }, { focus: 'sport' }],                 // another session
     ['2026-06-15', { focus: 'boulder' }, { focus: 'hybrid' }],                // the same one without its campus ladders
@@ -826,7 +826,6 @@ test('[IB-132] a day logged before the plan changed shows its results where they
 test('[IB-153] a day stays the session that was done on it, whatever is saved there after the plan changed', () => {
   const change = settings => Storage.setPlanSettings(Storage.activeId(), settings);
   const tap = (root, sel) => root.querySelector(sel).click();
-  const type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
   const later = {
     'a note': root => type(root, '#sessionNotes', 'Felt easy'),
     'how it felt': root => tap(root, '[data-pill="sessionFeel"][data-val="4"]'),
@@ -954,7 +953,7 @@ test('[IB-153] a day stays the session that was done on it, whatever is saved th
 });
 
 test('[IB-153] Today: hangs logged before an answer about the belayer stay hangs, and any entry gives the day its session again', () => {
-  const THU = '2026-06-18', type = (root, sel, value) => { const el = root.querySelector(sel); el.value = value; el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const THU = '2026-06-18';
   for (const [what, act] of Object.entries({
     'how it felt': root => root.querySelector('[data-pill="sessionFeel"][data-val="4"]').click(),
     'a check-in': root => root.querySelector('[data-pill="sleep"][data-val="4"]').click(),
@@ -973,6 +972,85 @@ test('[IB-153] Today: hangs logged before an answer about the belayer stay hangs
     assert(first !== 'Thursday max hangs', `fixture: ${first}`);
     type(root, '#ex-0-reps', '5');
     assertEq(Storage.getDay(THU).exercises.filter(ex => hasEntry(ex)).map(ex => [ex.name, ex.actual.reps]), [[first, 5], ['Thursday max hangs', 3]], what);
+  });
+});
+
+test('[IB-230] Today opens at the exercise that is next, so a reload between two of them does not start over', () => {
+  // By tap and by typing, then the page as it opens again.
+  const opensAt = (iso, fields, status) => {
+    let at;
+    onDay(iso, {}, root => {
+      for (const [id, value] of Object.entries(fields)) if (value === true) root.querySelector(id).click(); else type(root, id, value);
+      if (status) root.querySelector(status).click();
+      renderToday(root);
+      at = [...root.querySelectorAll('.acc[data-ex]')].filter(card => card.open).map(card => +card.dataset.ex);
+    });
+    return at;
+  };
+  const monday = '2026-05-18'; // repeaters, max hangs, pull-ups, core, press and shoulder block
+  assertEq(opensAt(monday, {}), [0]);
+  assertEq(opensAt(monday, { '#ex-0-kg': '4', '#ex-0-reps': '6' }), [0], 'the effort comes last: these sets are still going on');
+  assertEq(opensAt(monday, { '#ex-0-rpe': '8' }), [1]);
+  assertEq(opensAt(monday, { '#ex-0-rpe': '8', '#ex-1-rpe': '8' }), [2]);
+  assertEq(opensAt(monday, { '#ex-1-rpe': '8' }), [2], 'whoever leaves one out goes on from the last');
+  assertEq(opensAt(monday, { '#ex-2-rpe': '8' }), [3], 'core and the block have no fields, and are still to do');
+  assertEq(opensAt(monday, { '#ex-1-rpe': '8' }, '#markCompleted'), [0], 'a finished day opens at its beginning');
+  const saturday = '2026-06-20'; // triples, and easy climbing to tick off
+  assertEq(opensAt(saturday, { '#ex-0-rpe': '8' }), [1]);
+  assertEq(opensAt(saturday, { '#ex-0-rpe': '8', '[data-optional-done="1"]': true }), [0], 'nothing left');
+  assertEq(opensAt('2026-05-19', {}), [0], 'a light Tuesday has nothing to finish');
+  // Of a max test the load is all there is to enter. Saving it completes the day of the retest after a goal, with a pull-up to come.
+  assertEq(opensAt('2026-05-04', { '#ex-0-kg': '22' }), [1], 'the tests that open a cycle');
+  assertEq(opensAt('2026-07-27', { '#ex-0-kg': '22' }), [1]);
+  assertEq(opensAt('2026-07-27', { '#ex-0-kg': '22', '[data-retest-benchmark]': true }), [1]);
+  // A check-in redraws the page and keeps what is open. If it brings another session, its cards are new.
+  onDay('2026-05-04', {}, root => {
+    const cards = () => [...root.querySelectorAll('.acc[data-ex]')].map(card => [card.dataset.fold, card.open]), [test] = cards();
+    root.querySelector('button[data-pain-pill][data-val="4"]').click();
+    const [first, ...others] = cards();
+    assertEq([test[1], first[0] !== test[0], first[1], others.some(card => card[1])], [true, true, true, false], 'instead of the max test, which is off with pain');
+  });
+});
+
+test('[IB-230] a card that is switched off is not the one that opens', () => {
+  const opens = (iso, focus, fields = {}) => {
+    let open;
+    onDay(iso, { focus }, root => {
+      Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 24, pullup1RM: 30, fingerTweak: { armedAt: '2026-06-01', ceilingPct: 0.85, lastRampIso: '2026-06-01', redFlagsAckAt: '2026-06-01' } });
+      renderToday(root);
+      for (const [id, value] of Object.entries(fields)) type(root, id, value);
+      renderToday(root);
+      open = [...root.querySelectorAll('.acc[data-ex]')].filter(card => card.open).map(card => card.querySelector('.acc-title').textContent);
+    });
+    return open;
+  };
+  assertEq(opens('2026-06-08', 'hybrid'), ['1RM weighted pull-up'], 'the hang test before it is off');
+  assertEq(opens('2026-07-09', 'boulder', { '#ex-0-rpe': '9' }), ['Limit boulders'], 'only the campus board is left, and that is off');
+});
+
+test('[IB-230] the line on a closed card says what was logged, and with a tick that the exercise is finished', () => {
+  onDay('2026-06-15', {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 24, pullup1RM: 30 });
+    renderToday(root);
+    const line = i => root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent, planned = line(0);
+    const typed = (...fields) => {
+      for (const [id, value] of fields) type(root, id, value);
+      const now = line(0);
+      renderToday(root);
+      assertEq(line(0), now, 'at once, and when the page is opened again');
+      return now;
+    };
+    assert(/^2×4 · [\d.]+ kg suggested · RPE 8–9$/.test(planned), planned);
+    assertEq(typed(['#ex-0-kg', '9']), '2×4 · 9 kg · RPE 8–9', 'the sets still go on');
+    assertEq(typed(['#ex-0-reps', '3'], ['#ex-0-rpe', '8.5']), '✓ 2×3 · 9 kg · RPE 8.5');
+    assertEq(typed(['#ex-0-kg', ''], ['#ex-0-reps', ''], ['#ex-0-rpe', '']), planned, 'taken back');
+  });
+  onDay('2026-06-20', {}, root => {
+    const line = () => root.querySelector('[data-ex="1"] .acc-sub').textContent, planned = line(), tick = root.querySelector('[data-optional-done="1"]');
+    tick.click();
+    assertEq(line(), `✓ ${planned}`);
+    tick.click();
+    assertEq(line(), planned);
   });
 });
 

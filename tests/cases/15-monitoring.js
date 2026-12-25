@@ -600,18 +600,16 @@ test('[IB-064] REGRESSION: Today shows a held load, and why, on a deload Monday 
   document.body.appendChild(root);
   try {
     renderToday(root);
-    const m = root.textContent.match(/([\d.]+) kg suggested/);
-    assert(m, 'the deload Monday must still render a kg suggestion');
-    assertEq(Number(m[1]), 20, 'a Push must not lift a deload Monday above last week');
+    // Looked up each time: a tap that changes the tier redraws the page (IB-058).
+    const btn = () => root.querySelector('[data-suggest-btn]');
+    assert(btn(), 'fixture: a differing logged kg must render the suggestion button');
+    assertEq(btn().dataset.suggestKg, '20', 'a Push must not lift a deload Monday above last week');
     const trail = [...root.querySelectorAll('[data-load-reason]')].map(d => d.textContent)[0] || '';
     assert(/deload week — progression held/.test(trail), `the trail must account for the held step (trail: ${trail})`);
     assert(/Push held/.test(trail), `the trail must account for the held Push too (trail: ${trail})`);
 
     // The live path: a check-in must not lift the held load either.
     root.querySelector('button.pill[data-pill="fatigue"][data-val="5"]').click();
-    // Looked up each time: a tap that changes the tier redraws the page (IB-058).
-    const btn = () => root.querySelector('[data-suggest-btn]');
-    assert(btn(), 'fixture: a differing logged kg must render the suggestion button');
     assertEq(btn().dataset.suggestKg, '20', 'tapping up to 5/5/5 must not lift the held load either');
     root.querySelector('button.pill[data-pill="sleep"][data-val="1"]').click();
     root.querySelector('button.pill[data-pill="fatigue"][data-val="3"]').click();
