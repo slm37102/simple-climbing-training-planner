@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday, fingerTap } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
@@ -191,6 +191,154 @@ test('[IB-281] Today: back in the week after the plan, "Extend plan" goes on whe
     openDay(root, '2026-07-30');
     assert(/Week 10/.test(root.querySelector('.eyebrow').textContent), root.querySelector('.eyebrow').textContent);
   });
+});
+
+test('[IB-287] what one tap decides about a missed break can be undone, and then the page asks again', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 };
+  const schedule = () => { const s = Storage.getActivePlan().settings; return [Program.effectiveStart(s), Program.effectiveEnd(s), s.gapAcknowledgedThrough]; };
+  for (const [what, days, back] of [
+    ['in the plan', { '2026-06-01': arcDay }, '2026-06-22'], ['on a rest day', { '2026-06-01': arcDay }, '2026-06-24'],
+    ['in the week after it', { '2026-07-06': arcDay }, '2026-07-28'], ['before the first session', {}, '2026-05-26']
+  ]) onExtendedPlan({ focus: 'hybrid', days, settings }, back, root => {
+    renderToday(root);
+    const page = root.innerHTML, before = schedule(), note = () => root.querySelector('[data-undo-note]')?.textContent.replace(/\s+/g, ' ').trim();
+    const [, weeks] = /Extend plan by (\d+) weeks?/.exec(root.querySelector('[data-gap-extend]').textContent);
+    assert(!note(), 'fixture');
+    for (const [button, said] of [['[data-gap-extend]', `Plan extended by ${weeks} weeks. Undo`], ['[data-gap-ack]', 'Original schedule kept. Undo']]) {
+      root.querySelector(button).click();
+      assertEq([note(), !!root.querySelector('[data-gap-extend]'), schedule()[1] > before[1]], [said, false, button === '[data-gap-extend]'], what);
+      renderToday(root);
+      assertEq(note(), said, `${what}: it stays while the app is open`);
+      root.querySelector('[data-undo]').click();
+      assertEq([schedule(), note()], [before, undefined], what);
+      renderToday(root);
+      assert(root.innerHTML === page, `${what}: the page is the one before the tap`);
+    }
+  });
+  // A fixed goal date leaves nothing to decide.
+  onExtendedPlan({ focus: 'hybrid', days: { '2026-06-01': arcDay }, settings: { anchorMode: 'compDate', compDate: '2026-07-25', cycleWeeks: 12 } }, '2026-06-22', root => {
+    renderToday(root);
+    root.querySelector('[data-gap-ack]').click();
+    assert(!root.querySelector('[data-undo-note], [data-gap-ack]'), 'only read');
+  });
+});
+
+test('[IB-287] a choice on a day with a logged session has no "Undo", but is confirmed, too', () => {
+  const toasts = () => [...document.querySelectorAll('.toast')].map(el => el.textContent), settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 };
+  for (const [days, said] of [[{ '2026-06-01': arcDay }, false], [{ '2026-06-01': arcDay, '2026-06-22': arcDay }, true]]) onExtendedPlan({ focus: 'hybrid', days, settings }, '2026-06-22', root => {
+    document.querySelectorAll('.toast').forEach(el => el.remove());
+    renderToday(root);
+    root.querySelector('[data-gap-extend]').click();
+    assertEq([!!root.querySelector('[data-undo-note]'), toasts().some(text => text.startsWith('Plan extended by 3 weeks.'))], [!said, said]);
+  });
+});
+
+test('[IB-287] "Undo" is for the last choice, on its own day and plan, until something is logged or changed again', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 }, monday = '2026-06-22';
+  const extended = fn => onExtendedPlan({ focus: 'hybrid', days: { '2026-06-01': arcDay }, settings }, monday, (root, id) => {
+    renderToday(root);
+    root.querySelector('[data-gap-extend]').click();
+    const note = () => { renderToday(root); return !!root.querySelector('[data-undo]'); };
+    assert(note(), 'fixture');
+    fn({ root, id, note });
+  });
+  extended(({ root, id, note }) => {
+    openDay(root, '2026-06-23');
+    assert(!root.querySelector('[data-undo]'), 'not on the next day');
+    openDay(root, monday);
+    const other = Storage.addPlan({ name: 'Other', ...settings });
+    Storage.setActivePlan(other);
+    assert(!note(), 'not in another plan');
+    Storage.setActivePlan(id);
+    assert(note(), 'and back again');
+    root.querySelector('[data-pill="sleep"][data-val="4"]').click();
+    assert(root.querySelector('[data-undo]'), 'a check-in changes nothing');
+    root.querySelector('[data-target="ex-0-sets"][data-step="+"]').click();
+    assert(!root.querySelector('[data-undo]'), 'with the first result it goes at once');
+    assert(!note(), 'the session is that of the longer plan now');
+  });
+  extended(({ id, note }) => {
+    Storage.setPlanSettings(id, { startDate: '2026-05-11', extensions: [] });
+    assert(!note(), 'the dates were changed in Profile');
+  });
+  // It is for the whole week, and the next days: a session that was logged under it, or one more result of one, holds it, too.
+  for (const other of ['2026-06-23', '2026-06-25', '2026-06-01']) extended(({ note }) => {
+    Storage.setDay(other, { readiness: { sleep: 4 } }, { status: 'partial', ...Storage.getDay(other) });
+    assert(note(), `${other}: a check-in changes nothing`);
+    Storage.setDay(other, { exercises: [...arcDay.exercises, { name: 'Core', kind: 'core', actual: { done: true } }] }, { sessionId: 'sat-arc' });
+    assert(!note(), other);
+  });
+  extended(({ note }) => {
+    // A copy that went through the server has its keys in another order.
+    const state = JSON.parse(Storage.exportJson());
+    for (const plan of Object.values(state.plans)) plan.settings.extensions = plan.settings.extensions.map(({ from, days }) => ({ days, from }));
+    Storage.importJson(JSON.stringify(state));
+    assert(note(), 'the same dates');
+  });
+  // A number that is still being typed is the first result of the day.
+  extended(({ root }) => {
+    const field = root.querySelector('#ex-0-rpe'), end = () => Program.effectiveEnd(Storage.getActivePlan().settings), was = end();
+    field.focus();
+    field.value = '8';
+    field.addEventListener('blur', () => field.dispatchEvent(new Event('change', { bubbles: true })), { once: true });
+    document.querySelectorAll('.toast').forEach(el => el.remove());
+    root.querySelector('[data-undo]').click();
+    assertEq([end(), Storage.getDay(monday).exercises[0].actual.rpe, !!root.querySelector('[data-undo]')], [was, 8, false]);
+    assert([...document.querySelectorAll('.toast')].some(el => el.textContent.startsWith('Already logged, so nothing was undone.')), 'and says so');
+  });
+});
+
+test('[IB-287] "Undo" in the Log brings the days in it up to date, too', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 };
+  onExtendedPlan({ focus: 'hybrid', days: { '2026-06-01': arcDay }, settings }, '2026-06-22', root => {
+    const planOf = render => { render(root); root.querySelector('[data-log-toggle$=":2026-06-22"][aria-expanded="false"]')?.click(); return flat(root).match(/Plan: ([^·]*)/)[1].trim(); };
+    Storage.setDay('2026-06-22', { readiness: { sleep: 4 } }, { status: 'partial' });
+    const before = planOf(renderLog);
+    renderToday(root);
+    root.querySelector('[data-gap-extend]').click();
+    assert(planOf(renderLog) !== before, 'fixture');
+    root.querySelector('[data-undo]').click();
+    assertEq(flat(root).match(/Plan: ([^·]*)/)[1].trim(), before);
+  });
+});
+
+test('[IB-287] a tap on a banner whose plan was deleted in the meantime: the page says that nothing was saved', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 }, sore = { status: 'partial', readiness: { pain: { value: 4 } } };
+  for (const [days, today, banner] of [[{ '2026-06-01': arcDay }, '2026-06-22', '[data-gap-extend]'], [{ [EXT_START]: arcDay, '2026-05-18': sore }, '2026-05-18', '[data-signal-dismiss="painCheckIn"]']]) {
+    onExtendedPlan({ focus: 'hybrid', days, settings }, today, (root, id) => {
+      renderToday(root);
+      const button = root.querySelector(banner);
+      document.querySelectorAll('.toast').forEach(el => el.remove());
+      Storage.addPlan({ name: 'Other', ...settings });
+      Storage.deletePlan(id); // in another tab
+      button.click();
+      assertEq([...document.querySelectorAll('.toast')].map(el => el.textContent), ['Not saved: this plan was deleted in the meantime.'], banner);
+      assert(!Storage.getPlan(id));
+    });
+  }
+});
+
+test('[IB-287] the second half of a double tap on a choice hits nothing on the page that comes after it', async () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 }, aMoment = () => new Promise(done => setTimeout(done, 450));
+  await aMoment(); // the test before this one tapped, too
+  onExtendedPlan({ focus: 'hybrid', days: { '2026-06-01': arcDay }, settings }, '2026-06-22', root => {
+    renderToday(root);
+    fingerTap(root.querySelector('[data-gap-extend]'));
+    for (const sel of ['[data-undo]', '[data-pill="sleep"][data-val="2"]']) fingerTap(root.querySelector(sel));
+    assert(root.querySelector('[data-undo]') && !root.querySelector('.pill[aria-pressed="true"]'), 'still extended, and no answer in the check-in');
+  });
+  await aMoment();
+  // The same for advice that was read.
+  const sore = { [EXT_START]: arcDay, '2026-05-18': { status: 'partial', readiness: { pain: { value: 4 } } } }, comp = { anchorMode: 'compDate', compDate: '2026-07-25', cycleWeeks: 12 };
+  for (const [days, plan, today, gotIt] of [[sore, settings, '2026-05-18', '[data-signal-dismiss="painCheckIn"]'], [{ '2026-06-01': arcDay }, comp, '2026-06-22', '[data-gap-ack]']]) {
+    onExtendedPlan({ focus: 'hybrid', days, settings: plan }, today, root => {
+      renderToday(root);
+      fingerTap(root.querySelector(gotIt));
+      fingerTap(root.querySelector('[data-pill="sleep"][data-val="2"]'));
+      assertEq([!!root.querySelector(gotIt), !!root.querySelector('.pill[aria-pressed="true"]:not([data-pain-pill])')], [false, false], gotIt);
+    });
+    await aMoment();
+  }
 });
 
 test('[ADR-0008] effectiveStart: scheduleShiftDays=14 shifts start by 14 days, stays Monday', () => {

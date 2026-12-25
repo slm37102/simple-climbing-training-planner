@@ -1095,15 +1095,21 @@ test('[IB-014] a retest that tested no hang does not make the hang benchmark loo
 });
 
 test('[IB-014] Log: the signals panel opens the same screen', () => {
-  onDay(BUILD_MON, { render: renderLog, days: { [BUILD_MON]: pain(7) } }, () => {
-    const panel = document.getElementById('logSignalsPanel');
-    assert(panel.querySelector('[data-guide="finger-tweak"]'));
-    panel.querySelector('[data-log-signal-accept="painCheckIn"]').click();
+  const thursday = addIsoDays(BUILD_MON, 3);
+  onDay(thursday, {}, root => {
+    Storage.setDay(thursday, pain(7), { status: 'partial' });
+    renderLog(root);
+    const inPanel = sel => root.querySelector(`#logSignalsPanel ${sel}`), plan = () => root.textContent.match(/Plan: ([^·]*)/)?.[1].trim();
+    root.querySelector('[data-log-toggle]').click();
+    assertEq(plan(), 'Max hangs + Limit Bouldering (Build)');
+    assert(inPanel('[data-guide="finger-tweak"]'));
+    inPanel('[data-log-signal-accept="painCheckIn"]').click();
     assertEq(tweakState(), null);
     screenEl().querySelector('[data-tweak-none]').click();
-    assertEq(tweakState().armedAt, BUILD_MON);
-    assert(!panel.querySelector('[data-log-signal-accept="painCheckIn"]'), 'the panel refreshes');
-    assert(panel.querySelector('[data-log-signal="painCheckIn"]'), 'red pain is still red pain');
+    assertEq(tweakState().armedAt, thursday);
+    assert(!inPanel('[data-log-signal-accept="painCheckIn"]'), 'the panel refreshes');
+    assert(inPanel('[data-log-signal="painCheckIn"]'), 'red pain is still red pain');
+    assertEq(plan(), 'Limit Bouldering (Build)', 'and the day itself says what is left of it');
   });
 });
 

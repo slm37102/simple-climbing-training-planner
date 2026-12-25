@@ -944,6 +944,39 @@ test('[ADR-0014] REGRESSION: readiness-trend banner appears on Today and its acc
   } finally { root.remove(); }
 });
 
+test('[IB-287] the early volume cut can be undone, on Today and in the Log, and both say how long it goes', () => {
+  const thursday = '2026-05-14';
+  withToday(thursday, () => {
+    resetStorage();
+    Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 });
+    for (let i = 0; i < 28; i++) { const v = i < 7 ? 2 : 4; Storage.setDay(datesAddDays(thursday, -i), { readiness: { sleep: v, soreness: v, fatigue: v } }); }
+    const root = document.body.appendChild(document.createElement('div'));
+    const cuts = () => Storage.getActivePlan().settings.earlyVolumeCuts, said = 'Volume cut until Wed · 20 May. Undo';
+    const at = (render, sel) => { render(root); return root.querySelector(sel); }, note = render => at(render, '[data-undo-note]')?.textContent.replace(/\s+/g, ' ').trim();
+    try {
+      for (const [render, accept, other] of [[renderToday, '[data-signal-accept="readinessTrend"]', renderLog], [renderLog, '[data-log-signal-accept="readinessTrend"]', renderToday]]) {
+        at(render, accept).click();
+        assertEq([cuts(), note(render), note(other), !!at(render, accept)], [[{ from: thursday, to: '2026-05-21' }], said, said, false]);
+        at(render, '[data-undo]').click();
+        assert(!root.querySelector('[data-undo-note]') && root.querySelector(accept), 'redrawn at once');
+        assertEq([cuts(), note(render), note(other), !!at(render, accept)], [[], undefined, undefined, true]);
+      }
+      // Other advice that is read after that has nothing to do with it.
+      Storage.setDay(thursday, { readiness: { sleep: 2, soreness: 2, fatigue: 2, pain: { value: 4 } } });
+      at(renderToday, '[data-signal-accept="readinessTrend"]').click();
+      root.querySelector('[data-signal-dismiss="painCheckIn"]').click();
+      assertEq(note(renderToday), said);
+      root.querySelector('[data-undo]').click();
+      assertEq([cuts(), !!root.querySelector('[data-signal-accept="readinessTrend"]'), !!root.querySelector('[data-signal-dismiss="painCheckIn"]')], [[], true, false]);
+      // One from before stays.
+      Storage.setPlanSettings(Storage.activeId(), { earlyVolumeCuts: [{ from: '2026-05-04', to: '2026-05-11' }] });
+      at(renderToday, '[data-signal-accept="readinessTrend"]').click();
+      root.querySelector('[data-undo]').click();
+      assertEq(cuts(), [{ from: '2026-05-04', to: '2026-05-11' }]);
+    } finally { root.remove(); }
+  });
+});
+
 test('[ADR-0014] REGRESSION: signals panel renders on the Log tab and dismiss removes it', () => {
   resetStorage();
   const plan = Storage.getActivePlan();
