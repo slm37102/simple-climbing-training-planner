@@ -172,9 +172,8 @@ export function bestLifts(plan) {
 }
 
 function cycleStatsHtml(plan) {
-  const planDays = Program.planDays(plan.settings), goal = Program.goalDateOf(plan.settings), best = bestLifts(plan);
-  const done = planDays.filter(iso => iso !== goal && isSessionDone(plan.days?.[iso])); // the comp is no training session
-  return `<div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${done.length} / ${planDays.length} days</b></div>
+  const planned = Program.sessionDays(plan.settings), done = planned.filter(iso => isSessionDone(plan.days?.[iso])), best = bestLifts(plan);
+  return `<div><div class="muted" style="font-size:.8rem">Sessions logged</div><b>${done.length} / ${planned.length}</b></div>
       <div><div class="muted" style="font-size:.8rem">Best hang</div><b>${formatKgStat(best.maxHang20mm)}</b></div>
       <div><div class="muted" style="font-size:.8rem">Best pull</div><b>${formatKgStat(best.pullup1RM)}</b></div>`;
 }

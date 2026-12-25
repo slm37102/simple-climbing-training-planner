@@ -1708,6 +1708,11 @@ export const Program = {
     return days;
   },
 
+  // Those of them with a session: no rest days, and not the comp itself.
+  sessionDays(settings) {
+    return this.planDays(settings).filter(iso => { const ctx = this.resolveForSettings(settings, iso); return !ctx.isRest && ctx.slot !== 'goal'; });
+  },
+
   // The context for the page of one day. Ask resolveForSettings about the plan itself.
   //
   // The two only differ for a day that was logged when the same plan had other dates. Results

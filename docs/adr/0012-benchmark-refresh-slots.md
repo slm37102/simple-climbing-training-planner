@@ -76,3 +76,7 @@ The app only knew the dates of the plan as they are now. Whoever planned the nex
 ## Addendum (2026-12-25) — after the goal, a lift is tested once (IB-199)
 
 The retest is on offer for seven days, and it was the same page on each of them: a max hang on Tuesday, too, when the one from Monday had been saved. That is a second near-maximal load on the fingers for a number the app already has. A lift with a saved test since the goal is now off for the rest of the week, and its card says "Already tested on Monday". The other lift stays, so the pull-up can still be done on another day. The warm-up has no hangs left when the hang is off. The page itself stays, because the pain check-in on it matters most on the day after a max test. Whatever was logged on a day stays on its page, and the field of a result that was saved on it does, too.
+
+## Addendum (2026-12-25) — "Sessions logged" counts sessions (IB-200)
+
+The card "Cycle Complete" compared the sessions with all days of the plan, so a cycle without one missed session read "59 / 84 days". Now it counts the days that have a session, without rest days and the comp, as the Cycle tab does for a week (`Program.sessionDays`).
