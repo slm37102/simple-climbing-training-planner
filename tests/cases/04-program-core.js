@@ -654,12 +654,17 @@ test('[IB-013] the retest at the end of Base and the one after the goal have no 
   assertEq([base.exercises.length, goal.exercises.length, goal.exercises[1].optional], [4, 2, true]);
 });
 
-test('[IB-125] the retest that ends Base asks for the same margin after a break as the start test; the one after the goal does not', () => {
+test('[IB-125][IB-280] every test of a max asks for a margin after a break; the one after the goal only from two weeks on', () => {
   const texts = offset => Program.build(cyclePlan(), addIsoDays(CYCLE_START, offset), NEVER).exercises.slice(0, 2).map(e => e.prescribed);
   assertEq(texts(35), texts(0));
   assert(/10\+ days .*RPE 8\.5/.test(texts(35)[0]) && /10\+ days .*RPE 8\.5/.test(texts(35)[1]), JSON.stringify(texts(35)));
-  // After a taper a max is meant to be a max (ADR-0012).
-  assertEq(texts(85), ['find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts', 'work up to 1 hard rep · 3–5 min rest between attempts']);
+  // After a taper a max is meant to be a max (ADR-0012), and its last hangs are up to 13 days back in that week.
+  assert(texts(85).every((text, i) => text === texts(0)[i].replace('10+ days', 'two weeks or more') && text !== texts(0)[i]), JSON.stringify(texts(85)));
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (const peakType of ['comp', 'trip']) {
+    const plan = { ...cyclePlan(), focus }, settings = plan.settings = { ...plan.settings, peakType };
+    const lastHangs = Program.planDays(settings).findLast(iso => Program.build(plan, iso, NEVER).exercises?.some(ex => ex.kind === 'hangboard'));
+    assertEq(daysBetween(lastHangs, addIsoDays(Program.effectiveEnd(settings), 7)), 13, `${focus}, ${peakType}`);
+  }
 });
 
 test('[IB-013] in every plan shape only the first Monday becomes a test, and not a week before a retest', () => {

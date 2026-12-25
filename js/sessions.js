@@ -665,14 +665,15 @@ export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType
 
 // The two max tests every test session is built from. A result is matched to its
 // benchmark by the exercise name (max-tests.js, and the save button in today.js).
-const HANG_TEST = { kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge', prescribed: 'find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts' };
-const PULLUP_TEST = { kind:'test', name: '1RM weighted pull-up', prescribed: 'work up to 1 hard rep · 3–5 min rest between attempts' };
+const hangTest = pause => ({ kind:'test', edgeTest: true, name: 'Max 10s hang on 20mm edge',
+  prescribed: `find heaviest 10s hold (RPE 9.5 cap) · 3–5 min rest between attempts · after ${pause} without hangs, stop with a few seconds in reserve (RPE 8.5)` });
+const pullupTest = pause => ({ kind:'test', name: '1RM weighted pull-up',
+  prescribed: `work up to 1 hard rep · 3–5 min rest between attempts · after ${pause} without pull-ups, keep a rep in reserve (RPE 8.5)` });
 
-// ADR-0025: the test that opens a cycle can follow a break the app never saw, and the one that
-// ends Base can be the first day back from one. So these two ask for a margin then. A max that
-// reads a little low only makes the next loads lighter.
-export const HANG_TEST_WITH_MARGIN = { ...HANG_TEST, prescribed: `${HANG_TEST.prescribed} · after 10+ days without hangs, stop with a few seconds in reserve (RPE 8.5)` };
-export const PULLUP_TEST_WITH_MARGIN = { ...PULLUP_TEST, prescribed: `${PULLUP_TEST.prescribed} · after 10+ days without pull-ups, keep a rep in reserve (RPE 8.5)` };
+// ADR-0025: a test can be the first day back from a break, and the app may not know of it. So
+// each one asks for a margin then. A max that reads a little low only makes the next loads lighter.
+export const HANG_TEST_WITH_MARGIN = hangTest('10+ days');
+export const PULLUP_TEST_WITH_MARGIN = pullupTest('10+ days');
 
 export const optionalTest = test => ({ ...test, name: `${test.name} (optional)`, optional: true });
 
@@ -681,14 +682,15 @@ export const optionalTest = test => ({ ...test, name: `${test.name} (optional)`,
 // validity measurement (tapered, peaked, zero further training cost since
 // the cycle is over): max hang mandatory, pull-up 1RM optional (the athlete
 // may not want a second max-effort test the same day). Feeds cycle N+1's
-// starting benchmark and the end-of-cycle review checklist.
+// starting benchmark and the end-of-cycle review checklist. A taper's last hangs
+// are up to 13 days back in that week, and then a max is meant to be a max.
 export function buildPostGoalRetestSession() {
   return {
     sessionId: 'post-goal-retest',
     label: 'Retest after the plan',
     energySystem: 'Test',
     isRetest: true,
-    exercises: [{ ...HANG_TEST }, optionalTest(PULLUP_TEST)]
+    exercises: [hangTest('two weeks or more'), optionalTest(pullupTest('two weeks or more'))]
   };
 }
 
