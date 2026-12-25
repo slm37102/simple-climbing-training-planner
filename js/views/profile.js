@@ -482,6 +482,11 @@ export function renderProfile(root) {
   function saveForm() {
     const details = formDetails();
     if (!details.name) { flash('Please enter a plan name.'); return; }
+    // The other way to set the dates starts without one. A plan that has dates never loses them to that.
+    if (Program.effectiveStart(Storage.getPlan(editId)?.settings) && !Program.effectiveStart(formSettings())) {
+      flash(`Not saved: tap the ${formSchedule().anchorMode === 'compDate' ? 'comp' : 'start'} date first.`, 3000);
+      return;
+    }
     if (Storage.getPlan(editId)) {
       Storage.updatePlan(editId, changesSince(formOpened, details));
       Storage.setPlanSettings(editId, formSettings());

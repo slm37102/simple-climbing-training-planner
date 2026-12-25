@@ -573,6 +573,36 @@ test('[IB-144] Profile: a plan length that is not possible is saved as the neare
   } finally { p.root.remove(); }
 });
 
+test('[IB-207] Profile: a plan that has dates is not saved without one, and the form stays open', () => {
+  const extensions = [{ from: '2026-12-14', days: 7 }];
+  const dates = { startDate: { anchorMode: 'startDate', startDate: '2026-11-30', compDate: null, extensions }, compDate: { anchorMode: 'compDate', startDate: null, compDate: '2027-02-20', extensions: [] } };
+  const p = mountProfile({ bodyweight: 70 }), $ = sel => p.root.querySelector(sel);
+  // Asks for the other way to set the dates, taps no day, and saves. Returns the plan and the last message.
+  const save = act => {
+    $('[data-action="edit"]').click();
+    act();
+    $('#pf-save').click();
+    const { name, settings: { anchorMode, startDate, compDate, extensions } } = Storage.getActivePlan();
+    return [{ name, anchorMode, startDate, compDate, extensions }, [...document.querySelectorAll('.toast')].at(-1).textContent];
+  };
+  const other = mode => () => { $('#pf-name').value = 'Winter'; $(`input[name="pf-anchor"][value="${mode}"]`).click(); };
+  try {
+    withToday('2026-12-25', () => {
+      for (const [mode, to, word, tapped] of [['startDate', 'compDate', 'comp', '2026-12-31'], ['compDate', 'startDate', 'start', '2026-12-28']]) {
+        Storage.updatePlan(Storage.activeId(), { name: 'Autumn' });
+        Storage.setPlanSettings(Storage.activeId(), dates[mode]);
+        assertEq(save(other(to)), [{ name: 'Autumn', ...dates[mode] }, `Not saved: tap the ${word} date first.`]);
+        assertEq($('#pf-name').value, 'Winter', 'what was entered is still there');
+        $(`[data-anchor-pane="${to}"] [data-date="${tapped}"]`).click();
+        $('#pf-save').click();
+        assertEq([Storage.getActivePlan().name, Storage.getActivePlan().settings[to], $('#pf-save')], ['Winter', tapped, null]);
+      }
+      Storage.setPlanSettings(Storage.activeId(), { anchorMode: 'startDate', startDate: null, compDate: null });
+      assertEq(save(other('compDate'))[1], 'Plan updated.', 'a plan that never had dates can be renamed without them');
+    });
+  } finally { p.root.remove(); }
+});
+
 test('[IB-139] the steppers of a max count by one at any value', () => {
   const inProfile = dir => {
     const p = mountProfile({ bodyweight: 90, maxHang20mm: -35, pullup1RM: 20 });
