@@ -1295,7 +1295,7 @@ test('[IB-092] the pull-up done, the hang left for a sore finger: a week later t
     p.save().click();
     p.open('2026-05-11');
     assertEq([...p.root.querySelectorAll('[data-ex] .acc-title')].slice(0, 2).map(el => el.textContent.trim()), ['Max 10s hang on 20mm edge', '1RM weighted pull-up (optional)']);
-    assert(/you tested your pull-up in the last two weeks/.test(p.root.textContent), p.root.textContent.slice(0, 900));
+    assert(/you tested your pull-up recently/.test(p.root.textContent), p.root.textContent.slice(0, 900));
     p.log(0, 23);
     p.open('2026-05-11');
     assertEq(p.root.querySelectorAll('[data-ex] .acc-title')[1].textContent.trim(), '1RM weighted pull-up (optional)', 'also once something is logged');

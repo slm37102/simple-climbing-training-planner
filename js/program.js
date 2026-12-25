@@ -522,7 +522,7 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
         label: 'Limit Bouldering (Build)',
         energySystem: 'Strength',
         exercises: [
-          { kind:'limit-boulder', name: 'Limit boulders', prescribed: '3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' } }
+          { kind:'limit-boulder', name: 'Limit boulders', prescribed: '3–5 problems · 3–5 attempts each · 3–5 min rest', rpeRange: [8.5, 9.5], prescribedTarget: { value: 4, unit: 'problems' } }
         ]
       };
     }
@@ -565,7 +565,7 @@ function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'com
       label: 'Projecting / technique boulders',
       energySystem: 'Skill / Strength',
       exercises: [
-        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
+        { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
           howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
       ]
     };
@@ -1345,7 +1345,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
       ...session, ...flags,
       label: session.label.replace('S&C', 'pull-up test'),
       exercises: session.exercises.map(ex => ex.kind === 'pullup' ? { ...PULLUP_TEST_WITH_MARGIN } : ex),
-      testNote: `Strength test: pull-ups only, because you tested your max hang in the last two weeks. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
+      testNote: `Strength test: pull-ups only, because you tested your max hang recently. Log your max, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
   // A max is not scaled for readiness, so a Lighter note would claim what didn't happen.
@@ -1356,7 +1356,7 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn }) {
     label: 'Strength test + S&C',
     energySystem: 'Test',
     exercises: [{ ...HANG_TEST_WITH_MARGIN }, isHangOnly ? optionalTest(PULLUP_TEST_WITH_MARGIN) : { ...PULLUP_TEST_WITH_MARGIN }, ...session.exercises.filter(ex => !liftOf(ex))],
-    testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up in the last two weeks. ' : ''}Check your bodyweight in Profile first.`
+    testNote: `Strength test: log your ${isHangOnly ? 'max hang' : 'maxes'}, then tap "Save as Benchmark" to set this cycle's loads. ${isHangOnly ? 'The pull-up is optional, because you tested your pull-up recently. ' : ''}Check your bodyweight in Profile first.`
   };
 }
 

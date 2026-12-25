@@ -159,6 +159,16 @@ test('[Gym-ready] exercise-inputs: climbing-kind exercises show one count input,
   assertEq(repsLabel(ex), 'problems', 'repsLabel should surface prescribedTarget.unit');
 });
 
+test('[IB-241] a card names one kind of count: no sets beside a target in problems, no 4×4 outside the 4×4 session', () => {
+  for (const focus of ['hybrid', 'boulder', 'sport']) for (const peakType of ['comp', 'trip', 'project']) for (let i = 0; i < 16 * 7; i++) {
+    const iso = addIsoDays('2026-05-04', i), { sessionId, exercises = [] } = Program.build({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 16, peakType } }, iso);
+    for (const { name, prescribed, prescribedTarget } of exercises.filter(ex => ex.prescribedTarget)) {
+      assert(/set/.test(prescribedTarget.unit) || !/\d sets?\b/.test(prescribed), `${iso} ${name}: ${prescribedTarget.value} ${prescribedTarget.unit}, but "${prescribed}"`);
+      assert(/4x4|triples/.test(sessionId) || !/4×4/.test(prescribed), `${iso} ${sessionId}: ${prescribed}`);
+    }
+  }
+});
+
 test('[IB-231] no text of a session carries a code of this project\'s documents, which mean nothing to an athlete', () => {
   const checkedIn = (n, more) => ({ readiness: { sleep: n, soreness: n, fatigue: n }, ...more }), start = '2026-05-04';
   const cases = {

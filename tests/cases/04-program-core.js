@@ -692,7 +692,7 @@ test('[IB-013] a lift tested in the two weeks before that Monday is not tested a
   assertEq([pull.sessionId, pull.isRetest, pull.cycleStart], ['mon-hangboard-base', true, true], 'same id, so the hangs keep their loads');
   assertEq(exNames(pull), ['7/3 Repeaters', 'Max hangs (intro)', '1RM weighted pull-up', 'Core', 'S&C / press & shoulder block']);
   assertEq(pull.exercises.filter((_, i) => i !== 2), normal.exercises.filter((_, i) => i !== 2), 'the hangs are still the usual ones');
-  assert(/last two weeks/.test(pull.testNote), pull.testNote);
+  assert(/you tested your max hang recently/.test(pull.testNote), pull.testNote); // on the second Monday it can be three weeks ago
   assertEq(on([-3, null, 30]).sessionId, 'mon-cycle-test', 'a fresh pull-up says nothing about the fingers');
 
   // Saving the result must not turn the page into another session, and neither may a later test.

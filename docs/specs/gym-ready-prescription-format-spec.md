@@ -67,6 +67,8 @@ Mirror in `js/views/log.js`'s edit form for parity.
 | campus — warmup (Thu build, boulder-focus) | 3 | ladders | × 5 min rest · submaximal priming | 7–8 |
 | open-climb — easy (Sun optional) | 60 | min | mileage well below max | 4–6 |
 
+Both texts are cleaned up since 2026-12-25: the limit-boulder card has no "2–3 sets" any more, and the Base projecting card no "4×4-style", which is Saturday's format (IB-241).
+
 Target `value`s are a single working number picked from each current range (roughly the midpoint, rounded to a sensible unit); the athlete adjusts from there. The corrected/dropped numbers from KG-B7/B8/B9 are already reflected above.
 
 ## 4. How-to text — hybrid authoring (Q4, confirmed)

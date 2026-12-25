@@ -107,7 +107,7 @@ Thursday is the week's second hard fingerboard day in Base and Build (`adr/0026-
 | Phase | Session | Prescription |
 |-------|---------|-------------|
 | Base | Projecting / technique boulders | 60–90 min projecting on submaximal problems |
-| Build | Limit bouldering | 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets |
+| Build | Limit bouldering | 3–5 problems · 3–5 attempts each · 3–5 min rest |
 | Peak | Limit bouldering + Campus | 1–3 limit sequences, stop when power drops + basic campus ladders only, readiness-gated (`adr/0001`) |
 | Taper | Flash-grade boulders | 6–10 problems below max · long rests |
 | Taper, comp | Comp-format touch | 3–4 problems below max · ~4 min each, no rehearsing · full rest between |
@@ -280,7 +280,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Projecting (mid-grade)** — 60–90 min projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)*
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target: 18 problems
@@ -324,7 +324,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Projecting (mid-grade)** — 60–90 min projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 3 — more aerobic volume planned than in the first (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 22 problems (ramped up from 18)
@@ -368,7 +368,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Projecting / technique boulders *(Skill / Strength)*
   - **Thursday max hangs (intro)** — 10s, 20mm edge, 3 hangs × 2 sets in all — low-end load, before you climb · rest 3 min · 80–85% of max-hang total load · RPE 8–9
-  - **Projecting (mid-grade)** — 60–90 min of 4×4-style projecting on submaximal problems · RPE 7.5–9 · target: 75 min
+  - **Projecting (mid-grade)** — 60–90 min projecting on submaximal problems · RPE 7.5–9 · target: 75 min
 - **Fri** — Rest day
 - **Sat** — Flash pyramid (Base) *(Aerobic capacity)* — _Base hard week 4 — more aerobic volume planned than in the first (ADR-0009)_
   - **Flash pyramid** — 15–20 problems well below max · pyramid up and down through 2–3 grades · brief rest between problems · RPE 6–7.5 · target today: 23 problems (ramped up from 18)
@@ -410,7 +410,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
+  - **Limit boulders** — 3–5 problems · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders · climbed back-to-back · 4 min rest · 3–4 sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
@@ -432,7 +432,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
+  - **Limit boulders** — 3–5 problems · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — 60/60 threshold intervals (Build, Sat) *(Aerobic power)*
   - **60/60 intervals** — 60s moderately hard climbing / 60s rest · 10–30 min total · stop before the deep pump (never above 8.5) · RPE 7–8.5 · target: 20 min
@@ -453,7 +453,7 @@ The **Strength Test** on the first Monday of a cycle updates the first two as we
 - **Wed** — Rest day
 - **Thu** — Max hangs + Limit Bouldering (Build) *(Strength)*
   - **Thursday max hangs** — 10s, 20mm edge, 3 hangs × 2 sets in all — leave 1–2s in reserve · rest 3 min · 87–92% of max-hang total load · RPE 8–9
-  - **Limit boulders** — 3–5 problems · 3–5 attempts · 3–5 min rest · 2–3 sets · RPE 8.5–9.5 · target: 4 problems
+  - **Limit boulders** — 3–5 problems · 3–5 attempts each · 3–5 min rest · RPE 8.5–9.5 · target: 4 problems
 - **Fri** — Rest day
 - **Sat** — Boulder triples + open climb *(Anaerobic capacity)*
   - **Boulder triples (4×4)** — 4 boulders · climbed back-to-back · 3:55 rest · 3–4 sets · 2–3 grades below max · RPE 8.5–9.5 · target today: 2 sets (cut from 4)
