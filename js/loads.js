@@ -196,7 +196,8 @@ export const Loads = {
   // and below zero (assistance) a bare multiply inverts the lever (ADR-0021).
   // holdProgression (ADR-0014, + ADR-0009 addendum 2026-07-30, + ADR-0019):
   // holds the day's two REWARD levers, the targets-hit step and the readiness
-  // Push. The CORRECTIVE ±5% RPE thermostat still runs. Any truthy value holds; pass
+  // Push. The CORRECTIVE ±5% RPE thermostat still runs, except with pain, when
+  // nothing goes up (IB-186). Any truthy value holds; pass
   // a CAUSE and the reason trail names it (see HOLD_PROGRESSION_REASONS at the
   // bottom of this file for the causes and why the cause matters). Callers decide
   // *when* to hold; this module only decides what a hold does and how it reads.
@@ -208,10 +209,8 @@ export const Loads = {
   // lastLoad (ADR-0014): the most today's load may be because of pain, or null. It is what this
   // lift was last trained with, in whatever session, as { kg, daysOff }.
   // lastTick: { kg, date } of the load that the last session showed, if that one was only marked completed.
-  // wasSore: pain at the last check-in, and no answer since (ADR-0014).
-  // soreStart: because of pain, the loads of this phase have not started yet. 'over' if they start
-  // today, 'unanswered' if they wait for a check-in without pain. For the trail.
-  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, wasSore = false, soreStart = null }) {
+  // startsAfterPain: the phase starts today, because its days until now were with pain. For the trail.
+  resolveEffective({ exercise, previousActualKg, previousAvgRpe, previousActualSets = null, previousActualReps = null, lastTick = null, daysSincePrevious = null, preBreakKg = null, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, tweakCeiling = null, testedOn = null, lastLoad = null, startsAfterPain = false }) {
     const base = this.prescribeLoadKg(exercise, benchmarks);
     if (!base) return null;
 
@@ -221,7 +220,7 @@ export const Loads = {
     const reason = [base.conventionNote];
     const range = base.addedKgRange;
     if (!tweakCeiling && previousActualKg != null && previousActualKg > range[1]) {
-      reason.push(`your last load was above this phase's range${isPain(holdProgression) || wasSore ? '' : '. If it felt on target, your saved max may be out of date'}`);
+      reason.push(`your last load was above this phase's range${isPain(holdProgression) ? '' : '. If it felt on target, your saved max may be out of date'}`);
     }
 
     // What the athlete sees. Under a finger-tweak ceiling the range is capped as well,
@@ -232,7 +231,7 @@ export const Loads = {
 
     // Nothing may lift today's load above the suggested one: with pain, on a Lighter day, in a recovery
     // week or a taper, and on the first day back. So the card names it as the most, without the range.
-    const isMost = !!holdProgression || wasSore || readinessMultiplier < 1 || this.layoffDecay(daysSincePrevious) < 1;
+    const isMost = !!holdProgression || readinessMultiplier < 1 || this.layoffDecay(daysSincePrevious) < 1;
 
     // C3: when readiness score says "rest", signal that to the UI rather than suggesting 0 kg.
     if (readinessMultiplier <= 0) return { suggestedKg: null, restSuggested: true, ...shown, reason };
@@ -245,7 +244,8 @@ export const Loads = {
       const assisted = previousActualKg < 0;
       const decay = this.layoffDecay(daysSincePrevious);
       const seed = scaleLoad(previousActualKg, decay);
-      const adj = this.autoAdjust(previousAvgRpe, exercise.rpeRange);
+      // With a sore finger an easy session raises nothing either (ADR-0014).
+      const adj = Math.min(this.autoAdjust(previousAvgRpe, exercise.rpeRange), isPain(holdProgression) ? 1 : Infinity);
       let autoText = assisted && adj !== 1 ? `, auto-adj → ${assistanceChange(adj)}` : ` × auto-adj ${adj.toFixed(3)}`;
       kg = scaleLoad(seed, adj);
       cap = {
@@ -277,7 +277,7 @@ export const Loads = {
         const top = returning ? preBreakKg : range[1];
         const stepped = Math.min(seed + step, top);
         if (held) {
-          if (adj === 1) reason.push(holdProgressionReason(held));
+          if (adj === 1 && !isPain(held)) reason.push(holdProgressionReason(held));
         } else if (previousAvgRpe === exercise.rpeRange[1]) {
           // A step costs most of an RPE point, so from the very top of the target it
           // lands above it, gets taken back, and comes round again two weeks later.
@@ -291,23 +291,22 @@ export const Loads = {
           reason.push(`targets hit → +2.5% of total load${stepped < seed + step ? `, up to ${stop}` : ''}`);
         } else if (adj === 1) {
           reason.push('targets hit, but no step goes above this phase\'s range');
-        } else if (!tweakCeiling && !wasSore && previousActualKg <= range[1] && seed + step > range[1]) {
+        } else if (!tweakCeiling && previousActualKg <= range[1] && seed + step > range[1]) {
           // What is left of the easy-week lever here is 5% of the added kg, which rounds
-          // to nothing on a light load. The max is the thing to fix. Not said with pain, or
-          // during a finger-tweak return, which exists to prevent a max test.
+          // to nothing on a light load. The max is the thing to fix. Not said during a
+          // finger-tweak return, which exists to prevent a max test. With pain the step is held.
           reason.push('easy at the top of the range — your saved max may be out of date');
         }
       }
       const decayText = assisted ? `→ ${assistanceChange(decay)}` : `×${decay.toFixed(2)}`;
       reason.push(`prev ${kgText(previousActualKg)}${autoText} (RPE ${previousAvgRpe ?? '—'})`);
       if (decay < 1) reason.push(`layoff decay ${decayText} (${daysSincePrevious} days since this session type)`);
-      if (soreStart === 'unanswered') reason.push('that session was after a check-in with pain. One without pain starts this phase\'s loads');
     } else {
       // start at midpoint of range
       kg = (range[0] + range[1]) / 2;
       reason.push(`midpoint of range ${rangeText(range)}`);
       if (testedOn) reason.push(`you tested your max on ${testedOn}, after your last session like this (ADR-0025)`);
-      if (soreStart === 'over') reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
+      if (startsAfterPain) reason.push('your last session like this was after a check-in with pain, so its load doesn\'t count');
       const cut = this.layoffDecay(daysSincePrevious);
       if (cut < 1) {
         reason.push(`layoff decay ${kg < 0 ? `→ ${assistanceChange(cut)}` : `×${cut.toFixed(2)}`} (${daysSincePrevious} days since you last did this lift)`);
@@ -322,20 +321,20 @@ export const Loads = {
       if (!holdProgression) reason.push(`you marked your last session like this completed without numbers${canStep ? '. Log them to step up' : ''}`);
     }
 
-    // A new phase is no reason to load a sore finger with more than last time (ADR-0014).
-    if (lastLoad) {
-      const cut = this.layoffDecay(lastLoad.daysOff), most = scaleLoad(lastLoad.kg, cut), isSore = isPain(holdProgression);
-      if (most < kg) {
-        kg = most;
-        reason.push(`${isSore ? holdProgressionReason(holdProgression) : 'your last check-in was with pain'}: no more than your last load, ${kgText(lastLoad.kg)}${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}${isSore || tweakCeiling ? '' : '. One without pain starts this phase\'s loads'}`);
-      }
+    // With pain nothing goes up, and a new phase is no reason to load a sore finger with more than last time (ADR-0014).
+    // Always said: a phase that waits holds the load even where nothing above would have raised it.
+    if (isPain(holdProgression)) {
+      const cut = this.layoffDecay(lastLoad?.daysOff), most = lastLoad ? scaleLoad(lastLoad.kg, cut) : Infinity;
+      const last = most < kg ? `: no more than your last load, ${kgText(lastLoad.kg)}${cut < 1 ? `, less ${lastLoad.daysOff} days off` : ''}` : '';
+      reason.push(holdProgressionReason(holdProgression) + last);
+      kg = Math.min(kg, most);
     }
 
     // ADR-0019 (IB-064): a hold stops BOTH reward levers — the +2.5% step above
     // and the readiness Push here. Only values above 1.0 are clamped, so Lighter
-    // still applies (rest has already returned). The line names no cause because
-    // it also shows on a sore-finger day in an ordinary loading week.
-    if ((holdProgression || lastLoad) && readinessMultiplier > 1.0) {
+    // still applies (rest has already returned). The line names no cause: a recovery
+    // week shows on the page, and pain is named before it.
+    if (holdProgression && readinessMultiplier > 1.0) {
       reason.push(`readiness Push held — ×${readinessMultiplier} not applied (ADR-0019)`);
       readinessMultiplier = 1.0;
     }
@@ -399,9 +398,9 @@ export const Loads = {
     // Only marked completed, without a number: that is no time off, but no load to go on from (ADR-0008, IB-154). It
     // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
     // the loads down (a sore finger or elbow, a Lighter day).
-    const wasTicked = (date, day, ex) => day.status === 'completed' && ex.suggestedKg != null && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
+    const wasTicked = (date, day, ex) => day.status === 'completed' && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
       && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(list, date, tested);
-    const done = [], ticks = [];
+    const done = [], shown = [], ticks = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const [d, entry] = list[i];
       if (d >= dateISO) continue;
@@ -410,7 +409,11 @@ export const Loads = {
       // the last load. Taking it for the last session restarted from the middle of the
       // range: 9 kg that felt too hard came back as 11.
       if (stored?.actual?.kg != null) done.push({ date: d, actual: stored.actual, phase: entry.phase });
-      else if (stored && wasTicked(d, entry, stored)) ticks.push({ date: d, kg: stored.suggestedKg, at: dateOf(entry, 'status', entry.status) });
+      else if (stored?.suggestedKg != null && wasDone(entry, stored)) {
+        const load = { date: d, kg: stored.suggestedKg, at: dateOf(entry, 'status', entry.status) };
+        shown.push(load);
+        if (wasTicked(d, entry, stored)) ticks.push(load);
+      }
     }
     // ADR-0025: a max tested since a session says more than its load does, so the load
     // starts again mid-band. On the day of the test the logged sets stand.
@@ -426,20 +429,21 @@ export const Loads = {
     const { armedAt } = bm?.fingerTweak || {}, hadReturn = !startsPhase && armedAt <= dateISO && armedAt > block.at(-1).date;
     const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
     const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isBelowStart = ({ kg }) => kg + LOAD_STEP * (bm.bodyweight + kg) < (lo + hi) / 2;
-    const isSore = isPain(holdProgression), wasSore = isSoreOn(list, dateISO, tested);
+    // Until a check-in says that the finger is fine, a day without an answer is like one with pain.
+    const hold = isSoreOn(list, dateISO, tested) && !isPain(holdProgression) ? 'unanswered' : holdProgression, isSore = isPain(hold);
     const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
       isSoreOn(list, date, tested) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
-    const [prev, before] = heldBack && (startsPhase || !wasSore) ? [] : since;
+    const [prev, before] = heldBack ? [] : since;
     const prevActual = prev?.actual ?? {};
-    const tick = ticks[0]?.date > (done[0]?.date ?? '') && !(tested > ticks[0].date) ? ticks[0] : null;
+    const newest = ([load]) => (load?.date > (done[0]?.date ?? '') && !(tested > load.date) ? load : null), tick = newest(ticks);
     // Without a logged load to go on from, the load comes from the max. The one that the tick showed came from the old max.
     const isNewMax = !prev && dateOf(bm, lift, bm?.[lift]) > tick?.at;
     const gapFrom = before && (ticks.find(({ date }) => date > before.date && date < prev.date) ?? before).date;
     const firstBack = !!before && this.layoffDecay(daysBetween(gapFrom, prev.date)) < 1;
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
-    // Sore today: no more than last time, if that was with a sore finger too or in another phase. And
-    // no answer since the pain is no reason to start a phase.
-    const limits = lastLoads(list, lift, dateISO).filter(({ date }) => (isSore ? startsPhase || isSoreOn(list, date, tested) : startsPhase && wasSore));
+    // Sore: no more than last time, if that was with a sore finger too or in another phase, and no more
+    // than this session showed since its last logged load.
+    const limits = !isSore ? [] : [newest(shown), ...lastLoads(list, lift, dateISO).filter(({ date }) => startsPhase || isSoreOn(list, date, tested))].filter(Boolean);
     const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,
@@ -451,12 +455,11 @@ export const Loads = {
       preBreakKg: firstBack ? before.actual.kg : null,
       readinessMultiplier,
       benchmarks,
-      holdProgression,
+      holdProgression: hold,
       tweakCeiling: this.tweakCeilingFor({ exercise, dateISO, benchmarks }),
       testedOn,
       lastLoad: limits.length ? { kg: Math.min(...limits.map(({ kg }) => kg)), daysOff } : null,
-      wasSore,
-      soreStart: heldBack && !startsPhase ? (wasSore ? 'unanswered' : 'over') : null
+      startsAfterPain: heldBack && !startsPhase
     };
     const load = this.resolveEffective(options);
     // Is the load lower because of the time off? Today's note on a break may only say so if it is.
@@ -496,7 +499,8 @@ function round(x) { return Math.round(x * 2) / 2; } // 0.5 kg precision
 const kgText = kg => (kg < 0 ? `${-kg}kg of assistance` : `${kg}kg`);
 const rangeText = ([low, high]) => (high <= 0 ? `${-high}–${kgText(low)}` : low < 0 ? `${kgText(low)} to ${high}kg` : `${low}–${high}kg`);
 
-const isPain = cause => /^pain/.test(cause);
+// Pain today, or no answer since the last one that was pain.
+const isPain = cause => /^pain|^unanswered/.test(cause);
 
 // ADR-0025: a pull-up test sits where that Monday's pull-ups usually do, and its result is
 // a max, not a working load. Days stored without a kind still match.
@@ -585,6 +589,7 @@ const HOLD_PROGRESSION_REASONS = {
   retest: 'retest week — progression held (ADR-0009)',
   taper: 'taper week — progression held (ADR-0007)',
   'early-cut': 'early volume cut — progression held (ADR-0022)',
+  unanswered: 'no check-in without pain yet — progression held (ADR-0014)',
   // Only resolveEffective can see these two, so it sets them itself (ADR-0023).
   layoff: 'first time back at this session — progression held (ADR-0023)',
   lighter: 'Lighter check-in — progression held (ADR-0023)'

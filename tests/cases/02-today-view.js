@@ -1030,9 +1030,8 @@ test('[IB-167] a hang card invites more load only on a day whose load may rise',
   for (const value of [4, 7]) assertEq(load(MONDAY, { days, today: pain(value) }), most(11), `pain ${value}`);
   assertEq(load('2026-07-02', { today: pain(4) }), most(11), 'a sore Thursday without a load to go on from');
   assertEq(load('2026-06-22', { days: { '2026-06-15': hung(6, { sessionId: 'mon-hangboard-base', phase: 'base', ...pain(4) }) } }), most(6), 'no answer since the pain');
-  // Within a phase the load still takes its step without an answer, but nothing goes on top of it.
   const flare = { ...days, '2026-06-25': pain(4) };
-  assertEq(load(MONDAY, { days: flare }), most(13), 'nor within a phase');
+  assertEq(load(MONDAY, { days: flare }), most(11), 'nor within a phase');
   assertEq(load(MONDAY, { days: { ...flare, '2026-06-27': pain(1) } }), ['+8.5–13 kg', true], 'fine again');
   assertEq(load(MONDAY, { days, today: { readiness: { sleep: 2, soreness: 3, fatigue: 3 } } }), most(9.5), 'Lighter');
   assertEq(load('2026-07-06', { days: { '2026-06-15': hung(11) } }), most(10.5), 'the first one after a break');
