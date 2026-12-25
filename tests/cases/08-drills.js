@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
@@ -263,6 +263,10 @@ test('[IB-092] the short hang test in a warm-up waits for pain, and has no place
   const monday = '2026-06-15', ctx = Program.resolveForSettings(plan.settings, monday); // opens Build
   const due = (pain, dateISO = monday) => Warmup.isMicroRetestDue({ ctx, benchmarks: {}, dateISO, dayLog: pain && { readiness: { pain } } });
   assertEq([due(null), due({ value: 2 }), due({ value: 3 }), due({ value: 7 }), due({ settledByMorning: false })], [true, true, false, false, false]);
+  // Pain on Sunday, and no answer since (IB-196).
+  const sunday = ['2026-06-14', { readiness: { pain: { value: 4 } } }], after = (own, history = [], today = monday) => withToday(today, () =>
+    Warmup.isMicroRetestDue({ ctx, benchmarks: { history }, dateISO: monday, dayLog: own && { readiness: { pain: own } }, days: [sunday, ...(own ? [[monday, { readiness: { pain: own } }]] : [])] }));
+  assertEq([after(null), after({ value: 1 }), after({ settledByMorning: true }), after(null, [], '2026-06-14')], [false, true, false, true], 'no answer, a clear one, a box that is not ticked, looking ahead');
 
   const asks = readiness => Warmup.forSession(Program.build(plan, monday, null, readiness), { microRetest: true }).warmup.some(w => /micro-retest/.test(w));
   assert(asks(null), 'fixture');

@@ -90,3 +90,17 @@ Unlike the start test, a retest that was skipped does not move to the next Monda
 ## Addendum (2026-12-24) — the retest that ends Base can follow a break too (IB-125)
 
 Section 7 asked for a margin on the start test only. The retest that ends Base can just as well be the first session after two weeks off, so its hang and pull-up carry the same text now, and so does the short hang test on the first Build Monday. The one after the goal doesn't, because the taper and the goal come right before it.
+
+## Addendum (2026-12-25) — after pain a max test waits for an answer (IB-196)
+
+Built on a recommendation, together with IB-186 ([ADR-0014](0014-monitoring-model.md)). It goes live only with the athlete's yes.
+
+The rule above goes by the check-in of the day itself. With pain on Sunday and nothing entered on Monday, the page asked for a max hang, the heaviest load of the cycle, on a finger that was sore the day before.
+
+Now a day without an answer counts as sore if the last check-in was with pain, as it does for the loads. **Until there is one without pain (0–2, not worse this morning), no page asks for a max test:** not on the Monday that opens a cycle or ends Base, not in the week after the goal, not in the warm-up of the first Build Monday. The page then says what it is waiting for, and one tap brings the test back at once.
+
+- **A max hang saved since the pain counts as an answer.** Someone who could hang their max has tested the finger. A pull-up says nothing about it.
+- **Looking ahead, the plan counts.** Next Monday's test stays in the Cycle tab, because the question can still be answered by then.
+- **A test put off on the first Monday comes a week later**, as with pain logged on the day, also when a clear answer comes on a later day. Only pain entered on that Monday and then changed to none there is gone, and the reason with it. A finger-tweak return that ran on that Monday stays a reason of its own (§4).
+
+Pinned by the `[IB-196]` cases in `tests/cases/04-program-core.js` and `14-limiter-benchmark-refresh.js`.
