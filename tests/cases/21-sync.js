@@ -8,20 +8,22 @@ import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
 import { hasEntry } from '../../js/exercise-inputs.js';
 import { renderProfile } from '../../js/views/profile.js';
-import { server } from '../fakes/firebase.js';
+import { server, fileOf } from '../fakes/firebase.js';
 
 const KEY = 'climb-planner:state';
 const SPEED = 50; // the timers below run this much faster
-const realTimeout = window.setTimeout;
+const realTimeout = window.setTimeout, realInterval = window.setInterval;
 const sleep = ms => new Promise(done => realTimeout(done, ms));
 let copies = 0;
 
 // Starts the real js/sync.js as it starts with the app. Each test gets a module of its own.
-async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
+// `hanging`: a file of Google's library does not come at first, so the start is not over yet.
+async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn) {
   resetStorage();
   server.reset();
   server.signIn(uid);
   window.setTimeout = (f, ms = 0, ...args) => { if (/giveUp/.test(f)) it.limits.push(ms); return realTimeout(f, ms / speed, ...args); };
+  window.setInterval = (f, ms, ...args) => realInterval(f, ms / speed, ...args);
   const it = {
     Sync: null, status: '', statuses: [], redraws: 0, limits: [], // of the uploads
     async until(what, why) {
@@ -32,10 +34,12 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
     offline: () => it.until(() => /^offline/.test(it.status), 'offline'),
     async open() {
       ({ Sync: it.Sync } = await import(`../../js/sync.js?copy=${++copies}`));
-      it.start = await it.Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } });
+      it.starting = it.Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } });
+      if (!hanging) it.start = await it.starting;
     },
     async close() {
-      await server.signIn(null); // or this module would wake up again later
+      it.Sync._wake = () => {}; // or this module would wake up again later
+      await server.signIn(null);
       it.Sync.setLocalOnly(true);
       Storage.setLocalOnly(false);
     }
@@ -43,7 +47,7 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
   prepare?.(it);
   try { await it.open(); await fn(it); } finally {
     await it.close();
-    window.setTimeout = realTimeout;
+    Object.assign(window, { setTimeout: realTimeout, setInterval: realInterval });
     resetStorage();
   }
 }
@@ -66,6 +70,29 @@ const plansOf = state => state && Object.values(state.plans).map(p => `${p.name}
 const serverDays = () => daysOf(server.read('me'));
 const log = (iso, sessionNotes) => Storage.setDay(iso, { status: 'completed', sessionNotes });
 const laptopSaves = act => server.write('me', elsewhere(server.read('me'), act));
+const look = () => document.dispatchEvent(new Event('visibilitychange'));
+const online = () => window.dispatchEvent(new Event('online'));
+
+// What a gym's line does to a file of Google's library.
+const noLine = () => { throw new TypeError('Failed to fetch'); };
+const refused = () => new Response('', { status: 503 });
+const cutOff = () => new Response(new ReadableStream({ start(file) { file.error(new TypeError('Load failed')); } }));
+const hangs = () => new Promise(() => {});
+const only = (name, happens) => file => (file === name ? happens() : null);
+const requests = () => server.requests.map(({ file, cache }) => `${file} ${cache}`);
+const ALL = ['app default', 'auth default', 'firestore default'];
+// A file that comes in parts, when the test sends them down the line.
+let line;
+const slowly = () => new Response(new ReadableStream({ start(file) { line = file; } }));
+const partsOf = file => fileOf(file).match(/[^]{1,60}/g).map(part => new TextEncoder().encode(part));
+const seconds = n => sleep(n * 1000 / SPEED);
+// fn gets a function that lets time pass for Date.now(), which the timers do not follow.
+async function withClock(fn) {
+  const { now } = Date;
+  let passed = 0;
+  Date.now = () => now() + passed;
+  try { await fn(ms => { passed += ms; }); } finally { Date.now = now; }
+}
 
 test('[IB-106] starting without a connection does not write over the synced copy', async () => {
   await phone({
@@ -142,16 +169,203 @@ test('[IB-106] when everything is synced, nothing more is written', async () => 
 
 test('[IB-106] the app opens where Firebase cannot be loaded: sync starts once there is a connection', async () => {
   for (const [unsynced, status] of [['0', 'offline'], ['1', 'offline — not synced yet']]) {
-    await phone({ prepare() { server.libraryDown = true; localStorage.setItem('climb-planner:unsynced', unsynced); } }, async it => {
+    await phone({ prepare() { server.onFile = noLine; localStorage.setItem('climb-planner:unsynced', unsynced); } }, async it => {
       assertEq([it.status, it.start.needsAuthGate], [status, false]);
       log('2026-12-14', 'gym');
       assertEq(it.status, 'offline — not synced yet');
-      server.libraryDown = false;
-      window.dispatchEvent(new Event('online'));
+      server.onFile = null;
+      online();
       await it.synced();
       assertEq(serverDays(), ['2026-12-14 gym']);
     });
   }
+});
+
+test('[IB-305] whichever file of the library cannot be loaded, the next look at the app tries again, although Safari never imports a module again that failed once', async () => {
+  for (const file of ['app', 'auth', 'firestore']) for (const problem of [noLine, refused, cutOff]) {
+    await phone({ prepare() { server.onFile = only(file, problem); } }, async it => {
+      log('2026-12-14', 'gym');
+      look();
+      await sleep(20);
+      assertEq([requests(), it.status], [[...ALL, `${file} default`], 'offline — not synced yet'], `${problem.name}: the others are here already`);
+      server.onFile = null;
+      look();
+      await it.synced();
+      assertEq([serverDays(), requests().length, server.starts], [['2026-12-14 gym'], 5, 1], `${file}: ${problem.name}`);
+    });
+  }
+});
+
+test('[IB-305] one file cannot be loaded while another is on its way: that one is not asked for again', async () => {
+  await phone({ hanging: true, prepare() { server.onFile = file => ({ app: noLine, firestore: slowly })[file]?.(); } }, async it => {
+    log('2026-12-14', 'gym');
+    await sleep(20);
+    server.onFile = null;
+    look();
+    await sleep(20);
+    for (const part of partsOf('firestore')) line.enqueue(part);
+    line.close();
+    await it.synced();
+    assertEq([serverDays(), requests()], [['2026-12-14 gym'], [...ALL, 'app default']]);
+  });
+});
+
+test('[IB-305] a file of the library that is not what it should be: at the next look all of them are loaded again', async () => {
+  await phone({ prepare() { server.onFile = only('firestore', () => new Response('<h1>Sign in to this WiFi</h1>')); } }, async it => {
+    log('2026-12-14', 'gym');
+    server.onFile = null;
+    look();
+    await it.synced();
+    assertEq([serverDays(), requests()], [['2026-12-14 gym'], [...ALL, ...ALL]]);
+  });
+});
+
+test('[IB-306] a download of the library that hangs is given up after 20 seconds, and what waits for it gets the next one', async () => {
+  // Signed in; or not, so the question comes up then; or not, but the athlete is on the way there already.
+  for (const [file, uid, signsIn] of [['app', 'me'], ['auth', null], ['firestore', null, true]]) {
+    await phone({ uid, hanging: true, prepare() { server.onFile = only(file, hangs); } }, async it => {
+      log('2026-12-14', 'gym');
+      const signingIn = signsIn && it.Sync.signIn();
+      await seconds(10);
+      look();
+      assertEq([requests(), it.status], [ALL, 'offline — not synced yet'], 'it may still come');
+      server.onFile = null;
+      const waited = performance.now();
+      assertEq((await it.starting).needsAuthGate, !uid && !signsIn);
+      assert(performance.now() - waited < 35000 / SPEED, 'not a minute, the first time');
+      await signingIn;
+      if (uid || signsIn) { await it.synced(); assertEq(serverDays(), ['2026-12-14 gym']); }
+      else assertEq(it.status, 'signed-out');
+      assertEq([requests(), server.starts], [[...ALL, `${file} reload`], 1], 'without `reload`, Chromium lets it wait for the one that hangs');
+      assertEq(server.requests.map(({ signal }) => signal.aborted), [true, true, true, false]);
+    });
+  }
+});
+
+test('[IB-306] a new connection starts the download again at once', async () => {
+  await phone({ hanging: true, prepare() { server.onFile = only('auth', hangs); } }, async it => {
+    log('2026-12-14', 'gym');
+    await sleep(20);
+    server.onFile = null;
+    online();
+    await sleep(20);
+    assertEq(requests(), [...ALL, 'auth reload']);
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 gym']);
+  });
+  // The new one can hang as well. Nothing says yet that it is slow, so it gets 20 seconds, too.
+  const twice = [hangs, hangs];
+  await phone({ hanging: true, prepare() { server.onFile = only('auth', () => twice.shift()?.()); } }, async it => {
+    await sleep(20);
+    online();
+    const waited = performance.now();
+    await it.synced();
+    assert(performance.now() - waited < 35000 / SPEED, 'not a minute');
+    assertEq(requests(), [...ALL, 'auth reload', 'auth reload']);
+  });
+});
+
+test('[IB-306] a slow download of the library goes on, however often one looks at the app', async () => {
+  await phone({ hanging: true, prepare() { server.onFile = only('firestore', slowly); } }, async it => {
+    log('2026-12-14', 'gym');
+    for (const part of partsOf('firestore')) {
+      await seconds(12);
+      look();
+      line.enqueue(part);
+    }
+    await seconds(12);
+    line.close();
+    await it.synced();
+    assertEq([serverDays(), requests()], [['2026-12-14 gym'], ALL]);
+  });
+  // The first part can take long as well. The second time there is a minute for it.
+  const first = [hangs, () => seconds(40)];
+  await phone({ hanging: true, prepare() { server.onFile = only('auth', () => first.shift()()); } }, async it => {
+    await it.synced();
+    assertEq(requests(), [...ALL, 'auth reload']);
+  });
+});
+
+test('[IB-306] the phone is locked in the middle of the download: afterwards it may go on, hang or fail', async () => {
+  const goesOn = parts => { for (const part of parts) line.enqueue(part); line.close(); }, isLost = () => {}, fails = () => line.error(new TypeError('Load failed'));
+  for (const [then, asked] of [[goesOn, ALL], [isLost, [...ALL, 'firestore reload']], [fails, [...ALL, 'firestore default']]]) await withClock(async pass => {
+    await phone({ hanging: true, prepare() { server.onFile = only('firestore', slowly); } }, async it => {
+      log('2026-12-14', 'gym');
+      await sleep(20);
+      const [first, ...others] = partsOf('firestore');
+      line.enqueue(first);
+      await sleep(5);
+      server.onFile = null;
+      pass(60000); // asleep, so no timer runs
+      look();
+      await seconds(1.5);
+      then(others);
+      await seconds(8);
+      assertEq(requests(), asked, then.name);
+      await it.synced();
+      assertEq([serverDays(), requests()], [['2026-12-14 gym'], asked], then.name);
+    });
+  });
+});
+
+test('[IB-306] given up when all of it was here but not started yet, the library starts only once', async () => {
+  let start;
+  window.started = new Promise(done => { start = done; });
+  const late = () => new Response(`await window.started; ${fileOf('firestore')}`);
+  await phone({ hanging: true, prepare() { server.onFile = only('firestore', late); } }, async it => {
+    log('2026-12-14', 'gym');
+    await seconds(30);
+    start();
+    await it.synced();
+    await sleep(50);
+    assertEq([serverDays(), requests(), server.starts], [['2026-12-14 gym'], ALL, 1]);
+  });
+  delete window.started;
+});
+
+test('[IB-306] "Local only", chosen while a download hangs, ends it', async () => {
+  await phone({ hanging: true, prepare() { server.onFile = only('app', hangs); } }, async it => {
+    await sleep(20);
+    it.Sync.setLocalOnly(true);
+    await seconds(50);
+    look();
+    online();
+    assertEq([it.status, requests()], ['local-only', ALL]);
+    // Then only "Sign in" asks for the library, and says so if it does not come.
+    assertEq(await it.Sync.signIn().catch(e => e.message), 'Firebase unavailable');
+    assertEq([it.status, requests()], ['local-only', [...ALL, 'app default']]);
+    server.onFile = null;
+    it.Sync.setLocalOnly(false);
+    await it.synced();
+  });
+});
+
+test('[IB-306] "Local only", and "Sign in" tapped while the line hangs: with a new connection it goes on', async () => {
+  await phone({ prepare() { Storage.setLocalOnly(true); server.onFile = only('app', hangs); } }, async it => {
+    const signingIn = it.Sync.signIn();
+    await sleep(20);
+    server.onFile = null;
+    online();
+    await signingIn;
+    await it.synced();
+    assertEq([Storage.localOnly(), requests()], [false, [...ALL, 'app reload']]);
+  });
+});
+
+test('[IB-306] signed out, "Local only" on and off again: the status says that nobody is signed in', async () => {
+  await withClock(async pass => {
+    await phone({ uid: null }, async it => {
+      assertEq([it.status, it.start.needsAuthGate], ['signed-out', true]);
+      it.Sync.setLocalOnly(true);
+      assertEq(it.status, 'local-only');
+      it.Sync.setLocalOnly(false);
+      assertEq(it.status, 'signed-out');
+      pass(60000);
+      look();
+      online();
+      assertEq([it.status, requests()], ['signed-out', ALL], 'the library is here already');
+    });
+  });
 });
 
 test('[IB-138] while the library is still loading, the status says what is not synced yet, and "Local only" stays', async () => {
@@ -159,12 +373,13 @@ test('[IB-138] while the library is still loading, the status says what is not s
     const shown = [];
     await phone({ prepare(it) {
       localStorage.setItem('climb-planner:unsynced', '0');
-      server.libraryDown = true;
-      server.onLoad = () => {
+      server.onFile = file => {
+        if (file !== 'app') noLine();
         shown.push(it.status);
         log('2026-12-14', 'gym');
         shown.push(it.status);
         if (localOnly) it.Sync.setLocalOnly(true);
+        noLine();
       };
     } }, async it => {
       assertEq(shown, ['offline', 'offline — not synced yet']);
@@ -172,8 +387,8 @@ test('[IB-138] while the library is still loading, the status says what is not s
       assertEq(it.status, after);
       log('2026-12-17', 'crag');
       assertEq(it.status, after);
-      server.libraryDown = false;
-      if (localOnly) it.Sync.setLocalOnly(false); else window.dispatchEvent(new Event('online'));
+      server.onFile = null;
+      if (localOnly) it.Sync.setLocalOnly(false); else online();
       await it.synced();
       assertEq(serverDays(), ['2026-12-14 gym', '2026-12-17 crag']);
     });

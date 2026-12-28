@@ -1,5 +1,5 @@
-// Stands in for the three Firebase modules that js/sync.js loads from Google's CDN: the
-// import map in tests/index.html points those URLs here, so the sync runs unchanged.
+// Stands in for the three Firebase modules that js/sync.js loads from Google's CDN: fetch()
+// answers for them here, so the sync runs unchanged.
 //
 // It does what the real library (10.12.2) was seen doing against Google's own emulator:
 //  - Without a connection a new listener gets a document that "doesn't exist", marked
@@ -11,6 +11,9 @@
 //  - It does one thing after the other. While the write of a transaction gets no answer, nothing after it is
 //    done, and no listener hears anything. Only terminate() and a new getFirestore() help.
 //  - `undefined` anywhere in the data is refused.
+//  - Its files import each other by their address at Google, and an app only knows what was added to its own copy
+//    of the app file. Safari never asks again for a module that failed to load once, so an import from there
+//    leads nowhere: see the import map in tests/index.html.
 //  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
 //    a code the library does not know, and the transaction never ends.
 const copy = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
@@ -22,9 +25,12 @@ export const server = {
   reset() {
     docs = {}; seen = {}; waiting = []; listeners = new Set(); up = true; user = firestore = null; tellAuth = () => {};
     Object.assign(this, {
+      starts: 0,              // of the library
+      popups: 0,
       transactions: 0,
-      libraryDown: false,     // the CDN cannot be reached
-      onLoad: null,           // called once, while the library is still loading
+      requests: [],           // for its files: { file: 'app', cache, signal }
+      onFile: null,           // called for each; what it returns, or a promise of it, is the answer unless it is null
+      onPopup: null,          // called once, while the window for signing in is open; may keep it open with a promise
       stuck: false,           // the listeners hear nothing; line(true) tells them afterwards
       failing: 0,             // how many of the next transactions fail
       signInExpired: false,   // and it cannot be renewed
@@ -64,24 +70,41 @@ const notRenewed = () => Object.assign(new Error('Firebase: Error (auth/network-
 const unavailable = () => Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' });
 server.reset();
 
+// The code of one of the three files.
+export const fileOf = name => (name === 'app'
+  ? `import { start } from '${import.meta.url}'; export const parts = []; export const initializeApp = config => start(config, parts);`
+  : `import { parts } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'; parts.push('${name}'); export * from '${import.meta.url}';`);
+const ADDRESS = new URL('firebasejs/10.12.2/firebase-', import.meta.url).href; // the import map leads there
+const { fetch } = window;
+window.fetch = async (url, options = {}) => {
+  if (new URL(url, document.baseURI).origin !== new URL(ADDRESS).origin) throw new TypeError(`The tests must not ask ${url}`);
+  if (!String(url).startsWith(ADDRESS)) return fetch(url, options);
+  const file = url.slice(ADDRESS.length, -3), { cache = 'default', signal } = options;
+  server.requests.push({ file, cache, signal });
+  const comes = new Promise(done => done(server.onFile?.(file)));
+  const givenUp = new Promise((_, stop) => signal?.addEventListener('abort', () => stop(signal.reason)));
+  const answer = await Promise.race([comes, givenUp]) ?? new Response(fileOf(file));
+  return new Response(answer.body.pipeThrough(new TransformStream(), { signal }), answer);
+};
+
 // firebase-app
-export function initializeApp(config) {
-  const { onLoad } = server;
-  server.onLoad = null;
-  onLoad?.();
-  if (server.libraryDown) throw new Error('Failed to fetch dynamically imported module');
-  return { config };
-}
+export function start(config, parts) { server.starts++; return { config, parts }; }
+const need = (app, part) => { if (!app.parts.includes(part)) throw new Error(`Component ${part} has not been registered yet`); };
 
 // firebase-auth
-export const getAuth = () => ({});
+export const getAuth = app => { need(app, 'auth'); return {}; };
 export const onAuthStateChanged = (auth, fn) => { tellAuth = fn; later(() => fn(user)); };
 export class GoogleAuthProvider {}
-export const signInWithPopup = async () => { await server.signIn('me'); };
+export const signInWithPopup = async () => {
+  server.popups++;
+  const { onPopup } = server;
+  server.onPopup = null; await onPopup?.();
+  await server.signIn('me');
+};
 export const signOut = async () => { await server.signIn(null); };
 
 // firebase-firestore
-export const getFirestore = () => (firestore ??= { queue: Promise.resolve() });
+export const getFirestore = app => { need(app, 'firestore'); return firestore ??= { queue: Promise.resolve() }; };
 export async function terminate(db) {
   if (db === firestore) firestore = null;
   db.isTerminated = true;

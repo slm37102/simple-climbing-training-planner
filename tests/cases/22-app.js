@@ -4,8 +4,7 @@ import { test, assert, assertEq, resetStorage, addIsoDays, withToday, fingerTap 
 import { Storage } from '../../js/storage.js';
 
 const HOME = new URL('../../', import.meta.url).href;
-const FIREBASE = ['app', 'auth', 'firestore'].map(name => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}.js`);
-const NEVER = 'data:text/javascript,await new Promise(() => {})'; // a file that never arrives
+const NEVER = new Promise(() => {});
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 async function until(what, why) {
   for (const end = Date.now() + 10000; Date.now() < end; await sleep(5)) if (what()) return;
@@ -14,8 +13,9 @@ async function until(what, why) {
 
 // The plan starts on Monday 30 November 2026. `worker` is the service worker that the page finds: the
 // one it was loaded through, and the one that is installed. `script` runs before the app does. `synced`
-// is the copy that the account "me" has on the server. Exported for tests/index.html.
-export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js', localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
+// is the copy that the account "me" has on the server. `library`: when Google's library comes, if not at
+// once. Exported for tests/index.html.
+export async function openApp({ at, library, localOnly = true, worker = { controller: {}, active: {} }, prepare, script = '', synced }, fn) {
   withToday('2026-11-30', () => {
     resetStorage();
     Storage.setPlanSettings(Storage.activeId(), { startDate: '2026-11-30', anchorMode: 'startDate' });
@@ -25,6 +25,13 @@ export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js',
   const setup = `<base href="${HOME}">
     <script>
       parent.useTestStorage(window);
+      // Where the import map below leads. The files of the stand-in, before it is here itself.
+      fetch = (real => async (url, ...rest) => {
+        if (!String(url).startsWith('${HOME}tests/fakes/firebasejs/')) return real(url, ...rest);
+        await parent.library;
+        await import('${HOME}tests/fakes/firebase.js'); // from now on it answers itself
+        return fetch(url, ...rest);
+      })(fetch);
       window.now = ${Date.parse(at)};
       Date = (Real => class extends Real { constructor(...a) { if (a.length) super(...a); else super(window.now); } static now() { return window.now; } })(Date);
       // A real service worker would take over the test page as well.
@@ -39,11 +46,12 @@ export async function openApp({ at, firebase = HOME + 'tests/fakes/firebase.js',
       addEventListener('storage', e => { if (window.asleep) e.stopImmediatePropagation(); });
       ${script}
     </script>
-    <script type="importmap">${JSON.stringify({ imports: Object.fromEntries(FIREBASE.map(url => [url, firebase])) })}</script>
-    ${synced ? `<script type="module">import { server } from '${firebase}'; server.write('me', ${JSON.stringify(synced)});</script>` : ''}`;
+    <script type="importmap">{ "imports": { "https://www.gstatic.com/firebasejs/": "${HOME}tests/fakes/firebasejs/" } }</script>
+    ${synced ? `<script type="module">import { server } from '${HOME}tests/fakes/firebase.js'; server.write('me', ${JSON.stringify(synced)});</script>` : ''}`;
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;inset:0;width:390px;height:800px;background:#000';
   window.updateChecks = 0;
+  window.library = library;
   frame.srcdoc = (await (await fetch(HOME + 'index.html')).text()).replace('<head>', '<head>' + setup);
   document.body.append(frame);
   const it = {
@@ -513,7 +521,7 @@ test('[IB-114] every page follows an update; only the worker of a first visit is
 });
 
 test('[IB-116] the page is there while Google\'s library is still loading, and without it', async () => {
-  await openApp({ at: '2026-12-10T19:00', firebase: NEVER, localOnly: false }, async it => {
+  await openApp({ at: '2026-12-10T19:00', library: NEVER, localOnly: false }, async it => {
     await until(() => it.$('#sessionNotes'), "today's page");
     await sleep(200);
     assert(it.$('#authGate').classList.contains('hidden'), 'nobody knows yet whether someone is signed in');
@@ -1425,7 +1433,7 @@ test('[IB-148] "Local only": Profile says that the training is only in this brow
   };
   assert(await warns({ localOnly: true }), 'in a tab');
   assert(!await warns({ localOnly: true, script: `window.matchMedia = query => ({ matches: query === '(display-mode: standalone)' });` }), 'on the home screen');
-  assert(!await warns({ localOnly: false, firebase: NEVER }), 'an account can still be there while the line is down');
+  assert(!await warns({ localOnly: false, library: NEVER }), 'an account can still be there while the line is down');
 });
 
 test('[IB-266] Profile has the switch between sync and "Local only" for who is signed in, and else only the way to sign in', async () => {

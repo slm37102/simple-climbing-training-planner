@@ -19,14 +19,10 @@
   a { color: #60a5fa; }
   .toasts { position: fixed; bottom: 0; } /* as in the app, where a message does not push the page down */
 </style>
-<!-- js/sync.js loads Firebase from these addresses. Here they lead to a stand-in. -->
-<script type="importmap">
-{ "imports": {
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js": "./fakes/firebase.js",
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js": "./fakes/firebase.js",
-  "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js": "./fakes/firebase.js"
-} }
-</script>
+<!-- js/sync.js loads Firebase from this address. Here it leads to a folder that does not exist, and
+     tests/fakes/firebase.js answers for it. An import from there fails, because in Safari it would be the
+     last try whenever it did (IB-305). -->
+<script type="importmap">{ "imports": { "https://www.gstatic.com/firebasejs/": "./fakes/firebasejs/" } }</script>
 </head>
 <body>
 <h1>Smoke Tests</h1>
@@ -72,7 +68,7 @@ async function start() {
   // with it the account.
   const standIn = import.meta.resolve?.('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
   const problem = !window.useTestStorage || !inFrames.openApp ? 'this browser still has files of the last version. Open the page again in an hour.'
-    : !standIn?.endsWith('/fakes/firebase.js') && 'this browser is too old for the tests.';
+    : !standIn?.includes('/tests/fakes/') && 'this browser is too old for the tests.';
   if (problem) {
     document.getElementById('summary').textContent = `Not run: ${problem}`;
     return;

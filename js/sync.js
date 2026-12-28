@@ -13,9 +13,7 @@ import { Storage } from './storage.js';
 import { firebaseConfig, SYNC_ENABLED } from '../firebase-config.js';
 
 const FB_VERSION = '10.12.2';
-const APP_URL  = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-app.js`;
-const AUTH_URL = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-auth.js`;
-const FS_URL   = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-firestore.js`;
+const LIBRARY = ['app', 'auth', 'firestore'].map(part => `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-${part}.js`);
 
 const LAST_UID_KEY = 'climb-planner:lastUid';
 const UNSYNCED_KEY = 'climb-planner:unsynced';
@@ -29,7 +27,10 @@ let onStatusCb = () => {};
 let onRemoteCb = () => {};
 let onUserCb = () => {};
 let app = null, auth = null, db = null, user = null;
-let started = null;       // the promise of _start(), once the library has loaded
+const arrived = {};       // the files of the library that are here, by their address
+let loading = null;       // the download of the others. Resolves to whether the library is here
+let startAnew = null;     // gives up what that waits for, and asks again
+let firstUser = null;     // resolves to whether someone was signed in when the library had loaded
 let docRef = null;        // the synced copy of the signed-in account, while it is being followed
 let stopFollowing = null;
 let firstAnswer = null;   // resolves when the server, or the lack of one, is known
@@ -64,20 +65,64 @@ export function uploadRetryDelay(attempt, max = UPLOAD_MAX_RETRIES) {
   return Math.min(30000, 1000 * 2 ** attempt);
 }
 
-async function loadFirebase() {
-  if (db) return true;
-  try {
-    const [appMod, authMod, fsMod] = await Promise.all([import(APP_URL), import(AUTH_URL), import(FS_URL)]);
-    app  = appMod.initializeApp(firebaseConfig);
-    auth = authMod.getAuth(app);
-    db   = fsMod.getFirestore(app);
-    Sync._auth = authMod;
-    Sync._fs   = fsMod;
-    return true;
-  } catch (e) {
-    console.warn('Firebase failed to load — running local-only', e);
-    return false;
+// Safari never asks again for a module that failed to load once, so after a start without signal the app
+// stayed offline until it was opened anew (IB-305). So the files are fetched, and imported from what is here then.
+async function importLibrary(options, onPart) {
+  const load = async url => {
+    // Where an import would go. The tests lead it to a stand-in, and must never get at the real account.
+    const file = await fetch(import.meta.resolve?.(url) ?? url, options);
+    if (!file.ok) throw new Error(`${url}: ${file.status}`);
+    return new Response(file.body.pipeThrough(new TransformStream({ transform(part, out) { onPart(); out.enqueue(part); } }))).text();
+  };
+  const files = await Promise.allSettled(LIBRARY.map(async url => arrived[url] ??= await load(url)));
+  const failed = files.find(file => file.reason);
+  if (failed) throw failed.reason;
+  const local = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const [appFile, ...others] = files.map(file => file.value), appUrl = local(appFile);
+  const urls = [appUrl, ...others.map(code => local(code.replaceAll(LIBRARY[0], appUrl)))]; // these import the app file
+  try { return await Promise.all(urls.map(url => import(url))); }
+  finally { for (const url of LIBRARY) delete arrived[url]; } // the library runs now, or these are not its files
+}
+
+// A line can hang without breaking off, so what gets nothing for a while is asked for again (IB-306).
+async function download() {
+  // Chromium lets a second request for an address wait for the first one, unless it is told to load it anew.
+  for (let limit = 20, cache = 'default'; ; cache = 'reload') {
+    const line = new AbortController();
+    let quiet = 0, lastTick = Date.now(); // the seconds without a part
+    startAnew = () => line.abort();
+    const clock = setInterval(() => {
+      // After a locked phone wakes up, what came meanwhile is here a moment later, or the line is lost.
+      const wasLocked = Date.now() - lastTick > 10000;
+      quiet = wasLocked ? Math.max(quiet, limit - 3) : quiet + 1;
+      lastTick = Date.now();
+      if (quiet >= limit) startAnew();
+    }, 1000);
+    try {
+      const [appMod, authMod, fsMod] = await importLibrary({ signal: line.signal, cache }, () => { quiet = 0; });
+      app  = appMod.initializeApp(firebaseConfig);
+      auth = authMod.getAuth(app);
+      db   = fsMod.getFirestore(app);
+      Sync._auth = authMod;
+      Sync._fs   = fsMod;
+      return true;
+    } catch (e) {
+      const tooLong = quiet >= limit; // or there is a new connection
+      if (line.signal.aborted && !(tooLong && Storage.localOnly())) {
+        limit = tooLong ? 60 : 20; // the next one may take longer, in case the line is slow
+        continue;
+      }
+      console.warn('Firebase failed to load — running local-only', e);
+      return false;
+    } finally { clearInterval(clock); }
   }
+}
+
+// Resolves to whether the library is here. Whoever needs it waits for the same download. When one from before
+// fails, that may be over by now, as after a locked phone wakes up, so there is another one.
+async function loadFirebase() {
+  if (db || loading && await loading) return true;
+  return loading ??= download().finally(() => { loading = startAnew = null; });
 }
 
 const configValid = () => !!firebaseConfig?.apiKey && firebaseConfig.apiKey !== 'REPLACE_ME';
@@ -93,7 +138,7 @@ export const Sync = {
       setUnsynced(true);
       if (connected === false) showOffline();
     });
-    window.addEventListener('online', () => this._wake());
+    window.addEventListener('online', () => { startAnew?.(); this._wake(); }); // what hung on the old line is lost
     document.addEventListener('visibilitychange', () => (document.hidden ? this._saveNow() : this._wake()));
     if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
     const signedIn = await this._start();
@@ -101,20 +146,17 @@ export const Sync = {
     return { needsAuthGate: signedIn === false };
   },
 
-  // Loads the library and follows the signed-in account from then on. Resolves to whether
-  // someone is signed in, or to null without a connection: then _wake() tries again.
-  _start() {
-    if (!SYNC_ENABLED || !configValid()) { setStatus('offline'); return Promise.resolve(null); }
+  // Loads the library and follows the signed-in account from then on. Resolves to whether someone
+  // was signed in at first, or to null without a connection. _wake() calls it until someone is.
+  async _start() {
+    if (!SYNC_ENABLED || !configValid()) { setStatus('offline'); return null; }
     if (!db) { connected = false; showOffline(); } // on a slow line the library takes a while
-    started ??= loadFirebase().then(ok => {
-      if (!ok) { started = null; connected = false; showOffline(); return null; }
-      return new Promise(resolve => this._auth.onAuthStateChanged(auth, async u => {
-        await this._onUser(u);
-        onUserCb();
-        resolve(!!user);
-      }));
-    });
-    return started;
+    if (!await loadFirebase()) return null;
+    return firstUser ??= new Promise(resolve => this._auth.onAuthStateChanged(auth, async u => {
+      await this._onUser(u);
+      onUserCb();
+      resolve(!!user);
+    }));
   },
 
   async _onUser(u) {
@@ -140,8 +182,7 @@ export const Sync = {
   },
 
   async signIn() {
-    const ok = await loadFirebase();
-    if (!ok) throw new Error('Firebase unavailable');
+    if (!await loadFirebase()) throw new Error('Firebase unavailable');
     const { GoogleAuthProvider, signInWithPopup } = this._auth;
     await signInWithPopup(auth, new GoogleAuthProvider());
     Storage.setLocalOnly(false);
@@ -160,7 +201,7 @@ export const Sync = {
     Storage.setLocalOnly(on);
     if (on) { this._unfollow(); setStatus('local-only'); }
     else if (user) this._follow();
-    else if (started) setStatus('signed-out');
+    else if (firstUser) setStatus('signed-out');
     else this._start();
   },
 
