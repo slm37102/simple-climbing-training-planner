@@ -179,6 +179,19 @@ const ticked = (kg = 14.5, { actual = {}, ex = {}, others = [], ...day } = {}) =
   sessionId: 'mon-hangboard-build', phase: 'build', status: 'completed', ...day, exercises: [{ kind: 'hangboard', actual, suggestedKg: kg, ...ex }, ...others]
 });
 
+test('[IB-013] [IB-154] time off ends with a session before that page, and with none that was only partly done', () => {
+  const tested = { '2026-06-15': hung(9), '2026-09-07': testDay(24) }, logged = { '2026-06-15': { ...hung(12.5), phase: 'build' } };
+  for (const [what, iso, days, history, more] of [
+    ['a later session', '2026-10-05', tested, [hangTest('2026-09-07')], { '2026-10-12': hung(5, 'mon-hangboard-base') }],
+    ['partly done', '2026-07-20', logged, [], { '2026-07-13': ticked(14.5, { status: 'partial' }) }],
+    ['only a check-in', '2026-07-20', logged, [], { '2026-07-13': ticked(14.5, { status: undefined, readiness: { sleep: 4 } }) }]
+  ]) {
+    const [without, withIt] = [{}, more].map(add => buildHang(iso, { ...days, ...add }, history));
+    assert(/days (since|off)/.test(trail(without)), `fixture, ${what}: ${trail(without)}`);
+    assertEq([withIt.suggestedKg, trail(withIt)], [without.suggestedKg, trail(without)], what);
+  }
+});
+
 test('[IB-154] a session marked completed without numbers is no time off, and the load goes on from the last one with numbers', () => {
   const logged = { '2026-06-15': hung(12.5) };
   assertEq(buildHang('2026-06-22', logged).suggestedKg, 14.5, 'fixture: a week after 12.5 kg on target');
