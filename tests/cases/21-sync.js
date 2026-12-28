@@ -234,6 +234,81 @@ test('[IB-300] a failed upload before the first answer is tried again, but not w
   });
 });
 
+// The phone was in the gym for a while, and is opened again when the line is back. The library has not noticed yet.
+const outside = (then, entry = () => {}) => phone({}, async it => {
+  const open = () => document.dispatchEvent(new Event('visibilitychange'));
+  await it.synced();
+  const laptop = elsewhere(server.read('me'), () => log('2026-12-19', 'laptop'));
+  await sleep(60); // that edit here, too, made the phone upload once more
+  server.line(false);
+  await it.offline();
+  entry();
+  it.statuses.length = 0;
+  open();
+  await sleep(60);
+  assertEq([/^offline/.test(it.status), it.statuses, daysOf(server.read('me'))], [true, [], []], 'opened in the gym, it says what it said before');
+  server.write('me', laptop);
+  server.stuck = true; server.line(true);
+  await then(it, open);
+});
+
+test('[IB-303] opened outside the gym: what was logged goes up at once, and what the laptop has saved comes in', async () => {
+  await outside(async (it, open) => {
+    open();
+    await it.synced();
+    assertEq([serverDays(), daysOf(Storage.raw())], [['2026-12-17 gym', '2026-12-19 laptop'], serverDays()]);
+    log('2026-12-18', 'crag');
+    await it.until(() => serverDays().length === 3, 'and so does the next entry');
+    await it.synced();
+    // The laptop saves something else, and the app is opened once more.
+    const laptop = elsewhere(server.read('me'), () => log('2026-12-20', 'laptop'));
+    await sleep(60); // that edit here, too, made the phone upload once more
+    server.write('me', laptop);
+    open();
+    await it.until(() => daysOf(Storage.raw()).length === 4, 'the news');
+    // Once the library hears the server again, there is nothing to ask for.
+    server.stuck = false; server.line(true);
+    await sleep(60);
+    const uploads = server.transactions;
+    open();
+    await sleep(60);
+    assertEq(server.transactions, uploads);
+  }, () => log('2026-12-17', 'gym'));
+  await outside(async (it, open) => {
+    assertEq(it.status, 'offline', 'nothing to send');
+    open();
+    await it.synced();
+    assertEq(daysOf(Storage.raw()), ['2026-12-19 laptop']);
+  });
+});
+
+test('[IB-303] what is entered while that upload is under way goes up too, and only then does it say "synced"', async () => {
+  await outside(async (it, open) => {
+    server.onCommit = () => log('2026-12-18', 'crag');
+    open();
+    await it.synced();
+    assertEq([serverDays(), localStorage.getItem('climb-planner:unsynced')], [['2026-12-17 gym', '2026-12-18 crag', '2026-12-19 laptop'], '0']);
+  }, () => log('2026-12-17', 'gym'));
+});
+
+test('[IB-303] the line is gone again before the library noticed that it was back: the status says so', async () => {
+  await outside(async (it, open) => {
+    open();
+    await it.synced();
+    server.line(false);
+    it.statuses.length = 0;
+    log('2026-12-18', 'cellar');
+    await it.offline();
+    open();
+    await sleep(60);
+    assertEq(it.statuses, ['saving…', 'offline — not synced yet']);
+    server.line(true);
+    open();
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-18 cellar', '2026-12-19 laptop']);
+  });
+});
+
 test('[IB-106] a failed upload is tried again, and the status says so', async () => {
   await phone({}, async it => {
     await it.synced();

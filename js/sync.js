@@ -33,6 +33,7 @@ let docRef = null;        // the synced copy of the signed-in account, while it 
 let stopFollowing = null;
 let firstAnswer = null;   // resolves when the server, or the lack of one, is known
 let connected = null;     // did the last answer come from the server? null: none yet
+let heard = null;         // the same without the uploads, which can know better: the library's own last word
 let saveTimer = null;
 let uploading = false;
 let uploadAttempt = 0;
@@ -186,14 +187,14 @@ export const Sync = {
   _unfollow() {
     stopFollowing?.();
     clearTimeout(saveTimer);
-    stopFollowing = docRef = saveTimer = connected = null;
+    stopFollowing = docRef = saveTimer = connected = heard = null;
   },
 
   _onAnswer(snap) {
     if (!isOurs()) { this._unfollow(); return; }
     // Without a connection the library answers from memory, and a document it has not seen yet
     // "does not exist". That says nothing about the synced copy.
-    connected = !snap.metadata.fromCache;
+    connected = heard = !snap.metadata.fromCache;
     if (!connected) { showOffline(); return; }
     if (this._isTooNew(snap)) return;
     // mergeRemote returns true only if something here changed, and does not count as an edit.
@@ -232,17 +233,21 @@ export const Sync = {
     if (Storage.localOnly()) return;
     if (!user) this._start();
     else if (!docRef) this._follow();
-    else if (isUnsynced() && !saveTimer && !uploading) this._save();
+    else if (saveTimer || uploading) return;
+    // Without a connection the library waits up to a minute and a half between its own tries. That is longer
+    // than a look at the phone, so the app tries by itself, which also brings what is new (IB-303).
+    else if (heard === false) this._upload();
+    else if (isUnsynced()) this._save();
   },
 
   async _upload() {
     saveTimer = null;
-    if (!docRef || connected === false) return; // the next answer from the server starts it
+    if (!docRef) return;
     if (Storage.localOnly()) { this.setLocalOnly(true); return; } // chosen in another tab
     if (uploading) { this._save(); return; } // one at a time
     if (!isOurs()) { this._unfollow(); return; }
     const ref = docRef;
-    let merged = false, failed = null;
+    let merged = false, sent, failed = null;
     uploading = true;
     try {
       await this._fs.runTransaction(db, async tx => {
@@ -254,14 +259,21 @@ export const Sync = {
         if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
         if (this._isTooNew(snap)) throw new Error('saved by a newer version of the app');
         if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
-        tx.set(ref, JSON.parse(JSON.stringify(Storage.raw()))); // as JSON, because Firestore refuses `undefined`
+        sent = JSON.parse(JSON.stringify(Storage.raw())); // as JSON, because Firestore refuses `undefined`
+        tx.set(ref, sent);
       });
     } catch (e) { failed = e; }
     uploading = false;
     if (ref !== docRef) return;
     if (merged) onRemoteCb();
+    connected = failed ? heard : true;
     if (saveTimer) return; // edited meanwhile, so another upload is on its way
-    if (!failed) { uploadAttempt = 0; showSynced(); return; }
+    if (!failed) {
+      uploadAttempt = 0;
+      if (Storage.hasNewsFor(sent)) this._save(); // edited meanwhile too, but while there seemed to be no connection
+      else showSynced();
+      return;
+    }
 
     console.warn('upload failed', failed);
     if (connected === false) { showOffline(); return; }

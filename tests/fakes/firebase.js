@@ -26,7 +26,8 @@ export const server = {
       stuck: false,           // the listeners hear nothing; line(true) tells them afterwards
       failing: 0,             // how many of the next transactions fail
       signInExpired: false,   // and it cannot be renewed
-      onRead: null            // called once, between a transaction's read and its write; may hold it up with a promise
+      onRead: null,           // called once, between a transaction's read and its write; may hold it up with a promise
+      onCommit: null          // the same, between the write and its arrival
     });
   },
   read: uid => copy(docs[path(uid)]?.data),
@@ -107,7 +108,8 @@ export async function runTransaction(db, fn) {
       },
       set(ref, data) { check(data); writes.set(ref, copy(data)); }
     }).catch(e => { if (/^auth/.test(e.code)) return new Promise(() => {}); throw e; });
-    await 0;
+    const meanwhile = server.onCommit;
+    server.onCommit = null; await meanwhile?.();
     if (server.signInExpired) return new Promise(() => {});
     if (!up) throw unavailable();
     if ([...read].every(([ref, version]) => (docs[ref]?.version || 0) === version)) { for (const [ref, data] of writes) put(ref, data); return; }
