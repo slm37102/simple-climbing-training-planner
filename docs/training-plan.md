@@ -187,7 +187,7 @@ Replaces that Monday's hangs and pull-ups; the core and S&C work stays (`adr/002
 
 - A lift tested in the two weeks before is not tested again.
 - A test that did not happen moves to the second Monday, once.
-- There is no test while a finger-tweak return runs, on a day with finger or elbow pain of 3 or more or "worse this morning", or a week before the Base retest.
+- There is no test while a finger-tweak return runs, or a week before the Base retest. After finger or elbow pain of 3 or more, or "worse this morning", it waits for a check-in without pain.
 
 ---
 
@@ -202,7 +202,7 @@ Replaces the normal Mon hangboard session. Record results → tap **"Save as Ben
 | Max boulder grade | Flash/send hardest in 60 min |
 | Forearm repeater test *(optional)* | 7/3 to failure on 20mm @ bodyweight |
 
-With finger or elbow pain of 3 or more, or "worse this morning", it is the usual Monday of a recovery week instead.
+With finger or elbow pain of 3 or more, or "worse this morning", it is the usual Monday of a recovery week instead. The same goes for a day that hasn't answered the pain question since.
 
 ---
 
@@ -231,7 +231,7 @@ With finger or elbow pain of 3 or more, or "worse this morning", it is the usual
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
 5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 
-While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). The step up is also held on a Lighter day, because it would cancel the cut. On the first session after more than 10 days away both rewards are held, for the same reason. After that nothing goes past the load from before the break until a session has repeated it: no step, no Push, no easy session (`adr/0023`).
+While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). With finger or elbow pain, and after it until a check-in without pain, the +5% waits as well, so nothing goes up (`adr/0014-monitoring-model.md`). The step up is also held on a Lighter day, because it would cancel the cut. On the first session after more than 10 days away both rewards are held, for the same reason. After that nothing goes past the load from before the break until a session has repeated it: no step, no Push, no easy session (`adr/0023`).
 
 Base-phase aerobic sessions (route and flash pyramid, ARC) **add 10% of the template's volume per hard Base week (cap ×1.3)**, with deload weeks cutting the unramped template — the verified ramp-then-halve shape (`adr/0009`).
 

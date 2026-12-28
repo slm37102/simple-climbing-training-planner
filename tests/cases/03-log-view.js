@@ -809,6 +809,14 @@ test('[IB-144] Log: until a day is trained, its name is that of the session Toda
     renderLog(root);
     assertEq(nameIn(root), 'Outside 12-week cycle', 'a row always has a name');
   });
+
+  // Pain on Friday and no answer since: the retest waits for one (IB-196), here as on Today.
+  onLogTab(null, '2026-06-08', { '2026-06-05': { readiness: { pain: { value: 4 } } } }, root => {
+    renderToday(root);
+    for (const sel of fine) root.querySelector(sel).click();
+    renderLog(root);
+    assertEq(nameIn(root), usual);
+  });
 });
 
 test('[IB-093] Log: a stored day whose key is no date breaks no page, with a comp or without', () => {

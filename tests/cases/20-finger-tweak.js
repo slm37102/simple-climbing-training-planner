@@ -1021,6 +1021,8 @@ test('[IB-014] Today: stopping asks once, then hands the normal plan back. The d
     root.querySelector('[data-tweak-stop-no]').click();
     assert(armed());
     root.querySelector('[data-tweak-stop]').click();
+    // Stopping alone brings no max test back while the finger counts as sore (ADR-0025).
+    assert(/After pain, a test waits for a check-in without it\./.test(root.querySelector('[data-tweak-stop-ask]').textContent));
     yes.click();
     assertEq([armed(), tweakState().stoppedAt], [false, BUILD_MON]);
     assert(!root.querySelector('[data-tweak-card]'));

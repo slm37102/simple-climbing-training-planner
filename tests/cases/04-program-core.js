@@ -1039,6 +1039,10 @@ test('[IB-196] after pain a max test waits for an answer: until then the usual M
   const thatSaturday = [[33, 20, null], [33, null, 30]].map(entry => testedOn([-3, 20, 30], entry));
   assertEq(thatSaturday.map(benchmarks => on(sore, { benchmarks }).sessionId), Array(2).fill(usual.sessionId), 'a max tested since is no answer');
   assertEq([friday, null].map(today => on(sore, { today })), [retest, retest], 'ahead of time the plan counts');
+  // A finger-tweak return keeps the hang test off, so the answer brings back only the pull-up.
+  const inReturn = days => on(days, { benchmarks: { ...JUST_TESTED, fingerTweak: { armedAt: thursday, ceilingPct: 0.8, lastRampIso: thursday } } });
+  assertEq(inReturn(sore).testNote.replace(/^.*none yet\. /, ''), first.replace('test.', 'test your pull-up.'));
+  assertEq(exNames(inReturn({ ...sore, [RETEST]: pain(0) })).slice(0, 2), ['Max-hang test — off', '1RM weighted pull-up']);
   // Something logged on the usual Monday: no test comes back there, so nothing asks for the answer first.
   const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 } };
   assertEq(on({ ...sore, [RETEST]: { status: 'partial', sessionId: 'mon-hangboard-base', exercises: [hangs] } }).testNote, 'No strength test yet: the last pain check-in before this day was with pain, and this day has none yet.');
@@ -1060,6 +1064,10 @@ test('[IB-196] the test that opens a cycle, the one after the goal and the cue t
   const asksForATest = monday => build(cyclePlan(), WEEK2, { [sunday]: pain(4), [CYCLE_START]: monday, [addIsoDays(CYCLE_START, 4)]: pain(0) }).exercises.some(ex => ex.kind === 'test');
   assertEq([late, tested, { ...tested, ...pain(0) }].map(asksForATest), [true, false, false], 'a page that had the test all the same: one of the two is enough');
   assertEq(build(cyclePlan(), WEEK2, { [CYCLE_START]: late }).sessionId, 'mon-hangboard-base', 'without pain before it');
+  // A max hang that was tested since is no answer (IB-317), so the pull-up waits as well.
+  const saturdayBefore = addIsoDays(CYCLE_START, -2), hangTested = { ...NEVER, maxHang20mm: 20, history: [{ date: saturdayBefore, maxHang20mm: 20, pullup1RM: null }] };
+  const pullupOn = (iso, days) => { const s = Program.build({ ...cyclePlan(), days: { [addIsoDays(saturdayBefore, -1)]: pain(4), ...days } }, iso, hangTested, null, iso); return s.exercises.some(ex => ex.kind === 'test' && /pull/i.test(ex.name)); };
+  assertEq([pullupOn(CYCLE_START, {}), pullupOn(CYCLE_START, { [CYCLE_START]: pain(0) }), pullupOn(WEEK2, { [CYCLE_START]: hangs, [addIsoDays(CYCLE_START, 2)]: pain(0) })], [false, true, true]);
   // During a finger-tweak return that Monday had no test because of the return, and none comes a week later either (ADR-0025).
   const fingerTweak = { armedAt: sunday, ceilingPct: 0.8, lastRampIso: sunday, stoppedAt: addIsoDays(CYCLE_START, 3) };
   assertEq([hangs, late].map(monday => Program.build({ ...cyclePlan(), days: { [sunday]: pain(4), [CYCLE_START]: monday, [addIsoDays(CYCLE_START, 4)]: pain(0) } }, WEEK2, { ...NEVER, fingerTweak }, null, WEEK2).sessionId), Array(2).fill('mon-hangboard-base'));
@@ -1107,6 +1115,33 @@ test('[IB-092] in every plan shape pain takes away the tests, and from other ses
     }
     assertEq(retests, buildPhasePattern(cycleWeeks, peakType).filter(w => w.retest).length, `${cycleWeeks}wk ${peakType}: every retest was met`);
   }
+});
+
+test('[IB-196] in every plan shape a day without an answer after pain has the page of a day with pain, in its own words', () => {
+  const sore = { readiness: { pain: { value: 4 } } }, benchmarks = { ...NEVER, dominantStyle: 'sloper', dominantAngle: 'steep' }, seen = {};
+  const NOTES = { sore: /because of your pain check-in|your check-in was with pain/, unanswered: /this day has none yet/ };
+  for (const [focus, peakType] of [['hybrid', 'comp'], ['sport', 'trip'], ['boulder', 'comp']]) for (const cycleWeeks of [8, 12, 24]) {
+    const plan = { ...cyclePlan({ cycleWeeks, peakType }), focus }, days = Program.planDays(plan.settings);
+    // The week after the goal as well, because its retest is a max hang.
+    for (const iso of [...days, ...Array.from({ length: 7 }, (_, i) => addIsoDays(days.at(-1), i + 1))]) {
+      const usual = Program.build(plan, iso, benchmarks);
+      const begun = { status: 'partial', sessionId: usual.sessionId, exercises: usual.exercises?.map(({ name, kind }, i) => ({ name, kind, actual: {}, notes: i ? '' : 'odd' })) };
+      const fingerTweak = { armedAt: days[0], ceilingPct: 0.8, lastRampIso: days[0] };
+      for (const [what, own, more] of [['nothing logged', { belayer: true }], ['begun', begun], ['begun, in a finger-tweak return', begun, { fingerTweak }]]) {
+        const page = (before, day) => Program.build({ ...plan, days: { [addIsoDays(iso, -1)]: before, [iso]: { ...own, ...day } } }, iso, { ...benchmarks, ...more }, null, iso);
+        const pages = { sore: page({}, sore), unanswered: page(sore, {}) }, msg = `${focus}, ${cycleWeeks}wk ${peakType}, ${iso}, ${what}`;
+        const plain = ({ testNote, rampNote, notes, ...s }) => ({ ...s, has: [!!testNote, !!rampNote, notes.length], exercises: s.exercises?.map(ex => (ex.kind === 'switched-off' ? { ...ex, prescribed: '' } : ex)) });
+        assertEq(plain(pages.unanswered), plain(pages.sore), msg);
+        const told = Object.entries(pages).map(([kind, { testNote, rampNote }]) => [testNote, rampNote].filter(note => NOTES[kind].test(note)).length);
+        assertEq(told[0], told[1], msg);
+        const normal = page({}, {}), left = (re, key) => re.test(JSON.stringify(normal[key])) && !re.test(JSON.stringify(pages.sore[key]));
+        for (const [kind, isSeen] of Object.entries({
+          words: told[0], off: pages.sore.testNote && pages.sore.isRetest, cue: normal.styleNote && !pages.sore.styleNote, falls: left(/until you fall/, 'exercises'), boulderTest: left(/scale down the boulder test/, 'tweakNote')
+        })) if (isSeen) seen[kind] = true;
+      }
+    }
+  }
+  assertEq(Object.keys(seen).sort(), ['boulderTest', 'cue', 'falls', 'off', 'words'], 'fixture: every rule was met');
 });
 
 test('[IB-092] the retest Monday can be swapped for a light day, and Lighter scales nothing on it', () => {

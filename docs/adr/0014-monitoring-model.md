@@ -114,6 +114,7 @@ The advice on a sore day is "Nothing heavier or harder while it hurts", but in t
 Now a day without an answer reads like a day with pain, everywhere. **Until a check-in without pain (0–2, not worse this morning), no load goes up:** no step, no Push and no ×1.05. This holds for the hangs and the pull-ups, because the question is about finger and elbow. A load that was too hard still goes down.
 
 - **One tap ends it**, on any day, rest days included. The page says what is missing: "Why … kg?" always names the hold, and Today reminds of the question.
+- **The loads then come back in one step,** because the first answer without pain starts a waiting phase as if it had begun that day (IB-121). After many weeks that is a big one: with pain in week 2 of 12, no answer after it and a 0 on the first Monday of Peak, the hangs of the same athlete go from 4.5 to 15 kg. Coming back step by step is IB-133, open.
 - **A session done without its kilos counts with the load it showed.** Otherwise the Monday after a Lighter one that was only marked completed would go back up to the load before it.
 - **It doesn't run out by itself.** A date can't say that a finger is fine. Whoever never answers gets no heavier loads, which costs progress and no more. A Lighter day still lowers them.
 - **A max test waits for that answer, too** ([ADR-0025](0025-cycle-start-strength-test.md), IB-196), and so does the extra volume of the later Base weeks ([ADR-0009](0009-intra-phase-progression.md), IB-203).

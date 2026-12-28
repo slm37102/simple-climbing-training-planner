@@ -3,7 +3,7 @@
 // tests/index.html imports every file in tests/cases/ (import order = display
 // order) and runs the suite. Unused app imports are harmless — every case
 // file carries the same block so moving tests between files stays trivial.
-import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
+import { test, assert, assertEq, resetStorage, localIso, addIsoDays, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
 import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
@@ -438,6 +438,8 @@ test('[IB-186] after pain nothing goes up until a check-in without pain, however
   assertEq([{}, { '2026-09-17': pain(4) }].map(more => on('2026-09-21', { '2026-09-14': { ...hung(14.5), ...pulled }, ...more }, null, { history: [] }, pullups).suggestedKg), [16, 14]);
   const newMax = more => on('2026-09-21', { '2026-09-17': pain(3), ...more }, null, { maxHang20mm: 30, history: [hangTest('2026-09-19', 30)] }).suggestedKg;
   assertEq([newMax({}), newMax({ '2026-09-21': fine })], [14.5, 19.5], 'with one it does');
+  // Days ahead go by the last answer, too, because they follow from the last session.
+  withToday('2026-09-18', () => assertEq(on('2026-09-21', { '2026-09-17': pain(3) }).suggestedKg, 14.5, 'looking ahead'));
 });
 
 test('[IB-186] after pain a session that was done without its kilos counts with the load it showed', () => {
@@ -477,7 +479,25 @@ test('[IB-121] after a day with pain, a phase does not start on a day without a 
   assertEq(on('2026-09-14', { '2026-09-12': pain(4) }).suggestedKg, 5, 'a check-in on a rest day counts');
   assertEq(on('2026-09-14', { '2026-09-12': pain(4), '2026-09-13': pain(1) }).suggestedKg, 14.5, 'the last one does');
   assertEq(on('2026-09-14', { '2026-09-12': pain(4), '2026-09-14': fine }).suggestedKg, 14.5, 'today it is fine');
-  assertEq(on('2026-09-14', { '2026-09-03': { ...hung(5, 'thu-limit'), ...pain(4) } }).suggestedKg, 5, 'a max hang that was tested since is no answer');
+  const testedSore = { '2026-09-03': { ...hung(5, 'thu-limit'), ...pain(4) } };
+  assertEq(on('2026-09-14', testedSore).suggestedKg, 5, 'a max hang that was tested since is no answer');
+  assertEq(on('2026-09-21', { ...testedSore, '2026-09-14': hung(5), '2026-09-21': fine }).suggestedKg, 14.5, 'so the phase starts only once there is one');
+});
+
+test('[IB-317] a max hang that was tested since the pain changes no load: it is as if the pain had come with the test', () => {
+  const thursday = kg => hung(kg, 'thu-limit'), seen = new Set();
+  for (const [what, log] of Object.entries({
+    'nothing since': {},
+    'held since': { '2026-09-14': hung(5) },
+    'less on Thursday': { '2026-09-14': hung(10), '2026-09-17': thursday(7) },
+    'only marked as completed': { '2026-09-14': ticked(5) },
+    'marked as completed after one with numbers': { '2026-09-14': hung(10), '2026-09-17': { ...ticked(12), sessionId: 'mon-hangboard-build' } }
+  })) for (const answer of [{}, fine, { readiness: { pain: { value: 4 } } }]) {
+    const [before, sameDay] = ['2026-09-06', '2026-09-07'].map(day => newPhase('2026-09-21', { '2026-09-03': thursday(8), [day]: { readiness: { pain: { value: 4 } } }, ...log, '2026-09-21': answer }));
+    assertEq([before.suggestedKg, trail(before)], [sameDay.suggestedKg, trail(sameDay)], `${what}, ${JSON.stringify(answer)}`);
+    seen.add(before.suggestedKg);
+  }
+  assert(seen.size > 3, `fixture: ${[...seen]}`);
 });
 
 test('[IB-239] after a day with pain, a Push adds nothing to a load that comes from the max alone', () => {

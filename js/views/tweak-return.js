@@ -198,7 +198,7 @@ export function tweakCardHtml(model, painRow = '') {
       <button type="button" class="ghost" data-tweak-stop>Stop the return</button>
     </div>
     <div data-tweak-stop-ask hidden>
-      <p>Stop now? The cap comes off your hangs, and campus, max-hang tests and Thursday's hangs come back.</p>
+      <p>Stop now? The cap comes off your hangs, and campus, max-hang tests and Thursday's hangs come back. After pain, a test waits for a check-in without it.</p>
       <div class="row">
         <button type="button" class="primary" data-tweak-stop-yes>Stop the return</button>
         <button type="button" class="ghost" data-tweak-stop-no>Keep it running</button>

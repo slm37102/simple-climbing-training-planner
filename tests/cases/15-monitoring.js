@@ -1488,11 +1488,14 @@ test("[IB-184] Today and the Log ask for today's pain after a day with pain, and
     const header = document.body.appendChild(document.createElement('div'));
     header.className = 'app-header';
     header.style.cssText = 'position:absolute;height:999999px';
-    const saidAfterTap = () => { clearToasts(); box().click(); return [...document.querySelectorAll('.toast')].map(el => el.textContent); };
+    const saidAfterTap = (control = box()) => { clearToasts(); control.click(); return [...document.querySelectorAll('.toast')].map(el => el.textContent); }, hint = 'Pain logged — see the advice at the top';
     try {
       on(thursday, { [wednesday]: sore }, () => {
-        assertEq([saidAfterTap(), isAsked()], [['Pain logged — see the advice at the top'], false], 'fixture');
+        assertEq([saidAfterTap(), isAsked()], [[hint], false], 'fixture');
         assertEq([saidAfterTap(), isAsked()], [[], true], 'taking the tick back logs nothing');
+        Storage.setDay(Storage.addPlan({ name: 'Old' }), thursday, { readiness: { pain: { value: 5, settledByMorning: false } } });
+        renderToday(root);
+        assertEq([saidAfterTap(pill(1)), box().checked], [[hint], true], 'the tick from another plan stays, and so does the advice (IB-162)');
       });
     } finally { header.remove(); }
   } finally { root.remove(); clearToasts(); sessionStorage.removeItem('todaySelectedDate'); resetStorage(); }

@@ -31,7 +31,7 @@ A scheduled recovery week interleaved every fourth week (3 hard : 1 deload — s
 
 ## Retest
 
-A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads. With a sore finger or elbow that day it is left out: the Monday is the usual one, and the saved maxes stay in use.
+A **deload Monday session at the end of the Base phase** (in week 5 of an 8-week trip or project cycle) that replaces the normal hangboard session with re-measuring benchmarks (max 10s hang on 20mm, 1RM weighted pull-up, max boulder grade). Saving the results updates the benchmarks used to prescribe future loads. With a sore finger or elbow, or after pain without a check-in since, it is left out: the Monday is the usual one, and the saved maxes stay in use.
 
 ## Start-of-cycle strength test
 
@@ -53,7 +53,7 @@ A result below zero is an **assisted load**: weight taken off, so more negative 
 
 ## Progression step
 
-What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain, on a Lighter day, and on the first session after a break. After a break, steps lead back to the load from before it before they go past it.
+What a hang or a weighted pull-up gains after a week that hit every target: **2.5% of total system load** (`docs/adr/0023-progression-step-of-total-load.md`), about 2 kg at 70 kg bodyweight. Steps stop at the top of the current phase's range, and from there the next phase or a max test moves the range. A week at the very top of its effort target repeats the load, and one that felt too hard takes a step back. The step up is **held** in deload, taper, retest and early-cut weeks, with amber or red finger pain and until a check-in without it, on a Lighter day, and on the first session after a break. After a break, steps lead back to the load from before it before they go past it.
 
 ## Session slot
 
