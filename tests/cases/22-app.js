@@ -52,12 +52,13 @@ export async function openApp({ at, library, localOnly = true, worker = { contro
   frame.style.cssText = 'position:fixed;inset:0;width:390px;height:800px;background:#000';
   window.updateChecks = 0;
   window.library = library;
-  frame.srcdoc = (await (await fetch(HOME + 'index.html')).text()).replace('<head>', '<head>' + setup);
+  // An address of its own, because Firefox can't load a frame again that was made from srcdoc.
+  frame.src = URL.createObjectURL(new Blob([(await (await fetch(HOME + 'index.html')).text()).replace('<head>', '<head>' + setup)], { type: 'text/html' }));
   document.body.append(frame);
   const it = {
     get win() { return frame.contentWindow; },
     get doc() { return frame.contentDocument; },
-    $: sel => it.doc.querySelector(sel),
+    $: sel => it.doc?.querySelector(sel), // Firefox has no document in the frame for a moment while it loads again
     text: () => it.$('#view')?.textContent.replace(/\s+/g, ' ').trim() || '',
     drawn: () => until(() => it.text() && it.win.settled, 'a page'),
     async tab(name) {
@@ -109,7 +110,7 @@ export async function openApp({ at, library, localOnly = true, worker = { contro
       return true;
     }
   };
-  try { await fn(it); } finally { frame.remove(); resetStorage(); }
+  try { await fn(it); } finally { frame.remove(); URL.revokeObjectURL(frame.src); resetStorage(); }
 }
 const maxes = () => ['maxHang20mm', 'pullup1RM', 'bodyweight'].map(field => JSON.parse(localStorage.getItem('climb-planner:state')).globalBenchmarks[field]);
 const stored = () => Object.fromEntries(Object.values(JSON.parse(localStorage.getItem('climb-planner:state')).plans)

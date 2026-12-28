@@ -78,7 +78,7 @@ export async function runAll(inFrames) {
       pass++;
     } catch (e) {
       row.classList.add('fail');
-      const msg = (e && (e.stack || e.message)) || String(e);
+      const msg = e?.stack?.includes(e.message) ? e.stack : `${e}\n${e?.stack ?? ''}`; // Safari and Firefox leave the message out of the stack
       row.innerHTML = `<div class="name">✗ ${t.name}</div><div class="err"></div>`;
       row.querySelector('.err').textContent = msg;
       fail++;

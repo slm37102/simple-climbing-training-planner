@@ -769,7 +769,9 @@ test('[IB-058] Log averages the three wellness pills only, and only when all thr
   document.body.appendChild(root);
   try {
     renderLog(root);
-    root.querySelectorAll('[data-log-toggle]').forEach(t => t.click()); // readiness is in the detail body
+    // Readiness is in the detail body. An array, because each tap draws the list anew: WebKit can drop the handler of a
+    // button that has left the page and is only in a list of nodes.
+    [...root.querySelectorAll('[data-log-toggle]')].forEach(t => t.click());
     assertEq(root.textContent.match(/Readiness [\d.]+/g), ['Readiness 3.0'],
       'the full check-in reads 3.0 (not 2.5 with the multiplier averaged in); the other two show no score');
   } finally { root.remove(); }

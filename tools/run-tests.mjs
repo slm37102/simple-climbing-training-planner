@@ -70,8 +70,9 @@ async function launchChromium(chromium) {
 
 // Runs in the page: how far the suite is.
 const progress = () => {
-  const texts = selector => [...document.querySelectorAll(selector)].map(el => el.textContent);
-  return { summary: texts('#summary')[0] || '', failures: texts('.case.fail .name'), last: texts('.case .name').at(-1) };
+  const texts = (selector, el = document) => [...el.querySelectorAll(selector)].map(el => el.textContent);
+  const failures = [...document.querySelectorAll('.case.fail')].map(el => `${texts('.name', el)}\n    ${texts('.err', el)[0].split('\n')[0]}`);
+  return { summary: texts('#summary')[0] || '', failures, last: texts('.case .name').at(-1) };
 };
 // Waits for the end of it. `read` asks the page, and `seen` hears of each answer.
 async function untilDone(read, seconds, seen = () => {}) {
