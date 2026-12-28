@@ -100,12 +100,12 @@ export async function openApp({ at, library, localOnly = true, worker = { contro
       return (await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`)).server;
     },
     leaveUntil(at) { it.screen(false); it.win.now = Date.parse(at); it.screen(true); },
-    // Another version of the app has taken over. Resolves to whether the page was loaded again.
-    async newVersion() {
+    // Another version of the app has taken over. Resolves to whether the page was loaded again. That can take
+    // its time on a busy machine, so only a case that expects no reload asks for a short wait.
+    async newVersion(wait = 5000) {
       const { doc } = it;
       it.win.navigator.serviceWorker.dispatchEvent(new it.win.Event('controllerchange'));
-      await sleep(100);
-      if (it.doc === doc) return false;
+      for (const end = Date.now() + wait; it.doc === doc; await sleep(5)) if (Date.now() > end) return false;
       await it.drawn();
       return true;
     }
@@ -512,7 +512,7 @@ test('[IB-114] every page follows an update; only the worker of a first visit is
   const controller = {}, active = {};
   await openApp({ at: '2026-12-10T19:00', worker: { controller: null, active: null } }, async it => {
     await it.drawn();
-    assertEq(await it.newVersion(), false, 'the first worker takes over the page it was installed from');
+    assertEq(await it.newVersion(100), false, 'the first worker takes over the page it was installed from');
     assertEq(await it.newVersion(), true, 'the next one is an update');
   });
   await openApp({ at: '2026-12-10T19:00', worker: { controller: null, active } }, async it => {
@@ -547,7 +547,7 @@ test('[IB-114] an update and news wait until an open form is closed, because wha
       open();
       const page = it.$('#view').firstElementChild;
       Storage.setDay('2026-12-07', { sessionNotes: name });
-      assertEq(await it.newVersion(), false, `${name} is open`);
+      assertEq(await it.newVersion(100), false, `${name} is open`);
       assertEq(it.$('#view').firstElementChild === page, !overThePage.includes(name), `the page with ${name}`);
       close();
       await until(() => it.doc !== doc, `the reload once ${name} is closed`);
@@ -808,7 +808,7 @@ test('[IB-134] a new day and an update leave the form for a new cycle open, with
     assertEq(form(), [false, '2027-03-15'], 'the next morning');
     const { setTimeout } = it.win, { doc } = it;
     it.win.setTimeout = (fn, ms, ...args) => setTimeout.call(it.win, fn, ms / 20, ...args);
-    assertEq(await it.newVersion(), false, 'the update waits');
+    assertEq(await it.newVersion(100), false, 'the update waits');
     assertEq(form(), [false, '2027-03-15']);
     it.$('[data-cycle-start]').click();
     await until(() => it.doc !== doc, 'the reload once the new cycle is there');
