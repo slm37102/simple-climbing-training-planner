@@ -242,7 +242,7 @@ export const Sync = {
         if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
         if (Storage.isNewer(snap.data())) throw new Error('saved by a newer version of the app');
         if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
-        tx.set(ref, JSON.parse(JSON.stringify(Storage.raw()))); // as JSON, because Firestore refuses `undefined`
+        tx.set(ref, Storage.toUpload());
       });
     } catch (e) { failed = e; }
     uploading = false;

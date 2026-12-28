@@ -313,20 +313,41 @@ function dropDates(record) {
   if (back.length) record.at = { ...Object.fromEntries(back), ...one }; else delete record.at;
 }
 
+// Entries that nobody else can know of yet, because they were made here since the last upload: for the dates of a
+// record (its `at`), by path, the date that was there before and those of the entries. Taken back, such an entry
+// leaves nothing behind. With a date it would count against what another device has saved there (IB-297).
+// Only in memory: after a restart they count as known.
+let unsent = new WeakMap();
+// Is there no entry in this? A box without its tick is none, and "Worse this morning" is stored the other way round.
+const isNone = (path, value) => value == null || value === '' || value === path.endsWith('/settledByMorning');
+
 // The record with an entry in it. `filledIn` is what the page stores along with the entry,
 // without anybody having entered it.
 function enter(record, entry, filledIn = {}) {
-  const now = stamp(record.updatedAt);
-  const entered = Object.entries(entry).flatMap(([key, value]) => {
-    if (key === 'fingerTweak') return [key, 'fingerTweak/start'];
-    if (!HOLDS_ENTRIES.includes(key)) return PART[key] ?? key;
-    // The page saves all it has there. Only what differs is new, or was taken back.
-    const [before, after] = [record[key], value].map(v => entriesOf(key, v));
-    const paths = Object.keys({ ...before, ...after }).filter(path => !same(before[path] ?? '', after[path] ?? ''));
-    return ALONG[key] && paths.length ? [ALONG[key], ...paths] : paths;
-  });
+  const now = stamp(record.updatedAt), dates = datesOf(record), at = {}, known = { ...unsent.get(record.at) };
+  const date = (path, before, after) => {
+    const [had, has] = [before, after].map(value => !isNone(path, value)), mine = known[path];
+    if (mine && had && !has) { at[path] = mine.before; return; } // taken back
+    at[path] = now;
+    if (mine || !had) known[path] = { before: dates[path], ...mine, entered: [...mine?.entered ?? [], now] };
+  };
+  for (const [key, value] of Object.entries(entry)) {
+    if (key === 'fingerTweak') at[key] = at['fingerTweak/start'] = now;
+    else if (PART[key]) at[PART[key]] = now;
+    else if (!HOLDS_ENTRIES.includes(key)) date(key, record[key], value);
+    else {
+      // The page saves all it has there. Only what differs is new, or was taken back.
+      const [before, after] = [record[key], value].map(v => entriesOf(key, v));
+      const paths = Object.keys({ ...before, ...after }).filter(path => !same(before[path] ?? '', after[path] ?? ''));
+      for (const path of paths) date(path, before[path], after[path]);
+      if (ALONG[key] && paths.length) at[ALONG[key]] = now;
+    }
+  }
   const next = { ...record, ...filledIn, ...entry };
-  return entered.length ? { ...next, at: { ...datesOf(record), ...Object.fromEntries(entered.map(path => [path, now])), updatedAt: now }, updatedAt: now } : next;
+  if (!Object.keys(at).length) return next;
+  next.at = { ...dates, ...at, updatedAt: now };
+  unsent.set(next.at, known);
+  return { ...next, updatedAt: now };
 }
 
 // A form saves all of its fields, but only the changed ones are new.
@@ -336,6 +357,11 @@ const changesIn = (record, form) => Object.fromEntries(Object.entries(form).filt
 function mergeRecord(own, theirs) {
   // Like most days of a year. The dates alone don't tell: a day that was merged has the date of one of the two.
   if (same(own, theirs)) return false;
+  // Another tab had heard of an entry before it was taken back here, so now that takes a date.
+  for (const [path, { entered }] of Object.entries(unsent.get(own.at) ?? {})) {
+    const date = datesOf(theirs)[path];
+    if (entered.includes(date) && !(own.at[path] >= date)) own.at[path] = stamp(date);
+  }
   const [ownDates, theirDates] = [own, theirs].map(datesOf);
   const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
   // The one with the newer version of an entry. If neither is newer, the one that was saved last. If
@@ -857,6 +883,12 @@ export const Storage = {
   },
 
   raw() { return state; },
+
+  // What goes to the server now, as JSON, because Firestore refuses `undefined`. From here on others can know all of it.
+  toUpload() {
+    unsent = new WeakMap();
+    return copy(state);
+  },
 
   activeId() { return this._current().activePlanId; }
 };

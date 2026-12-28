@@ -1185,7 +1185,9 @@ test('[IB-178] the line below "Save as Benchmark" comes and goes, and the button
 });
 
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
-  await openApp({ at: '2026-12-10T19:00' }, async it => {
+  const hear = () => Storage.hear(); // this page is the other tab, and hears of the app as that hears of it
+  window.addEventListener('storage', hear);
+  try { await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();
     const open = () => [...it.doc.querySelectorAll('details[open]')].map(d => d.dataset.fold);
     it.$('[data-ex="1"]').open = it.$('[data-fold="cooldown"]').open = true;
@@ -1210,7 +1212,7 @@ test('[IB-109] news leaves the page where it is, with the same cards open', asyn
     it.win.scrollTo(0, 0);
     await news(8);
     assertEq(it.win.scrollY, 0, 'at the top, the warning comes into view');
-  });
+  }); } finally { window.removeEventListener('storage', hear); }
 });
 
 test('[IB-109] news leaves the Log as it is: its tab, filters and open rows', async () => {

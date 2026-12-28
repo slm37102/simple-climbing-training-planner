@@ -762,6 +762,89 @@ test('[IB-286] an answer that was taken back stays away, here and after a sync, 
   assertEq(answers(both(given, use(back, '10:00', ...taps), answers)), all);
 });
 
+test('[IB-297] what is entered by mistake and taken back before it was sent leaves alone what the other device has saved', () => {
+  const pain = v => page.tap(`[data-pain-pill][data-val="${v}"]`), pill = (key, v) => page.tap(`[data-pill="${key}"][data-val="${v}"]`), note = text => page.set('#sessionNotes', text), noteOn = (i, text) => page.set(`textarea[data-ex-notes="${i}"]`, text);
+  const [worse, tick, complete] = ['[data-pain-worse]', 'input[data-warmup="0"]', '#markCompleted'].map(page.tap);
+  const start = base(), laptop = use(start, '08:00', checkIn(2, 3, 4), pain(4), worse, pill('sessionFeel', 5), tick, enter(0, { kg: 12, rpe: 9 }), noteOn(1, 'pumpy'), note('good'), complete);
+  const saved = state => { const day = onlyPlan(state).days[THU], { fatigue, pain } = day.readiness; return [seen(day), fatigue, pain.settledByMorning, day.exercises[0].actual.kg]; };
+  assertEq(saved(laptop), [{ status: 'completed', feel: 5, note: 'good', sleep: 2, soreness: 3, pain: 4, warmup: '0', results: '9|pumpy' }, 4, false, 12], 'fixture');
+  for (const [what, ...acts] of [
+    ['the pain number', pain(0), pain(0)],
+    ['two of them, one after the other', pain(0), pain(1), pain(1)],
+    ['the tick below it', worse, worse],
+    ['the check-in', checkIn(5, 5, 5), checkIn(5, 5, 5)],
+    ['the feel', pill('sessionFeel', 1), pill('sessionFeel', 1)],
+    ['a tick of the warm-up', tick, tick],
+    ['the mark', page.tap('#markMissed'), page.tap('#markMissed')],
+    ['a load', enter(0, { kg: 50 }), enter(0, { kg: '' })],
+    ['notes', noteOn(1, 'x'), note('y'), noteOn(1, ''), note('')],
+    ['twice in a row', pain(0), pain(0), pain(2), pain(2)]
+  ]) for (const [now, before] of [['09:00', 'later'], ['07:00', 'earlier']]) {
+    const phone = use(start, now, ...acts);
+    assertEq(saved(both(laptop, phone, saved)), saved(laptop), `${what}, ${before}`);
+  }
+  // What is there in the end counts, and so does taking back what other devices know.
+  const answer = state => onlyPlan(state).days[THU].readiness?.pain?.value ?? null, merged = (...acts) => answer(both(laptop, use(...acts), answer));
+  assertEq([merged(start, '09:00', pain(0), pain(0), pain(5)), merged(laptop, '09:00', pain(0), pain(0)), merged(laptop, '09:00', pain(4), pain(0), pain(0))], [5, null, null]);
+  // "Keep planned session" also says no to the light day, whatever was undone before it.
+  const tired = use(start, '08:00', checkIn(1, 1, 1)), [accept, decline] = ['accept', 'decline'].map(choice => page.tap(`[data-readiness-swap-${choice}]`)), undo = page.tap('[data-undo]');
+  const swaps = state => { const { acceptedReadinessSwap, declinedReadinessSwap } = onlyPlan(state).days[THU]; return [!!acceptedReadinessSwap, !!declinedReadinessSwap]; };
+  const swapped = use(tired, '08:05', accept);
+  assertEq([swapped, use(tired, '08:06', accept, undo)].map(swaps), [[true, false], [false, false]], 'fixture');
+  assertEq(swaps(both(swapped, use(tired, '08:06', accept, undo, decline), swaps)), [false, true]);
+});
+
+test('[IB-297] a wrong tap that has gone up already stays away once it is taken back, also when the app is closed right after that', async () => {
+  const pain = value => Storage.setDay(THU, { readiness: { pain: { value } } }), answers = () => [Storage.raw(), server.read('me')].map(state => onlyPlan(state).days[THU]?.readiness?.pain?.value ?? null);
+  await phone({}, async it => {
+    await it.synced();
+    pain(0); await it.synced();
+    assertEq(answers(), [0, 0], 'fixture');
+    pain(undefined);
+    Storage.init(); // closed and opened again before that could go up
+    await it.synced();
+    assertEq(answers(), [null, null]);
+    // Without signal: nobody has seen it. The laptop answers in the meantime.
+    server.line(false); await it.offline();
+    pain(1); pain(undefined);
+    laptopSaves(() => pain(4));
+    server.line(true); await it.until(() => answers().join() === '4,4', 'the answer from the laptop');
+    pain(undefined); await it.synced();
+    assertEq(answers(), [null, null], 'and that one can be taken back here');
+  });
+});
+
+test('[IB-297] a wrong tap that another tab has heard of stays away once it is taken back', () => {
+  const pain = value => Storage.setDay(THU, { readiness: { pain: { value } } }), answer = state => onlyPlan(state).days[THU].readiness.pain.value ?? null, stored = () => JSON.parse(localStorage.getItem(KEY));
+  const otherSaves = state => { localStorage.setItem(KEY, JSON.stringify(state)); Storage.hear(); }; // it stores what it has in its memory
+  resetStorage();
+  const other = [0, 1, undefined, 2].map(value => { pain(value); return stored(); }).filter(answer);
+  pain(undefined);
+  for (const state of other) {
+    otherSaves(state);
+    assertEq([Storage.raw(), stored()].map(answer), [null, null]);
+    assert(mergeState(state, stored()) && answer(state) === null, 'and it learns that the answer is gone');
+  }
+  // An answer that stays keeps its date, or it would count as newer than what another device says later.
+  resetStorage();
+  const [before, after] = [[1, '08:00'], [5, '09:00']].map(([value, time]) => withToday(THU, () => { pain(value); return stored(); }, time));
+  withToday(THU, () => otherSaves(before), '10:00');
+  assertEq(stored(), after);
+});
+
+test('[IB-106] a save that changes nothing gets no new date', () => {
+  resetStorage();
+  const save = () => { Storage.setDay(THU, { readiness: { sleep: 3 } }); return JSON.stringify(Storage.getDay(THU)); };
+  assertEq(withToday(THU, save, '08:00'), withToday(THU, save, '09:00'));
+});
+
+test('[IB-248] a finger-tweak return that is started again the day after counts from there, also when the app had taken a step in between', () => {
+  const WED = '2026-12-09', tweak = state => state.globalBenchmarks.fingerTweak, on = (iso, time, state, next, save = tweak => Storage.setGlobalBenchmarks({ fingerTweak: tweak })) => withToday(iso, () => elsewhere(state, () => save(next(tweak(Storage.raw())))), time);
+  const begun = on(WED, '08:00', base(), () => TweakReturn.arm(WED, 0.9)), laptop = on(WED, '20:00', begun, state => TweakReturn.stop(state, WED));
+  const stepped = on(THU, '08:00', begun, state => ({ ...state, ceilingPct: 0.85 }), tweak => Storage.stepFingerTweak(tweak)), phone = on(THU, '09:00', stepped, () => TweakReturn.arm(THU, 0.8));
+  assertEq([stepped, phone].map(state => tweak(both(laptop, state, tweak))), [tweak(laptop), tweak(phone)]);
+});
+
 test('[IB-106] one device: the copy it wrote before does not undo a note that was cleared, or a number corrected with it', () => {
   const note = text => page.set('textarea[data-ex-notes="1"]', text), rpe = v => page.set('#ex-0-rpe', v);
   const written = use(base(), '17:00', rpe('8'), note('partner is sick'));
@@ -1397,7 +1480,11 @@ test('[IB-106] 400 random histories: all devices end up the same, with the last 
       iso => { const key = oneOf(['sleep', 'pain']); answer(iso, key, found(Storage.raw(), `${iso} ${key}`) ? oneOf([now, undefined]) : now); },
       iso => { const key = random(2); enter(iso, `tick${key}`, { warmup: { ...Storage.getDay(iso)?.warmup, [key]: !Storage.getDay(iso)?.warmup?.[key] } }, !Storage.getDay(iso)?.warmup?.[key]); },
       iso => { const value = oneOf([now, now, '']); enter(iso, 'note', { sessionNotes: value }, value); },
-      iso => { const key = oneOf(['sleep', 'pain']); answer(iso, key, now); now += 60000; answer(iso, key, undefined); }, // a wrong tap, and the second one a minute later
+      iso => { // a wrong tap, and the second one a minute later: that is no entry (IB-297), unless it was put over one
+        const key = oneOf(['sleep', 'pain']), path = `${iso} ${key}`, before = entries.get(path), hadNone = !found(Storage.raw(), path);
+        answer(iso, key, now); now += 60000; answer(iso, key, undefined);
+        if (hadNone) entries.set(path, before);
+      },
       iso => { const day = Storage.getDay(iso); if (!underWay(day)) Storage.setDay(iso, { belayer: oneOf([true, false, null]) }, day?.exercises && { sessionId: null, exercises: day.exercises.filter(hasEntry) }); }
     ],
     state: [
