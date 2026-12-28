@@ -86,6 +86,7 @@ window.fetch = async (url, options = {}) => {
   if (new URL(url, document.baseURI).origin !== new URL(ADDRESS).origin) throw new TypeError(`The tests must not ask ${url}`);
   if (!String(url).startsWith(ADDRESS)) return fetch(url, options);
   const file = url.slice(ADDRESS.length, -3), { cache = 'default', signal } = options;
+  signal?.throwIfAborted(); // given up before the browser asks
   server.requests.push({ file, cache, signal });
   const comes = new Promise(done => done(server.onFile?.(file)));
   const givenUp = new Promise((_, stop) => signal?.addEventListener('abort', () => stop(signal.reason)));

@@ -32,6 +32,7 @@ export async function openApp({ at, library, localOnly = true, worker = { contro
         await import('${HOME}tests/fakes/firebase.js'); // from now on it answers itself
         return fetch(url, ...rest);
       })(fetch);
+      caches.open = async () => { throw new Error('This browser keeps nothing'); }; // so each frame loads the library
       window.now = ${Date.parse(at)};
       Date = (Real => class extends Real { constructor(...a) { if (a.length) super(...a); else super(window.now); } static now() { return window.now; } })(Date);
       // A real service worker would take over the test page as well.
