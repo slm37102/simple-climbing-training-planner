@@ -152,9 +152,9 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // already lowered carries originalTarget and is left alone, because both cuts
 // round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
 // which is not a cut, so a ramped target still scales.
-function applyReadinessLighter(session, { tweakReturn, restOffered }, benchmarks) {
+function applyReadinessLighter(session) {
   if (!session?.exercises) return session;
-  const out = {
+  return {
     ...session,
     exercises: session.exercises.map(ex => {
       if (!ex || !CLIMBING_KINDS.has(ex.kind)) return ex;
@@ -171,10 +171,12 @@ function applyReadinessLighter(session, { tweakReturn, restOffered }, benchmarks
       return next;
     })
   };
-  // The note names only what changes on this page: a Monday has loads and mostly no climbing,
-  // a Saturday the other way round. A finger-tweak return is about to switch two things off.
-  const goesOff = ex => tweakReturn && (isThursdayHang(ex) || ex.kind === 'campus');
-  const some = test => out.exercises.some(ex => ex && !goesOff(ex) && test(ex));
+}
+
+// The note names only what a low check-in changes on this page: a Monday has loads and mostly no climbing,
+// a Saturday the other way round, and a max test is never scaled.
+function withLighterNote(session, { restOffered }, benchmarks) {
+  const some = test => session.exercises.some(test);
   // Without a saved max there is no suggested load (ADR-0013).
   const isLoaded = ex => ex.loadPctRange || ex.pctRange, isSuggested = ex => isLoaded(ex) && (!benchmarks || !!Loads.prescribeLoadKg(ex, benchmarks));
   const scaled = [
@@ -185,9 +187,8 @@ function applyReadinessLighter(session, { tweakReturn, restOffered }, benchmarks
     scaled && `${scaled} ×0.85`,
     some(isLoaded) && !some(isSuggested) && 'loads lighter than usual',
     some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'
-  ].filter(Boolean).join(', ');
-  out.readinessNote = lighterNote(restOffered, changes || 'the volume is cut already, so nothing more changes');
-  return out;
+  ].filter(Boolean).join(', ') || (some(ex => ex.originalTarget) && 'the volume is cut already, so nothing more changes');
+  return changes ? { ...session, readinessNote: lighterNote(restOffered, changes) } : session;
 }
 
 // Asked to rest, the page has no loads until the planned session is kept.
@@ -443,11 +444,10 @@ function applyCycleTest(session, { cycleTest: which, logged, tweakReturn, lastTe
       testNote: `Strength test: ${PULLUPS_ONLY}, then tap "Save as Benchmark" to set this cycle's pull-up loads.`
     };
   }
-  // A max is not scaled for readiness, so a Lighter note would claim what didn't happen.
-  const { readinessNote, ...rest } = session, isHangOnly = which === 'hang';
+  const isHangOnly = which === 'hang';
   // What was logged keeps its place, so a hang that was tested recently keeps its own, too, but is off.
   const page = applyRetested({
-    ...rest, ...flags,
+    ...session, ...flags,
     sessionId: 'mon-cycle-test',
     label: 'Strength test + S&C',
     energySystem: 'Test',
@@ -535,8 +535,9 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
 //     readiness multiplier; the start-of-cycle test is laid over the result
 //     (ADR-0025), and what was tested in another plan that day goes off
 //     (IB-295); the finger-tweak guard runs after that, mirroring where the
-//     kg chain applies its ceiling (ADR-0017). Pain comes last: it switches off
-//     what is left of a test, and takes the cue to fall away.
+//     kg chain applies its ceiling (ADR-0017). Pain comes after them: it switches off
+//     what is left of a test, and takes the cue to fall away. Last is the note about a
+//     low check-in, which names what is still on the page.
 //   • Exactly one volume-cut pass may fire per session (the deload / taper /
 //     forced-cut guards are disjoint) — KG-B13's taper templates are authored
 //     pre-cut and only display correctly if the cut runs exactly once. The
@@ -548,7 +549,7 @@ export function applyTweakReturn(session, { logged, sore, completed, isRedDay })
 //   • A pass with something to tell the athlete writes its note field
 //     (deloadNote / taperNote / rampNote / densityNote / readinessNote /
 //     testNote / tweakNote); finishSession collects every note into session.notes[] in
-//     pass order. Notes are NOT mutually exclusive — a deload week can also be
+//     the order of NOTE_FIELDS. Notes are NOT mutually exclusive — a deload week can also be
 //     a Lighter readiness day (ADR-0015) — so views must render the whole
 //     array.
 //
@@ -627,7 +628,7 @@ export const PRESCRIPTION_PASSES = [
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
       }
-      return lacticSwapped(s, env) ? applyPeakLacticSwap(s, env.overrides) : applyReadinessLighter(s, env.overrides, env.benchmarks);
+      return lacticSwapped(s, env) ? applyPeakLacticSwap(s, env.overrides) : applyReadinessLighter(s);
     }
   },
   {
@@ -665,10 +666,16 @@ export const PRESCRIPTION_PASSES = [
     name: 'sore-cue',
     when: (s, env) => !!env.overrides?.sore && !s.isRest,
     apply: s => ({ ...s, exercises: s.exercises.map(ex => (ex.howto ? { ...ex, howto: ex.howto.replace(UNTIL_YOU_FALL, '') } : ex)) })
+  },
+  {
+    // Last, so that it names nothing that is off the page by now (IB-298).
+    name: 'lighter-note',
+    when: (s, env) => isLighter(env) && !s.readinessNote,
+    apply: (s, env) => withLighterNote(s, env.overrides, env.benchmarks)
   }
 ];
 
-// Note fields collected into session.notes[], in pass order (sunHint last —
+// Note fields collected into session.notes[], in this order (sunHint last —
 // it's written by the sun-optional builder, not a pass).
 const NOTE_FIELDS = ['deloadNote', 'taperNote', 'rampNote', 'densityNote', 'readinessNote', 'testNote', 'tweakNote', 'goalNote', 'sunHint'];
 

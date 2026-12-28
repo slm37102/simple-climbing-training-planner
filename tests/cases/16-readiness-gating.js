@@ -324,7 +324,7 @@ test('[IB-172] the Lighter note names what changes on that page and nothing else
   for (const focus of ['hybrid', 'boulder', 'sport']) for (const settings of plans) for (const benchmarks of [fit, inReturn]) for (let day = 0; day < 98; day++) {
     const plan = lighterPlan(focus, settings), date = addIsoDays('2026-05-04', day);
     const usual = Program.build(plan, date, benchmarks), lighter = Program.build(plan, date, benchmarks, LIGHTER), says = lighter.readinessNote;
-    if (!says || /instead of the 30\/30/.test(says)) continue;
+    if (!lighter.exercises || /instead of the 30\/30/.test(says)) continue;
     const some = test => lighter.exercises.some((ex, i) => test(ex, usual.exercises[i]));
     const isLift = ex => ['hangboard', 'pullup'].includes(ex.kind), at = `${focus} ${JSON.stringify(settings)} ${date}: ${says}`;
     assertEq([/suggested loads/, /climbing targets/, /RPE 8\.5/].map(part => part.test(says)), [
@@ -333,7 +333,7 @@ test('[IB-172] the Lighter note names what changes on that page and nothing else
       some((ex, was) => ex.rpeRange?.[1] < was.rpeRange?.[1])
     ], at);
     assert(!some((ex, was) => isLift(ex) && ex.rpeRange[1] !== was.rpeRange[1]), `hangs and pull-ups keep their effort (ADR-0015): ${at}`);
-    seen.add(says);
+    if (says) seen.add(says);
   }
   assertEq([...seen].sort(), [note(LOADS), note(TARGETS), note(BOTH), note(CAP), note(LOADS, CAP), note(TARGETS, CAP), note(BOTH, CAP), NOTHING_MORE].sort());
 });
@@ -424,6 +424,16 @@ test('[IB-193] without a saved max there is no suggested load, so the Lighter no
   assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, none)), [`Readiness: lighter — ${lighter}.`, `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`]);
   assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, onlyPull)), [note(LOADS), `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`], 'a Monday still has its pull-ups');
   assertEq(says('2026-06-22', { maxHang20mm: 20, pullup1RM: 30 }), `Readiness: lighter — ${lighter}.`, 'no bodyweight');
+});
+
+test('[IB-298] what was tested in another plan that day is off the page, and out of the Lighter note', () => {
+  const max = { maxHang20mm: 20, pullup1RM: 30 }, says = (date, tested, settings) => {
+    const plan = { ...lighterPlan('hybrid', settings), days: { '2026-05-05': {} } };
+    return Program.build(plan, date, { bodyweight: 70, ...max, history: [{ date, maxHang20mm: null, pullup1RM: null, ...tested }] }, LIGHTER).readinessNote;
+  };
+  const HANG = { maxHang20mm: 20 }, PULL = { pullup1RM: 30 };
+  assertEq([{}, HANG, PULL, max].map(tested => says('2026-06-22', tested)), [note(LOADS), note(LOADS), note(LOADS), undefined], 'a Monday: nothing on it changes without hangs and pull-ups');
+  assertEq([{}, HANG].map(tested => says('2026-06-25', tested)), [note(BOTH, CAP), note(TARGETS, CAP)], 'a Thursday without its hangs');
 });
 
 test('[IB-193] with pain there is no cue to climb until you fall', () => {
