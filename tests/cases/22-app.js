@@ -1063,6 +1063,35 @@ test('[IB-212] the plan that a row of the Log is from does not make the page wid
   });
 });
 
+test('[IB-314] a plan name that is one long word makes no page wider than a narrow phone', async () => {
+  const name = 'Wettkampfvorbereitungsphase2027FrühlingBouldernUndSeilklettern';
+  const prepare = () => {
+    Storage.updatePlan(Storage.activeId(), { name });
+    for (const plan of [Storage.activeId(), Storage.addPlan({ name, startDate: '2026-11-30' })]) Storage.setDay(plan, '2026-12-07', { status: 'completed', exercises: [{ name: 'Max hangs', kind: 'hangboard', actual: { kg: 10, rpe: 8 } }] });
+  };
+  await openApp({ at: '2026-12-10T19:00', prepare }, async it => {
+    await it.drawn();
+    for (const page of ['today', 'cycle', 'log', 'log charts', 'log phases', 'log one', 'profile']) {
+      const [tab, part] = page.split(' ');
+      if (it.win.location.hash !== `#${tab}`) await it.tab(tab);
+      if (part === 'one') it.set('#logPlanFilter', it.$('#logPlanFilter').options[1].value);
+      else if (part) it.$(`[data-log-tab="${part}"]`).click();
+      if (page !== 'cycle') await until(() => it.text().includes(name), `the name on ${page}`);
+      for (const width of [320, 375]) {
+        it.win.frameElement.style.width = `${width}px`;
+        assert(it.doc.documentElement.scrollWidth <= width, `${page}, ${width}: the page is ${it.doc.documentElement.scrollWidth} wide`);
+        if (part !== 'phases') continue;
+        const [dot, title] = [...it.$('#logContent .row').children].map(el => el.getBoundingClientRect());
+        assert(title.top < dot.bottom, 'the name stands beside its dot, not below it');
+      }
+    }
+    it.win.frameElement.style.width = '320px';
+    it.$('[data-action="archive"]').click();
+    const news = it.$('.toast').getBoundingClientRect();
+    assert(it.$('.toast').textContent.includes(name) && news.left >= 0 && news.right <= 320, `the message that names it goes from ${news.left} to ${news.right}`);
+  });
+});
+
 test('[IB-155] every button has a name for a screen reader, and pale numbers can still be read', async () => {
   const prepare = () => { Storage.setGlobalBenchmarks(MAXES); Storage.setDay('2026-12-07', { status: 'completed' }); Storage.setPlanSettings(Storage.getActivePlan().id, { anchorMode: 'compDate', compDate: '2027-02-25' }); };
   await openApp({ at: '2026-12-08T19:00', prepare }, async it => {

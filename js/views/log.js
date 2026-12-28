@@ -521,9 +521,9 @@ export function renderLog(root) {
       }).join('');
 
       return `<div class="card">
-        <div class="row" style="margin-bottom:10px;gap:6px">
+        <div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:nowrap">
           <span style="width:10px;height:10px;border-radius:50%;background:${safeColor(plan.color)};flex-shrink:0;display:inline-block"></span>
-          <b>${esc(plan.name)}</b>
+          <b style="min-width:0">${esc(plan.name)}</b>
         </div>
         ${phaseRows}
         ${earlier ? `<p class="muted" data-earlier-cycles style="margin:0;font-size:.8rem">${earlier === 1 ? '1 session from before this cycle is' : `${earlier} sessions from before this cycle are`} in the Feed.</p>` : ''}

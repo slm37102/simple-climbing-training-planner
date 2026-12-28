@@ -101,6 +101,7 @@ button{cursor:pointer;font:inherit}
 .mini-btn{border:0;background:var(--accent);color:var(--accent-ink);font:800 11px 'Archivo';letter-spacing:.04em;text-transform:uppercase;padding:8px 13px;border-radius:9px;cursor:pointer}
 .mini-btn.ghost-mini{background:var(--panel2);color:var(--text);border:1px solid rgba(255,255,255,.12)}
 input[type=text],input[type=number],input[type=date],select,textarea{background:var(--field);color:var(--text);border:1px solid rgba(255,255,255,.1);border-radius:9px;padding:9px;font:500 16px 'Archivo';width:100%} /* under 16px, an iPhone zooms in on every field */
+select{contain:paint} /* in Safari the text of the chosen option widens the page otherwise, also the part that doesn't fit into the box */
 /* With its own look, an iPhone makes a date field 20px wider than its place. Without it, an empty one has no height. */
 input[type=date]{-webkit-appearance:none;appearance:none;min-height:40px}
 textarea{min-height:60px;resize:vertical}
@@ -397,7 +398,7 @@ dialog.wizard li{margin:7px 0}
 
 /* ── Toast ─────────────────────────────────────────────── */
 .toasts{position:fixed;bottom:calc(88px + env(safe-area-inset-bottom,0px));left:0;right:0;padding:0 var(--pad);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:100;pointer-events:none}
-.toast{background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:10px;font:700 13px 'Archivo';box-shadow:0 4px 16px rgba(0,0,0,.5);animation:fadeInUp .15s ease}
+.toast{max-width:100%;background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:10px;font:700 13px 'Archivo';box-shadow:0 4px 16px rgba(0,0,0,.5);animation:fadeInUp .15s ease}
 @keyframes fadeInUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
 /* ── Legacy aliases kept for compatibility ─────────────── */
