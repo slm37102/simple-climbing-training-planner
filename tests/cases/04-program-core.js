@@ -6,7 +6,7 @@
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
-import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, PHASE_PATTERN, clampCycleWeeks, cycleDays, weekFlavor } from '../../js/cycle.js';
+import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, clampCycleWeeks, cycleDays, weekFlavor } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
@@ -579,21 +579,6 @@ test('[ADR-0007] taper week gets a step volume cut with taperNote, intensity hel
 // Found by the pass-44 L6 sweep (exported symbols no test case referenced).
 // These are small, but each is stated as an invariant in the domain-invariants
 // skill, so an unpinned one is a claim no test would catch going stale.
-
-test('[IB-069] PHASE_PATTERN is the frozen 12-week COMP pattern, not "whatever the default is"', () => {
-  // Both the ADR-0002 addendum and the domain-invariants skill describe this
-  // export as buildPhasePattern(12) — a back-compat shape. It must therefore
-  // NOT track DEFAULT_CYCLE_WEEKS: re-tuning the default must not re-shape it.
-  assertEq(PHASE_PATTERN.length, 12);
-  const expected = buildPhasePattern(12, 'comp');
-  assertEq(JSON.stringify(PHASE_PATTERN), JSON.stringify(expected),
-    'PHASE_PATTERN must equal buildPhasePattern(12, "comp")');
-  // comp ⇒ a single taper week (trip/project would give 2) — the peakType half
-  // of the contract, which a bare buildPhasePattern(12) call would default into
-  // silently rather than state.
-  assertEq(PHASE_PATTERN.filter(w => w.phase === 'taper').length, 1,
-    'comp pattern has exactly one taper week');
-});
 
 test('[IB-069] clampCycleWeeks bounds, rounds, and falls back on garbage', () => {
   assertEq(clampCycleWeeks(MIN_CYCLE_WEEKS - 5), MIN_CYCLE_WEEKS, 'clamps up to the floor');

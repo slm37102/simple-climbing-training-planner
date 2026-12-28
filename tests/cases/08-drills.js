@@ -146,11 +146,11 @@ test('[IB-009] light no-hangs every day: in the warm-up when training, on the li
 });
 
 test('[IB-009] a rest day rules out hard hangs, the day before the goal rules out all of them', () => {
-  const both = s => [Warmup.restRecoveryChecklist(s), s.recoveryChecklist].map(l => l.join(' | '));
-  for (const text of both(warmDay('2026-05-06'))) assert(/no hard hangs, no climbing/i.test(text) && !/no hangboard/i.test(text), text);
-  const eve = warmDay('2026-07-25');
+  const textOf = s => Warmup.restRecoveryChecklist(s).join(' | ');
+  const rest = textOf(warmDay('2026-05-06')), eve = warmDay('2026-07-25'), last = textOf(eve);
+  assert(/no hard hangs, no climbing/i.test(rest) && !/no hangboard/i.test(rest), rest);
   assertEq(eve.sessionId, 'rest-pre-goal');
-  for (const text of both(eve)) assert(/no hangboard, no climbing/i.test(text) && !/hangs/i.test(text), text);
+  assert(/no hangboard, no climbing/i.test(last) && !/hangs/i.test(last), last);
 });
 
 test('[IB-009] Thursday warms up once for both: general, light hangs, hang build-up, then a shorter climbing build-up', () => {

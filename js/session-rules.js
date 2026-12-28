@@ -26,27 +26,23 @@ const DELOAD_VOLUME_MULTIPLIER = 0.6; // keep 60% of sets
 // climbing-kind exercise's concrete prescribedTarget the same way prescribedSets
 // is cut, producing a real integer instead of a vague "drop ~40%" note. Count
 // units floor to a whole number (min 1); minutes ('min', 'min per set') round to
-// the nearest 5. mult defaults to the deload cut but is parameterized so ADR-0015's
-// readiness "Lighter" scaling (×0.85) can reuse the same downward rounding
-// convention.
-function scaleTarget(target, mult = DELOAD_VOLUME_MULTIPLIER) {
-  if (!target) return target;
+// the nearest 5. mult defaults to the deload cut; ADR-0015's readiness "Lighter"
+// scaling (×0.85) rounds the same way, and the Base ramp to the nearest whole number.
+function scaleTarget(target, mult = DELOAD_VOLUME_MULTIPLIER, round = Math.floor) {
   if (target.unit.startsWith('min')) {
     const scaled = Math.max(5, Math.round((target.value * mult) / 5) * 5);
     return { value: scaled, unit: target.unit };
   }
-  return { value: Math.max(1, Math.floor(target.value * mult)), unit: target.unit };
+  return { value: Math.max(1, round(target.value * mult)), unit: target.unit };
 }
 
 function applyDeloadVolume(session) {
-  if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(applyDeloadToExercise) };
   out.deloadNote = 'Deload week — volume cut ~40%, intensity held.';
   return out;
 }
 
 function applyDeloadToExercise(ex) {
-  if (!ex) return ex;
   const next = noteCut(cutExerciseVolume(ex), 'Deload');
   if (next.sets) next.sets += ` · Deload: ${next.prescribedSets} instead of ${ex.prescribedSets}`;
   return next;
@@ -69,35 +65,24 @@ function noteCut(ex, week) {
 const BASE_RAMP_PER_WEEK = 0.10;
 const BASE_RAMP_CAP = 1.30;
 
-// Upward counterpart of scaleTarget: counts round to nearest whole (min 1),
-// minutes round to the nearest 5.
-function scaleTargetUp(target, mult) {
-  if (!target) return target;
-  if (target.unit.startsWith('min')) {
-    return { value: Math.max(5, Math.round((target.value * mult) / 5) * 5), unit: target.unit };
-  }
-  return { value: Math.max(1, Math.round(target.value * mult)), unit: target.unit };
-}
-
 function applyBaseVolumeRamp(session, pos, overrides) {
-  if (!session?.exercises || pos == null || pos <= 1) return session;
+  if (pos == null || pos <= 1) return session;
   // Aerobic sessions only (route pyramid, ARC, and — since KG-B12 closed —
   // the Base boulder-Saturday flash pyramid). Anaerobic Base sessions are
   // deliberately excluded; the energySystem gate picks up KG-B12's flash
   // pyramid automatically since it's labelled 'Aerobic capacity'.
   if (!/^aerobic/i.test(session.energySystem || '')) return session;
   const mult = Math.min(BASE_RAMP_CAP, 1 + BASE_RAMP_PER_WEEK * (pos - 1));
-  if (mult <= 1) return session;
   // With a sore finger the volume waits like the loads do (ADR-0014).
   const sore = overrides?.sore;
   if (sore) return { ...session, rampNote: `Base hard week ${pos}, but no more volume than in the first: ${sore === 'sore' ? 'your check-in was with pain.' : NO_ANSWER}` };
   const out = {
     ...session,
     exercises: session.exercises.map(ex => {
-      if (!ex || ex.optional || !ex.prescribedTarget) return ex;
+      if (ex.optional || !ex.prescribedTarget) return ex;
       // rampedFrom, not originalTarget — the views render originalTarget as a
       // struck-through "Reduced target"; a ramp is the opposite direction.
-      return { ...ex, rampedFrom: ex.prescribedTarget, prescribedTarget: scaleTargetUp(ex.prescribedTarget, mult) };
+      return { ...ex, rampedFrom: ex.prescribedTarget, prescribedTarget: scaleTarget(ex.prescribedTarget, mult, Math.round) };
     })
   };
   // No percentage: the rounded targets don't have the same one. "Planned", because a Lighter day can end up below.
@@ -108,7 +93,6 @@ function applyBaseVolumeRamp(session, pos, overrides) {
 // The "cut volume, hold intensity" lever, shared by the deload cut (ADR-0003), the taper
 // cut (ADR-0007) and the finger-density guard (ADR-0016).
 function cutExerciseVolume(ex) {
-  if (!ex) return ex;
   const next = { ...ex };
   if (typeof next.prescribedSets === 'number' && next.prescribedSets > 1) {
     next.prescribedSets = Math.max(1, Math.floor(next.prescribedSets * DELOAD_VOLUME_MULTIPLIER));
@@ -125,7 +109,6 @@ function cutExerciseVolume(ex) {
 // mechanics as a deload week, but labelled as the taper so the athlete knows
 // this is sharpening, not recovery. Loads stay near peak (see HANGBOARD.taper).
 function applyTaperVolume(session) {
-  if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(ex => noteCut(cutExerciseVolume(ex), 'Taper')) };
   out.taperNote = 'Taper — volume cut, intensity held. Short, crisp, stop fresh.';
   return out;
@@ -157,11 +140,10 @@ const CLIMBING_KINDS = new Set(['boulder', 'route', 'circuit', 'arc', 'open-clim
 // round down (limit boulders went 4 → 2 → 1). The Base ramp stamps rampedFrom,
 // which is not a cut, so a ramped target still scales.
 function applyReadinessLighter(session) {
-  if (!session?.exercises) return session;
   return {
     ...session,
     exercises: session.exercises.map(ex => {
-      if (!ex || !CLIMBING_KINDS.has(ex.kind)) return ex;
+      if (!CLIMBING_KINDS.has(ex.kind)) return ex;
       const next = { ...ex };
       if (next.prescribedTarget && !next.originalTarget) {
         next.readinessScaledFrom = next.prescribedTarget;
@@ -253,24 +235,20 @@ const NEAR_MAX_KINDS = new Set(['hangboard', 'limit-boulder', 'campus', 'boulder
 const MAX_NEAR_MAX_DAYS_PER_WEEK = 2;
 
 function isNearMaxDay(session) {
-  return !!session?.exercises?.some(ex => ex
-    && NEAR_MAX_KINDS.has(ex.kind)
-    && Array.isArray(ex.rpeRange) && ex.rpeRange[1] >= NEAR_MAX_RPE);
+  return session.exercises.some(ex => NEAR_MAX_KINDS.has(ex.kind) && ex.rpeRange?.[1] >= NEAR_MAX_RPE);
 }
 
 // How many of this week's three main days are near-maximal, given the Saturday
 // session under evaluation. Mon/Thu are rebuilt from the same env the pipeline
 // already resolved — these are plain builders, not prescribeForContext, so
-// there is no pipeline recursion. Deload is passed as false by construction:
-// the guard's own firing condition excludes deload weeks.
+// there is no pipeline recursion.
 function weekNearMaxDays(env, satSession) {
-  const mon = buildMonHangboard(env.phase, false, env.focus);
-  const thu = withThursdayHang(buildThuMain(env.phase, env.thuFlavor, false, env.weeksLeft, env.ctx.peakType), env);
+  const mon = buildMonHangboard(env.phase, env.focus);
+  const thu = withThursdayHang(buildThuMain(env.phase, env.thuFlavor, env.weeksLeft, env.ctx.peakType), env);
   return [mon, thu, satSession].filter(isNearMaxDay).length;
 }
 
 function applyDensityGuard(session, isTweakReturn) {
-  if (!session?.exercises) return session;
   const out = { ...session, exercises: session.exercises.map(cutExerciseVolume) };
   // In a finger-tweak return neither of the two is at full volume: Thursday's hangs are off, and Monday's have a cap.
   out.densityNote = `The plan's third hard finger day this week — volume cut, intensity held${isTweakReturn ? '' : ', so only Mon/Thu (72h apart) carry full-volume maximal work'}.`;
@@ -605,12 +583,12 @@ export const PRESCRIPTION_PASSES = [
     // non-cuttable retest protocol; Thu/Sat retest-week sessions still take
     // the cut, or the athlete tests benchmarks on accumulated fatigue.
     name: 'deload-volume-cut', // ADR-0003/0004
-    when: (s, env) => env.deload && !(env.retest && env.slot === 'mon-main') && !s.isRest,
+    when: (s, env) => env.deload && !(env.retest && env.slot === 'mon-main'),
     apply: s => applyDeloadVolume(s)
   },
   {
     name: 'taper-volume-cut', // ADR-0007 — same machinery, taper-flavored note
-    when: (s, env) => env.phase === 'taper' && !s.isRest,
+    when: (s, env) => env.phase === 'taper',
     apply: s => applyTaperVolume(s)
   },
   {
@@ -620,7 +598,7 @@ export const PRESCRIPTION_PASSES = [
     // is what makes it never double-cut an already-cut week.
     name: 'forced-volume-cut',
     when: (s, env) => !!env.overrides?.forceVolumeCut
-      && !env.deload && env.phase !== 'taper' && !s.isRest && !s.isRetest,
+      && !env.deload && env.phase !== 'taper',
     apply: s => ({
       ...applyDeloadVolume(s),
       deloadNote: 'Early volume cut — accepted from the readiness-trend signal.'
@@ -633,7 +611,7 @@ export const PRESCRIPTION_PASSES = [
     // taper / forced), so the "exactly one volume-cut pass fires per
     // session" contract above still holds.
     name: 'finger-density-guard',
-    when: (s, env) => env.slot === 'sat-main' && !s.isRest && !s.isRetest
+    when: (s, env) => env.slot === 'sat-main'
       && !env.deload && env.phase !== 'taper' && !env.overrides?.forceVolumeCut
       && weekNearMaxDays(env, s) > MAX_NEAR_MAX_DAYS_PER_WEEK,
     apply: (s, env) => applyDensityGuard(s, !!env.overrides?.tweakReturn)
@@ -646,7 +624,7 @@ export const PRESCRIPTION_PASSES = [
     // levers 'lighter' gets.
     name: 'readiness-gate',
     // A max test is never scaled, but it can be swapped like any other session (IB-092).
-    when: (s, env) => !s.isRest && (acceptedRestSwap(env) || lacticSwapped(s, env) || (!s.isRetest && isLighter(env))),
+    when: (s, env) => acceptedRestSwap(env) || lacticSwapped(s, env) || (!s.isRetest && isLighter(env)),
     apply: (s, env) => {
       if (acceptedRestSwap(env)) {
         return { ...LIGHT_DAY, sessionId: 'readiness-rest-swap', readinessNote: 'Readiness: suggested rest — session swapped for a light day.' };
@@ -655,10 +633,9 @@ export const PRESCRIPTION_PASSES = [
     }
   },
   {
-    // ADR-0025: the start-of-cycle test. It comes after the cuts and the gate because
-    // those skip a test session (isRetest): an accepted early cut must still reach this
-    // Monday's core work, and an accepted rest swap must win, which also hands the test
-    // to the next Monday.
+    // ADR-0025: the start-of-cycle test. It comes after the cuts and the gate: an accepted
+    // early cut must reach this Monday's core work but not the test, and an accepted rest
+    // swap must win, which also hands the test to the next Monday.
     name: 'cycle-start-test',
     when: (s, env) => !!env.overrides?.cycleTest && s.sessionId.startsWith('mon-hangboard'),
     apply: (s, env) => applyCycleTest(s, env.overrides)
@@ -674,7 +651,7 @@ export const PRESCRIPTION_PASSES = [
     // drop a week under the near-max-day limit, and a guard that then un-fired
     // would hand Saturday back its full volume for being injured.
     name: 'tweak-return-guard',
-    when: (s, env) => !!env.overrides?.tweakReturn && !s.isRest,
+    when: (s, env) => !!env.overrides?.tweakReturn,
     apply: (s, env) => applyTweakReturn(s, env.overrides)
   },
   {
@@ -687,7 +664,7 @@ export const PRESCRIPTION_PASSES = [
   {
     // "Nothing heavier or harder while it hurts" (ADR-0014), so no climbing until you fall either (IB-193).
     name: 'sore-cue',
-    when: (s, env) => !!s.exercises?.some(ex => ex.howto?.includes(UNTIL_YOU_FALL)) && !!env.overrides?.sore,
+    when: (s, env) => s.exercises.some(ex => ex.howto?.includes(UNTIL_YOU_FALL)) && !!env.overrides?.sore,
     apply: s => ({ ...s, exercises: s.exercises.map(ex => (ex.howto ? { ...ex, howto: ex.howto.replace(UNTIL_YOU_FALL, '') } : ex)) })
   },
   {
@@ -722,7 +699,6 @@ export function finishSession(session, env) {
     out.deload = env.deload;
     out.retest = env.retest;
     out.weekIdx = env.ctx.weekIdx;
-    out.cycleWeeks = env.weeks;
     // How far a target may go is for a day on which nothing changed the target, without a Lighter check-in or
     // a finger-tweak return, and not while the last answer about pain says that something hurts (IB-260).
     const isOrdinary = ex => !ex.originalTarget && !ex.rampedFrom && !isLighter(env) && !env.overrides?.tweakReturn && !env.overrides?.sore;

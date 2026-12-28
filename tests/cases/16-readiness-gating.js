@@ -285,7 +285,7 @@ test('[ADR-0015] REGRESSION: suggest-rest banner renders on Today with accept/de
 test('[banner-registry] suggest-rest swap banner is absent on a rest day (was rendered dead pre-registry)', () => {
   // Wed of wk1 is a rest slot. suggest-rest readiness there used to render the
   // swap banner with unwired buttons; the TOP_BANNERS model now excludes rest
-  // sessions (a swap is a no-op there — the readiness gate guards !isRest).
+  // sessions (a swap is a no-op there: a rest day never gets to the readiness gate).
   resetStorage();
   const plan = Storage.getActivePlan();
   Storage.setPlanSettings(plan.id, { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' });

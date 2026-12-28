@@ -107,7 +107,7 @@ export const isThursdayHang = ex => !!ex?.name?.startsWith(THURSDAY_HANG);
 // warm-up in js/warmup.js. Monday only by decision, so Tuesday stays a short
 // prehab touch-up (§3); the serratus work is the top-of-rep cue rather than a
 // card of its own (§2); "Inverted rows" left because it was more pulling (§4).
-export const ANTAGONIST_BLOCK = [
+const ANTAGONIST_BLOCK = [
   { name: 'Push-ups', prescribed: '3 × 15–25 · 60–90s rest between sets' },
   { name: 'Pike push-ups', prescribed: '3 × 8–12 · 60–90s rest between sets · 1–2 reps in reserve · full lockout, reach/shrug tall at the top (serratus) · progress by elevating the feet toward a wall handstand push-up as these become controlled' },
   { name: 'Band cactus (external rotation)', prescribed: '3 × 10–15 · 60–90s rest between sets' },
@@ -176,7 +176,7 @@ const ANGLE_LABEL = { slab: 'slab', vert: 'vertical', 'slight-overhang': 'slight
 
 // Builds the anti-style prescription cue, or null when the stored style/angle
 // are unset/unrecognised — never guess a cue from incomplete data.
-export function buildAntiStyleCue(dominantStyle, dominantAngle) {
+function buildAntiStyleCue(dominantStyle, dominantAngle) {
   const styleOpp = STYLE_OPPOSITES[dominantStyle];
   const angleOpp = ANGLE_OPPOSITES[dominantAngle];
   if (!styleOpp || !angleOpp) return null;
@@ -230,7 +230,7 @@ function hangboardExercise(proto) {
   };
 }
 
-export function buildMonHangboard(phase, isDeload, focus = 'hybrid') {
+export function buildMonHangboard(phase, focus = 'hybrid') {
   // ADR-0005: Base = capacity (repeaters) + intro weighted max-hangs; other
   // phases keep their single protocol. No bonus repeater block anywhere —
   // repeaters are first-class in Base, and doubling them was unprescribed volume.
@@ -248,10 +248,7 @@ export function buildMonHangboard(phase, isDeload, focus = 'hybrid') {
   // No campus on Peak Mondays: 7-53 hangs + max pull-ups + campus in one session
   // stacks max stimuli beyond this athlete's connective-tissue recovery — ADR-0001.
   // Peak campus work (basic ladders only) lives in Thursday's session.
-  // KG-A7: always push the block, even on deload weeks — noteCut in
-  // js/session-rules.js cuts it with a note on each item instead of dropping
-  // it entirely (isDeload param kept for call-site clarity even though it's
-  // no longer read here).
+  // KG-A7: the block stays on deload weeks too. noteCut in js/session-rules.js cuts it with a note on each item.
   exercises.push({ ...(phase === 'base' ? CORE_BASE : CORE_TENSION) });
   exercises.push({ kind: 'antagonist-block', name: 'S&C / press & shoulder block', items: ANTAGONIST_BLOCK });
   return {
@@ -274,7 +271,7 @@ const DENSITY_FLOOR_SEC = 150;      // 2:30 — guard for a shorter future base;
 // weeksLeft counts full weeks remaining AFTER the current one (final week → 0),
 // and is always an integer (`weeks - ctx.weekIdx`).
 function densityRest(weeksLeft) {
-  if (weeksLeft == null || weeksLeft >= DENSITY_WINDOW_WEEKS) return null; // outside the window
+  if (weeksLeft >= DENSITY_WINDOW_WEEKS) return null; // outside the window
   const sec = Math.max(DENSITY_FLOOR_SEC, DENSITY_BASE_REST_SEC - DENSITY_STEP_SEC * (DENSITY_WINDOW_WEEKS - weeksLeft)); // wkLeft 3→-5s … 0→-20s
   const m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, '0');
   return `${m}:${s}`;
@@ -311,7 +308,7 @@ const LEAD_CUES = {
   'sat-route-mileage': 'Lead every route, relaxed and in control. Clip from a stable stance, shake out at the rests, and stop while you still feel fresh.'
 };
 
-function buildLeadSession(day, phase, isDeload, weeksLeft, peakType) {
+function buildLeadSession(day, phase, weeksLeft, peakType) {
   if (day === 'thu' && (phase === 'build' || phase === 'peak')) {
     return {
       sessionId: 'thu-lead-redpoint',
@@ -338,13 +335,13 @@ function buildLeadSession(day, phase, isDeload, weeksLeft, peakType) {
       ]
     };
   }
-  const session = (day === 'thu' ? buildThuMain : buildSatMain)(phase, 'sport', isDeload, weeksLeft, peakType);
+  const session = (day === 'thu' ? buildThuMain : buildSatMain)(phase, 'sport', weeksLeft, peakType);
   const cue = LEAD_CUES[session.sessionId];
   return { ...session, exercises: session.exercises.map(ex => ({ ...ex, howto: ex.howto ? `${ex.howto} ${cue}` : cue })) };
 }
 
-export function buildThuMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'comp') {
-  if (flavor === 'lead') return buildLeadSession('thu', phase, isDeload, weeksLeft, peakType);
+export function buildThuMain(phase, flavor, weeksLeft, peakType) {
+  if (flavor === 'lead') return buildLeadSession('thu', phase, weeksLeft, peakType);
   if (flavor === 'boulder') {
     if (phase === 'peak') {
       // Softened per ADR-0001: reduced limit volume (quality over fatigue), basic
@@ -520,8 +517,8 @@ export function buildSat6060Threshold() {
   };
 }
 
-export function buildSatMain(phase, flavor, isDeload, weeksLeft = null, peakType = 'comp') {
-  if (flavor === 'lead') return buildLeadSession('sat', phase, isDeload, weeksLeft, peakType);
+export function buildSatMain(phase, flavor, weeksLeft, peakType) {
+  if (flavor === 'lead') return buildLeadSession('sat', phase, weeksLeft, peakType);
   if (flavor === 'boulder') {
     if (phase === 'peak') {
       // KG-A13: comp peakType swaps the Peak Saturday project session for a
@@ -710,10 +707,6 @@ export function buildRetestSession() {
   };
 }
 
-// ============== Tuesday skill drills (KG-A9 + addendum) ==============
-// Catalog lives in js/drills.js (shared with js/warmup.js's Thu/Sat warm-up
-// picker).
-
 // Light / rest / optional templates
 export const LIGHT_DAY = {
   sessionId: 'light',
@@ -728,25 +721,17 @@ export const LIGHT_DAY = {
   ]
 };
 
-const RECOVERY_BASICS = [
-  'Sleep 8h target',
-  'Hydration + protein with each meal',
-  'Optional 20–30 min easy walk / bike / swim',
-  '5–10 min mobility (hips, shoulders, wrists)'
-];
 export const REST_DAY = {
   sessionId: 'rest',
   label: 'Rest day',
   energySystem: '—',
-  isRest: true,
-  recoveryChecklist: [...RECOVERY_BASICS, 'No hard hangs, no climbing', 'Light no-hangs, as on every day']
+  isRest: true
 };
 // ADR-0007: the day before the goal is a full rest, light no-hangs included.
 export const PRE_GOAL_REST_DAY = {
   ...REST_DAY,
   sessionId: 'rest-pre-goal',
-  label: 'Full rest — goal day tomorrow',
-  recoveryChecklist: [...RECOVERY_BASICS, 'No hangboard, no climbing']
+  label: 'Full rest — goal day tomorrow'
 };
 // Without a goal date there is no goal day (ADR-0028). Tomorrow is only the plan's last one.
 export const LAST_REST_DAY = { ...PRE_GOAL_REST_DAY, label: 'Full rest — the plan ends tomorrow' };

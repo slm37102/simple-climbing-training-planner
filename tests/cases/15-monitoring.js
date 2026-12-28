@@ -928,9 +928,8 @@ test('[ADR-0014] REGRESSION: readiness-trend banner appears on Today and its acc
     // Re-render and confirm the COMING week (the 7 days from acceptance —
     // ADR-0014's "the coming week's sessions", not the already-in-progress
     // calendar week's index) now carries the early volume cut. Scan the
-    // window for a cut session since some of those days are rest days
-    // (forceVolumeCut deliberately skips isRest), and assert a day beyond
-    // the window is uncut.
+    // window for a cut session since some of those days are rest days, which
+    // have no sets to cut, and assert a day beyond the window is uncut.
     renderToday(root);
     const freshPlan = Storage.getActivePlan();
     const cutSessions = [];

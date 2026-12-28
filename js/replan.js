@@ -9,7 +9,7 @@ import { daysBetween, addDays, snapToMonday } from './dates.js';
 import { isSessionDone, wasTrained } from './exercise-inputs.js';
 import { isRetestWeek } from './max-tests.js';
 
-export const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
+const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
 
 // By the weekday alone, so a day logged before the plan's start counts, too.

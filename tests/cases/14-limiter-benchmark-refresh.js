@@ -6,7 +6,7 @@
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
-import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
+import { isBuildRunStart, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
@@ -219,16 +219,16 @@ test('[ADR-0012] browsing before the cycle start is unaffected by the post-goal 
 
 test('[ADR-0012] isBuildRunStart: the first week of EACH Build run — both blocks of a double-block cycle qualify', () => {
   const pattern12 = buildPhasePattern(12, 'comp');
-  assert(Program.isBuildRunStart(pattern12, 7), 'wk7 should open the Build run in a 12-wk cycle');
-  assert(!Program.isBuildRunStart(pattern12, 8), 'wk8 is Build but not the run start');
-  assert(!Program.isBuildRunStart(pattern12, 6), 'wk6 is Base, not Build');
+  assert(isBuildRunStart(pattern12, 7), 'wk7 should open the Build run in a 12-wk cycle');
+  assert(!isBuildRunStart(pattern12, 8), 'wk8 is Build but not the run start');
+  assert(!isBuildRunStart(pattern12, 6), 'wk6 is Base, not Build');
 
   const pattern24 = buildPhasePattern(24, 'comp');
   assertEq(pattern24[7].phase, 'build', 'fixture: wk8 (idx7) should open block 1\'s Build run');
   assertEq(pattern24[17].phase, 'build', 'fixture: wk18 (idx17) should open block 2\'s Build run');
-  assert(Program.isBuildRunStart(pattern24, 8), 'block-1 Build-run start reads true');
-  assert(Program.isBuildRunStart(pattern24, 18), 'block-2 Build-run start must ALSO read true — the ADR names the second block explicitly; the staleness gate is what keeps it silent when fresh');
-  assert(!Program.isBuildRunStart(pattern24, 9), 'wk9 is mid-run, not a run start');
+  assert(isBuildRunStart(pattern24, 8), 'block-1 Build-run start reads true');
+  assert(isBuildRunStart(pattern24, 18), 'block-2 Build-run start must ALSO read true — the ADR names the second block explicitly; the staleness gate is what keeps it silent when fresh');
+  assert(!isBuildRunStart(pattern24, 9), 'wk9 is mid-run, not a run start');
 });
 
 test('[ADR-0012] Warmup.forSession appends the micro-retest step only when opts.microRetest is true', () => {
@@ -420,7 +420,7 @@ test('[IB-032] REGRESSION: isMicroRetestDue rebuilds the phase pattern from ctx 
       if (!ctx || ctx.outOfCycle) continue;
       assertEq(
         Warmup.isMicroRetestDue({ ctx, benchmarks: stale, dateISO: mon }),
-        ctx.slot === 'mon-main' && ctx.phase === 'build' && Program.isBuildRunStart(pattern, ctx.weekIdx),
+        ctx.slot === 'mon-main' && ctx.phase === 'build' && isBuildRunStart(pattern, ctx.weekIdx),
         `${cycleWeeks}wk/${peakType} wk${wk}: ctx-derived pattern must agree with the settings-derived one`
       );
     }

@@ -5,14 +5,13 @@
 // See docs/training-philosophy.md and docs/adr/0002-configurable-cycle-length.md for rationale.
 
 import { snapToMonday, addDays, daysBetween } from './dates.js';
-import { SKILL_DRILLS } from './drills.js';
 import { armedOn, isRed } from './tweak-return.js';
 import { isAllDone, wasTrained } from './exercise-inputs.js';
 import { liftOf, lastTested, isRetestWeek, daysSinceGoal, TEST_FRESH_DAYS } from './max-tests.js';
 import { Loads } from './loads.js';
-import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, PHASE_PATTERN, weekFlavor, isBuildRunStart, extensionsOf, Cycle } from './cycle.js';
+import { MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS, DEFAULT_CYCLE_WEEKS, clampCycleWeeks, cycleDays, buildPhasePattern, extensionsOf, Cycle } from './cycle.js';
 import {
-  BASE_MAX_INTRO, BASE_REPEATERS, HANGBOARD, isThursdayHang, ANTAGONIST_BLOCK, buildAntiStyleCue, buildMonHangboard,
+  BASE_MAX_INTRO, BASE_REPEATERS, HANGBOARD, isThursdayHang, buildMonHangboard,
   BELAYER_FLAVOR, buildThuMain, withThursdayHang, buildSat6060Threshold, buildSatMain,
   buildPostGoalRetestSession, buildRetestSession, LIGHT_DAY, REST_DAY, PRE_GOAL_REST_DAY, LAST_REST_DAY,
   GOAL_DAY, LAST_LIGHT_DAY
@@ -21,15 +20,10 @@ import { wasLightDay, sorenessOn, cycleTestFor, retestOff, applyRetested, applyS
 
 export const Program = {
   ...Cycle,
-  PHASE_PATTERN,
-  HANGBOARD,
-  ANTAGONIST_BLOCK,
-  SKILL_DRILLS,
   DEFAULT_CYCLE_WEEKS,
   MIN_CYCLE_WEEKS,
   MAX_CYCLE_WEEKS,
 
-  weekFlavor,
   buildPhasePattern,
   cycleDays,
   clampCycleWeeks,
@@ -96,7 +90,7 @@ export const Program = {
     const resolvedFlavor = focus === 'hybrid' ? flavor : focus;
     // Full weeks remaining after the current one (final week → 0) — drives the
     // ADR-0006 density progression inside the final 4 weeks.
-    const weeksLeft = ctx.weekIdx != null ? weeks - ctx.weekIdx : null;
+    const weeksLeft = weeks - ctx.weekIdx;
     // ADR-0010: in hybrid Build, fix the energy system per slot instead of
     // letting weekFlavor alternate the whole week — Thursday is always limit
     // bouldering, Saturday alternates boulder-triples (odd/boulder weeks) with
@@ -150,16 +144,14 @@ export const Program = {
 
     let session;
     if (slot === 'mon-main') {
-      if (deload && retest) session = applyRetested(buildRetestSession(), overrides ?? {});
-      else session = buildMonHangboard(phase, deload, focus);
+      if (retest) session = applyRetested(buildRetestSession(), overrides ?? {});
+      else session = buildMonHangboard(phase, focus);
     } else if (slot === 'thu-main') {
-      session = withThursdayHang(buildThuMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType), env);
-    } else if (slot === 'sat-main') {
+      session = withThursdayHang(buildThuMain(phase, styleFlavor, weeksLeft, ctx.peakType), env);
+    } else {
       session = (hybridBuildMix && styleFlavor === 'sport')
         ? buildSat6060Threshold()
-        : buildSatMain(phase, styleFlavor, deload, weeksLeft, ctx.peakType);
-    } else {
-      session = LIGHT_DAY;
+        : buildSatMain(phase, styleFlavor, weeksLeft, ctx.peakType);
     }
 
     for (const pass of PRESCRIPTION_PASSES) {
@@ -292,8 +284,5 @@ export const Program = {
   tweakExitPct(ctx) {
     if (!ctx || ctx.outOfCycle) return HANGBOARD.peak.loadPctRange[1];
     return HANGBOARD[ctx.phase === 'base' ? 'build' : ctx.phase].loadPctRange[1];
-  },
-
-  buildAntiStyleCue,
-  isBuildRunStart
+  }
 };

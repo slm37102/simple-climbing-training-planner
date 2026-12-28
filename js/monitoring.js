@@ -235,7 +235,7 @@ export function activeSignals({ days, benchmarks, dayLog, asOfIso, tweakArmed = 
 
 // Only the pain advice still counts on the goal day and outside the cycle (ADR-0028). The others cut the
 // coming week, which would be the next cycle's, or ask for a max hang. ctx: Program.resolveForSettings.
-export const isPainOnly = ctx => !ctx || !!ctx.outOfCycle || ctx.slot === 'goal';
+const isPainOnly = ctx => !ctx || !!ctx.outOfCycle || ctx.slot === 'goal';
 
 // The offer to cut the volume early has nothing to add in a week that is cut already: a recovery or taper
 // week, or while an accepted cut runs. What it stored would only reach into the week after (IB-163). Nor on
@@ -285,7 +285,6 @@ export const Monitoring = {
   painCheckInSignal,
   computeSignals,
   activeSignals,
-  isPainOnly,
   dismissPatch,
   signalHasAccept,
   acceptNeedsRedFlagScreen,
