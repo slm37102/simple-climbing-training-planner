@@ -8,17 +8,19 @@
 //  - A transaction needs the server, and runs again if the document changed under it.
 //  - setDoc without a connection waits, and then writes over whatever is there.
 //  - A listener can be connected and hear nothing, seen for up to 45 seconds in WebKit. Transactions go another way.
+//  - It does one thing after the other. While the write of a transaction gets no answer, nothing after it is
+//    done, and no listener hears anything. Only terminate() and a new getFirestore() help.
 //  - `undefined` anywhere in the data is refused.
 //  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
 //    a code the library does not know, and the transaction never ends.
 const copy = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const later = fn => setTimeout(fn, 0);
 const path = uid => `users/${uid}/state/main`;
-let docs, seen, waiting, listeners, up, user, tellAuth;
+let docs, seen, waiting, listeners, up, user, tellAuth, firestore;
 
 export const server = {
   reset() {
-    docs = {}; seen = {}; waiting = []; listeners = new Set(); up = true; user = null; tellAuth = () => {};
+    docs = {}; seen = {}; waiting = []; listeners = new Set(); up = true; user = firestore = null; tellAuth = () => {};
     Object.assign(this, {
       transactions: 0,
       libraryDown: false,     // the CDN cannot be reached
@@ -41,15 +43,16 @@ export const server = {
   stopListeners() { for (const l of listeners) { listeners.delete(l); l.error?.(new Error('permission-denied')); } }
 };
 
-function put(ref, data) {
-  docs[ref] = { data: copy(data), version: (docs[ref]?.version || 0) + 1 };
-  if (up) for (const l of listeners) if (l.ref === ref) tell(l);
+function put(path, data) {
+  docs[path] = { data: copy(data), version: (docs[path]?.version || 0) + 1 };
+  if (up) for (const l of listeners) if (l.path === path) tell(l);
 }
 function tell(l) {
-  later(() => {
+  later(async () => {
+    await l.db.queue;
     if (!listeners.has(l) || server.stuck) return;
-    if (up) seen[l.ref] = copy(docs[l.ref]?.data);
-    l.next(snapshot(seen[l.ref], !up));
+    if (up) seen[l.path] = copy(docs[l.path]?.data);
+    l.next(snapshot(seen[l.path], !up));
   });
 }
 const snapshot = (data, fromCache) => ({ exists: () => data != null, data: () => copy(data) ?? undefined, metadata: { fromCache, hasPendingWrites: false } });
@@ -78,41 +81,56 @@ export const signInWithPopup = async () => { await server.signIn('me'); };
 export const signOut = async () => { await server.signIn(null); };
 
 // firebase-firestore
-export const getFirestore = () => ({});
-export const doc = (db, ...parts) => parts.join('/');
-export function onSnapshot(ref, ...args) {
+export const getFirestore = () => (firestore ??= { queue: Promise.resolve() });
+export async function terminate(db) {
+  if (db === firestore) firestore = null;
+  db.isTerminated = true;
+  for (const l of listeners) if (l.db === db) listeners.delete(l);
+}
+const inUse = db => { if (db.isTerminated) throw new Error('The client has already been terminated.'); };
+export const doc = (db, ...parts) => ({ db, path: parts.join('/') });
+export function onSnapshot({ db, path }, ...args) {
+  inUse(db);
   const options = typeof args[0] === 'object' ? args.shift() : {};
-  const l = { ref, metadata: !!options.includeMetadataChanges, next: args[0], error: args[1] };
+  const l = { db, path, metadata: !!options.includeMetadataChanges, next: args[0], error: args[1] };
   listeners.add(l); tell(l);
   return () => listeners.delete(l);
 }
-export function setDoc(ref, data) {
+export function setDoc({ path }, data) {
   check(data); const sent = copy(data);
-  if (up) { put(ref, sent); return Promise.resolve(); }
-  seen[ref] = sent; for (const l of listeners) if (l.ref === ref) tell(l);
-  return new Promise(done => waiting.push(() => { put(ref, sent); done(); }));
+  if (up) { put(path, sent); return Promise.resolve(); }
+  seen[path] = sent; for (const l of listeners) if (l.path === path) tell(l);
+  return new Promise(done => waiting.push(() => { put(path, sent); done(); }));
 }
 export async function runTransaction(db, fn) {
+  inUse(db);
   server.transactions++;
   for (let attempt = 0; attempt < 5; attempt++) {
+    await db.queue;
     const read = new Map(), writes = new Map();
     await fn({
-      async get(ref) {
+      async get({ path }) {
         await 0;
         if (server.signInExpired) throw notRenewed();
         if (!up || server.failing > 0) { server.failing--; throw unavailable(); }
-        read.set(ref, docs[ref]?.version || 0);
-        const answer = snapshot(docs[ref]?.data, false), meanwhile = server.onRead;
+        read.set(path, docs[path]?.version || 0);
+        const answer = snapshot(docs[path]?.data, false), meanwhile = server.onRead;
         server.onRead = null; await meanwhile?.();
         return answer;
       },
-      set(ref, data) { check(data); writes.set(ref, copy(data)); }
+      set({ path }, data) { check(data); writes.set(path, copy(data)); }
     }).catch(e => { if (/^auth/.test(e.code)) return new Promise(() => {}); throw e; });
-    const meanwhile = server.onCommit;
-    server.onCommit = null; await meanwhile?.();
-    if (server.signInExpired) return new Promise(() => {});
-    if (!up) throw unavailable();
-    if ([...read].every(([ref, version]) => (docs[ref]?.version || 0) === version)) { for (const [ref, data] of writes) put(ref, data); return; }
+    const written = db.queue.then(async () => {
+      const meanwhile = server.onCommit;
+      server.onCommit = null; await meanwhile?.();
+      if (server.signInExpired) return new Promise(() => {});
+      if (!up) throw unavailable();
+      if ([...read].some(([path, version]) => (docs[path]?.version || 0) !== version)) return false;
+      for (const [path, data] of writes) put(path, data);
+      return true;
+    });
+    db.queue = written.catch(() => {});
+    if (await written) return;
   }
   throw Object.assign(new Error('too much contention'), { code: 'aborted' });
 }

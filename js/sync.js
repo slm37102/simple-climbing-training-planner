@@ -21,6 +21,7 @@ const LAST_UID_KEY = 'climb-planner:lastUid';
 const UNSYNCED_KEY = 'climb-planner:unsynced';
 const SAVE_DELAY = 800;
 const FIRST_ANSWER_WAIT = 5000; // after that the app asks by itself
+const UPLOAD_LIMIT = 30000; // the library waits for ever for an answer that got lost (IB-304)
 // A failed upload is tried again after a while, because a phone's connection comes and goes.
 const UPLOAD_MAX_RETRIES = 5;
 
@@ -37,6 +38,7 @@ let heard = null;         // the same without the uploads, which can know better
 let saveTimer = null;
 let uploading = false;
 let uploadAttempt = 0;
+let uploadLimit = UPLOAD_LIMIT; // of the next one
 
 function setStatus(s) { onStatusCb(s); }
 const showOffline = () => setStatus(Storage.localOnly() ? 'local-only' : isUnsynced() ? 'offline — not synced yet' : 'offline');
@@ -246,26 +248,35 @@ export const Sync = {
     if (Storage.localOnly()) { this.setLocalOnly(true); return; } // chosen in another tab
     if (uploading) { this._save(); return; } // one at a time
     if (!isOurs()) { this._unfollow(); return; }
-    const ref = docRef;
-    let merged = false, sent, failed = null;
+    const ref = docRef, late = new Error('no answer');
+    let sent, failed = null;
     uploading = true;
     try {
-      await this._fs.runTransaction(db, async tx => {
+      const limit = new Promise((_, giveUp) => setTimeout(() => giveUp(late), uploadLimit));
+      await Promise.race([limit, this._fs.runTransaction(db, async tx => {
         // A sign-in that can't be renewed for lack of signal fails with a code this library
         // (10.12.2) does not know, and then it never ends the transaction. It does for a plain error.
         const plainError = e => { throw /^auth/.test(e.code) ? new Error(e.code) : e; };
         const snap = await tx.get(ref).catch(plainError);
         await user?.getIdToken().catch(plainError); // the write needs the sign-in too, and it may have run out since
-        if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
+        if (failed || ref !== docRef || !isOurs()) throw new Error('given up, or no longer signed in to this account');
         if (this._isTooNew(snap)) throw new Error('saved by a newer version of the app');
-        if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
+        if (snap.exists() && Storage.mergeRemote(snap.data())) onRemoteCb();
         sent = JSON.parse(JSON.stringify(Storage.raw())); // as JSON, because Firestore refuses `undefined`
         tx.set(ref, sent);
-      });
+      })]);
     } catch (e) { failed = e; }
     uploading = false;
+    // The next one has more time, up to two minutes, in case the line is slow.
+    uploadLimit = failed === late && heard !== false ? Math.min(uploadLimit + UPLOAD_LIMIT, 4 * UPLOAD_LIMIT) : UPLOAD_LIMIT;
+    // The library does one thing after the other. If a write gets no answer, it does nothing any more and
+    // doesn't tell what the server says, so it has to be a new one, as when the app starts.
+    if (failed === late && sent) {
+      this._fs.terminate(db);
+      db = this._fs.getFirestore(app);
+      if (docRef) { this._unfollow(); this._follow(); }
+    }
     if (ref !== docRef) return;
-    if (merged) onRemoteCb();
     connected = failed ? heard : true;
     if (saveTimer) return; // edited meanwhile, so another upload is on its way
     if (!failed) {

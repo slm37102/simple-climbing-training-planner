@@ -21,9 +21,9 @@ async function phone({ uid = 'me', speed = SPEED, prepare }, fn) {
   resetStorage();
   server.reset();
   server.signIn(uid);
-  window.setTimeout = (f, ms = 0, ...args) => realTimeout(f, ms / speed, ...args);
+  window.setTimeout = (f, ms = 0, ...args) => { if (/giveUp/.test(f)) it.limits.push(ms); return realTimeout(f, ms / speed, ...args); };
   const it = {
-    Sync: null, status: '', statuses: [], redraws: 0,
+    Sync: null, status: '', statuses: [], redraws: 0, limits: [], // of the uploads
     async until(what, why) {
       for (const end = Date.now() + 10000; Date.now() < end; await sleep(5)) if (what()) return;
       throw new Error(`waited for: ${why || what} — status "${it.status}", server ${JSON.stringify(serverDays())}`);
@@ -307,6 +307,131 @@ test('[IB-303] the line is gone again before the library noticed that it was bac
     await it.synced();
     assertEq(serverDays(), ['2026-12-18 cellar', '2026-12-19 laptop']);
   });
+});
+
+// Answers that get lost. Half a minute takes 150 ms here.
+const hurried = { speed: 200 }, lost = () => new Promise(() => {});
+const loseReads = n => { server.onRead = n ? () => { loseReads(n - 1); return lost(); } : null; };
+const said = it => it.statuses.filter(s => !/^synced/.test(s));
+
+test('[IB-304] an upload whose answer got lost is given up after a while, and the next one has more time', async () => {
+  await phone(hurried, async it => {
+    await it.synced();
+    const laptop = elsewhere(server.read('me'), () => log('2026-12-19', 'laptop'));
+    await sleep(60); // that edit here, too, made the phone upload once more
+    server.stuck = true;
+    server.write('me', laptop);
+    loseReads(1);
+    it.statuses.length = 0;
+    log('2026-12-17', 'gym');
+    await it.until(() => serverDays().length === 2);
+    await it.synced();
+    assertEq([it.redraws, said(it)], [1, ['saving…', 'save failed — retrying (1/5)…']]);
+  });
+  // A line on which an upload takes 40 seconds. The first one stops when its answer comes after all, or it would disturb the second.
+  await phone(hurried, async it => {
+    await it.synced();
+    const slow = () => { server.onRead = slow; return sleep(200); };
+    slow();
+    it.statuses.length = 0;
+    log('2026-12-17', 'gym');
+    await it.synced();
+    assertEq([said(it), serverDays()], [['saving…', 'save failed — retrying (1/5)…'], ['2026-12-17 gym']]);
+  });
+});
+
+test('[IB-304] each upload has half a minute more, up to two, until one gets through or the connection is gone', async () => {
+  await phone(hurried, async it => {
+    await it.synced();
+    it.limits.length = 0;
+    loseReads(4);
+    log('2026-12-17', 'gym');
+    await it.until(() => it.limits.length === 2);
+    log('2026-12-18', 'crag'); // an entry meanwhile changes nothing about it
+    await it.synced();
+    server.failing = 1; // that one gets an answer
+    log('2026-12-18', 'crag, evening');
+    await it.synced();
+    loseReads(2);
+    log('2026-12-19', 'home');
+    await it.until(() => it.limits.length === 9);
+    server.line(false);
+    await it.offline();
+    server.stuck = true; server.line(true); // the line is back, and the library has not noticed yet
+    await it.until(() => { document.dispatchEvent(new Event('visibilitychange')); return it.limits.length === 10; });
+    await it.until(() => serverDays().length === 3);
+    assertEq(it.limits, [30000, 60000, 90000, 120000, 120000, 30000, 30000, 30000, 60000, 30000]);
+  });
+});
+
+test('[IB-304] a write that gets no answer makes the library stand still, so a new one takes its place', async () => {
+  for (const stuck of [false, true]) for (const arrived of [false, true]) await phone(hurried, async it => {
+    await it.synced();
+    const laptop = elsewhere(server.read('me'), () => log('2026-12-19', 'laptop'));
+    await sleep(60); // that edit here, too, made the phone upload once more
+    server.stuck = stuck;
+    server.write('me', laptop);
+    server.onCommit = () => { if (arrived) server.write('me', Storage.raw()); return lost(); };
+    const before = server.transactions;
+    log('2026-12-17', 'gym');
+    // What it had read is on the page already.
+    await it.until(() => it.redraws === 1);
+    await it.until(() => !/^synced/.test(it.status));
+    await it.synced();
+    const uploads = stuck || !arrived ? 2 : 1; // the first answer of the new one says whether another is needed
+    assertEq([serverDays(), it.redraws, server.transactions - before], [['2026-12-17 gym', '2026-12-19 laptop'], 1, uploads], JSON.stringify({ stuck, arrived }));
+  });
+  // A write that is refused has got its answer.
+  await phone(hurried, async it => {
+    await it.synced();
+    server.onCommit = () => { throw new Error('refused'); };
+    it.statuses.length = 0;
+    log('2026-12-17', 'gym');
+    await it.synced();
+    assertEq([said(it), serverDays()], [['saving…', 'save failed — retrying (1/5)…'], ['2026-12-17 gym']]);
+  });
+  // On a slow line that write arrives after all, in the middle of the next upload.
+  await phone(hurried, async it => {
+    await it.synced();
+    const slow = () => { server.onCommit = slow; return sleep(200); }; // 40 seconds
+    slow();
+    log('2026-12-17', 'gym');
+    await it.synced();
+    log('2026-12-18', 'crag');
+    await it.until(() => serverDays().length === 2);
+    await it.synced();
+  });
+  // Signed out before it is given up, and in again after that.
+  const errors = [], note = e => errors.push(`${e.reason}`);
+  window.addEventListener('unhandledrejection', note);
+  try {
+    await phone(hurried, async it => {
+      await it.synced();
+      server.onCommit = lost;
+      log('2026-12-17', 'gym');
+      await it.until(() => !server.onCommit, 'the write is under way');
+      await server.signIn(null);
+      await sleep(250);
+      assertEq([it.status, serverDays(), errors], ['signed-out', [], []]);
+      await server.signIn('me');
+      await it.until(() => serverDays().length === 1);
+    });
+  } finally { window.removeEventListener('unhandledrejection', note); }
+  // Another account signs in before it is given up.
+  const confirmed = stubConfirm(true);
+  try {
+    await phone({ ...hurried, prepare() { log('2026-12-14', 'mine'); } }, async it => {
+      await it.synced();
+      server.write('you', elsewhere(null, () => log('2026-12-15', 'theirs')));
+      server.onCommit = lost;
+      log('2026-12-17', 'mine too');
+      await it.until(() => !server.onCommit, 'the write is under way');
+      await server.signIn('you');
+      await it.until(() => daysOf(Storage.raw()).includes('2026-12-15 theirs'));
+      await it.synced();
+      assertEq([daysOf(server.read('you')), serverDays()], [['2026-12-15 theirs'], ['2026-12-14 mine']]);
+    });
+  } finally { confirmed.restore(); }
 });
 
 test('[IB-106] a failed upload is tried again, and the status says so', async () => {
