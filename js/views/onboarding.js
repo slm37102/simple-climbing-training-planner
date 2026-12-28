@@ -512,7 +512,7 @@ export function openOnboarding({ onDone } = {}) {
     if (!used?.stays) Storage.setActivePlan(newId);
     for (const plan of Storage.listPlans().filter(isPlaceholder)) Storage.deletePlan(plan.id);
 
-    if (used?.stays) flash(`Plan created. "${used.name}" stays in use until it ends.`, 4000);
+    if (used?.stays) flash(`Plan created. "${used.name}" stays in use until it ends.`);
     else flash('Plan created.');
     close(true);
   }

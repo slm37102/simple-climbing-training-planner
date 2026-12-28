@@ -400,7 +400,7 @@ function newDayGuard(root, date) {
     if (!drawnToday || date === todayIso()) return false;
     renderToday(root);
     window.scrollTo(0, 0); // the date is at the top
-    flash("It's a new day, so that tap wasn't saved. This is today's page.", 4500);
+    flash("It's a new day, so that tap wasn't saved. This is today's page.");
     return true;
   };
 }
@@ -417,7 +417,7 @@ function refresh(root, page, control, isOld = false) {
   if (page.date !== getSelectedDate()) {
     renderToday(root);
     window.scrollTo(0, 0);
-    flash(`Saved on ${prettyDate(page.date)}. This is today's page.`, 4500);
+    flash(`Saved on ${prettyDate(page.date)}. This is today's page.`);
     return;
   }
   keepUnderThumb(root, control, () => {
@@ -451,7 +451,7 @@ function afterPainCheckIn(root, page, control) {
   const isAdvice = Monitoring.painCheckInSignal(planToRead().days[page.date]?.readiness?.pain);
   const advice = isAdvice && root.querySelector('[data-signal-banner="painCheckIn"]');
   const sightLine = document.querySelector('.app-header')?.offsetHeight ?? 0;
-  if (advice && advice.getBoundingClientRect().top < sightLine) flash('Pain logged — see the advice at the top', 3000);
+  if (advice && advice.getBoundingClientRect().top < sightLine) flash('Pain logged — see the advice at the top');
 }
 
 // The top-of-page advisory banners (gap · monitoring signals · suggest-rest
@@ -1051,7 +1051,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // ===== Exercise field updates =====
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuse(i, field, inp, why) {
-    flash(`${why}, so ${inp.value} was not saved.`, 3000);
+    flash(`${why}, so ${inp.value} was not saved.`);
     const stored = asActualObj(storedOn(session, getDay(date))[i]?.actual)[field];
     inp.value = stored ?? inp.defaultValue;
     if (stored != null || inp.value === '') return;

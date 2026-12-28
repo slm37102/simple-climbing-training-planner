@@ -32,7 +32,7 @@ export const showPlan = id => { planId = id; };
 export const getDay = date => Storage.getDay(planId, date);
 export function isThere(id) {
   const plan = Storage.getPlan(id);
-  if (!plan) flash('Not saved: this plan was deleted in the meantime.', 4000);
+  if (!plan) flash('Not saved: this plan was deleted in the meantime.');
   return !!plan;
 }
 const inPlan = write => (...entry) => {

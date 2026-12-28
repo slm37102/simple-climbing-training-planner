@@ -104,7 +104,7 @@ function onOpened() {
 }
 
 function init() {
-  Storage.onProblem(line => flash(line, 6000));
+  Storage.onProblem(flash);
   Storage.init();
   document.querySelectorAll('#tabs .tab').forEach(b =>
     b.addEventListener('click', () => navigate(b.dataset.view))

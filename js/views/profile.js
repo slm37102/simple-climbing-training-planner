@@ -89,8 +89,8 @@ export function renderProfile(root) {
       else wrong = maxes.filter(isNo);
       if (!wrong.includes(field)) Storage.setGlobalBenchmarks({ [field]: value, ...Object.fromEntries(wrong.map(max => [max, null])) });
       else if (isMax) flash('Not saved.');
-      else flash('Not saved. If that bodyweight is right, correct the max first.', 4000);
-      for (const max of wrong.filter(max => max !== field)) flash(`${MAXES[max].name} was taken out. Enter only the weight you add.`, 4000);
+      else flash('Not saved. If that bodyweight is right, correct the max first.');
+      for (const max of wrong.filter(max => max !== field)) flash(`${MAXES[max].name} was taken out. Enter only the weight you add.`);
     }
     if (wrong.length) {
       justDeclined = wrong;
@@ -521,7 +521,7 @@ export function renderProfile(root) {
     if (!details.name) { flash('Please enter a plan name.'); return; }
     // The other way to set the dates starts without one. A plan that has dates never loses them to that.
     if (Program.effectiveStart(Storage.getPlan(editId)?.settings) && !Program.effectiveStart(formSettings())) {
-      flash(`Not saved: tap the ${formSchedule().anchorMode === 'compDate' ? 'comp' : 'start'} date first.`, 3000);
+      flash(`Not saved: tap the ${formSchedule().anchorMode === 'compDate' ? 'comp' : 'start'} date first.`);
       return;
     }
     if (Storage.getPlan(editId)) {
@@ -530,7 +530,7 @@ export function renderProfile(root) {
       reopenRetests(editId);
       const weeks = currentCycleWeeks();
       if (document.getElementById('pf-cycleWeeks').value === String(weeks)) flash('Plan updated.');
-      else flash(`Plan updated. It is ${weeks} weeks long now: ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} are possible.`, 4000);
+      else flash(`Plan updated. It is ${weeks} weeks long now: ${Program.MIN_CYCLE_WEEKS} to ${Program.MAX_CYCLE_WEEKS} are possible.`);
     } else flash('Not saved: this plan was deleted in the meantime.');
     planForm = null;
     render();
@@ -575,7 +575,7 @@ export function renderProfile(root) {
       }
       case 'archive':
         Storage.archivePlan(pid);
-        flash(`Plan archived. In use: ${Storage.getActivePlan().name}`, 3000);
+        flash(`Plan archived. In use: ${Storage.getActivePlan().name}`);
         render();
         break;
       case 'unarchive':
@@ -674,7 +674,7 @@ export function renderProfile(root) {
       openIo(Storage.unreadable().find(kept => kept.key === btn.dataset.unreadable)?.text || '', false)));
     document.getElementById('copyBackupBtn')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(ioArea.value); flash('Copied.'); }
-      catch (_) { ioArea.select(); flash('Copying was refused. The text is selected, copy it by hand.', 4000); }
+      catch (_) { ioArea.select(); flash('Copying was refused. The text is selected, copy it by hand.'); }
     });
     document.getElementById('saveBackupBtn')?.addEventListener('click', () => {
       const link = document.createElement('a');
@@ -688,8 +688,8 @@ export function renderProfile(root) {
     backupFile?.addEventListener('change', async () => { ioArea.value = await backupFile.files[0]?.text() ?? ''; });
     document.getElementById('importConfirmBtn')?.addEventListener('click', () => {
       const json = ioArea.value.trim();
-      if (!json) { flash('Paste a backup or open its file first.', 3000); return; }
-      try { readBackup(json); } catch (e) { flash(e.message, 4000); return; }
+      if (!json) { flash('Paste a backup or open its file first.'); return; }
+      try { readBackup(json); } catch (e) { flash(e.message); return; }
       // S3: an import replaces everything on this device, so say so first. The synced copy is
       // merged, never replaced (ADR-0029), so nothing that only it has is lost.
       if (!confirm('Import will REPLACE all plans and data on this device with this backup.\n\n'

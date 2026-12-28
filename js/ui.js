@@ -9,14 +9,15 @@ toasts.className = 'toasts';
 toasts.setAttribute('aria-live', 'polite');
 document.body.appendChild(toasts);
 
-export function flash(msg, ms = 1600) {
+// It stays until it can be noticed and read.
+export function flash(msg) {
   // The same again, from a button that was tapped twice, takes the place of the last one.
   if (toasts.lastChild?.textContent === msg) toasts.lastChild.remove();
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
   toasts.appendChild(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(() => el.remove(), 1500 + 60 * msg.length);
 }
 
 // What a plan can be coloured with, and what a screen reader calls it.

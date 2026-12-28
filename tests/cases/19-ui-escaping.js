@@ -1,4 +1,4 @@
-// Escaping and untrusted-value handling for the shared UI helpers (js/ui.js).
+// Escaping and untrusted-value handling for the shared UI helpers (js/ui.js), and how long its messages stay.
 // This module had NO test coverage at all before IB-068 despite owning the
 // escaping invariant CLAUDE.md calls load-bearing ("notes sync across devices
 // via Firestore, so an unescaped interpolation is not just self-XSS").
@@ -6,7 +6,7 @@
 // file in tests/cases/ (import order = display order) and runs the suite.
 import { test, assert, assertEq, resetStorage, withToday } from '../harness.js';
 import { Storage } from '../../js/storage.js';
-import { escHtml, safeColor } from '../../js/ui.js';
+import { escHtml, safeColor, flash } from '../../js/ui.js';
 import { renderProfile } from '../../js/views/profile.js';
 import { renderToday } from '../../js/views/today.js';
 import { setSelectedDate } from '../../js/views/today-day.js';
@@ -206,4 +206,15 @@ test('[IB-146] what a backup or another device brings is text on every page, wha
       document.querySelector('[data-ob="cancel"]').click();
     }
   } finally { root.remove(); }
+});
+
+test('[IB-311] a message stays until it can be read: a second and a half at least, and one for every 20 letters', () => {
+  const real = window.setTimeout, stays = {};
+  const texts = ['Copied.', 'Not saved: this plan was deleted in the meantime.', 'Sign-in failed: Google\'s window was blocked. If none is open, tap "Sign in" once more, or allow pop-ups for this page.'];
+  window.setTimeout = (remove, ms) => { stays[document.querySelector('.toasts').lastChild.textContent] = ms; remove(); };
+  try { texts.forEach(text => flash(text)); } finally { window.setTimeout = real; }
+  for (const text of texts) {
+    const ms = stays[text];
+    assert(ms >= Math.max(1500, text.length * 50) && ms < 2000 + text.length * 80, `${ms} ms for ${text.length} letters`);
+  }
 });

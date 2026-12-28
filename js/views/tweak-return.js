@@ -58,9 +58,9 @@ export function applyPainCheckIn(date) {
   if (next === state) return false;
   Storage.stepFingerTweak(next);
   const cap = pctText(next.ceilingPct);
-  if (next.endedAt) flash('Finger-tweak return finished — normal hangs are back', 4000);
-  else if (state.endedAt) flash(`Finger-tweak return running again — hang cap ${cap}`, 4000);
-  else flash(`Hang cap ${next.ceilingPct > state.ceilingPct ? 'raised' : 'back'} to ${cap}`, 2500);
+  if (next.endedAt) flash('Finger-tweak return finished — normal hangs are back');
+  else if (state.endedAt) flash(`Finger-tweak return running again — hang cap ${cap}`);
+  else flash(`Hang cap ${next.ceilingPct > state.ceilingPct ? 'raised' : 'back'} to ${cap}`);
   return true;
 }
 
@@ -103,7 +103,7 @@ export function openRedFlagScreen({ onArmed } = {}) {
   });
   dialog.querySelector('[data-tweak-none]').addEventListener('click', () => {
     save(TweakReturn.arm(today(), Program.TWEAK_START_PCT));
-    flash('Finger-tweak return started', 2500);
+    flash('Finger-tweak return started');
     onArmed?.();
   });
   outOfReach(dialog.querySelector('.wizard-foot'));
@@ -221,7 +221,7 @@ export function wireTweakCard(root, onStopped) {
   card.querySelector('[data-tweak-stop-no]').addEventListener('click', () => ask(false));
   yes.addEventListener('click', () => {
     save(TweakReturn.stop(Storage.get().benchmarks.fingerTweak, today()));
-    flash('Finger-tweak return stopped', 2500);
+    flash('Finger-tweak return stopped');
     onStopped();
   });
 }
