@@ -368,6 +368,55 @@ test('[IB-306] signed out, "Local only" on and off again: the status says that n
   });
 });
 
+test('[IB-308] somebody was signed in the last time: the start does not wait for what only the window for signing in needs', async () => {
+  let frames = 0;
+  const loads = () => { frames++; }, next = async (it, frame) => {
+    it.Sync._wake = () => {}; it.Sync._unfollow(); // the app is closed
+    server.onFrame = frame;
+    await Promise.race([it.open(), sleep(1000).then(() => { throw new Error('the start waits'); })]);
+  };
+  await phone({ prepare() { server.onFrame = loads; } }, async it => {
+    await it.synced();
+    log('2026-12-14', 'gym');
+    await next(it, hangs);
+    await it.synced();
+    assertEq([serverDays(), frames, new Set(server.kept).size], [['2026-12-14 gym'], 1, 1], 'the sign-in is looked for in the same places');
+    // Signed out, and in again at once, or at the next start. There a tap can only open the window if all it needs is here.
+    server.signIn(null);
+    assertEq(await it.Sync.signIn(), true);
+    await it.synced();
+    server.signIn(null);
+    await next(it, loads);
+    assertEq([it.start.needsAuthGate, frames], [true, 2]);
+  });
+});
+
+test('[IB-308] a full storage has no room to remember that somebody was signed in: the sync goes on without it', async () => {
+  const store = Object.getPrototypeOf(localStorage), { setItem } = store;
+  try {
+    await phone({ prepare() {
+      localStorage.setItem('climb-planner:lastUid', 'me');
+      log('2026-12-14', 'gym');
+      store.setItem = function (key, value) {
+        if (value.length > (this.getItem(key) ?? '').length) throw new Error('QuotaExceededError');
+        setItem.call(this, key, value);
+      };
+    } }, async it => {
+      await it.synced();
+      assertEq(serverDays(), ['2026-12-14 gym']);
+    });
+  } finally { store.setItem = setItem; }
+});
+
+test('[IB-308] the browser blocks the window for signing in, because what it needs came too late for the tap, or for the second of two: the app says what to do', async () => {
+  await phone({ uid: null }, async it => {
+    server.onPopup = () => { throw authError('auth/popup-blocked'); };
+    const says = await it.Sync.signIn().catch(e => e.message);
+    assertEq(says, 'Google\'s window was blocked. If none is open, tap "Sign in" once more, or allow pop-ups for this page.');
+    assertEq(await it.Sync.signIn(), true);
+  });
+});
+
 test('[IB-307] "Local only", chosen in another tab while the library is loading: this one does not ask about signing in', async () => {
   let arrive;
   await phone({ uid: null, hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {

@@ -14,6 +14,8 @@
 //  - Its files import each other by their address at Google, and an app only knows what was added to its own copy
 //    of the app file. Safari never asks again for a module that failed to load once, so an import from there
 //    leads nowhere: see the import map in tests/index.html.
+//  - getAuth() brings along what the window for signing in needs. On a phone and in Safari it loads that first, a script
+//    and a hidden page from two more addresses, and tells nobody before who is signed in.
 //  - A second window for signing in cancels the first.
 //  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
 //    a code the library does not know, and the transaction never ends.
@@ -31,6 +33,8 @@ export const server = {
       transactions: 0,
       requests: [],           // for its files: { file: 'app', cache, signal }
       onFile: null,           // called for each; what it returns, or a promise of it, is the answer unless it is null
+      onFrame: null,          // called when what that window needs is loaded; may hold it up with a promise
+      kept: [],               // where each start looked for the sign-in
       onPopup: null,          // called once, while the window for signing in is open; may keep it open with a promise
       stuck: false,           // the listeners hear nothing; line(true) tells them afterwards
       failing: 0,             // how many of the next transactions fail
@@ -94,10 +98,20 @@ export function start(config, parts) { server.starts++; return { config, parts }
 const need = (app, part) => { if (!app.parts.includes(part)) throw new Error(`Component ${part} has not been registered yet`); };
 
 // firebase-auth
-export const getAuth = app => { need(app, 'auth'); return {}; };
-export const onAuthStateChanged = (auth, fn) => { tellAuth = fn; later(() => fn(user)); };
+export const [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] = ['IndexedDB', 'LocalStorage', 'sessionStorage'];
+export const browserPopupRedirectResolver = 'what the window needs';
+export function initializeAuth(app, { persistence, popupRedirectResolver: resolver }) {
+  need(app, 'auth');
+  server.kept.push(persistence.join(', '));
+  return { resolver, ready: resolver && server.onFrame?.() };
+}
+export const getAuth = app => initializeAuth(app, {
+  persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence], popupRedirectResolver: browserPopupRedirectResolver
+});
+export const onAuthStateChanged = async (auth, fn) => { await auth.ready; tellAuth = fn; later(() => fn(user)); };
 export class GoogleAuthProvider {}
-export const signInWithPopup = async () => {
+export const signInWithPopup = async (auth, provider, resolver = auth.resolver) => {
+  if (!resolver) throw authError('auth/argument-error');
   server.popups++;
   cancelPopup();
   const cancelled = new Promise((_, stop) => { cancelPopup = () => stop(authError('auth/cancelled-popup-request')); }), { onPopup } = server;

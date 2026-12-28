@@ -17,6 +17,7 @@ const LIBRARY = ['app', 'auth', 'firestore'].map(part => `https://www.gstatic.co
 
 const LAST_UID_KEY = 'climb-planner:lastUid';
 const UNSYNCED_KEY = 'climb-planner:unsynced';
+const SIGNED_IN_KEY = 'climb-planner:signedIn';
 const SAVE_DELAY = 800;
 const FIRST_ANSWER_WAIT = 5000; // after that the app asks by itself
 const UPLOAD_LIMIT = 30000; // the library waits for ever for an answer that got lost (IB-304)
@@ -85,6 +86,17 @@ async function importLibrary(options, onPart) {
   finally { for (const url of LIBRARY) delete arrived[url]; } // the library runs now, or these are not its files
 }
 
+// On a phone and in Safari getAuth() first loads what the window for signing in needs, from two more addresses. Without
+// it the browser may block that window. But the library says only after it who is signed in, and one of them can hang.
+// So whoever was signed in the last time starts without it (IB-308).
+function startAuth({ getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence }) {
+  if (!localStorage.getItem(SIGNED_IN_KEY)) return getAuth(app);
+  return initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] }); // as in getAuth()
+}
+const rememberSignedIn = on => {
+  try { if (on) localStorage.setItem(SIGNED_IN_KEY, '1'); else localStorage.removeItem(SIGNED_IN_KEY); } catch (_) { /* the storage is full: Storage says so */ }
+};
+
 // A line can hang without breaking off, so what gets nothing for a while is asked for again (IB-306).
 async function download() {
   // Chromium lets a second request for an address wait for the first one, unless it is told to load it anew.
@@ -102,7 +114,7 @@ async function download() {
     try {
       const [appMod, authMod, fsMod] = await importLibrary({ signal: line.signal, cache }, () => { quiet = 0; });
       app  = appMod.initializeApp(firebaseConfig);
-      auth = authMod.getAuth(app);
+      auth = startAuth(authMod);
       db   = fsMod.getFirestore(app);
       Sync._auth = authMod;
       Sync._fs   = fsMod;
@@ -164,6 +176,7 @@ export const Sync = {
   async _onUser(u) {
     this._unfollow();
     user = u;
+    rememberSignedIn(!!u);
     if (!u) { setStatus(Storage.localOnly() ? 'local-only' : 'signed-out'); return; }
     // Another account: what is stored here must not get into it.
     const lastUid = localStorage.getItem(LAST_UID_KEY);
@@ -188,10 +201,13 @@ export const Sync = {
     const tap = lastTap = {};
     if (await this._start() === null) throw new Error('Firebase unavailable');
     if (tap !== lastTap) return false; // tapped again meanwhile, and only one window should open
-    const { GoogleAuthProvider, signInWithPopup } = this._auth;
+    const { GoogleAuthProvider, signInWithPopup, browserPopupRedirectResolver } = this._auth;
     // Before the library is here, nobody knows who is signed in, so whoever is can tap "Sign in" too (IB-309).
-    if (!user) try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    if (!user) try { await signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver); }
     catch (e) {
+      // What the window needs came too late for this tap, and is here for the next one. Or it is the second of
+      // two taps, and a window is open. Or this browser blocks them all.
+      if (e.code === 'auth/popup-blocked') throw new Error('Google\'s window was blocked. If none is open, tap "Sign in" once more, or allow pop-ups for this page.');
       if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return false;
       throw e;
     }
