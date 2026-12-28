@@ -398,7 +398,7 @@ export const Loads = {
     // says nothing if the exercise may have been skipped (a note, numbers on other exercises only), or if the day held
     // the loads down (a sore finger or elbow, a Lighter day).
     const wasTicked = (date, day, ex) => day.status === 'completed' && !ex.notes && !day.sessionNotes && !day.exercises.some(({ actual }) => hasNumber(actual))
-      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(list, date, tested);
+      && this.computeReadinessMultiplier(day.readiness).multiplier >= 1 && !isSoreOn(list, date);
     const done = [], shown = [], ticks = [];
     for (let i = list.length - 1; i >= 0; i--) {
       const [d, entry] = list[i];
@@ -429,9 +429,9 @@ export const Loads = {
     const effortOf = ({ rpe }) => (isEffort(rpe) ? rpe : null); // an 85 from before the fields checked it says nothing
     const [lo, hi] = this.prescribeLoadKg(exercise, bm)?.addedKgRange || [], isBelowStart = ({ kg }) => kg + LOAD_STEP * (bm.bodyweight + kg) < (lo + hi) / 2;
     // Until a check-in says that the finger is fine, a day without an answer is like one with pain.
-    const hold = isSoreOn(list, dateISO, tested) && !isPain(holdProgression) ? 'unanswered' : holdProgression, isSore = isPain(hold);
+    const hold = isSoreOn(list, dateISO) && !isPain(holdProgression) ? 'unanswered' : holdProgression, isSore = isPain(hold);
     const heldBack = !isSore && !hadReturn && block.length > 0 && isBelowStart(block[0].actual) && block.every(({ date, actual }) =>
-      isSoreOn(list, date, tested) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
+      isSoreOn(list, date) && !armedOn(bm, date) && this.autoAdjust(effortOf(actual), exercise.rpeRange) >= 1);
     const [prev] = heldBack ? [] : since;
     const prevActual = prev?.actual ?? {};
     const newest = ([load]) => (load?.date > (done[0]?.date ?? '') && !(tested > load.date) ? load : null), tick = newest(ticks);
@@ -445,7 +445,7 @@ export const Loads = {
     const lifted = lastLifted(list, lift, tested, dateISO), daysOff = lifted ? daysBetween(lifted, dateISO) : null;
     // Sore: no more than last time, if that was with a sore finger too or in another phase, and no more
     // than this session showed since its last logged load.
-    const limits = !isSore ? [] : [newest(shown), ...lastLoads(list, lift, dateISO).filter(({ date }) => startsPhase || isSoreOn(list, date, tested))].filter(Boolean);
+    const limits = !isSore ? [] : [newest(shown), ...lastLoads(list, lift, dateISO).filter(({ date }) => startsPhase || isSoreOn(list, date))].filter(Boolean);
     const options = {
       exercise,
       previousActualKg: prevActual.kg ?? null,

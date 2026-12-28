@@ -1502,7 +1502,7 @@ test('[IB-260] a target says how far it may go, but only where nothing changed i
   onDay(THU, { focus: 'boulder', days: { '2026-06-07': sore } }, root => {
     Storage.saveRetestBenchmarks({ maxHang20mm: 20 }, '2026-06-08');
     renderToday(root);
-    assertEq(root.querySelector('.callout .v').textContent, '4 problems 3–5 is fine', 'a max hang since then ends it, too');
+    assertEq(root.querySelector('.callout .v').textContent, '4 problems', 'a max hang since then is no answer');
   });
 });
 

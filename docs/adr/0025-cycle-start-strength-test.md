@@ -124,7 +124,7 @@ The rule above goes by the check-in of the day itself. With pain on Sunday and n
 
 Now a day without an answer counts as sore if the last check-in was with pain, as it does for the loads. **Until there is one without pain (0–2, not worse this morning), no page asks for a max test:** not on the Monday that opens a cycle or ends Base, not in the week after the goal, not in the warm-up of the first Build Monday. The page then says what it is waiting for, and one tap brings the test back at once.
 
-- **A max hang saved since the pain counts as an answer.** Someone who could hang their max has tested the finger. A pull-up says nothing about it.
+- **Only a check-in counts as the answer.** At first a max hang saved since the pain did, too ([ADR-0014](0014-monitoring-model.md), IB-317).
 - **Looking ahead, the plan counts.** Next Monday's test stays in the Cycle tab, because the question can still be answered by then.
 - **A test put off on the first Monday comes a week later**, as with pain logged on the day, also when a clear answer comes on a later day. Only pain entered on that Monday and then changed to none there is gone, and the reason with it. A finger-tweak return that ran on that Monday stays a reason of its own (§4).
 

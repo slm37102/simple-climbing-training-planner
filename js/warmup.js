@@ -2,9 +2,9 @@
 import { WARMUP_DRILLS } from './drills.js';
 import { buildPhasePattern, isBuildRunStart } from './cycle.js';
 import { daysBetween, dayOf, today } from './dates.js';
-import { armedOn, checkIn } from './tweak-return.js';
+import { armedOn } from './tweak-return.js';
 import { liftOf, lastTested } from './max-tests.js';
-import { isSoreOn } from './monitoring.js';
+import { sorenessOn } from './session-rules.js';
 import { dateOf } from './storage.js';
 
 const TWO_STAGE_WARMUP = [
@@ -103,8 +103,7 @@ export const Warmup = {
   //      double-block cycle qualify (`isBuildRunStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
   //   3. No finger-tweak return is running, and the finger doesn't count as sore: this is a
-  //      max hang (ADR-0017, ADR-0025). dayLog is the day's stored entry, days the whole log.
-  //      Ahead of today only the plan counts.
+  //      max hang (ADR-0017, ADR-0025). plan: the active one, with its days.
   //
   // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
   // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
@@ -122,10 +121,9 @@ export const Warmup = {
   // step safer than the inline version this replaced, which indexed `ctx.slot`
   // unguarded: `resolveForSettings` returns null for a plan with no resolvable
   // start, so that throw was latent rather than impossible.
-  isMicroRetestDue({ ctx, benchmarks, dateISO, dayLog = null, days = [] }) {
+  isMicroRetestDue({ ctx, benchmarks, dateISO, plan = null }) {
     if (ctx?.slot !== 'mon-main' || ctx?.phase !== 'build') return false;
-    if (armedOn(benchmarks, dateISO) || checkIn(dayLog) === 'flare') return false;
-    if (dateISO <= today() && isSoreOn(days, dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO))) return false;
+    if (armedOn(benchmarks, dateISO) || sorenessOn(dateISO, { plan, todayISO: today() })) return false;
     if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
     const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
     const anchor = lastTested(benchmarks, 'maxHang20mm', dateISO) ?? (entered ? dayOf(new Date(entered)) : null);

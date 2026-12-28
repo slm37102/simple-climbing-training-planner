@@ -1164,6 +1164,21 @@ test('[IB-196] Today: a retest and the short hang test wait for the pain questio
   });
 });
 
+test('[IB-317] as long as pain holds a load, Today asks for the answer, also after a max that was tested since', () => {
+  // From before a test waited for the answer: pain on a Sunday, and the max hang on the Monday after it.
+  const log = (kind, name, kg) => ({ kind, name, actual: { kg, sets: 3, reps: 5, rpe: 7.5 } });
+  const days = { '2026-06-01': { status: 'completed', phase: 'base', sessionId: 'mon-hangboard-base', exercises: [log('hangboard', '7/3 Repeaters', 0), log('hangboard', 'Max hangs (intro)', 5), log('pullup', 'Weighted pull-ups', 12)] }, '2026-06-07': { readiness: { pain: { value: 3 } } } };
+  for (const tested of [[35, 22, null], [35, 22, 32]]) withToday('2026-06-15', () => {
+    const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 22, pullup1RM: 32 }, tested: [[0, 20, 30], tested], days });
+    const held = () => [...p.root.querySelectorAll('[data-load-reason]')].map(el => /no check-in without pain yet/.test(el.textContent)), asks = () => /Your last pain check-in: 3 \(Sun · 7 Jun\)\. Nothing since\./.test(p.root.textContent);
+    try {
+      assertEq([held(), asks()], [[true, true], true], `${tested}`);
+      p.root.querySelector('[data-pain-pill][data-val="0"]').click();
+      assertEq([held(), asks()], [[false, false], false], 'one tap ends both');
+    } finally { p.root.remove(); }
+  });
+});
+
 test('[IB-092] on the Monday that opens Build, pain takes the short hang test out of the warm-up at once', () => {
   const p = mountDay('2026-06-15', { tested: [[0, 15, 25]] }); // six weeks ago, and no retest since
   const asks = () => /micro-retest/.test(p.root.textContent);
@@ -1870,7 +1885,7 @@ test('[IB-199] in the week after the goal, a lift that was tested is not asked f
 
     // A result of the day itself stays on it, whatever comes in for an earlier day.
     p.open('2026-07-30');
-    Storage.setDay('2026-07-30', { sessionId: 'post-goal-retest', status: 'completed', exercises: [{ kind: 'test', name: HANG, actual: { kg: 24 } }, { kind: 'test', name: PULLUP, actual: {} }] });
+    Storage.setDay('2026-07-30', { readiness: { pain: { value: 0 } }, sessionId: 'post-goal-retest', status: 'completed', exercises: [{ kind: 'test', name: HANG, actual: { kg: 24 } }, { kind: 'test', name: PULLUP, actual: {} }] });
     p.open('2026-07-30');
     assertEq([cards(), p.kg(0).value], [[HANG, `${PULLUP} — offTuesday`], '24']);
     p.save().click(); p.log(0, ''); p.open('2026-07-30');

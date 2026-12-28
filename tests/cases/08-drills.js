@@ -261,12 +261,13 @@ test('[IB-137] the hangs of a warm-up go with the hangs of the day: the retest a
 test('[IB-092] the short hang test in a warm-up waits for pain, and has no place on a light day', () => {
   const plan = { focus: 'boulder', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp' } };
   const monday = '2026-06-15', ctx = Program.resolveForSettings(plan.settings, monday); // opens Build
-  const due = (pain, dateISO = monday) => Warmup.isMicroRetestDue({ ctx, benchmarks: {}, dateISO, dayLog: pain && { readiness: { pain } } });
-  assertEq([due(null), due({ value: 2 }), due({ value: 3 }), due({ value: 7 }), due({ settledByMorning: false })], [true, true, false, false, false]);
+  const due = (pains, today = monday) => withToday(today, () => Warmup.isMicroRetestDue({
+    ctx, benchmarks: {}, dateISO: monday, plan: { ...plan, days: Object.fromEntries(Object.entries(pains).map(([iso, pain]) => [iso, { readiness: { pain } }])) }
+  }));
+  assertEq([due({}), ...[{ value: 2 }, { value: 3 }, { value: 7 }, { settledByMorning: false }].map(pain => due({ [monday]: pain }))], [true, true, false, false, false]);
   // Pain on Sunday, and no answer since (IB-196).
-  const sunday = ['2026-06-14', { readiness: { pain: { value: 4 } } }], after = (own, history = [], today = monday) => withToday(today, () =>
-    Warmup.isMicroRetestDue({ ctx, benchmarks: { history }, dateISO: monday, dayLog: own && { readiness: { pain: own } }, days: [sunday, ...(own ? [[monday, { readiness: { pain: own } }]] : [])] }));
-  assertEq([after(null), after({ value: 1 }), after({ settledByMorning: true }), after(null, [], '2026-06-14')], [false, true, false, true], 'no answer, a clear one, a box that is not ticked, looking ahead');
+  const after = (own, today) => due({ '2026-06-14': { value: 4 }, ...(own && { [monday]: own }) }, today);
+  assertEq([after(null), after({ value: 1 }), after({ settledByMorning: true }), after(null, '2026-06-14')], [false, true, false, true], 'no answer, a clear one, a box that is not ticked, looking ahead');
 
   const asks = readiness => Warmup.forSession(Program.build(plan, monday, null, readiness), { microRetest: true }).warmup.some(w => /micro-retest/.test(w));
   assert(asks(null), 'fixture');

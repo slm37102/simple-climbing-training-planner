@@ -1036,8 +1036,8 @@ test('[IB-196] after pain a max test waits for an answer: until then the usual M
   assertEq(on({ ...sore, [friday]: pain(2) }), retest, 'or on any day since');
   assertEq(on({ ...sore, [friday]: { readiness: { pain: { settledByMorning: true } } } }).sessionId, usual.sessionId, 'a box that is not ticked is none');
   assertEq(on({ ...sore, [RETEST]: pain(5) }).testNote, usual.testNote, 'with pain today the page says so');
-  const [maxHang, maxPull] = [[33, 20, null], [33, null, 30]].map(entry => testedOn([-3, 20, 30], entry)); // that Saturday
-  assertEq([maxHang, maxPull].map(benchmarks => on(sore, { benchmarks }).sessionId), ['mon-retest', usual.sessionId], 'a max hang since says more, a pull-up nothing about a finger');
+  const thatSaturday = [[33, 20, null], [33, null, 30]].map(entry => testedOn([-3, 20, 30], entry));
+  assertEq(thatSaturday.map(benchmarks => on(sore, { benchmarks }).sessionId), Array(2).fill(usual.sessionId), 'a max tested since is no answer');
   assertEq([friday, null].map(today => on(sore, { today })), [retest, retest], 'ahead of time the plan counts');
   // Something logged on the usual Monday: no test comes back there, so nothing asks for the answer first.
   const hangs = { kind: 'hangboard', name: 'Max hangs (intro)', actual: { kg: 5 } };

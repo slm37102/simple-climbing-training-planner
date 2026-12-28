@@ -433,10 +433,11 @@ test('[IB-186] after pain nothing goes up until a check-in without pain, however
   // Help on an assisted load is held as well.
   const assisted = { ...easy(7), '2026-09-14': rated(hung(-10), 7) };
   assertEq([null, 'pain-red'].map(cause => on('2026-09-21', { ...assisted, ...(cause ? sored : {}) }, cause, { maxHang20mm: -4 }).suggestedKg), [-9.5, -10]);
-  // The pull-ups go the same way, and a max tested since is an answer.
+  // The pull-ups go the same way, and a max tested since is no answer: the load doesn't start anew from it.
   const pullups = { kind: 'pullup', loadPctRange: [0.8, 0.85], rpeRange: [8, 9], prescribedSets: 4, prescribedReps: 4 }, pulled = { exercises: [{ kind: 'pullup', actual: { kg: 14, rpe: 8.5, sets: 4, reps: 4 } }] };
   assertEq([{}, { '2026-09-17': pain(4) }].map(more => on('2026-09-21', { '2026-09-14': { ...hung(14.5), ...pulled }, ...more }, null, { history: [] }, pullups).suggestedKg), [16, 14]);
-  assertEq(on('2026-09-21', { '2026-09-17': pain(3) }, null, { history: [hangTest('2026-09-19')] }).suggestedKg, 14.5, 'mid-range of the new max');
+  const newMax = more => on('2026-09-21', { '2026-09-17': pain(3), ...more }, null, { maxHang20mm: 30, history: [hangTest('2026-09-19', 30)] }).suggestedKg;
+  assertEq([newMax({}), newMax({ '2026-09-21': fine })], [14.5, 19.5], 'with one it does');
 });
 
 test('[IB-186] after pain a session that was done without its kilos counts with the load it showed', () => {
@@ -476,7 +477,7 @@ test('[IB-121] after a day with pain, a phase does not start on a day without a 
   assertEq(on('2026-09-14', { '2026-09-12': pain(4) }).suggestedKg, 5, 'a check-in on a rest day counts');
   assertEq(on('2026-09-14', { '2026-09-12': pain(4), '2026-09-13': pain(1) }).suggestedKg, 14.5, 'the last one does');
   assertEq(on('2026-09-14', { '2026-09-12': pain(4), '2026-09-14': fine }).suggestedKg, 14.5, 'today it is fine');
-  assertEq(on('2026-09-14', { '2026-09-03': { ...hung(5, 'thu-limit'), ...pain(4) } }).suggestedKg, 14.5, 'a max hang was tested since');
+  assertEq(on('2026-09-14', { '2026-09-03': { ...hung(5, 'thu-limit'), ...pain(4) } }).suggestedKg, 5, 'a max hang that was tested since is no answer');
 });
 
 test('[IB-239] after a day with pain, a Push adds nothing to a load that comes from the max alone', () => {

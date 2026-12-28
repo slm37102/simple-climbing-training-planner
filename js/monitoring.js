@@ -103,7 +103,7 @@ export function rpeDriftSignal(days, asOfIso, { tweakArmed = false, todayPain = 
       const isMondayToday = weekday(asOfIso) === 'Monday' && latest.iso < asOfIso;
       const isTooLate = ctx?.phase === 'taper' || (ctx?.nextWeek?.phase === 'taper' && !isMondayToday);
       const noMaxTest = tweakArmed && kind === 'hangboard' ? 'during your finger-tweak return'
-        : painCheckInSignal(lastPain(days, asOfIso, todayPain, tested)?.pain) ? 'while it hurts' : isTooLate ? `this close to the ${ctx.hasGoalDate === false ? 'end of the plan' : 'goal'}` : null;
+        : painCheckInSignal(lastPain(days, asOfIso, todayPain)?.pain) ? 'while it hurts' : isTooLate ? `this close to the ${ctx.hasGoalDate === false ? 'end of the plan' : 'goal'}` : null;
       return {
         key: 'rpe-drift',
         message: `${kind === 'hangboard' ? 'Hangboard' : 'Pull-up'} RPE has run above target for 2 ${weekday(latest.iso)}s in a row, at the same load or less.`,
@@ -176,25 +176,23 @@ export function painCheckInSignal(pain, { tweakArmed = false } = {}) {
   return null; // green — no flag
 }
 
-// The last answer about pain, as { iso, pain }: it counts until the next one, or until a test that was
-// saved since. A day without an answer says nothing, and a box that is not ticked is no answer (ADR-0014).
-function lastPain(days, asOfIso, todayPain, tested) {
+// The last answer about pain, as { iso, pain }: it counts until the next one. A day without an answer
+// says nothing, and a box that is not ticked is no answer (ADR-0014).
+function lastPain(days, asOfIso, todayPain) {
   const isAnswer = pain => !!painCheckInSignal(pain) || pain?.value != null;
   if (isAnswer(todayPain)) return { iso: asOfIso, pain: todayPain };
-  const last = (days || []).findLast(([iso, day]) => iso <= asOfIso && !(tested > iso) && isAnswer(day?.readiness?.pain));
+  const last = (days || []).findLast(([iso, day]) => iso <= asOfIso && isAnswer(day?.readiness?.pain));
   return last && { iso: last[0], pain: last[1].readiness.pain };
 }
 
-// Does a finger or elbow count as sore on that day? The loads ask it, too. days: Storage.listDays(),
-// tested: the day of the last max test.
-export const isSoreOn = (days, dateISO, tested) => !!painCheckInSignal(lastPain(days, dateISO, null, tested)?.pain);
+// Does a finger or elbow count as sore on that day? The loads and the tests ask it, too. days: Storage.listDays().
+export const isSoreOn = (days, dateISO) => !!painCheckInSignal(lastPain(days, dateISO)?.pain);
 
 // Pain is easily forgotten the next day, but without an answer the finger still counts as sore. So it comes up
-// again until today has one (IB-184). A max hang since then is an answer, too. A pull-up test isn't: it says
-// nothing about a finger. The card of a finger-tweak return asks already. Outside the cycle, only the retest
-// after the goal loads a finger.
-function painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }) {
-  const { iso, pain } = lastPain(days, asOfIso, todayPain, lastTested(benchmarks, 'maxHang20mm', asOfIso)) ?? {};
+// again until today has one (IB-184). The card of a finger-tweak return asks already. Outside the cycle, only
+// the retest after the goal loads a finger.
+function painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx }) {
+  const { iso, pain } = lastPain(days, asOfIso, todayPain) ?? {};
   if (!painCheckInSignal(pain) || tweakArmed || (isPainOnly(ctx) && !isRetestWeek(ctx))) return null;
   const answer = [pain.value, pain.settledByMorning === false ? 'worse that morning' : null].filter(part => part != null).join(', ');
   const [day, month, date] = new Date(iso + 'T00:00:00').toDateString().split(' '); // "Wed Jun 24 2026", in any language
@@ -211,7 +209,7 @@ export function computeSignals({ days, benchmarks, todayPain, asOfIso, tweakArme
     readinessTrend: readinessTrendSignal(days, asOfIso),
     rpeDrift: rpeDriftSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks }),
     retestPlateau: retestTrajectorySignal(benchmarks?.history),
-    painCheckIn: painCheckInSignal(todayPain, { tweakArmed }) ?? painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx, benchmarks })
+    painCheckIn: painCheckInSignal(todayPain, { tweakArmed }) ?? painUnansweredSignal(days, asOfIso, { tweakArmed, todayPain, ctx })
   };
 }
 

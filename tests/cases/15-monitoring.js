@@ -209,11 +209,8 @@ test('[IB-158] the advice to test the max is for a Monday without pain, and not 
     ['only "not worse this morning"', [...sore, next({ settledByMorning: true })], 'go-lighter'],
     ['no pain the day after', [...sore, next({ value: 1 })], 'confirm-retest']
   ]) assertEq(advice('2026-06-24', days).actionKey, key, what);
-  // A max that was tested since then ends it too, for that lift.
-  const testedOn = lift => ({ benchmarks: { history: [{ date: '2026-06-14', maxHang20mm: null, pullup1RM: null, [lift]: 24 }] } }), before = [['2026-06-11', { exercises: [], readiness: { pain: { value: 4 } } }], ...hardMondays()];
-  assertEq([undefined, testedOn('pullup1RM'), testedOn('maxHang20mm')].map(more => advice('2026-06-24', before, more).actionKey), ['go-lighter', 'go-lighter', 'confirm-retest']);
-  const thatDay = [['2026-06-14', { exercises: [], readiness: { pain: { value: 4 } } }], ...hardMondays()];
-  assertEq(advice('2026-06-24', thatDay, testedOn('maxHang20mm')).actionKey, 'go-lighter', 'pain on the day of the test');
+  const before = [['2026-06-11', { exercises: [], readiness: { pain: { value: 4 } } }], ...hardMondays()], benchmarks = { history: [{ date: '2026-06-14', maxHang20mm: 24, pullup1RM: 30 }] };
+  assertEq(advice('2026-06-24', before, { benchmarks }).actionKey, 'go-lighter', 'a max that was tested since is no answer');
 
   // In the last week before the taper, no Monday for a test is left once this one is over.
   const plan = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, near = 'No max test this close to the end of the plan — go lighter until the RPE is back on target';
@@ -1410,7 +1407,7 @@ test('[IB-162] what is saved in one plan stays without the pain of the other', (
 });
 
 // ─── IB-184: pain that nobody has answered since ──────────────────────────
-test('[IB-184] pain is asked about again until an answer or a max hang, in the words of the last answer', () => {
+test('[IB-184] pain is asked about again until an answer, in the words of the last answer', () => {
   const [tuesday, wednesday, thursday] = ['2026-06-23', '2026-06-24', '2026-06-25'], worse = { settledByMorning: false }, unticked = { settledByMorning: true };
   const signal = (pains, { today, tested, ctx = { phase: 'build', slot: 'thu-main' }, ...more } = {}) => Monitoring.activeSignals({
     days: Object.entries(pains).map(([iso, pain]) => [iso, { readiness: { pain } }]), benchmarks: { history: tested }, dayLog: { readiness: { pain: today } }, asOfIso: thursday, ctx, ...more
@@ -1423,8 +1420,7 @@ test('[IB-184] pain is asked about again until an answer or a max hang, in the w
   assertEq([asks({}), asks({ [tuesday]: { value: 9 }, [wednesday]: { value: 2 } }), asks({ '2026-06-26': { value: 9 } })], [null, null, null], 'the last answer was clear, or there is none');
   assertEq(Array.from({ length: 11 }, (_, value) => key(sore, { today: { value } })), [...Array(3).fill(null), ...Array(3).fill('pain-amber'), ...Array(5).fill('pain-red')], 'any number is an answer');
   assertEq(key(sore, { today: worse }), 'pain-red', 'and so is the tick');
-  const tested = (date, results) => ({ tested: [{ date, maxHang20mm: 25, pullup1RM: 40, ...results }] });
-  assertEq([tested(thursday), tested(wednesday), tested(thursday, { maxHang20mm: null })].map(more => !!asks(sore, more)), [false, true, true], 'a max hang after the pain says more, a pull-up test does not');
+  assert(asks(sore, { tested: [{ date: thursday, maxHang20mm: 25, pullup1RM: 40 }] }), 'a max that was tested since is no answer');
   assertEq([{ tweakArmed: true }, { ctx: { phase: 'taper', slot: 'goal' } }, { ctx: { outOfCycle: true } }, { ctx: null }].map(more => asks(sore, more)), [null, null, null, null], 'a finger-tweak return, the comp day, outside the cycle');
   assertEq([83, 84, 90, 91].map(diffDays => !!asks(sore, { ctx: { outOfCycle: true, diffDays, totalDays: 84 } })), [false, true, true, false], 'the seven days after the goal have a max test');
   const gotIt = Monitoring.dismissPatch(null, 'painCheckIn', signal(sore));

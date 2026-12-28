@@ -280,22 +280,22 @@ const testsOn = day => {
 
 // Is a finger or elbow sore on that day? 'sore' by its own check-in, 'unanswered' if it has none and was sore
 // before: the loads wait for an answer, too (ADR-0014). Ahead of today the plan counts.
-export function sorenessOn(dateISO, { plan, benchmarks, todayISO }) {
+export function sorenessOn(dateISO, { plan, todayISO }) {
   const own = checkIn(plan?.days?.[dateISO]);
   if (own) return own === 'flare' ? 'sore' : null;
-  return todayISO && dateISO <= todayISO && wasSoreBefore(dateISO, { plan, benchmarks }) ? 'unanswered' : null;
+  return todayISO && dateISO <= todayISO && wasSoreBefore(dateISO, plan) ? 'unanswered' : null;
 }
-// Was the last answer before that day with pain, and no max hang tested since?
-function wasSoreBefore(dateISO, { plan, benchmarks }) {
+// Was the last answer before that day with pain?
+function wasSoreBefore(dateISO, plan) {
   const before = Object.entries(plan?.days || {}).filter(([iso]) => iso < dateISO).sort(([a], [b]) => a.localeCompare(b));
-  return isSoreOn(before, dateISO, lastTested(benchmarks, 'maxHang20mm', dateISO));
+  return isSoreOn(before, dateISO);
 }
 
 // What this Monday tests: 'full' (both lifts), 'hang' (the pull-up is optional), 'pullup', or null
 // for an ordinary Monday. 'sore' and 'unanswered' are ordinary Mondays too, but would have been a test.
 // todayISO is the real date. Without it the answer is the plan as scheduled, which has
 // the test in week 1 and nowhere else.
-export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }) {
+export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest, sore }) {
   if (ctx?.slot !== 'mon-main' || ctx.weekIdx > 2) return null;
 
   // Two weeks before the cycle, not before this Monday: week 2 must not ask for a test
@@ -332,7 +332,7 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
     // reason for that. Otherwise a test page is done with one of its two tests, and an ordinary
     // Monday with either lift.
     const completed = first?.status === 'completed';
-    const hadToWait = !tests.length && !armedOn(benchmarks, start) && wasSoreBefore(start, { plan, benchmarks });
+    const hadToWait = !tests.length && !armedOn(benchmarks, start) && wasSoreBefore(start, plan);
     const isPutOff = checkIn(first) === 'flare' || hadToWait || wasLightDay(first) || (completed && tests.some(isOff));
     // A cycle can be given a start inside the one before, whose taper Monday that day was then (IB-296).
     const isOfLastCycle = first?.week > 1;
@@ -342,7 +342,7 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
   const isDue = lift => !fresh(lift) && !isToday(lift);
   const due = isDue('maxHang20mm') ? withHang : isDue('pullup1RM') ? 'pullup' : null;
   // On a sore finger or elbow the usual Monday holds its loads. A max test would not.
-  return (due && sorenessOn(dateISO, { plan, benchmarks, todayISO })) || (trained ? null : due);
+  return (due && sore) || (trained ? null : due);
 }
 
 // Why the retest is off on the Monday of a retest week, or null if it is on. Off means
@@ -352,14 +352,14 @@ export function cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, 
 //   'sore', 'unanswered' — pain, as for the test that opens a cycle: a max test is the
 //              opposite of holding the load (ADR-0025)
 //   'logged' — the day already holds work from a usual Monday
-export function retestOff({ plan, ctx, dateISO, benchmarks, todayISO, lastTest }) {
+export function retestOff({ plan, ctx, dateISO, lastTest, sore }) {
   if (!ctx?.retest || ctx.slot !== 'mon-main') return null;
   // Logged work is matched to the session by position, so a day with something on it
   // stays what it was logged as.
   const day = plan?.days?.[dateISO], trained = wasTrained(day);
   if (trained && (day.sessionId === 'mon-retest' || testsOn(day).length)) return null;
   if (testedLastMonday(plan, dateISO, 'mon-retest') || (lastTest.maxHang20mm && lastTest.pullup1RM)) return 'done';
-  return sorenessOn(dateISO, { plan, benchmarks, todayISO }) || (trained ? 'logged' : null);
+  return sore || (trained ? 'logged' : null);
 }
 
 // A plan worked back from a comp date can have moved a week since its last test Monday

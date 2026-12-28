@@ -239,7 +239,7 @@ export const Program = {
     const testedBefore = lift => [benchmarks?.[lift] != null && lastTested(benchmarks, lift, dateISO)]
       .find(day => day > testsCountAfter && (day < dateISO || !isHere(lift)));
     const lastTest = { maxHang20mm: testedBefore('maxHang20mm'), pullup1RM: testedBefore('pullup1RM') };
-    const noRetest = retestOff({ plan, ctx, dateISO, benchmarks, todayISO, lastTest });
+    const sore = sorenessOn(dateISO, { plan, todayISO }), noRetest = retestOff({ plan, ctx, dateISO, lastTest, sore });
     // Results are matched to exercises by position, so once something is logged the day stays
     // what it was logged as, whatever the check-in says next. `logged` is its exercises.
     const day = plan?.days?.[dateISO], logged = wasTrained(day) ? day.exercises || [] : null;
@@ -252,14 +252,14 @@ export const Program = {
       acceptRestSwap,
       restOffered: !!readinessCtx?.restOffered,
       logged,
-      get sore() { return sorenessOn(dateISO, { plan, benchmarks, todayISO }); }, // read only where it matters, because it goes through the log
+      sore,
       isRedDay: isRed(day),
       completed: isAllDone(day),
       tweakReturn,
       isTomorrowEasier: tweakReturn || isCut(addDays(dateISO, 1)),
       thursdayWithoutHang: wasTrained(thursday) && !(thursday.exercises || []).some(isThursdayHang),
       belayer: { thu: belayerOn(3), sat: belayerOn(5) },
-      cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest }),
+      cycleTest: ['sore', 'unanswered'].includes(noRetest) ? noRetest : cycleTestFor({ plan, start, ctx, benchmarks, dateISO, todayISO, tweakReturn, lastTest, sore }),
       retestOff: !!noRetest,
       lastTest,
       testedToday: Object.fromEntries(Object.entries(lastTest).filter(([, iso]) => iso === dateISO)),
