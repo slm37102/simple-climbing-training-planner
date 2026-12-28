@@ -1236,18 +1236,27 @@ test('[IB-145] "Save as Benchmark" with flat results brings the warning at once,
   });
 });
 
-test('[IB-178] the line below "Save as Benchmark" comes and goes, and the button stays under the thumb', async () => {
+test('[IB-178] what stands below "Mark completed" on a test day comes and goes, and the buttons stay under the thumb', async () => {
   await openApp({ at: '2026-11-30T19:00' }, async it => { // the first Monday tests both maxes
     await it.drawn();
     it.doc.documentElement.style.overflowAnchor = 'none'; // Safari does not keep the place by itself
-    const box = it.$('#retestBenchmarkBox'), top = () => Math.round(box.getBoundingClientRect().top), save = () => it.$('[data-retest-benchmark]').click();
+    it.doc.head.insertAdjacentHTML('beforeend', '<style>#retestBenchmarkBox button{line-height:30px}</style>'); // how tall a line is depends on the phone
+    const box = it.$('#retestBenchmarkBox'), top = el => Math.round(el.getBoundingClientRect().top), missed = it.$('#markMissed');
     it.set('#ex-0-kg', '20');
     it.win.scrollTo(0, 99999); // the end of the page, where everything moves down if the page gets shorter
-    const before = top();
-    for (const [act, line] of [[() => it.set('#ex-1-kg', '30'), false], [() => it.set('#ex-1-kg', ''), true], [save, false]]) {
+    const before = top(missed);
+    for (const [act, text] of [
+      [() => it.set('#ex-1-kg', '30'), '📊 Save as Benchmark'],
+      [() => it.set('#ex-1-kg', ''), '📊 Save as Benchmark No pull-up result yet. You can save without it.'],
+      [() => it.set('#ex-0-kg', ''), ''],
+      [() => it.set('#ex-0-kg', '21'), '📊 Save as Benchmark No pull-up result yet. You can save without it.'],
+      [() => it.$('[data-retest-benchmark]').click(), '✓ Benchmarks updated — future loads recalculated'],
+      [() => it.set('#ex-0-kg', ''), 'Still saved from this day: max hang 21 kg. To correct it, enter the right number and save it.']
+    ]) {
       act();
-      assertEq([/No pull-up result yet/.test(box.textContent), top()], [line, before], String(act));
+      assertEq([[...box.children].map(part => part.textContent).join(' ').trim(), top(missed)], [text, before], String(act));
     }
+    assert(top(box.lastChild) - top(box) < 20, 'no hole where the button was');
   });
 });
 

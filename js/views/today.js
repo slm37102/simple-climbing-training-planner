@@ -58,7 +58,6 @@ function retestBenchmarkContent(session, date) {
   if (lifts.every(lift => saved?.[lift] === kg[lift]) && others.every(lift => benchmarks[lift] != null && testedOn(lift) > date)) {
     const text = !others.length ? '✓ Benchmarks updated — future loads recalculated'
       : `✓ Saved. You tested again on ${days.map(prettyDate).join(' and ')}. Your loads go by a ${others.map(lift => `${name(lift)} of ${esc(benchmarks[lift])} kg`).join(' and a ')}.`;
-    // As tall as the button it takes the place of, or the end of the page would move.
     return { button: `<div class="muted" style="padding:13px 0;font-weight:600">${text}</div>`, line, isSaved: true };
   }
   return {
@@ -1065,10 +1064,10 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     const box = root.querySelector('#retestBenchmarkBox');
     if (!box) return;
     const { button, line } = retestBenchmarkContent(session, date), [top, below] = box.children;
-    // The line keeps its place when it goes, or at the end of the page the button moves away from the tap.
-    below.style.minHeight = `${below.offsetHeight}px`;
+    // It keeps its height when something in it goes, or at the end of the page the buttons move away from the tap.
+    box.style.minHeight = `${box.offsetHeight}px`;
     below.innerHTML = line;
-    box.style.display = button || line ? '' : 'none';
+    if (button || line) box.style.display = '';
     if (button === buttonDrawn) return;
     buttonDrawn = button;
     top.innerHTML = button;
