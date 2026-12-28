@@ -690,6 +690,17 @@ test('[IB-176] a day on which only the check-in was tapped is shown as a check-i
   });
 });
 
+test('[IB-302] a check-in stays in the Log when "Belayer today?" is answered after "Completed" was taken back', () => {
+  onLogTab(null, '2026-05-21', {}, root => {
+    renderToday(root);
+    for (const sel of ['[data-pill="sleep"][data-val="2"]', '#markCompleted', '#markCompleted', '[data-belayer="yes"]']) root.querySelector(sel).click();
+    renderLog(root);
+    assertEq([...root.querySelectorAll('[data-log-toggle] .muted')].map(el => el.textContent.trim()), ['Check-in only']);
+    renderProfile(root);
+    assert(/1 day logged/.test(root.textContent), 'and in Profile');
+  });
+});
+
 test('[IB-286] a second tap takes an answer back, and a day with nothing left on it is as if nobody had been there', () => {
   const pill = (key, v) => `[data-pill="${key}"][data-val="${v}"]`, pain = v => `[data-pain-pill][data-val="${v}"]`, tired = ['sleep', 'soreness', 'fatigue'].map(key => pill(key, 1));
   const pressed = root => [...root.querySelectorAll('.pill[aria-pressed="true"], .day-marks [aria-pressed="true"], input:checked')].length;

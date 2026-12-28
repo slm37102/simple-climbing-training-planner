@@ -283,7 +283,7 @@ export const isCheckInOnly = day => !!day && day.status !== 'rest' && hasCheckIn
 // and nothing else was saved: whatever is entered on a page is stored with a status or a session (a record from an old
 // version may have only its results). Or all that was entered was taken back, which only a day with dates can tell.
 // So the Log, Profile's day count and the missed-session check skip it.
-export const isAnswerOnly = day => !!day && !wasTrained(day) && ((!day.status && !day.sessionId) || (!!day.at && !hasCheckIn(day) && !hasMore(day)));
+export const isAnswerOnly = day => !!day && !hasCheckIn(day) && !hasMore(day) && (!!day.at || (!day.status && !day.sessionId));
 
 // The results of a day go by the names of its exercises, because the other device can have another
 // session that day. A session never has the same name twice, but an old day might.
