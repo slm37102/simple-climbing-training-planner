@@ -104,7 +104,7 @@ Now a line in its place says what was decided, with "Undo" beside it. It stays u
 
 ## Addendum (2026-12-25) — after pain nothing goes up until a check-in without it (IB-186)
 
-Built on a recommendation. It goes live only with the athlete's yes.
+Decided by the athlete on 2026-12-28, on a recommendation.
 
 The advice on a sore day is "Nothing heavier or harder while it hurts", but in two ways a load still went up:
 
@@ -127,6 +127,6 @@ Pinned by the `[IB-186]` cases in `tests/cases/17-deepening-refactors.js`.
 
 ## Addendum (2026-12-25) — with red pain the advice names the pull-ups for an elbow (IB-187)
 
-Built on a recommendation. It goes live only with the athlete's yes.
+Decided by the athlete on 2026-12-28, on a recommendation.
 
 The question asks for pain in a finger or an elbow, but the red advice named only the exercises that load the fingers. Someone with a sore elbow could follow it to the letter and still do the heavy pull-ups below it. The advice now ends with "If it is your elbow, skip the pull-ups too." It stays advice: nothing is taken off the page, and the app doesn't ask which of the two it is, because the answer would change nothing but this sentence.

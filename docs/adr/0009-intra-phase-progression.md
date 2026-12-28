@@ -88,7 +88,7 @@ Unchanged: the comparison with today's prescription, every hold above, and the +
 
 ## Addendum (2026-12-25) — with a sore finger the extra volume waits, too (IB-203)
 
-Built on a recommendation. It goes live only with the athlete's yes.
+Decided by the athlete on 2026-12-28, on a recommendation.
 
 [ADR-0014](0014-monitoring-model.md) holds the progression of this ADR on a sore day, but only the loads waited (§1). The volume of Base (§3) went on rising: with pain 4 on a Friday, the page of the next day still asked for 23 problems instead of the 18 of the first week.
 

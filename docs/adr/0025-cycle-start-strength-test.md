@@ -118,7 +118,7 @@ A retest now leaves out a lift that was tested less than two weeks before. If th
 
 ## Addendum (2026-12-25) — after pain a max test waits for an answer (IB-196)
 
-Built on a recommendation, together with IB-186 ([ADR-0014](0014-monitoring-model.md)). It goes live only with the athlete's yes.
+Decided by the athlete on 2026-12-28, together with IB-186 ([ADR-0014](0014-monitoring-model.md)).
 
 The rule above goes by the check-in of the day itself. With pain on Sunday and nothing entered on Monday, the page asked for a max hang, the heaviest load of the cycle, on a finger that was sore the day before.
 
