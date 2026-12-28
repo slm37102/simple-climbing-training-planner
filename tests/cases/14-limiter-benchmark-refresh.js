@@ -61,6 +61,14 @@ test('[ADR-0011] elsewhere-inference line appears only when BOTH strength lines 
   assert(!onlyFingers.lines.some(l => l.key === 'elsewhere'), 'must not appear when only one strength line is at/above');
 });
 
+test('[ADR-0011] each line says in words what its verdict is', () => {
+  const says = benchmarks => limiterReadout({ bodyweight: 100, boulderGrade: 'V5', ...benchmarks }).lines.map(line => line.text.split(/ band|,|\.$/)[0]);
+  assertEq([34, 33, 28].map(maxHang20mm => says({ maxHang20mm })[0]),
+    ['Fingers: at or above the V5 norm', 'Fingers: a little below the V5 norm', 'Fingers: more than a grade step below the V5 norm']);
+  assertEq([65, 64].map(pullup1RM => says({ pullup1RM })[0]),
+    ['Pull-ups: at the point from which more pulling strength hardly helps', 'Pull-ups: below the point from which more pulling strength hardly helps']);
+});
+
 test('[ADR-0011] the card compares with the numbers of docs/benchmark-norms.md', () => {
   const says = benchmarks => limiterReadout({ bodyweight: 100, ...benchmarks })?.lines.map(line => line.verdict).join();
   for (const [boulderGrade, norm] of Object.entries({ V4: 28, V5: 34, V6: 40, V7: 46, V8: 52, V9: 58, V10: 64, V11: 70 })) {
