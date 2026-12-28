@@ -1289,6 +1289,29 @@ test('[IB-178] what stands below "Mark completed" on a test day comes and goes, 
   });
 });
 
+test('[IB-316] + and − stay under the thumb, also when the line under the title gets longer', async () => {
+  for (const day of ['2026-11-30', '2026-12-03']) { // a test day, and one with sets and reps
+    await openApp({ at: `${day}T19:00`, prepare: () => day === '2026-12-03' && Storage.setGlobalBenchmarks(MAXES) }, async it => {
+      await it.drawn();
+      it.win.frameElement.style.width = '320px';
+      it.doc.documentElement.style.overflowAnchor = 'none'; // Safari does not keep the place by itself
+      // The effort first, because a load makes the line shorter, and all − before the +, so down to 0 sets.
+      const buttons = () => ['+', '-'].flatMap(step => [...it.doc.querySelectorAll(`[data-ex] [data-step="${step}"]`)]), moved = [];
+      for (let i = buttons().length - 1; i >= 0; i--) {
+        buttons()[i].closest('details').open = true;
+        buttons()[i].scrollIntoView({ block: 'center' });
+        const top = () => buttons()[i].getBoundingClientRect().top, before = top();
+        for (let tap = 1; tap <= 3; tap++) {
+          buttons()[i].click();
+          const by = Math.round(top() - before), { target, step } = buttons()[i].dataset;
+          if (by) moved.push(`${target} ${step}, tap ${tap}: ${by} px`);
+        }
+      }
+      assertEq(moved, [], day);
+    });
+  }
+});
+
 test('[IB-109] news leaves the page where it is, with the same cards open', async () => {
   await openApp({ at: '2026-12-10T19:00' }, async it => {
     await it.drawn();

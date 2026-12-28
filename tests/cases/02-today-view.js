@@ -1040,7 +1040,9 @@ test('[IB-230] the line on a closed card says what was logged, and with a tick t
     assert(/^2×4 · [\d.]+ kg suggested · RPE 8–9$/.test(planned), planned);
     assertEq(typed(['#ex-0-kg', '9']), '2×4 · 9 kg · RPE 8–9', 'the sets still go on');
     assertEq(typed(['#ex-0-reps', '3'], ['#ex-0-rpe', '8.5']), '✓ 2×3 · 9 kg · RPE 8.5');
-    assertEq(typed(['#ex-0-kg', ''], ['#ex-0-reps', ''], ['#ex-0-rpe', '']), planned, 'taken back');
+    assertEq(typed(['#ex-0-sets', '0']), '✓ 0×3 · 9 kg · RPE 8.5', 'and not the text of the plan');
+    assertEq(typed(['#ex-0-sets', '2'], ['#ex-0-reps', '0']), '✓ 2×0 · 9 kg · RPE 8.5');
+    assertEq(typed(['#ex-0-kg', ''], ['#ex-0-sets', ''], ['#ex-0-reps', ''], ['#ex-0-rpe', '']), planned, 'taken back');
   });
   onDay('2026-06-20', {}, root => {
     const line = () => root.querySelector('[data-ex="1"] .acc-sub').textContent, planned = line(), tick = root.querySelector('[data-optional-done="1"]');

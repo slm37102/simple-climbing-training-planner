@@ -150,7 +150,7 @@ export function accSub(ex, actual, suggestion) {
   } else {
     const sets = actual.sets ?? ex.prescribedSets;
     const reps = actual.reps ?? ex.prescribedReps;
-    if (sets && reps) parts.push(`${sets}×${reps}${isPerGrip(ex) ? ' per grip' : ''}`);
+    if (sets != null && reps != null) parts.push(`${sets}×${reps}${isPerGrip(ex) ? ' per grip' : ''}`);
     else if (ex.sets) parts.push(ex.sets);
   }
   if (kg != null) {

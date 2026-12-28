@@ -911,7 +911,10 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
     });
     const saved = asActualObj(storedOn(session, getDay(date))[i]?.actual);
     const ex = session.exercises[i], card = root.querySelector(`[data-ex="${i}"]`);
+    const placeOfFields = () => card.querySelector('.acc-body').getBoundingClientRect().top, was = placeOfFields();
     card.querySelector('.acc-sub').textContent = accSub(ex, saved, loads[i]);
+    const by = placeOfFields() - was; // that text can take another line now, and + and − stay under the thumb
+    if (by) window.scrollBy(0, by);
     const isDone = isFinished(ex, saved), wayBack = card.querySelector('[data-suggest-btn]');
     card.toggleAttribute('data-done', isDone);
     if (wayBack) wayBack.style.visibility = isDone ? 'hidden' : ''; // it keeps its place, or the fields would move under the thumb
