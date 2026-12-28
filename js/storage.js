@@ -273,9 +273,9 @@ export const isRated = day => day.sessionFeel != null && (!!dateOf(day, 'session
 // Is there an answer in the check-in of this day? A box that is not ticked is none (ADR-0014).
 const hasCheckIn = ({ readiness: r }) => ['sleep', 'soreness', 'fatigue'].some(key => r?.[key] != null) || r?.pain?.value != null || r?.pain?.settledByMorning === false;
 // Is there anything else on it that somebody entered? The page stores a status along with any entry, and used to
-// store a 3 as well. Without a date they are not from anybody.
+// store a 3 as well. Without a date they are not from anybody. And "rest" is never entered, only stored along.
 const hasMore = day => wasTrained(day) || !!day.sessionNotes || !!day.warmupDrill
-  || Object.entries({ status: ['partial', 'rest'], sessionFeel: [3] }).some(([key, filledIn]) => day[key] != null && (!filledIn.includes(day[key]) || !!dateOf(day, key, day[key])))
+  || Object.entries(PREFILLED).some(([key, filledIn]) => day[key] != null && day[key] !== 'rest' && (day[key] !== filledIn || !!dateOf(day, key, day[key])))
   || ['warmup', 'cooldown', 'recovery'].some(key => Object.values(day[key] ?? {}).some(Boolean));
 export const isCheckInOnly = day => !!day && day.status !== 'rest' && hasCheckIn(day) && !hasMore(day);
 
@@ -306,10 +306,12 @@ const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMa
 const entriesOf = (key, value) => Object.fromEntries(pathsIn(key, { exercises: resultsOf, history: testsOf }[key]?.(value) ?? value));
 
 // Leaves a day, or another record, with one date for everything that is entered in it. What was taken back
-// keeps its own, or an older copy would bring it back.
+// keeps its own, or an older copy would bring it back. A box without its tick is no entry either, and "Worse
+// this morning" is stored the other way round.
 function dropDates(record) {
   const one = { '*': record.updatedAt, updatedAt: record.updatedAt }, values = Object.assign({}, ...Object.entries(record).map(entry => entriesOf(...entry)));
-  const back = Object.entries(datesOf(record)).filter(([path]) => !(path in one) && path !== 'session' && !dateOf({ ...record, at: one }, path, values[path]));
+  const isBack = (path, value) => value === path.endsWith('/settledByMorning') || !dateOf({ ...record, at: one }, path, value);
+  const back = Object.entries(datesOf(record)).filter(([path]) => !(path in one) && path !== 'session' && isBack(path, values[path]));
   if (back.length) record.at = { ...Object.fromEntries(back), ...one }; else delete record.at;
 }
 

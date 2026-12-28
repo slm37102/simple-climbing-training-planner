@@ -692,7 +692,7 @@ test('[IB-176] a day on which only the check-in was tapped is shown as a check-i
 
 test('[IB-286] a second tap takes an answer back, and a day with nothing left on it is as if nobody had been there', () => {
   const pill = (key, v) => `[data-pill="${key}"][data-val="${v}"]`, pain = v => `[data-pain-pill][data-val="${v}"]`, tired = ['sleep', 'soreness', 'fatigue'].map(key => pill(key, 1));
-  const pressed = root => [...root.querySelectorAll('.pill[aria-pressed="true"], .day-marks [aria-pressed="true"], [data-pain-worse]:checked')].length;
+  const pressed = root => [...root.querySelectorAll('.pill[aria-pressed="true"], .day-marks [aria-pressed="true"], input:checked')].length;
   // What the pages make of the day: rows in the Log, days in Profile, signs on Cycle, and the days without training.
   const seen = (root, iso) => {
     const got = [];
@@ -707,9 +707,9 @@ test('[IB-286] a second tap takes an answer back, and a day with nothing left on
     return [...got, Replan.detectGap({ ...Storage.getActivePlan(), createdAt: '2026-05-04' }, '2026-06-04').gapDays];
   };
   for (const [iso, ...taps] of [
-    ...[pill('sleep', 2), pill('soreness', 4), pill('fatigue', 1), pill('sessionFeel', 3), pain(4), pain(0), '[data-pain-worse]', '#markCompleted', '#markPartial', '#markMissed'].map(sel => ['2026-05-18', sel]),
+    ...[pill('sleep', 2), pill('soreness', 4), pill('fatigue', 1), pill('sessionFeel', 3), pain(4), pain(0), '[data-pain-worse]', '[data-warmup]', '[data-cooldown]', '#markCompleted', '#markPartial', '#markMissed'].map(sel => ['2026-05-18', sel]),
     ['2026-05-18', ...tired], ['2026-05-18', pain(7), pill('sleep', 3), '#markCompleted'],
-    ['2026-05-20', pain(4)], ['2026-05-20', '[data-pain-worse]'] // a rest day
+    ['2026-05-20', pain(4)], ['2026-05-20', '[data-pain-worse]'], ['2026-05-20', '[data-rest-check]'] // a rest day
   ]) onLogTab(null, iso, {}, root => {
     const msg = `${iso} ${taps.join(' ')}`, tap = sel => root.querySelector(sel).click(), page = () => { renderToday(root); return root.innerHTML; };
     const untouched = page(), nobody = seen(root, iso);
@@ -722,6 +722,9 @@ test('[IB-286] a second tap takes an answer back, and a day with nothing left on
     assertEq(pressed(root), 0, msg);
     assertEq(seen(root, iso), nobody, msg);
     assert(page() === untouched, `${msg}: the page is that of a day without an entry`);
+    // Two months later, or in a backup that is restored, the day has one date for all (IB-299).
+    Storage.importJson(Storage.exportJson());
+    assertEq(seen(root, iso), nobody, `${msg}, from a backup`);
   });
   // What is left counts by itself, and an answer that is missing is no zero.
   onLogTab(null, '2026-05-18', {}, root => {
