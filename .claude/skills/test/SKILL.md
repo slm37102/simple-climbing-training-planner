@@ -33,7 +33,7 @@ The same suite in WebKitGTK, driven without Playwright. It needs Linux and `apt-
 
 ## What's covered
 
-`Storage` round-trips + merging two devices' copies, the sync with Firebase (`21-sync.js`: the import map in `tests/index.html` swaps Google's library for `tests/fakes/firebase.js`), the whole app in a frame, on a date of its own and as a second tab (`22-app.js`), `sw.js` with stand-ins for the caches and the network (`23-service-worker.js`), `Today` input persistence + pre-fill defaults, `inputVisibility` per kind, optional Done, `Program.resolveForSettings`/`resolveDate`, `buildPhasePattern` for various cycle lengths, deload semantics, the prescription pipeline (notes[] + provenance), loads chain (`resolveForDay`), monitoring signals, readiness gating, and the view smoke tests (Log is read-only; Calendar summary card).
+`Storage` round-trips + merging two devices' copies, the sync with Firebase (`21-sync.js`: the import map in `tests/index.html` leads Google's address to a folder that doesn't exist, and `tests/fakes/firebase.js` answers for it), the whole app in a frame, on a date of its own and as a second tab (`22-app.js`), `sw.js` with stand-ins for the caches and the network (`23-service-worker.js`), `Today` input persistence + pre-fill defaults, `inputVisibility` per kind, optional Done, `Program.resolveForSettings`/`resolveDate`, `buildPhasePattern` for various cycle lengths, deload semantics, the prescription pipeline (notes[] + provenance), loads chain (`resolveForDay`), monitoring signals, readiness gating, and the view smoke tests (Log is read-only; Calendar summary card).
 
 ## Running a single test
 
