@@ -1492,7 +1492,7 @@ test("[IB-184] Today and the Log ask for today's pain after a day with pain, and
     // A header over the whole screen: whatever comes up is out of sight, so a message points at it.
     const header = document.body.appendChild(document.createElement('div'));
     header.className = 'app-header';
-    header.style.cssText = 'position:absolute;height:9999px';
+    header.style.cssText = 'position:absolute;height:999999px';
     const saidAfterTap = () => { clearToasts(); box().click(); return [...document.querySelectorAll('.toast')].map(el => el.textContent); };
     try {
       on(thursday, { [wednesday]: sore }, () => {
