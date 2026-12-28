@@ -180,6 +180,60 @@ test('[IB-138] while the library is still loading, the status says what is not s
   }
 });
 
+test('[IB-300] connected, but the library brings no answer: what is logged goes up all the same, and what is new comes in', async () => {
+  const stuck = { prepare() { laptopSaves(() => log('2026-12-19', 'laptop')); server.stuck = true; } };
+  await phone(stuck, async it => {
+    log('2026-12-17', 'phone');
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-17 phone', '2026-12-19 laptop']);
+    assertEq([daysOf(Storage.raw()), it.redraws], [serverDays(), 1], 'the laptop\'s session is here too, and shown');
+    // When the answers come at last, there is nothing left to do.
+    const before = server.transactions;
+    server.stuck = false; server.line(true);
+    await sleep(60);
+    assertEq([server.transactions, it.redraws, /^synced/.test(it.status)], [before, 1, true]);
+  });
+  // Nothing is logged: it asks by itself after a while.
+  await phone(stuck, async it => {
+    await it.synced();
+    assertEq([daysOf(Storage.raw()), it.redraws], [['2026-12-19 laptop'], 1]);
+  });
+  // And who signs in on a new phone finds the training there.
+  await phone({ ...stuck, uid: null }, async it => {
+    await it.Sync.signIn();
+    assertEq(daysOf(Storage.raw()), ['2026-12-19 laptop']);
+  });
+  await phone({ ...stuck, uid: null }, async it => {
+    let isIn = false;
+    it.Sync.signIn().then(() => { isIn = true; });
+    await it.until(() => /connecting/.test(it.status));
+    log('2026-12-17', 'phone');
+    await it.until(() => isIn, 'the page opens, also when something went up before');
+    assertEq(daysOf(Storage.raw()), ['2026-12-17 phone', '2026-12-19 laptop']);
+  });
+  // A copy that a newer version of the app has saved is left alone, by an upload as by the listener.
+  for (const isStuck of [true, false]) await phone({ prepare() { laptopSaves(() => log('2026-12-19', 'laptop')); server.write('me', { ...server.read('me'), version: 99 }); server.stuck = isStuck; } }, async it => {
+    log('2026-12-17', 'phone');
+    await it.until(() => it.status === 'not syncing — close the app and open it again to update it');
+    await sleep(60);
+    assertEq([server.read('me').version, server.transactions, daysOf(Storage.raw())], [99, +isStuck, ['2026-12-17 phone']]);
+  });
+});
+
+test('[IB-300] a failed upload before the first answer is tried again, but not without a connection', async () => {
+  await phone({ prepare() { server.stuck = true; server.failing = 1; } }, async it => {
+    log('2026-12-17', 'phone');
+    await it.synced();
+    assertEq([it.statuses.includes('save failed — retrying (1/5)…'), serverDays()], [true, ['2026-12-17 phone']]);
+  });
+  await phone({ prepare() { server.line(false); } }, async it => {
+    await it.offline();
+    log('2026-12-17', 'phone');
+    await sleep(200); // longer than the wait for the first answer
+    assertEq([server.transactions, it.status], [0, 'offline — not synced yet']);
+  });
+});
+
 test('[IB-106] a failed upload is tried again, and the status says so', async () => {
   await phone({}, async it => {
     await it.synced();

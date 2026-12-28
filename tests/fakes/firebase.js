@@ -7,6 +7,7 @@
 //  - With includeMetadataChanges a listener also hears the line go down and come back.
 //  - A transaction needs the server, and runs again if the document changed under it.
 //  - setDoc without a connection waits, and then writes over whatever is there.
+//  - A listener can be connected and hear nothing, seen for up to 45 seconds in WebKit. Transactions go another way.
 //  - `undefined` anywhere in the data is refused.
 //  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
 //    a code the library does not know, and the transaction never ends.
@@ -22,6 +23,7 @@ export const server = {
       transactions: 0,
       libraryDown: false,     // the CDN cannot be reached
       onLoad: null,           // called once, while the library is still loading
+      stuck: false,           // the listeners hear nothing; line(true) tells them afterwards
       failing: 0,             // how many of the next transactions fail
       signInExpired: false,   // and it cannot be renewed
       onRead: null            // called once, between a transaction's read and its write; may hold it up with a promise
@@ -44,7 +46,7 @@ function put(ref, data) {
 }
 function tell(l) {
   later(() => {
-    if (!listeners.has(l)) return;
+    if (!listeners.has(l) || server.stuck) return;
     if (up) seen[l.ref] = copy(docs[l.ref]?.data);
     l.next(snapshot(seen[l.ref], !up));
   });

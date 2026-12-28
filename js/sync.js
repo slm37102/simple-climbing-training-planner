@@ -6,6 +6,9 @@
 //   device's state and writes the result, in one transaction.
 // - Only the server's own answer counts. After each one the two are compared, and whatever
 //   this device has and the synced copy lacks goes up, however long ago it was logged.
+//
+// An upload does not wait for the first of these answers. The library can be connected and bring
+// none for up to 45 seconds, seen in the engine of Safari, but an upload asks in another way (IB-300).
 import { Storage } from './storage.js';
 import { firebaseConfig, SYNC_ENABLED } from '../firebase-config.js';
 
@@ -17,6 +20,7 @@ const FS_URL   = `https://www.gstatic.com/firebasejs/${FB_VERSION}/firebase-fire
 const LAST_UID_KEY = 'climb-planner:lastUid';
 const UNSYNCED_KEY = 'climb-planner:unsynced';
 const SAVE_DELAY = 800;
+const FIRST_ANSWER_WAIT = 5000; // after that the app asks by itself
 // A failed upload is tried again after a while, because a phone's connection comes and goes.
 const UPLOAD_MAX_RETRIES = 5;
 
@@ -175,6 +179,7 @@ export const Sync = {
       });
       const stopEdits = Storage.onChange(() => this._save());
       stopFollowing = () => { stopSnapshots(); stopEdits(); };
+      setTimeout(async () => { if (connected === null) await this._upload(); answered(); }, FIRST_ANSWER_WAIT);
     });
   },
 
@@ -190,12 +195,19 @@ export const Sync = {
     // "does not exist". That says nothing about the synced copy.
     connected = !snap.metadata.fromCache;
     if (!connected) { showOffline(); return; }
-    // This version would drop what it does not know.
-    if (Storage.isNewer(snap.data())) { this._unfollow(); setStatus('not syncing — close the app and open it again to update it'); return; }
+    if (this._isTooNew(snap)) return;
     // mergeRemote returns true only if something here changed, and does not count as an edit.
     if (snap.exists() && Storage.mergeRemote(snap.data())) onRemoteCb();
     if (!snap.exists() || Storage.hasNewsFor(snap.data())) this._save();
     else if (!saveTimer && !uploading) showSynced();
+  },
+
+  // This version would drop what it does not know, so it leaves such a copy alone.
+  _isTooNew(snap) {
+    if (!Storage.isNewer(snap.data())) return false;
+    this._unfollow();
+    setStatus('not syncing — close the app and open it again to update it');
+    return true;
   },
 
   // After an edit here, or when the synced copy turns out to lack something.
@@ -225,7 +237,7 @@ export const Sync = {
 
   async _upload() {
     saveTimer = null;
-    if (!docRef || !connected) return; // the next answer from the server starts it
+    if (!docRef || connected === false) return; // the next answer from the server starts it
     if (Storage.localOnly()) { this.setLocalOnly(true); return; } // chosen in another tab
     if (uploading) { this._save(); return; } // one at a time
     if (!isOurs()) { this._unfollow(); return; }
@@ -240,7 +252,7 @@ export const Sync = {
         const snap = await tx.get(ref).catch(plainError);
         await user?.getIdToken().catch(plainError); // the write needs the sign-in too, and it may have run out since
         if (ref !== docRef || !isOurs()) throw new Error('no longer signed in to this account');
-        if (Storage.isNewer(snap.data())) throw new Error('saved by a newer version of the app');
+        if (this._isTooNew(snap)) throw new Error('saved by a newer version of the app');
         if (snap.exists() && Storage.mergeRemote(snap.data())) merged = true;
         tx.set(ref, JSON.parse(JSON.stringify(Storage.raw()))); // as JSON, because Firestore refuses `undefined`
       });
@@ -252,7 +264,7 @@ export const Sync = {
     if (!failed) { uploadAttempt = 0; showSynced(); return; }
 
     console.warn('upload failed', failed);
-    if (!connected) { showOffline(); return; }
+    if (connected === false) { showOffline(); return; }
     const delay = uploadRetryDelay(uploadAttempt);
     if (delay == null) { setStatus('save failed — will retry on your next change'); return; }
     uploadAttempt++;
