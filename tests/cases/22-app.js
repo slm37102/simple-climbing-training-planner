@@ -679,6 +679,64 @@ test('[IB-116] Profile says who is signed in as soon as that is known, but not o
   });
 });
 
+test('[IB-307] "Sign in" tapped in Profile before the app could ask: the question does not come up as well, and one window is enough', async () => {
+  let arrive;
+  const library = new Promise(done => { arrive = done; });
+  await openApp({ at: '2026-12-10T19:00', library, localOnly: false }, async it => {
+    await it.drawn();
+    const { server, authError } = await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`), asks = () => !it.$('#authGate').classList.contains('hidden');
+    await it.tab('profile');
+    let answer;
+    const open = () => new Promise(done => { answer = done; }), fails = code => () => { throw authError(code); };
+    server.onPopup = open;
+    it.$('#signInBtn2').click();
+    it.$('#signInBtn2').click(); // nothing seemed to happen
+    arrive();
+    await until(() => answer, 'the window');
+    answer();
+    await until(() => it.$('#signOutBtn'), 'signed in');
+    assertEq([asks(), server.popups], [false, 1]);
+    // Closed without signing in: no error, and the next tap opens it again. A second window ends the first.
+    server.signIn(null);
+    await until(() => it.$('#signInBtn2'), 'signed out');
+    it.$('#importBtn').click();
+    it.type('#ioArea', '{');
+    for (const happens of [fails('auth/popup-closed-by-user'), open, open]) {
+      server.onPopup = happens;
+      it.$('#signInBtn2').click();
+      await sleep(20);
+      assertEq([it.$('.toast')?.textContent, it.$('#ioArea').value], [undefined, '{'], 'a pasted backup is still there');
+    }
+    server.onPopup = fails('auth/network-request-failed');
+    it.$('#signInBtn2').click();
+    await until(() => it.$('.toast'), 'what is wrong');
+    assertEq([it.$('.toast').textContent, server.popups], ['Sign-in failed: Firebase: Error (auth/network-request-failed).', 5]);
+  });
+});
+
+test('[IB-307] the question about signing in: it stays until someone is signed in, here or in another tab, and their data is here', async () => {
+  for (const elsewhere of [false, true]) await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
+    const asks = () => it.$('#authGate')?.classList.contains('hidden') === false, alerts = [];
+    await until(asks, 'the question');
+    const { server, authError } = await it.win.eval(`import('${HOME}tests/fakes/firebase.js')`);
+    it.win.alert = text => alerts.push(text);
+    for (const code of ['auth/popup-closed-by-user', 'auth/network-request-failed']) {
+      server.onPopup = () => { throw authError(code); };
+      it.$('#signInBtn').click();
+      await sleep(20);
+    }
+    assertEq([asks(), alerts], [true, ['Sign-in failed: Firebase: Error (auth/network-request-failed).']]);
+    server.stuck = true;
+    if (elsewhere) server.signIn('me'); else it.$('#signInBtn').click();
+    await sleep(50);
+    assertEq([asks(), it.$('#syncStatus').textContent], [true, 'signed-in: connecting…']);
+    server.stuck = false;
+    server.line(true);
+    await until(() => !asks(), 'the question goes');
+    assert(!/connecting/.test(it.$('#syncStatus').textContent), 'not before the server has answered');
+  });
+});
+
 test('[IB-106] the phone is locked while a note is typed: the note goes up at once too', async () => {
   await openApp({ at: '2026-12-10T19:00', localOnly: false }, async it => {
     const server = await it.signIn();

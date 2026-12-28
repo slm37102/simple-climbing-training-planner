@@ -36,6 +36,7 @@ let stopFollowing = null;
 let firstAnswer = null;   // resolves when the server, or the lack of one, is known
 let connected = null;     // did the last answer come from the server? null: none yet
 let heard = null;         // the same without the uploads, which can know better: the library's own last word
+let lastTap = null;       // on "Sign in"
 let saveTimer = null;
 let uploading = false;
 let uploadAttempt = 0;
@@ -143,7 +144,8 @@ export const Sync = {
     if (Storage.localOnly()) { setStatus('local-only'); return { needsAuthGate: false }; }
     const signedIn = await this._start();
     if (!SYNC_ENABLED) return { needsAuthGate: configValid() && !Storage.get().benchmarks.bodyweight };
-    return { needsAuthGate: signedIn === false };
+    // A tap on "Sign in" in Profile is an answer already, and so is "Local only" in another tab (IB-307).
+    return { needsAuthGate: signedIn === false && !lastTap && !Storage.localOnly() };
   },
 
   // Loads the library and follows the signed-in account from then on. Resolves to whether someone
@@ -181,14 +183,22 @@ export const Sync = {
     if (!Storage.localOnly()) this._follow();
   },
 
+  // Resolves to whether someone is signed in then. To close Google's window without it is no error.
   async signIn() {
-    if (!await loadFirebase()) throw new Error('Firebase unavailable');
+    const tap = lastTap = {};
+    if (await this._start() === null) throw new Error('Firebase unavailable');
+    if (tap !== lastTap) return false; // tapped again meanwhile, and only one window should open
     const { GoogleAuthProvider, signInWithPopup } = this._auth;
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    // Before the library is here, nobody knows who is signed in, so whoever is can tap "Sign in" too (IB-309).
+    if (!user) try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+    catch (e) {
+      if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return false;
+      throw e;
+    }
     Storage.setLocalOnly(false);
-    await this._start();
     if (user) this._follow();
     await firstAnswer; // so the page that opens next has the synced data
+    return !!user;
   },
 
   async signOut() {

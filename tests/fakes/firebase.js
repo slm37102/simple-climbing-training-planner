@@ -14,16 +14,17 @@
 //  - Its files import each other by their address at Google, and an app only knows what was added to its own copy
 //    of the app file. Safari never asks again for a module that failed to load once, so an import from there
 //    leads nowhere: see the import map in tests/index.html.
+//  - A second window for signing in cancels the first.
 //  - A sign-in lasts an hour. When it cannot be renewed, a read or a write in a transaction fails with
 //    a code the library does not know, and the transaction never ends.
 const copy = v => (v == null ? null : JSON.parse(JSON.stringify(v)));
 const later = fn => setTimeout(fn, 0);
 const path = uid => `users/${uid}/state/main`;
-let docs, seen, waiting, listeners, up, user, tellAuth, firestore;
+let docs, seen, waiting, listeners, up, user, tellAuth, firestore, cancelPopup;
 
 export const server = {
   reset() {
-    docs = {}; seen = {}; waiting = []; listeners = new Set(); up = true; user = firestore = null; tellAuth = () => {};
+    docs = {}; seen = {}; waiting = []; listeners = new Set(); up = true; user = firestore = null; tellAuth = cancelPopup = () => {};
     Object.assign(this, {
       starts: 0,              // of the library
       popups: 0,
@@ -66,7 +67,8 @@ function check(value, at = 'data') {
   if (value === undefined) throw new Error(`Unsupported field value: undefined (found in field ${at})`);
   if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) check(v, `${at}.${k}`);
 }
-const notRenewed = () => Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
+export const authError = code => Object.assign(new Error(`Firebase: Error (${code}).`), { code });
+const notRenewed = () => authError('auth/network-request-failed');
 const unavailable = () => Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' });
 server.reset();
 
@@ -97,8 +99,9 @@ export const onAuthStateChanged = (auth, fn) => { tellAuth = fn; later(() => fn(
 export class GoogleAuthProvider {}
 export const signInWithPopup = async () => {
   server.popups++;
-  const { onPopup } = server;
-  server.onPopup = null; await onPopup?.();
+  cancelPopup();
+  const cancelled = new Promise((_, stop) => { cancelPopup = () => stop(authError('auth/cancelled-popup-request')); }), { onPopup } = server;
+  server.onPopup = null; await Promise.race([(async () => onPopup?.())(), cancelled]);
   await server.signIn('me');
 };
 export const signOut = async () => { await server.signIn(null); };

@@ -137,6 +137,7 @@ function init() {
       el.classList.toggle('on', /^(synced|signed-in)/.test(s));
       const inProfile = document.querySelector('.profile-head .p-sub');
       if (inProfile) inProfile.textContent = s;
+      if (/^synced/.test(s)) document.getElementById('authGate').classList.add('hidden'); // signed in, in another tab
     },
     onRemoteUpdate: () => redraw(),
     onUser: () => { if (document.getElementById('signedAs')) redraw(); } // Profile says who is signed in
@@ -166,15 +167,10 @@ function showAuthGate() {
   setTimeout(() => gate.querySelector('button')?.focus(), 50);
   document.getElementById('signInBtn').onclick = async () => {
     try {
-      await Sync.signIn();
+      if (!await Sync.signIn()) return;
       gate.classList.add('hidden');
       navigate('today');
-    } catch (e) {
-      // User closing the popup is not an error worth alerting
-      if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
-        alert('Sign-in failed: ' + e.message);
-      }
-    }
+    } catch (e) { alert('Sign-in failed: ' + e.message); }
   };
   document.getElementById('localOnlyBtn').onclick = () => {
     Sync.setLocalOnly(true);

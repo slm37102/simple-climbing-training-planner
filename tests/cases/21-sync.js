@@ -8,7 +8,7 @@ import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
 import { hasEntry } from '../../js/exercise-inputs.js';
 import { renderProfile } from '../../js/views/profile.js';
-import { server, fileOf } from '../fakes/firebase.js';
+import { server, fileOf, authError } from '../fakes/firebase.js';
 
 const KEY = 'climb-planner:state';
 const SPEED = 50; // the timers below run this much faster
@@ -365,6 +365,34 @@ test('[IB-306] signed out, "Local only" on and off again: the status says that n
       online();
       assertEq([it.status, requests()], ['signed-out', ALL], 'the library is here already');
     });
+  });
+});
+
+test('[IB-307] "Local only", chosen in another tab while the library is loading: this one does not ask about signing in', async () => {
+  let arrive;
+  await phone({ uid: null, hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
+    Storage.setLocalOnly(true);
+    arrive();
+    assertEq([(await it.starting).needsAuthGate, it.status], [false, 'local-only']);
+  });
+});
+
+test('[IB-309] "Sign in", tapped by someone who is signed in, opens no window', async () => {
+  // While the library is loading, Profile can't know it.
+  let arrive;
+  await phone({ hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
+    log('2026-12-14', 'gym');
+    const signingIn = it.Sync.signIn();
+    arrive();
+    assertEq([await signingIn, server.popups], [true, 0]);
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 gym']);
+  });
+  // Nor after "Local only", which does not sign out.
+  await phone({ prepare() { Storage.setLocalOnly(true); log('2026-12-14', 'gym'); } }, async it => {
+    assertEq([await it.Sync.signIn(), server.popups, Storage.localOnly()], [true, 0, false]);
+    await it.synced();
+    assertEq(serverDays(), ['2026-12-14 gym']);
   });
 });
 
@@ -955,6 +983,8 @@ test('[IB-108] signing in from "Local only" starts the sync without a restart', 
   const cloud = elsewhere(null, () => { Storage.updatePlan(Storage.activeId(), { name: 'Mine' }); log('2026-12-14', 'cloud'); });
   await phone({ uid: null, prepare() { server.write('me', cloud); Storage.setLocalOnly(true); log('2026-12-17', 'here'); } }, async it => {
     assertEq([it.status, it.start.needsAuthGate], ['local-only', false]);
+    server.onPopup = () => { throw authError('auth/popup-closed-by-user'); };
+    assertEq([await it.Sync.signIn(), Storage.localOnly()], [false, true], 'closed again without signing in');
     await it.Sync.signIn();
     assertEq(it.Sync.user()?.uid, 'me');
     await it.synced();
@@ -992,6 +1022,16 @@ test('[IB-106] another account: nothing of the first one gets into it, not even 
       assertEq(serverDays(), ['2026-12-14 mine']);
     } finally { c.restore(); stop(); }
   });
+});
+
+test('[IB-309] signed in with another account by mistake, and "Cancel": nobody is signed in', async () => {
+  const c = stubConfirm(false);
+  try {
+    await phone({ uid: null, prepare() { localStorage.setItem('climb-planner:lastUid', 'you'); log('2026-12-14', 'yours'); } }, async it => {
+      assertEq([await it.Sync.signIn(), it.status, daysOf(Storage.raw()), serverDays()], [false, 'signed-out', ['2026-12-14 yours'], null]);
+    });
+    assertEq(c.asked.length, 1);
+  } finally { c.restore(); }
 });
 
 test('[IB-106] another account: the question says so if something has not been synced yet', async () => {

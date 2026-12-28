@@ -651,8 +651,9 @@ export function renderProfile(root) {
 
     // Settings
     document.getElementById('signInBtn2')?.addEventListener('click', async () => {
-      try { await Sync.signIn(); render(); }
-      catch (e) { flash('Sign-in failed: ' + e.message); }
+      try {
+        if (await Sync.signIn()) render();
+      } catch (e) { flash('Sign-in failed: ' + e.message); }
     });
     document.getElementById('signOutBtn')?.addEventListener('click', async () => {
       await Sync.signOut(); render();
