@@ -4,7 +4,7 @@ import { Storage, isAnswerOnly, readBackup } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { Sync } from '../sync.js';
-import { flash, escHtml, safeColor, PLAN_COLORS, MAXES, isOddMax, confirmMax, checkBodyweight, addedKgRange, addStep } from '../ui.js';
+import { flash, escHtml, safeColor, PLAN_COLORS, nextColor, MAXES, isOddMax, confirmMax, checkBodyweight, addedKgRange, addStep } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 import { openOnboarding, gradeList, prettyRange } from './onboarding.js';
 import { limiterReadout } from '../limiter.js';
@@ -568,7 +568,8 @@ export function renderProfile(root) {
       }
       case 'duplicate': {
         const src = Storage.getPlan(pid);
-        Storage.duplicatePlan(pid, (src?.name || 'Plan') + ' (copy)');
+        const copy = Storage.duplicatePlan(pid, (src?.name || 'Plan') + ' (copy)');
+        Storage.updatePlan(copy, { color: nextColor(Storage.listPlans()) });
         flash('Plan duplicated.');
         render();
         break;

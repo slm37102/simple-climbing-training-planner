@@ -8,7 +8,7 @@ import { Storage, isPlaceholder } from '../storage.js';
 import { Program } from '../program.js';
 import { Loads } from '../loads.js';
 import { V_GRADES } from '../limiter.js';
-import { flash, PLAN_COLORS, confirmMax, checkBodyweight, escHtml, addedKg, addStep, skipDoubleTap } from '../ui.js';
+import { flash, nextColor, confirmMax, checkBodyweight, escHtml, addedKg, addStep, skipDoubleTap } from '../ui.js';
 import { localIso as toLocalISO, today, daysBetween, mondayDow } from '../dates.js';
 
 const F_GRADES = ['6c', '7a', '7a+', '7b', '7b+', '7c', '7c+', '8a'];
@@ -17,7 +17,6 @@ export function gradeList(key, stored) {
   const list = key === 'sportGrade' ? F_GRADES : V_GRADES;
   return list.includes(stored) ? list : [...list, stored].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
-const COLORS = Object.keys(PLAN_COLORS);
 const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
@@ -497,10 +496,8 @@ export function openOnboarding({ onDone } = {}) {
     const focus = focusOf();
     const name = (state.planName || overlay.querySelector('#ob-name')?.value || '').trim()
       || `${focus.charAt(0).toUpperCase() + focus.slice(1)} ${d.weeks}wk`;
-    const usedColors = Storage.listPlans().map(p => p.color);
-    const color = COLORS.find(c => !usedColors.includes(c)) || COLORS[0];
 
-    const newId = Storage.addPlan({ name, focus, color });
+    const newId = Storage.addPlan({ name, focus, color: nextColor(Storage.listPlans()) });
     // It takes over from the plan that is still in use here, whose cycle may just be over. If it waits for that
     // one's end, the card there leads to it, and then says when that was (cycle-complete.js).
     Storage.setPlanSettings(newId, { ...d.settings, ...(used?.stays ? { follows: Storage.activeId() } : Program.newStart(Storage.getActivePlan().settings, today())) });

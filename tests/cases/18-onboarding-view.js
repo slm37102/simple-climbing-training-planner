@@ -885,3 +885,29 @@ test('[IB-270] the wizard says what is missing while it can not go on', () => wi
     assertEq([button(), /The end has to come after the start/.test(w.wiz.textContent)], [['Change a date first', true], true], 'both are picked');
   } finally { document.querySelector('.wizard')?.remove(); }
 }));
+
+// ─── IB-313: the color is what tells the plans apart in the charts ────────
+
+test('[IB-313] a new plan gets a color that no other has, also as a copy, and after six the one used least', () => {
+  resetStorage();
+  const wizard = sel => document.querySelector(`.wizard ${sel}`).click();
+  const withWizard = () => {
+    openOnboarding({ onDone() {} });
+    for (const sel of ['[data-ob="next"]', '[data-ob="next"]', '[data-ob="next"]', '[data-cal-date]', '[data-ob="next"]', '[data-ob="next"]']) wizard(sel);
+  };
+  const asCopy = () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    try { renderProfile(root); root.querySelector('[data-action="duplicate"]').click(); } finally { root.remove(); }
+  };
+  const times = () => {
+    const counts = {};
+    for (const { color, auto } of Storage.listPlans()) if (!auto) counts[color] = (counts[color] ?? 0) + 1;
+    return Object.values(counts);
+  };
+  try {
+    for (let i = 0; i < 3; i++) { withWizard(); asCopy(); }
+    assertEq(times(), [1, 1, 1, 1, 1, 1]);
+    for (let i = 0; i < 3; i++) { asCopy(); withWizard(); }
+    assertEq(times(), [2, 2, 2, 2, 2, 2]);
+  } finally { document.querySelector('.wizard')?.remove(); }
+});

@@ -22,6 +22,11 @@ export function flash(msg) {
 
 // What a plan can be coloured with, and what a screen reader calls it.
 export const PLAN_COLORS = { '#5FD4E8': 'light blue', '#F0607A': 'pink', '#3FB6A8': 'green', '#E0A53C': 'yellow', '#6E8BF0': 'blue', '#F07850': 'orange' };
+// The color for a new plan: the first of those that the others use least.
+export function nextColor(plans) {
+  const count = color => plans.filter(plan => plan.color === color).length;
+  return Object.keys(PLAN_COLORS).reduce((best, color) => (count(color) < count(best) ? color : best));
+}
 
 // How a day went, in the Log and on Cycle: as it was marked, or 'partial' for a session that nobody marked.
 // A check-in or a note alone is neither. A rest day has no sign.
