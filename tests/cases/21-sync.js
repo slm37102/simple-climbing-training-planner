@@ -15,12 +15,16 @@ const SPEED = 50; // the timers below run this much faster
 const realTimeout = window.setTimeout, realInterval = window.setInterval;
 const sleep = ms => new Promise(done => realTimeout(done, ms));
 let copies = 0;
+const KEPT = new URL('../fakes/firebasejs/10.12.2/firebase-app.js', import.meta.url).href; // the browser's copy of the library
 
 // Starts the real js/sync.js as it starts with the app. Each test gets a module of its own.
 // `hanging`: a file of Google's library does not come at first, so the start is not over yet.
-async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn) {
+// `keeps`: the browser has room for a copy of the library. Else each start loads it.
+async function phone({ uid = 'me', speed = SPEED, hanging = false, keeps = false, prepare }, fn) {
   resetStorage();
   server.reset();
+  await caches.delete(KEPT);
+  if (!keeps) caches.open = async () => { throw new DOMException('no room', 'QuotaExceededError'); };
   server.signIn(uid);
   window.setTimeout = (f, ms = 0, ...args) => { if (/giveUp/.test(f)) it.limits.push(ms); return realTimeout(f, ms / speed, ...args); };
   window.setInterval = (f, ms, ...args) => realInterval(f, ms / speed, ...args);
@@ -37,6 +41,8 @@ async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn
       it.starting = it.Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } });
       if (!hanging) it.start = await it.starting;
     },
+    // Closed, and opened again.
+    again() { it.Sync._wake = () => {}; it.Sync._unfollow(); return it.open(); },
     async close() {
       it.Sync._wake = () => {}; // or this module would wake up again later
       await server.signIn(null);
@@ -48,6 +54,7 @@ async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn
   try { await it.open(); await fn(it); } finally {
     await it.close();
     Object.assign(window, { setTimeout: realTimeout, setInterval: realInterval });
+    delete caches.open;
     resetStorage();
   }
 }
@@ -217,6 +224,78 @@ test('[IB-305] a file of the library that is not what it should be: at the next 
     look();
     await it.synced();
     assertEq([serverDays(), requests()], [['2026-12-14 gym'], [...ALL, ...ALL]]);
+  });
+});
+
+// What the browser has kept of the library.
+const kept = async () => (await (await caches.open(KEPT)).keys()).map(({ url }) => url.match(/-(\w+)\.js$/)[1]).sort();
+const isKept = async () => { for (const end = Date.now() + 10000; (await kept()).length < 3; await sleep(5)) assert(Date.now() < end, 'the library is kept'); };
+
+test('[IB-310] the library is kept, so the next starts need no line for it', async () => {
+  await phone({ keeps: true }, async it => {
+    await it.synced();
+    await isKept();
+    server.onFile = noLine;
+    for (const note of ['gym', 'gym again']) {
+      log('2026-12-14', note);
+      await it.again();
+      await it.synced();
+      assertEq([serverDays(), requests()], [[`2026-12-14 ${note}`], ALL]);
+    }
+  });
+});
+
+test('[IB-310] only a library that works is kept, and one that is damaged is loaded again', async () => {
+  // An empty file runs without an error.
+  for (const damaged of [() => new Response('<h1>Sign in to this WiFi</h1>'), () => new Response('')]) {
+    for (const file of ['app', 'auth', 'firestore']) {
+      await phone({ keeps: true, prepare() { server.onFile = only(file, damaged); } }, async it => {
+        await sleep(50);
+        assertEq([/^offline/.test(it.status), await kept()], [true, []], file);
+        server.onFile = null;
+        look();
+        await it.synced();
+        await isKept();
+        const store = await caches.open(KEPT), { url } = (await store.keys()).find(({ url }) => url.includes(`-${file}.`));
+        await store.put(url, damaged());
+        await it.again();
+        await it.synced();
+        assertEq(requests(), [...ALL, ...ALL, ...ALL], file);
+      });
+    }
+  }
+});
+
+test('[IB-310] a browser that says nothing about what it has kept holds up the start for 20 seconds at most', async () => {
+  for (const [wellBefore, act] of [[18, () => {}], [1, online]]) {
+    await phone({ hanging: true, keeps: true, prepare() { localStorage.setItem('climb-planner:signedIn', '1'); caches.open = hangs; } }, async it => {
+      await seconds(wellBefore);
+      assertEq([/^offline/.test(it.status), requests()], [true, []]);
+      act();
+      await it.synced();
+      assertEq(requests(), ALL.map(file => file.replace('default', 'reload')));
+    });
+  }
+});
+
+test('[IB-310] nobody signed in: the library is loaded as before, so the app asks about signing in only when there is a line for it', async () => {
+  await phone({ uid: null, keeps: true }, async it => {
+    await isKept();
+    server.onFile = noLine;
+    await it.again();
+    assertEq([it.start.needsAuthGate, /^offline/.test(it.status)], [false, true]);
+    server.onFile = null;
+    await it.again();
+    assertEq([it.start.needsAuthGate, it.status, requests()], [true, 'signed-out', [...ALL, ...ALL, ...ALL]]);
+  });
+});
+
+test('[IB-310] a browser that keeps nothing: the library is loaded at each start, as before', async () => {
+  await phone({}, async it => {
+    await it.synced();
+    await it.again();
+    await it.synced();
+    assertEq(requests(), [...ALL, ...ALL]);
   });
 });
 
@@ -421,6 +500,7 @@ test('[IB-307] "Local only", chosen in another tab while the library is loading:
   let arrive;
   await phone({ uid: null, hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
     Storage.setLocalOnly(true);
+    await it.until(() => arrive, 'the request');
     arrive();
     assertEq([(await it.starting).needsAuthGate, it.status], [false, 'local-only']);
   });
@@ -432,6 +512,7 @@ test('[IB-309] "Sign in", tapped by someone who is signed in, opens no window', 
   await phone({ hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
     log('2026-12-14', 'gym');
     const signingIn = it.Sync.signIn();
+    await it.until(() => arrive, 'the request');
     arrive();
     assertEq([await signingIn, server.popups], [true, 0]);
     await it.synced();

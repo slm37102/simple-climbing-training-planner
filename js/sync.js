@@ -67,23 +67,43 @@ export function uploadRetryDelay(attempt, max = UPLOAD_MAX_RETRIES) {
   return Math.min(30000, 1000 * 2 ** attempt);
 }
 
+// Where an import would go. The tests lead it to a stand-in, and must never get at the real account.
+const addressOf = url => import.meta.resolve?.(url) ?? url;
+
+// What has worked once stays on the device, because Safari would load it again at every start (IB-310). sw.js removes
+// it with each new version of the app. A browser can refuse, for example when there is no room.
+const inStore = async use => { try { return await use(await caches.open(addressOf(LIBRARY[0]))); } catch (_) { return null; } };
+
 // Safari never asks again for a module that failed to load once, so after a start without signal the app
 // stayed offline until it was opened anew (IB-305). So the files are fetched, and imported from what is here then.
 async function importLibrary(options, onPart) {
+  const run = async ([appFile, ...others]) => {
+    const local = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), appUrl = local(appFile);
+    const library = await Promise.all([appUrl, ...others.map(code => local(code.replaceAll(LIBRARY[0], appUrl)))].map(url => import(url))); // these import the app file
+    if (!library[1].getAuth || !library[2].getFirestore) throw new Error('These are not the files of the library'); // an empty one runs as well
+    return library;
+  };
+  // Whoever is signed out has nothing to sync, and signing in needs a line anyway. The next tries do without what is
+  // kept as well, in case the browser says nothing about it.
+  const givenUp = new Promise(done => options.signal.addEventListener('abort', () => done(null)));
+  const kept = options.cache === 'default' && localStorage.getItem(SIGNED_IN_KEY)
+    && await Promise.race([givenUp, inStore(store => Promise.all(LIBRARY.map(async url => (await store.match(addressOf(url))).text())))]);
+  if (kept) try { return await run(kept); } catch (_) { /* damaged, so it is loaded again */ }
+
   const load = async url => {
-    // Where an import would go. The tests lead it to a stand-in, and must never get at the real account.
-    const file = await fetch(import.meta.resolve?.(url) ?? url, options);
+    const file = await fetch(addressOf(url), options);
     if (!file.ok) throw new Error(`${url}: ${file.status}`);
     return new Response(file.body.pipeThrough(new TransformStream({ transform(part, out) { onPart(); out.enqueue(part); } }))).text();
   };
   const files = await Promise.allSettled(LIBRARY.map(async url => arrived[url] ??= await load(url)));
   const failed = files.find(file => file.reason);
   if (failed) throw failed.reason;
-  const local = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-  const [appFile, ...others] = files.map(file => file.value), appUrl = local(appFile);
-  const urls = [appUrl, ...others.map(code => local(code.replaceAll(LIBRARY[0], appUrl)))]; // these import the app file
-  try { return await Promise.all(urls.map(url => import(url))); }
-  finally { for (const url of LIBRARY) delete arrived[url]; } // the library runs now, or these are not its files
+  const codes = files.map(file => file.value);
+  try {
+    const library = await run(codes);
+    inStore(store => Promise.all(LIBRARY.map((url, i) => store.put(addressOf(url), new Response(codes[i])))));
+    return library;
+  } finally { for (const url of LIBRARY) delete arrived[url]; } // the library runs now, or these are not its files
 }
 
 // On a phone and in Safari getAuth() first loads what the window for signing in needs, from two more addresses. Without
