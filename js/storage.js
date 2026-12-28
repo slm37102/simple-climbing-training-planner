@@ -401,7 +401,9 @@ function mergeRecord(own, theirs) {
   const gone = [ownDates, theirDates].flatMap(Object.entries).filter(([path]) => !(path in at));
   for (const [path, date] of gone) if (newer(date, at[path])) at[path] = date;
 
-  const changed = Object.keys(next).some(key => !same(own[key], next[key]));
+  // Chosen there and only filled in by the page here is the same value, but news.
+  const wasChosen = ([key, filledIn]) => next[key] === filledIn && !!at[key] && !dateOf(own, key, own[key]);
+  const changed = Object.keys(next).some(key => !same(own[key], next[key])) || Object.entries(PREFILLED).some(wasChosen);
   const dated = Object.entries(at).filter(([, date]) => date);
   if (changed || dated.some(([path, date]) => newer(date, ownDates[path] ?? ownDates['*']))) {
     Object.assign(own, next, { at: Object.fromEntries(dated), updatedAt: at.updatedAt });

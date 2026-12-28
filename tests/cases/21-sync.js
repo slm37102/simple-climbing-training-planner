@@ -2,7 +2,7 @@
 // the stand-in from tests/fakes/firebase.js. "The phone" is this page, and other devices are
 // what they leave on the server.
 import { test, assert, assertEq, resetStorage, addIsoDays, stubConfirm, withToday } from '../harness.js';
-import { Storage, mergeState, newer } from '../../js/storage.js';
+import { Storage, mergeState, newer, markOf } from '../../js/storage.js';
 import { TweakReturn } from '../../js/tweak-return.js';
 import { Program } from '../../js/program.js';
 import { renderToday } from '../../js/views/today.js';
@@ -693,6 +693,16 @@ test('[IB-106] a pain number on one device and the sleep on the other: the check
   const laptop = use(start, '09:00', page.tap('[data-pill="sleep"][data-val="4"]'));
   const day = synced(phone, laptop);
   assertEq([day.readiness.pain.value, day.readiness.soreness, day.readiness.sleep], [6, 2, 4]);
+});
+
+test('[IB-301] "Partial" tapped without signal is news for the other device, where the page had only filled it in', () => {
+  const start = base(), phone = use(start, '08:00', page.tap('#markPartial')), laptop = use(start, '19:00', page.tap('[data-pill="sleep"][data-val="2"]'));
+  const mark = state => markOf(onlyPlan(state).days[THU]), isNews = (state, other) => { let news; at(state, '20:00', () => { news = Storage.hasNewsFor(other); }); return news; };
+  assertEq([mark(laptop), mark(phone)], [undefined, 'partial'], 'fixture');
+  mergeState(phone, clone(laptop));
+  assertEq([isNews(phone, laptop), isNews(laptop, phone)], [true, false]);
+  assert(mergeState(laptop, clone(phone)), 'the laptop draws its page again');
+  assertEq([mark(laptop), isNews(phone, laptop), isNews(laptop, phone)], ['partial', false, false]);
 });
 
 test('[IB-162] one finger, two plans and two devices: the last answer about pain counts, or the sorer one if they had not heard of each other', () => {
