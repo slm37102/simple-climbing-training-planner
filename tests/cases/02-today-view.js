@@ -357,6 +357,16 @@ test('[IB-322] Today: a typed number takes the place of one that nobody entered,
     assertEq(kg(), 12, 'it was 1112');
     field.click(); type('13'); field.blur();
     assertEq(kg(), 13, 'and this one 1312');
+    // The key ends the entry, also if the same number was typed again, which comes without a `change`.
+    const enterKey = () => field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true })), isLeft = () => document.activeElement !== field;
+    field.focus(); field.click(); type('13'); enterKey();
+    assertEq([kg(), isLeft()], [13, true], 'the next tap found the old entry still open, and 12 became 1213');
+    field.focus(); field.click(); type('14'); enter(); enterKey();
+    assertEq([kg(), field.value, isLeft()], [14, '14', true]);
+    field.focus(); field.click(); type('-'); enterKey();
+    assertEq([kg(), field.value, isLeft()], [14, '14', true], 'a lone minus');
+    field.focus(); enterKey();
+    assertEq([kg(), field.value, isLeft()], [14, '14', true], 'only looked at');
   });
 });
 
@@ -378,6 +388,9 @@ test('[IB-322] Today: a number from an earlier visit can be deleted, and then th
     assertEq(field(k).value, String(value), 'fixture');
     type(k);
     assertEq([stored(), field(k).value, field(k).placeholder], [{}, '', suggested[k]], `${k}: nothing was in sight but a dash`);
+    field(k).focus(); field(k).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    assertEq(field(k).value, suggested[k], `${k}: the arrows of a keyboard began at 0`);
+    field(k).value = ''; field(k).blur();
     tap(k, '-');
     const less = suggested[k] - (k === 'kg' || k === 'rpe' ? 0.5 : 1);
     assertEq(stored(), { [k]: less }, `${k}: − goes on from it`);
@@ -395,12 +408,14 @@ test('[IB-322] Today: a lone minus is no number, so it does not wait in the fiel
     Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
     renderToday(root);
     const field = root.querySelector('#ex-0-kg'), before = [field.value, field.placeholder, !!field.closest('.stepper-default')];
-    const stored = () => Storage.getDay(MON).exercises[0].actual, type = text => document.execCommand('insertText', false, text);
+    const stored = () => Storage.getDay(MON).exercises[0].actual, type = text => document.execCommand('insertText', false, text), day = Storage.getDay(MON);
     field.closest('details').open = true;
     field.focus(); field.click(); type('-');
     assert(field.validity.badInput, 'fixture: the browser takes it as the start of a number');
     field.blur();
     assertEq([stored(), field.validity.badInput, field.value, field.placeholder, !!field.closest('.stepper-default')], [actual, false, ...before]);
+    field.focus(); field.click(); field.blur();
+    assertEq([Storage.getDay(MON), field.value], [day, before[0]], 'only looked at after that: the day was partly done then, without an entry');
     field.focus(); field.click(); type('22'); field.blur();
     assertEq(stored(), { kg: 22 }, 'it was -22');
     field.focus(); field.click(); type('-5'); field.blur();

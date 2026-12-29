@@ -1148,7 +1148,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
           clearDefaultFlag(inp);
           saveNumber(i, k, inp);
         } else refuse(i, k, inp, `${k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero'}, so ${inp.value} was not saved.`);
-        if (document.activeElement === inp) makeRoom(); // after Enter
+        if (document.activeElement === inp) makeRoom(); // still open, after an arrow key for example
       };
       // A typed number takes the place of the one that was there: 12 behind a grey 11 was saved as 1112 kg.
       // One that nobody entered makes room, stays in sight as the placeholder, and + and − go on from it.
@@ -1160,15 +1160,18 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
         if (number) { inp.placeholder = number; inp.value = ''; }
         else if (isEntered) inp.addEventListener('click', () => inp.select(), { once: true });
       };
-      const putBack = () => { if (inp.value === '') inp.value = number; };
       inp.addEventListener('focus', makeRoom);
-      inp.addEventListener('keydown', e => { if (/^Arrow(Up|Down)$/.test(e.key)) putBack(); });
+      inp.addEventListener('keydown', e => { if (/^Arrow(Up|Down)$/.test(e.key) && inp.value === '') inp.value = inp.placeholder; });
+      // Enter ends an entry like a tap beside the field, or what is typed next joins it.
+      inp.addEventListener('keyup', e => { if (e.key === 'Enter') inp.blur(); });
       inp.addEventListener('input', () => { typed = true; number = ''; clearDefaultFlag(inp); });
       inp.addEventListener('change', save);
       inp.addEventListener('blur', () => {
-        if (inp.validity.badInput) refuse(i, k, inp, 'That was no number, so it was not saved.');
-        else if (typed) save();
-        else putBack();
+        if (inp.validity.badInput) {
+          typed = false;
+          refuse(i, k, inp, 'That was no number, so it was not saved.');
+        } else if (typed) save();
+        else if (inp.value === '') inp.value = number;
       });
     });
   }
