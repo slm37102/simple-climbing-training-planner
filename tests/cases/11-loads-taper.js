@@ -489,7 +489,41 @@ test('[ADR-0031] a phase that starts months after its last run has no break in i
   delete days['2026-02-09']; delete days['2026-02-16'];
   assertEq(hangOn('2026-03-09', 'build', BUILD_RANGE, days).suggestedKg, 8.5);
   days['2026-03-09'] = hangDay(6.5);
-  assertEq(['2026-03-16', '2026-03-17'].map(iso => hangOn(iso, 'build', BUILD_RANGE, days).suggestedKg), [8.5, 11], 'it lasts three weeks, like the break');
+  assertEq(hangOn('2026-03-16', 'build', BUILD_RANGE, days).suggestedKg, 8.5, 'it lasts three weeks, like the break');
+  days['2026-03-16'] = hangDay(6.5);
+  assertEq(hangOn('2026-03-19', 'build', BUILD_RANGE, days).suggestedKg, 11, 'and no longer');
+});
+
+test('[ADR-0031] a week without a normal session doesn\'t count on the way back, so a bad day never makes the next load heavier', () => {
+  // Base at 6.5 kg, 25 days off, and back on Mondays, at 4.5, 6.5 and 8.5 kg in Build. The fourth one is the first of Peak.
+  const low = { readiness: TIRED }, hurt = { readiness: { pain: { value: 6 } } }, fine = { readiness: { pain: { value: 0 } } };
+  const build = kg => hangDay(kg, { sessionId: 'build' }), peak = (kg, day) => ({ '2026-02-23': { ...hangDay(kg, { sessionId: 'peak' }), ...day } });
+  const three = { '2026-02-02': build(4.5), '2026-02-09': build(6.5), '2026-02-16': build(8.5) };
+  const on = (iso, more, before = { '2026-01-08': hangDay(6.5) }) => hangOn(iso, 'peak', PEAK_RANGE, { ...before, ...three, ...more, [iso]: fine }).suggestedKg;
+  assertEq([on('2026-02-23'), on('2026-03-02', peak(10.5))], [10.5, 12.5], 'all fine: a step a week, and then it is over');
+  const bad = { 'red pain on the first day of Peak': peak(8.5, hurt), 'a Lighter one': peak(8.5, low), missed: {} };
+  for (const [what, more] of Object.entries(bad)) assertEq(on('2026-03-02', more), 10.5, `${what}: the week after is the fourth one now (it was 15.5)`);
+  assertEq(on('2026-03-09', { ...peak(8.5, low), '2026-03-02': hangDay(10.5, { sessionId: 'peak' }) }), 12.5, 'and then it is over');
+  // One normal day in a week is enough, in whatever session.
+  const thursdays = Object.fromEntries([4.5, 6.5, 8.5, 8.5].map((kg, i) => [addIsoDays('2026-02-05', 7 * i), hangDay(kg, { sessionId: 'thu' })]));
+  assertEq(on('2026-03-02', { ...peak(8.5, low), ...thursdays }), 15.5);
+  // After weeks with pain it is the same: here from 8 January to 2 February, and hangs all the time.
+  const sore = { '2026-01-08': { ...hangDay(4.5), readiness: { pain: { value: 4 } } }, '2026-01-15': hangDay(4.5), '2026-01-22': hangDay(4.5), '2026-01-29': hangDay(4.5) };
+  const after = (iso, more) => on(iso, { '2026-02-02': { ...build(4.5), ...fine }, ...more }, sore);
+  assertEq([after('2026-03-02', peak(10.5)), ...Object.values(bad).map(more => after('2026-03-02', more))], [12.5, 10.5, 10.5, 10.5]);
+});
+
+test('[ADR-0031] a recovery week or taper takes no step on the way back either, once the phase has begun', () => {
+  // Three weeks off, and back on 23 February, the first of two taper weeks.
+  const inTaper = (kg, more) => ({ '2026-02-23': { ...hangDay(kg, { sessionId: 'taper' }), phase: 'taper', ...more } }), low = { readiness: TIRED }, hurt = { readiness: { pain: { value: 4 } } };
+  const on = (iso, more, holdProgression = 'taper') => hangOn(iso, 'taper', PEAK_RANGE, { '2026-02-02': { ...hangDay(11, { sessionId: 'build' }), phase: 'build' }, ...more, [iso]: { readiness: { pain: { value: 0 } } } }, { holdProgression });
+  assertEq([on('2026-02-23', {}).suggestedKg, on('2026-03-02', inTaper(9)).suggestedKg], [9, 9], 'all fine: the taper holds the load');
+  const second = on('2026-03-02', inTaper(7, low));
+  assertEq([second.suggestedKg, on('2026-03-02', inTaper(9, hurt)).suggestedKg], [9, 9], 'a Lighter first day, or a sore one, earns no step (it was 11)');
+  assertEq(second.reason.at(-1), 'after 21 days off: one step a week, and none while progression is held (ADR-0031)');
+  assertEq(on('2026-03-02', inTaper(7, low), null).suggestedKg, 11, 'in a normal week it takes the step');
+  // The first day of a phase takes its step, whatever week it falls in.
+  assertEq(on('2026-03-02', { '2026-02-23': { ...hangDay(9, { sessionId: 'build' }), phase: 'build' } }, 'deload').suggestedKg, 11);
 });
 
 // ─── IB-129: a Lighter day changes that day and no other ──────────────────
