@@ -143,8 +143,8 @@ function headerHtml(date, ctx, session) {
 
 const weeksOf = ({ shiftDays }) => `${shiftDays / 7} week${shiftDays === 7 ? '' : 's'}`;
 
-// The break whose box "Fewer sets" was unticked, by the day it began. Every tap can draw the page again.
-const FULL_SETS_KEY = 'todayFullSets';
+// Was the box "Fewer sets" unticked for this break? Every tap can draw the page again.
+const fullSetsKey = (plan, gap) => `todayFullSets/${plan.id}/${gap.anchor}`;
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
@@ -156,8 +156,8 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged. Only if one of the
   // answers leaves sets to cut.
   const extended = { ...activePlan.settings, ...(gap.canShift && Replan.extendPatch(activePlan, gap, date)) };
-  const isTicked = sessionStorage.getItem(FULL_SETS_KEY) !== gap.anchor;
-  const fewerSets = [activePlan.settings, extended].some(settings => Replan.hasSetsToCut(settings, date)) && `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets${isTicked ? ' checked' : ''}> Fewer sets for the first week back. The loads usually rise a week later then.</label>` || '';
+  const isTicked = !sessionStorage.getItem(fullSetsKey(activePlan, gap)), { benchmarks } = Storage.get();
+  const fewerSets = [activePlan.settings, extended].some(settings => Replan.hasSetsToCut({ ...activePlan, settings }, benchmarks, date)) && `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets${isTicked ? ' checked' : ''}> Fewer sets for the first week back. The loads usually rise a week later then.</label>` || '';
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
@@ -272,11 +272,12 @@ function wireSignalsBanner(root, date, signals) {
 
 function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
-  const box = root.querySelector('[data-gap-fewer-sets]');
-  box?.addEventListener('change', () => (box.checked ? sessionStorage.removeItem(FULL_SETS_KEY) : sessionStorage.setItem(FULL_SETS_KEY, gap.anchor)));
+  const box = root.querySelector('[data-gap-fewer-sets]'), key = fullSetsKey(activePlan, gap);
+  box?.addEventListener('change', () => (box.checked ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, 'yes')));
   // decided: what the button does to the plan, or null if it only closes the banner of a plan with a fixed goal.
   const answer = (selector, decided, patch) => root.querySelector(selector)?.addEventListener('click', () => {
-    const dates = patch(), isCut = box?.checked && Replan.hasSetsToCut({ ...activePlan.settings, ...dates }, todayIso());
+    const dates = patch(), plan = { ...activePlan, settings: { ...activePlan.settings, ...dates } };
+    const isCut = box?.checked && Replan.hasSetsToCut(plan, Storage.get().benchmarks, todayIso());
     const cut = isCut && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
     const settings = { ...dates, ...cut }, text = [decided, cut && 'Fewer sets for 7 days.'].filter(Boolean).join(' ');
     if (text) decide(text, planId, todayIso(), { settings });

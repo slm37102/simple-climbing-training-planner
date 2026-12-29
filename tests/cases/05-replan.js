@@ -261,6 +261,22 @@ test('[IB-090] once it is unticked, "Fewer sets" stays unticked for this break, 
   });
 });
 
+test('[IB-090] an unticked "Fewer sets" is remembered for each break on its own', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' };
+  onExtendedPlan({ focus: 'hybrid', settings, days: { '2026-06-01': arcDay } }, '2026-06-22', (root, id) => {
+    const box = plan => { Storage.setActivePlan(plan); renderToday(root); return root.querySelector('[data-gap-fewer-sets]'); };
+    const other = Storage.addPlan({ name: 'Other', ...settings });
+    Storage.updatePlan(other, { createdAt: EXT_START });
+    Storage.setDay(other, '2026-06-04', arcDay);
+    box(id).click();
+    assertEq([box(id).checked, box(other).checked], [false, true], 'fixture: another plan has its own break');
+    box(other).click();
+    assertEq([box(id).checked, box(other).checked], [false, false], 'it was ticked again in the first one');
+    box(id).click();
+    assertEq([box(id).checked, box(other).checked], [true, false]);
+  });
+});
+
 test('[IB-090] "Fewer sets" is offered and promised only where one of the next seven days has sets to spare', () => {
   // Weeks 4 and 6 of 12 are recovery weeks, 7 to 9 Build, 10 and 11 Peak, 12 the taper.
   const dates = { startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' }, trained = iso => ({ [iso]: arcDay });
@@ -289,6 +305,12 @@ test('[IB-090] "Fewer sets" is offered and promised only where one of the next s
   assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-07-04', '2026-07-20', answer)), [ONLY_THE_BOX, YES], 'in the taper: the longer plan is in Peak again');
   assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-07-11', '2026-07-28', answer)), [ONLY_THE_BOX, YES], 'after the plan');
   assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-06-06', '2026-06-22', answer)), [YES, [true, false, false, false]], 'the longer plan is in the retest week');
+  // A Saturday that is the third hard finger day has its sets cut already (ADR-0016). So late in a week there can be nothing left.
+  assertEq(['2026-07-16', '2026-07-17', '2026-07-18'].map(back => on(COMP, '2026-07-02', back, KEEP)), [YES, NO, NO], 'the last days before the taper');
+  for (let back = '2026-05-22'; back < '2026-07-26'; back = addIsoDays(back, 1)) {
+    const [box, ...rest] = on(COMP, addIsoDays(datesSnapToMonday(back), -16), back, KEEP);
+    assert(rest.every(is => is === box), `${back}: ${[box, ...rest]}`);
+  }
 });
 
 test('[IB-287] a choice on a day with a logged session has no "Undo", but is confirmed, too', () => {
