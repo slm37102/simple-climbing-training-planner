@@ -1686,6 +1686,18 @@ test('[IB-045] a return that was stopped without signal, or a red flag that was 
   }
 });
 
+test('[IB-248][IB-045] the weekly step of a return is not lost because the other device had ended an older one', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click(), start = inScreen('[data-tweak-none]');
+  const says = state => { const { startedAt, ceilingPct, stoppedAt } = state.globalBenchmarks.fingerTweak; return [startedAt.slice(0, 10), ceilingPct, stoppedAt ?? null]; };
+  // The phone starts the return again without signal, and the laptop stops it as it was. Then both hear of each other.
+  const first = useOn('2026-11-30', base(), '18:00', page.tap('[data-tweak-start]'), start), again = useOn('2026-12-01', first, '18:00', page.tap('[data-tweak-worse]'), start);
+  const synced = both(again, useOn('2026-12-02', first, '18:00', page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')), says);
+  assertEq(says(synced), ['2026-12-01', 0.85, null]);
+  // The next week brings a step on the phone, which has not synced since.
+  const phone = use(again, '18:00', page.tap('[data-pain-pill][data-val="0"]'));
+  assertEq([says(phone), says(both(phone, synced, says))], [['2026-12-01', 0.86, null], ['2026-12-01', 0.86, null]]);
+});
+
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
   const FRI = '2026-12-11', tick = on => root => { const box = root.querySelector('[data-rest-check="0"]'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); };
   const start = useOn(FRI, at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 30 } })), '08:00', tick(true));

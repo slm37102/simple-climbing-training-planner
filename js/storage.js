@@ -300,6 +300,7 @@ const testsOf = history => Object.fromEntries(mergeBenchmarkHistory(history).map
 // When a finger-tweak return was last started or stopped by somebody. `fingerTweak` itself has the date of its last
 // change, which can be a step that the app took by itself (IB-248). An older version of the app only moves that one.
 // So the date of the start counts while the return runs, and if it is not from before the day it started on.
+// Two copies with `startedAt` don't need this: there laterStart tells the starts apart, and then the last step counts.
 const startOf = record => {
   const { armedAt, stoppedAt } = record.fingerTweak ?? {}, start = dateOf(record, 'fingerTweak/start');
   return armedAt && !stoppedAt && start > addDays(armedAt, -1) ? start : dateOf(record, 'fingerTweak', record.fingerTweak);
@@ -362,7 +363,7 @@ function mergeRecord(own, theirs) {
     const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
     // Before that, for a test result: the date of the list, which is all that an older version knows.
     if (path.startsWith('history/')) dates.splice(-1, 0, [ownDates, theirDates].map(all => all.history ?? ''));
-    if (path === 'fingerTweak') dates.unshift([own, theirs].map(startOf));
+    if (path === 'fingerTweak' && !(mine?.startedAt && other?.startedAt)) dates.unshift([own, theirs].map(startOf));
     const [a, b] = laterStart(mine, other) ?? dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
