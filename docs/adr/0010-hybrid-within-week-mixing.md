@@ -41,4 +41,4 @@ The table above is what a day gets when nobody answers "Belayer today?". Since [
 
 ## Addendum (2026-12-24) — Base's bouldering Thursday is about technique (IB-010)
 
-Built on a recommendation. It goes live only with the athlete's yes. "Boulder projecting/technique" in the table is now about 8 problems below the limit, each one twice, at RPE 6–8 ([ADR-0030](0030-base-technique-thursday-and-set-drill.md)). It still takes turns with the route pyramid.
+Decided by the athlete on 2026-12-29, on a recommendation. "Boulder projecting/technique" in the table is now about 8 problems below the limit, each one twice, at RPE 6–8 ([ADR-0030](0030-base-technique-thursday-and-set-drill.md)). It still takes turns with the route pyramid.

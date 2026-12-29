@@ -1,6 +1,5 @@
 // Warm-up & cooldown checklists by session type.
 import { WARMUP_DRILLS } from './drills.js';
-import { buildPhasePattern, isBuildRunStart } from './cycle.js';
 import { daysBetween, dayOf, today } from './dates.js';
 import { armedOn, ceilingKg } from './tweak-return.js';
 import { sorenessOn } from './session-rules.js';
@@ -102,7 +101,7 @@ export const Warmup = {
     if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
     const isGoalDay   = id === 'goal-day';
-    const isClimbing  = (/^(thu|sat)-/.test(id) && !session.flagged) || isGoalDay; // hard climbing is off with a red flag
+    const isClimbing  = (/^(thu|sat)-/.test(id) || isGoalDay) && !session.flagged; // hard climbing is off with a red flag
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
     // With an open red flag any hangs on the page are done already (ADR-0017).
@@ -138,18 +137,13 @@ export const Warmup = {
   // could only be exercised by mounting the view):
   //
   //   1. The day is the Monday opening a Build run — both blocks of a
-  //      double-block cycle qualify (`isBuildRunStart`).
+  //      double-block cycle qualify (`phaseStart`).
   //   2. The stored max-hang benchmark is older than MICRO_RETEST_STALE_DAYS.
   //   3. No finger-tweak return is running, and the finger doesn't count as sore, as it does with an
   //      open red flag and on the day of its check-up: this is a max hang (ADR-0017, ADR-0025).
   //      plan: the active one, with its days.
   //   4. It is not the first day back after a break (ADR-0031), when the hangs are light for a
   //      reason.
-  //
-  // The phase pattern is rebuilt from `ctx` alone: `resolveDate` carries the
-  // clamped `cycleWeeks` and the normalized `peakType` precisely so a caller can
-  // reproduce the pattern it used (ADR-0009), so there is no reason to also take
-  // `settings` and re-derive it from the same plan a second time.
   //
   // Benchmark age is anchored on the last retest-save history entry (ADR-0014's
   // history is the canonical freshness record) — NOT `benchmarks.updatedAt`,
@@ -167,7 +161,7 @@ export const Warmup = {
     if (armedOn(benchmarks, dateISO) || sorenessOn(dateISO, { plan, benchmarks, todayISO: today() })) return false;
     const days = Object.entries(plan?.days || {}).sort(([a], [b]) => a.localeCompare(b));
     if (Loads.breakSteps(Loads.daysWithout('maxHang20mm', { days, dateISO, benchmarks }))) return false;
-    if (!isBuildRunStart(buildPhasePattern(ctx.cycleWeeks, ctx.peakType), ctx.weekIdx)) return false;
+    if (dateISO !== ctx.phaseStart) return false;
     const entered = benchmarks?.maxHang20mm != null && dateOf(benchmarks, 'maxHang20mm', benchmarks.maxHang20mm);
     const anchor = lastTested(benchmarks, 'maxHang20mm', dateISO) ?? (entered ? dayOf(new Date(entered)) : null);
     // A max from later on says nothing about this day.

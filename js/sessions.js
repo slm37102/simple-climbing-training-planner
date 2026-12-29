@@ -358,7 +358,7 @@ export const PROJECTING_THURSDAY = {
   label: 'Projecting / technique boulders',
   energySystem: 'Skill / Strength',
   exercises: [
-    { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: '60–90 min of 4×4-style projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' },
+    { kind:'boulder', name: 'Projecting (mid-grade)', prescribed: 'projecting on submaximal problems', rpeRange: [7.5, 9], prescribedTarget: { value: 75, unit: 'min' }, targetRange: [60, 90],
       howto: 'Pick problems clearly below your limit. Rest until fresh between attempts.' }
   ]
 };

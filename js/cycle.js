@@ -140,17 +140,6 @@ const DOW_TO_SLOT = {
   0: 'sun-optional'
 };
 
-// ADR-0012: identifies the first week of ANY Build run — both blocks of a
-// double-block cycle qualify ("fires on … the second block of double-block
-// cycles" per the ADR); the >4-week staleness gate is what keeps the slot
-// silent when a recent retest already refreshed the benchmark. Used to gate
-// the staleness-gated micro-retest warm-up step.
-export function isBuildRunStart(pattern, weekIdx) {
-  const cur = pattern[weekIdx - 1];
-  if (!cur || cur.phase !== 'build') return false;
-  return weekIdx === 1 || pattern[weekIdx - 2].phase !== 'build';
-}
-
 // 1-based position of weekIdx among the *hard* weeks of its phase run
 // (restarts per Base run in double-block cycles); null when the week is out of
 // range or is itself a recovery week: a deload, a retest, or — ADR-0022 — one
@@ -316,6 +305,8 @@ export const Cycle = {
       : goalDate && daysLeft === 2 && (dow === 6 || dow === 1) ? 'last-light'
       : DOW_TO_SLOT[dow];
     const ph = pattern[weekIdx - 1];
+    // How many weeks come before this run of the phase? A long cycle has two Base and two Build blocks.
+    const weeksBefore = pattern.findLastIndex(({ phase }, i) => i < weekIdx - 1 && phase !== ph.phase) + 1;
     // Coach-review §8: on a Sunday, look ahead to tomorrow's (Monday's) phase
     // slot so the sun-optional session can carry a "heavy fingers tomorrow"
     // hint. Weeks are always Monday-anchored (effectiveStart is snapped to
@@ -336,6 +327,7 @@ export const Cycle = {
       preGoalRest: daysLeft === 1,
       hasGoalDate: !!goalDate,
       phase: ph.phase,
+      phaseStart: addDays(startDateStr, weeksBefore * 7),
       nextWeek: pattern[weekIdx] ?? null, // or null in the last week
       deload: !!ph.deload,
       retest: !!ph.retest,

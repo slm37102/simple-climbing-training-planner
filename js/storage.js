@@ -300,10 +300,22 @@ const testsOf = history => Object.fromEntries(mergeBenchmarkHistory(history).map
 // When a finger-tweak return was last started or stopped by somebody. `fingerTweak` itself has the date of its last
 // change, which can be a step that the app took by itself (IB-248). An older version of the app only moves that one.
 // So the date of the start counts while the return runs, and if it is not from before the day it started on.
+// Two copies with `startedAt` don't need this: there laterStart tells the starts apart, and then the last step counts.
 const startOf = record => {
   const { armedAt, stoppedAt } = record.fingerTweak ?? {}, start = dateOf(record, 'fingerTweak/start');
   return armedAt && !stoppedAt && start > addDays(armedAt, -1) ? start : dateOf(record, 'fingerTweak', record.fingerTweak);
 };
+
+// Which of two copies of a finger-tweak return, or of a red flag, is the later one, as a pair to compare, or
+// null if only their dates can tell. The one that was started last: a device that has not heard of that start
+// goes on with the older one, and could end it (ADR-0017). Of the same start, the one that was ended by hand,
+// because only a new start follows that. An older version only stores the day, and one day can have two starts.
+function laterStart(mine, other) {
+  const starts = [mine, other].map(startTime);
+  if (starts[0] !== starts[1]) return starts;
+  const ends = mine?.startedAt && other?.startedAt ? [mine, other].map(state => (state.stoppedAt || state.checkedAt ? 1 : 0)) : [];
+  return ends[0] !== ends[1] ? ends : null;
+}
 
 // The entries under one key of a record, by their paths.
 const pathsIn = (path, value) => (isObject(value) ? Object.entries(value).flatMap(([key, v]) => pathsIn(`${path}/${key}`, v)) : [[path, value ?? '']]);
@@ -346,14 +358,13 @@ function mergeRecord(own, theirs) {
   const at = { updatedAt: newer(theirs.updatedAt, own.updatedAt) ? theirs.updatedAt : own.updatedAt, '*': '' };
   // The one with the newer version of an entry. If neither is newer, the one that was saved last. If
   // that says nothing either (days that dropped their dates), any, as long as both devices take the same.
-  // A finger-tweak return, or a red flag, goes by its last start first: a device that has not heard of
-  // that start goes on with the older one, and could end it (ADR-0017).
+  // A finger-tweak return, or a red flag, says itself which copy is later (laterStart).
   const newest = (path, mine, other) => {
-    const dates = [[mine, other].map(startTime), [dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
+    const dates = [[dateOf(own, path, mine), dateOf(theirs, path, other)], [own.updatedAt ?? '', theirs.updatedAt ?? '']];
     // Before that, for a test result: the date of the list, which is all that an older version knows.
     if (path.startsWith('history/')) dates.splice(-1, 0, [ownDates, theirDates].map(all => all.history ?? ''));
-    if (path === 'fingerTweak') dates.splice(1, 0, [own, theirs].map(startOf));
-    const [a, b] = dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
+    if (path === 'fingerTweak' && !(mine?.startedAt && other?.startedAt)) dates.unshift([own, theirs].map(startOf));
+    const [a, b] = laterStart(mine, other) ?? dates.find(([x, y]) => x !== y) ?? [mine, other].map(textOf);
     return b > a ? theirs : own;
   };
 
@@ -363,11 +374,11 @@ function mergeRecord(own, theirs) {
     }
     const ownDate = record => dateOf(record, path, record === own ? mine : other);
     const [won, lost] = newest(path, mine, other) === theirs ? [theirs, own] : [own, theirs], value = won === own ? mine : other;
-    // A start that counts must be the newest entry too, or an older version of the app, which goes by the
-    // dates alone, would send its own back again and again.
+    // A start that counts, or its end, must be the newest entry too, or an older version of the app, which
+    // goes by the dates alone, would send its own back again and again.
     const latest = dateIn => {
       const [date, before] = [won, lost].map(dateIn);
-      return before && !newer(date, before) && startTime(mine) !== startTime(other) ? new Date(Date.parse(before) + 1).toISOString() : date;
+      return before && !newer(date, before) && laterStart(mine, other) ? new Date(Date.parse(before) + 1).toISOString() : date;
     };
     at[path] = latest(ownDate);
     if (path === 'fingerTweak') at['fingerTweak/start'] = latest(startOf);
@@ -849,6 +860,12 @@ export const Storage = {
       [plan.settings, plan.benchmarks, ...Object.values(plan.days)].forEach(renew);
     }
     renew(next.globalBenchmarks);
+    // The last start of a return, or of a red flag, counts before the dates do, and so does its end. If the one here
+    // was started or ended since, the one that runs in the backup starts again. One that is over in it ends none.
+    for (const key of ['fingerTweak', 'fingerFlag']) {
+      const state = next.globalBenchmarks[key], here = this._current().globalBenchmarks[key], [backup, since] = laterStart(state, here) ?? [];
+      if (state && !state.stoppedAt && !state.endedAt && !state.checkedAt && since > backup) state.startedAt = stamp(startTime(here));
+    }
     next.activePlanAt = now;
     this._replace(next);
   },

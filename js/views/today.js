@@ -19,7 +19,7 @@ import {
   wireRedFlag, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf
 } from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
-import { asActualObj, climbsSub, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { asActualObj, showClimbs, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
 import { decide, acceptCut, dismiss, toUndo, undoHtml, wireUndo } from './undo.js';
 import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
@@ -143,6 +143,9 @@ function headerHtml(date, ctx, session) {
 
 const weeksOf = ({ shiftDays }) => `${shiftDays / 7} week${shiftDays === 7 ? '' : 's'}`;
 
+// Was the box "Fewer sets" unticked for this break? Every tap can draw the page again.
+const fullSetsKey = gap => `todayFullSets/${gap.anchor}`;
+
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   const inPlan = Storage.listPlans().length > 1 ? ' in this plan' : '';
@@ -150,12 +153,15 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
     const advice = isEased ? 'easing back in; suggested loads below account for the time off' : `ease back in${hasLoads ? ': start below the suggested loads' : ''}`;
     return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged${inPlan} for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session${inPlan}`} — ${advice}.</div>`;
   }
-  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged.
-  const fewerSets = `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets checked> Fewer sets for the first week back. The loads usually rise a week later then.</label>`;
+  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged. Only if one of the
+  // answers leaves sets to cut.
+  const extended = { ...activePlan.settings, ...(gap.canShift && Replan.extendPatch(activePlan, gap, date)) };
+  const isTicked = !sessionStorage.getItem(fullSetsKey(gap)), { benchmarks } = Storage.get();
+  const fewerSets = [activePlan.settings, extended].some(settings => Replan.hasSetsToCut({ ...activePlan, settings }, benchmarks, date)) && `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets${isTicked ? ' checked' : ''}> Fewer sets for the first week back. The loads usually rise a week later then.</label>` || '';
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
-    const { weekIdx } = Program.resolveForSettings({ ...activePlan.settings, ...Replan.extendPatch(activePlan, gap, date) }, date);
+    const { weekIdx } = Program.resolveForSettings(extended, date);
     return `<div class="gap-note major">
       <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to go on in week ${weekIdx}, or keep the original schedule.</p>
       ${fewerSets}
@@ -266,10 +272,14 @@ function wireSignalsBanner(root, date, signals) {
 
 function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
+  const box = root.querySelector('[data-gap-fewer-sets]'), key = fullSetsKey(gap);
+  box?.addEventListener('change', () => (box.checked ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, 'yes')));
   // decided: what the button does to the plan, or null if it only closes the banner of a plan with a fixed goal.
   const answer = (selector, decided, patch) => root.querySelector(selector)?.addEventListener('click', () => {
-    const cut = root.querySelector('[data-gap-fewer-sets]').checked && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
-    const settings = { ...patch(), ...cut }, text = [decided, cut && 'Fewer sets for 7 days.'].filter(Boolean).join(' ');
+    const dates = patch(), plan = { ...activePlan, settings: { ...activePlan.settings, ...dates } };
+    const isCut = box?.checked && Replan.hasSetsToCut(plan, Storage.get().benchmarks, todayIso());
+    const cut = isCut && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
+    const settings = { ...dates, ...cut }, text = [decided, cut && 'Fewer sets for 7 days.'].filter(Boolean).join(' ');
     if (text) decide(text, planId, todayIso(), { settings });
     else { setPlanSettings(settings); skipDoubleTap(); } // there was nothing to decide
     renderToday(root);
@@ -526,7 +536,8 @@ function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, ga
     dateISO: date,
     days,
     readinessMultiplier: multiplier,
-    holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
+    holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session }),
+    phaseStart: ctx?.phaseStart
   });
   // The note on a break says to start below the suggested loads, also while nothing is cut yet.
   return load && { ...load, isMost: load.isMost || !!gap };
@@ -583,7 +594,10 @@ function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised,
   if (hasLoads && isHeld) {
     const cause = Loads.holdProgressionFor({ ctx, dayLog, session });
     detail = `no Push: ${!cause && isAfterPain ? 'your last check-in was with pain' : Loads.heldBecause(cause ?? 'layoff')}`;
-  } else if (hasLoads && multiplier) detail = key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
+  } else if (hasLoads && multiplier) {
+    detail = key === 'lighter' ? 'loads at least one step down' // by their own rule (ADR-0031)
+      : key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
+  }
   return `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${isHeld ? 'Normal' : label}</b>${detail && ` (${detail})`}`;
 }
 
@@ -771,10 +785,11 @@ export function renderToday(root) {
       <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(env)}</p>
       <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
-        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
+        A Push makes the added kilos ×1.05. On a Lighter day the added kilos ×0.85, or one
+        step of 2.5% of the total load if that is more. These numbers, and how far your
         logged effort moves the next load, are an app convention, not clinical
         thresholds — the direction is sound, the exact numbers aren't validated.
-        Trust your own logged trends over the multiplier.
+        Trust your own logged trends over them.
       </details>
       <div class="check-in-pain">
         ${painRowHtml(readiness?.pain)}
@@ -1047,7 +1062,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const dir = btn.dataset.step === '+' ? 1 : -1;
       const inp = root.querySelector(`#${targetId}`);
       if (!inp) return;
-      const cur = parseFloat(inp.value);
+      const cur = parseFloat(inp.value || inp.placeholder);
       // An empty effort field can't count from 0: + starts it at 1, − at 10.
       const first = targetId.endsWith('-rpe') ? (dir > 0 ? 1 : 10) : dir * amount;
       inp.value = isNaN(cur) ? first : addStep(cur, dir * amount);
@@ -1075,9 +1090,9 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // ===== Exercise field updates =====
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuse(i, field, inp, why) {
-    flash(`${why}, so ${inp.value} was not saved.`);
+    flash(why);
     const stored = asActualObj(doneAs(storedOn(session, getDay(date))[i]))[field];
-    inp.value = stored ?? inp.defaultValue;
+    inp.value = stored ?? inp.placeholder; // a "—" is no number and leaves it empty
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
     inp.closest('.stepper').classList.add('stepper-default');
@@ -1110,7 +1125,6 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // Only this field: another device may have changed the others since the page was drawn. An empty
   // one takes the number back. Beside an effort the one that the page had there counts again.
   function saveNumber(i, field, inp) {
-    if (inp.validity.badInput) return;
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
     saveActual(i, { [field]: inp.value === '' ? undefined : value });
     if (inp.value === '') inp.value = asActualObj(doneAs(storedOn(session, saved())[i]))[field] ?? '';
@@ -1127,15 +1141,38 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       let typed = false;
       const save = () => {
         typed = false;
+        if (inp.validity.badInput) return; // like a lone minus: it may still become a number
         // A load below zero is help.
         const isRight = inp.value === '' || k === 'kg' || (k === 'rpe' ? isEffort(inp.value) : inp.value >= 0);
-        if (!isRight) return refuse(i, k, inp, k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero');
-        clearDefaultFlag(inp);
-        saveNumber(i, k, inp);
+        if (isRight) {
+          clearDefaultFlag(inp);
+          saveNumber(i, k, inp);
+        } else refuse(i, k, inp, `${k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero'}, so ${inp.value} was not saved.`);
+        if (document.activeElement === inp) makeRoom(); // still open, after an arrow key for example
       };
-      inp.addEventListener('input', () => { typed = true; clearDefaultFlag(inp); });
+      // A typed number takes the place of the one that was there: 12 behind a grey 11 was saved as 1112 kg.
+      // One that nobody entered makes room, stays in sight as the placeholder, and + and − go on from it.
+      // One that was entered is selected by the first tap, so it can still be corrected or deleted.
+      let number = '';
+      const makeRoom = () => {
+        const isEntered = asActualObj(storedOn(session, getDay(date))[i]?.actual)[k] != null;
+        number = isEntered ? '' : inp.value;
+        if (number) { inp.placeholder = number; inp.value = ''; }
+        else if (isEntered) inp.addEventListener('click', () => inp.select(), { once: true });
+      };
+      inp.addEventListener('focus', makeRoom);
+      inp.addEventListener('keydown', e => { if (/^Arrow(Up|Down)$/.test(e.key) && inp.value === '') inp.value = inp.placeholder; });
+      // Enter ends an entry like a tap beside the field, or what is typed next joins it.
+      inp.addEventListener('keyup', e => { if (e.key === 'Enter') inp.blur(); });
+      inp.addEventListener('input', () => { typed = true; number = ''; clearDefaultFlag(inp); });
       inp.addEventListener('change', save);
-      inp.addEventListener('blur', () => { if (typed) save(); });
+      inp.addEventListener('blur', () => {
+        if (inp.validity.badInput) {
+          typed = false;
+          refuse(i, k, inp, 'That was no number, so it was not saved.');
+        } else if (typed) save();
+        else if (inp.value === '') inp.value = number;
+      });
     });
   }
 
@@ -1144,7 +1181,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // after midnight it would leave the page before the second one is set.
   root.querySelectorAll('[data-climb]').forEach(select => select.addEventListener('change', () => {
     Storage.setGlobalBenchmarks(climbEntry(date, select.dataset.climb, select.value || null));
-    select.closest('[data-ex]').querySelector('.acc-sub').textContent = climbsSub(date);
+    showClimbs(select.closest('[data-ex]'), date);
     keepUnderThumb(root, `#${select.id}`, () => redrawBanners(root, page));
   }));
 

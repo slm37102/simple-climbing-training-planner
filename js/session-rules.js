@@ -8,7 +8,6 @@ import { armedOn, checkedOn, checkIn, flaggedOn } from './tweak-return.js';
 import { isSoreOn } from './monitoring.js';
 import { actualHasResult, hasNumber, wasDone, wasTrained, isOff } from './exercise-inputs.js';
 import { liftOf, lastTested, TEST_FRESH_DAYS } from './max-tests.js';
-import { Loads } from './loads.js';
 import { buildPhasePattern, hardPhasePos, Cycle } from './cycle.js';
 import {
   REPEATER_SETS_TWO_GRIPS, BASE_REPEATERS, HANGBOARD, THURSDAY_HANG_LABEL, isThursdayHang, CORE_PROGRESS,
@@ -162,18 +161,13 @@ function applyReadinessLighter(session) {
 }
 
 // The note names only what a low check-in changes on this page: a Monday has loads and mostly no climbing,
-// a Saturday the other way round, and a max test is never scaled.
-function withLighterNote(session, { restOffered }, benchmarks) {
+// a Saturday the other way round, and a max test is never scaled. A load goes by its own rule, and not by
+// the factor (ADR-0031). Without a saved max none is suggested (ADR-0013), but it should be lighter all the same.
+function withLighterNote(session, { restOffered }) {
   const some = test => session.exercises.some(test);
-  // Without a saved max there is no suggested load (ADR-0013).
-  const isLoaded = ex => ex.loadPctRange || ex.pctRange, isSuggested = ex => isLoaded(ex) && (!benchmarks || !!Loads.prescribeLoadKg(ex, benchmarks));
-  const scaled = [
-    some(isSuggested) && 'suggested loads',
-    some(ex => ex.readinessScaledFrom) && 'climbing targets'
-  ].filter(Boolean).join(' and ');
   const changes = [
-    scaled && `${scaled} ×0.85`,
-    some(isLoaded) && !some(isSuggested) && 'loads lighter than usual',
+    some(ex => ex.loadPctRange || ex.pctRange) && 'loads lighter than usual',
+    some(ex => ex.readinessScaledFrom) && 'climbing targets ×0.85',
     some(ex => ex.readinessCapNote) && 'no climbing above RPE 8.5'
   ].filter(Boolean).join(', ') || (some(ex => ex.originalTarget) && 'the volume is cut already, so nothing more changes');
   return changes ? { ...session, readinessNote: lighterNote(restOffered, changes) } : session;
@@ -586,12 +580,13 @@ export function applyRedFlag(session, overrides) {
     const isHard = ex.kind === 'hangboard' || (isClimb(ex) && !(ex.rpeRange?.[1] <= EASY_RPE));
     return isHard && !isDoneOn(overrides, overrides.logged?.[i]) ? switchedOff(ex.name, why) : ex;
   });
-  // The notes of a day that has lost its climbing are about how much of it to do.
-  const isClimbOff = !overrides.logged && session.exercises.some(isClimb) && !exercises.some(isClimb);
+  // The notes of a day that has lost its climbing are about how much of it to do. Hangs from before the tick
+  // keep their place in the title.
+  const isClimbOff = session.exercises.some(isClimb) && !exercises.some(isClimb), hasHung = exercises.some(ex => ex.kind === 'hangboard');
   return {
     ...session, exercises, testNote: null, densityNote: null, rampNote: null,
-    ...(isClimbOff && { deloadNote: null, taperNote: null, readinessNote: null }),
-    label: isClimbOff ? 'Easy climbing or rest' : labelWithoutOff({ ...session, exercises }),
+    ...(isClimbOff && { deloadNote: null, taperNote: null, readinessNote: null, energySystem: '—', styleFlavor: null }),
+    label: !isClimbOff ? labelWithoutOff({ ...session, exercises }) : hasHung ? `${THURSDAY_HANG_LABEL}easy climbing or rest` : 'Easy climbing or rest',
     flagged: true, // for the warm-up, which has no light no-hangs either
     tweakNote: 'No finger training and no hard climbing until your finger has been checked. If you climb, keep it easy and open-handed, without dynamic moves, and stop if it hurts.'
   };
@@ -687,7 +682,7 @@ export const PRESCRIPTION_PASSES = [
     apply: (s, env) => ({
       ...applyDeloadVolume(s),
       deloadNote: env.overrides.forceVolumeCut.afterBreak
-        ? 'First week back after a break — fewer sets, same effort (ADR-0031).'
+        ? 'First week back after a break — fewer sets, same effort.'
         : 'Early volume cut — accepted from the readiness-trend signal.'
     })
   },
@@ -764,7 +759,7 @@ export const PRESCRIPTION_PASSES = [
     // Last, so that it names nothing that is off the page by now (IB-298).
     name: 'lighter-note',
     when: (s, env) => isLighter(env) && !s.readinessNote,
-    apply: (s, env) => withLighterNote(s, env.overrides, env.benchmarks)
+    apply: (s, env) => withLighterNote(s, env.overrides)
   }
 ];
 
@@ -787,7 +782,7 @@ export function finishSession(session, env) {
     // stays week-level (constant across the week, [Phase1 C1]; the schedule
     // generator reads it as "<flavor>-flavor week"); `styleFlavor` lets the Today
     // badge name the session actually prescribed instead of contradicting it.
-    out.styleFlavor = env.styleFlavor;
+    if (out.styleFlavor === undefined) out.styleFlavor = env.styleFlavor;
     out.focus = env.focus;
     out.deload = env.deload;
     out.retest = env.retest;

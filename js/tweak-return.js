@@ -9,7 +9,7 @@
 //   { armedAt, ceilingPct, lastRampIso, redFlagsAckAt, startedAt?, crimpAt?, endedAt?, stoppedAt? }
 //
 // These are ISO days. Only `startedAt` is a time: when it was started, or went on, last. It decides
-// between the copies of two devices that sync (ADR-0029).
+// between the copies of two devices that sync, and then `stoppedAt` does (ADR-0029).
 //
 // It has two stages. Hangs are open-hand until the ceiling meets the phase's own band. From
 // `crimpAt` on they have their usual grips again, under the ceiling as it was. Everything else

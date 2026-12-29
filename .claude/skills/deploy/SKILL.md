@@ -25,5 +25,6 @@ To trigger a manual re-deploy instead of pushing to `main`, use the workflow's "
 
 ## Notes
 
-- No CI runs the test suite on push — the tests are the in-browser suite (see the `test` skill), so verify locally before pushing/deploying.
+- The workflow runs the test suite (`node tools/run-tests.mjs`, see the `test` skill) before it deploys, and a failing test stops the release. If a run failed because of the browser, the network or GitHub itself, use "Run workflow": "Re-run jobs" deploys the commit of that run, also when a newer one is live by then. A manual `firebase deploy` runs no tests.
+- GitHub Pages is switched on for the repo as well (Settings → Pages). It publishes each push at <https://slm37102.github.io/simple-climbing-training-planner/> by itself, at once and whatever the tests say.
 - Use conventional-commit subjects + the `Co-authored-by` trailer for commits (check `git log` for the exact style used in this repo).

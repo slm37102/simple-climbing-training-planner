@@ -196,20 +196,23 @@ test('[IB-281] Today: back in the week after the plan, "Extend plan" goes on whe
 test('[IB-287] what one tap decides about a missed break can be undone, and then the page asks again', () => {
   const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12 };
   const schedule = () => { const s = Storage.getActivePlan().settings; return [Program.effectiveStart(s), Program.effectiveEnd(s), s.gapAcknowledgedThrough, s.earlyVolumeCuts]; };
-  for (const [what, days, back] of [
+  for (const [what, days, back, isOver] of [
     ['in the plan', { '2026-06-01': arcDay }, '2026-06-22'], ['on a rest day', { '2026-06-01': arcDay }, '2026-06-24'],
-    ['in the week after it', { '2026-07-06': arcDay }, '2026-07-28'], ['before the first session', {}, '2026-05-26']
+    ['in the week after it', { '2026-07-06': arcDay }, '2026-07-28', true], ['before the first session', {}, '2026-05-26']
   ]) onExtendedPlan({ focus: 'hybrid', days, settings }, back, root => {
     renderToday(root);
-    const page = root.innerHTML, before = schedule(), note = () => root.querySelector('[data-undo-note]')?.textContent.replace(/\s+/g, ' ').trim();
+    const before = schedule(), note = () => root.querySelector('[data-undo-note]')?.textContent.replace(/\s+/g, ' ').trim();
     const [, weeks] = /Extend plan by (\d+) weeks?/.exec(root.querySelector('[data-gap-extend]').textContent);
     assert(!note(), 'fixture');
     const extended = `Plan extended by ${weeks} weeks.`, kept = 'Original schedule kept.';
     for (const [button, said, withoutSets] of [
-      ['[data-gap-extend]', `${extended} Fewer sets for 7 days. Undo`], ['[data-gap-ack]', `${kept} Fewer sets for 7 days. Undo`],
+      ['[data-gap-extend]', `${extended} Fewer sets for 7 days. Undo`], ['[data-gap-ack]', `${kept}${isOver ? '' : ' Fewer sets for 7 days.'} Undo`],
       ['[data-gap-extend]', `${extended} Undo`, true], ['[data-gap-ack]', `${kept} Undo`, true]
     ]) {
-      if (withoutSets) root.querySelector('[data-gap-fewer-sets]').click();
+      const box = root.querySelector('[data-gap-fewer-sets]');
+      if (box.checked === !!withoutSets) box.click();
+      renderToday(root);
+      const page = root.innerHTML;
       root.querySelector(button).click();
       assertEq([note(), !!root.querySelector('[data-gap-extend]'), schedule()[1] > before[1]], [said, false, button === '[data-gap-extend]'], what);
       renderToday(root);
@@ -230,6 +233,84 @@ test('[IB-287] what one tap decides about a missed break can be undone, and then
     root.querySelector('[data-gap-ack]').click();
     assert(!root.querySelector('[data-undo-note], [data-gap-ack]'), 'only read');
   });
+});
+
+test('[IB-090] once it is unticked, "Fewer sets" stays unticked for this break, however often the page is drawn', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' };
+  onExtendedPlan({ focus: 'hybrid', settings, days: { '2026-06-01': arcDay } }, '2026-06-22', root => {
+    const box = () => root.querySelector('[data-gap-fewer-sets]'), cuts = () => Storage.getActivePlan().settings.earlyVolumeCuts.length;
+    renderToday(root);
+    assert(box().checked, 'fixture: it is offered ticked');
+    box().click();
+    for (const [what, act] of [
+      ['a check-in', () => root.querySelector('[data-pill="sleep"][data-val="4"]').click()],
+      ['pain', () => root.querySelector('[data-pain-pill][data-val="4"]').click()],
+      ['another day', () => { openDay(root, '2026-06-20'); openDay(root, '2026-06-22'); }],
+      ['another tab', () => { renderLog(root); renderToday(root); }],
+      ['the answer, taken back', () => { root.querySelector('[data-gap-ack]').click(); assertEq(cuts(), 0); root.querySelector('[data-undo]').click(); }]
+    ]) { act(); assertEq(box().checked, false, what); }
+    box().click();
+    renderToday(root);
+    assert(box().checked, 'ticked again');
+    root.querySelector('[data-gap-ack]').click();
+    assertEq(cuts(), 1);
+    root.querySelector('[data-undo]').click();
+    box().click();
+    root.querySelector('[data-gap-ack]').click();
+    withToday('2026-07-08', () => { openDay(root, '2026-07-08'); assert(box().checked, 'the next break asks anew'); });
+  });
+});
+
+test('[IB-090] an unticked "Fewer sets" is remembered for each break on its own', () => {
+  const settings = { anchorMode: 'startDate', startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' };
+  onExtendedPlan({ focus: 'hybrid', settings, days: { '2026-06-01': arcDay } }, '2026-06-22', (root, id) => {
+    const box = plan => { Storage.setActivePlan(plan); renderToday(root); return root.querySelector('[data-gap-fewer-sets]'); };
+    const other = Storage.addPlan({ name: 'Other', ...settings });
+    Storage.updatePlan(other, { createdAt: EXT_START });
+    Storage.setDay(other, '2026-06-04', arcDay);
+    box(id).click();
+    assertEq([box(id).checked, box(other).checked], [false, true], 'fixture: another plan has its own break');
+    box(other).click();
+    assertEq([box(id).checked, box(other).checked], [false, false], 'it was ticked again in the first one');
+    box(id).click();
+    assertEq([box(id).checked, box(other).checked], [true, false]);
+  });
+});
+
+test('[IB-090] "Fewer sets" is offered and promised only where one of the next seven days has sets to spare', () => {
+  // Weeks 4 and 6 of 12 are recovery weeks, 7 to 9 Build, 10 and 11 Peak, 12 the taper.
+  const dates = { startDate: EXT_START, cycleWeeks: 12, peakType: 'comp' }, trained = iso => ({ [iso]: arcDay });
+  const FREE = { ...dates, anchorMode: 'startDate' }, COMP = { ...dates, anchorMode: 'compDate', compDate: '2026-07-26', startDate: null };
+  const on = (settings, last, back, answer) => {
+    let out;
+    onExtendedPlan({ focus: 'hybrid', settings, days: trained(last) }, back, root => {
+      renderToday(root);
+      const box = !!root.querySelector('[data-gap-fewer-sets]');
+      root.querySelector(answer).click();
+      const { settings: now } = Storage.getActivePlan();
+      const plain = { ...Storage.getActivePlan(), settings: { ...now, earlyVolumeCuts: [] } };
+      const differs = [0, 1, 2, 3, 4, 5, 6].map(n => addIsoDays(back, n)).some(iso =>
+        JSON.stringify(Program.build(Storage.getActivePlan(), iso, EXT_BM).exercises) !== JSON.stringify(Program.build(plain, iso, EXT_BM).exercises));
+      out = [box, /Fewer sets for 7 days/.test(root.querySelector('[data-undo-note]')?.textContent), now.earlyVolumeCuts.length > 0, differs];
+    });
+    return out;
+  };
+  const YES = [true, true, true, true], NO = [false, false, false, false], ONLY_THE_BOX = [true, false, false, false];
+  const KEEP = '[data-gap-ack]', EXTEND = '[data-gap-extend]';
+  assertEq(on(COMP, '2026-07-04', '2026-07-20', KEEP), NO, 'the taper');
+  assertEq(on(COMP, '2026-05-23', '2026-06-08', KEEP), NO, 'the retest week');
+  assertEq(on(COMP, '2026-05-23', '2026-06-11', KEEP), YES, 'its Thursday: the Monday after it is still in the first week back');
+  assertEq(on(COMP, '2026-05-23', '2026-06-07', KEEP), NO, 'the Sunday before it');
+  assertEq(on(COMP, '2026-05-30', '2026-06-15', KEEP), YES, 'Build');
+  assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-07-04', '2026-07-20', answer)), [ONLY_THE_BOX, YES], 'in the taper: the longer plan is in Peak again');
+  assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-07-11', '2026-07-28', answer)), [ONLY_THE_BOX, YES], 'after the plan');
+  assertEq([KEEP, EXTEND].map(answer => on(FREE, '2026-06-06', '2026-06-22', answer)), [YES, [true, false, false, false]], 'the longer plan is in the retest week');
+  // A Saturday that is the third hard finger day has its sets cut already (ADR-0016). So late in a week there can be nothing left.
+  assertEq(['2026-07-16', '2026-07-17', '2026-07-18'].map(back => on(COMP, '2026-07-02', back, KEEP)), [YES, NO, NO], 'the last days before the taper');
+  for (let back = '2026-05-22'; back < '2026-07-26'; back = addIsoDays(back, 1)) {
+    const [box, ...rest] = on(COMP, addIsoDays(datesSnapToMonday(back), -16), back, KEEP);
+    assert(rest.every(is => is === box), `${back}: ${[box, ...rest]}`);
+  }
 });
 
 test('[IB-287] a choice on a day with a logged session has no "Undo", but is confirmed, too', () => {
@@ -742,7 +823,7 @@ test('[IB-090] fewer sets for the first week back: offered after two weeks off, 
       if (!tick) box.click();
       root.querySelector(answer).click();
       const { earlyVolumeCuts } = Storage.getActivePlan().settings;
-      const pageOn = iso => { openDay(root, iso); return { sets: Program.build(Storage.getActivePlan(), iso, EXT_BM).exercises.map(ex => ex.prescribedSets ?? 0), note: /First week back after a break — fewer sets/.test(root.textContent) }; };
+      const pageOn = iso => { openDay(root, iso); return { sets: Program.build(Storage.getActivePlan(), iso, EXT_BM).exercises.map(ex => ex.prescribedSets ?? 0), note: /First week back after a break — fewer sets, same effort\./.test(root.textContent) }; };
       after = { earlyVolumeCuts, now: pageOn(from), later: pageOn(addIsoDays(from, 7)) };
     });
     return after;

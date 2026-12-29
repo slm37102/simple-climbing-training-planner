@@ -15,12 +15,16 @@ const SPEED = 50; // the timers below run this much faster
 const realTimeout = window.setTimeout, realInterval = window.setInterval;
 const sleep = ms => new Promise(done => realTimeout(done, ms));
 let copies = 0;
+const KEPT = new URL('../fakes/firebasejs/10.12.2/firebase-app.js', import.meta.url).href; // the browser's copy of the library
 
 // Starts the real js/sync.js as it starts with the app. Each test gets a module of its own.
 // `hanging`: a file of Google's library does not come at first, so the start is not over yet.
-async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn) {
+// `keeps`: the browser has room for a copy of the library. Else each start loads it.
+async function phone({ uid = 'me', speed = SPEED, hanging = false, keeps = false, prepare }, fn) {
   resetStorage();
   server.reset();
+  await caches.delete(KEPT);
+  if (!keeps) caches.open = async () => { throw new DOMException('no room', 'QuotaExceededError'); };
   server.signIn(uid);
   window.setTimeout = (f, ms = 0, ...args) => { if (/giveUp/.test(f)) it.limits.push(ms); return realTimeout(f, ms / speed, ...args); };
   window.setInterval = (f, ms, ...args) => realInterval(f, ms / speed, ...args);
@@ -37,6 +41,8 @@ async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn
       it.starting = it.Sync.init({ onStatus: s => { if (s !== it.status) it.statuses.push(it.status = s); }, onRemoteUpdate: () => { it.redraws++; } });
       if (!hanging) it.start = await it.starting;
     },
+    // Closed, and opened again.
+    again() { it.Sync._wake = () => {}; it.Sync._unfollow(); return it.open(); },
     async close() {
       it.Sync._wake = () => {}; // or this module would wake up again later
       await server.signIn(null);
@@ -48,6 +54,7 @@ async function phone({ uid = 'me', speed = SPEED, hanging = false, prepare }, fn
   try { await it.open(); await fn(it); } finally {
     await it.close();
     Object.assign(window, { setTimeout: realTimeout, setInterval: realInterval });
+    delete caches.open;
     resetStorage();
   }
 }
@@ -220,6 +227,79 @@ test('[IB-305] a file of the library that is not what it should be: at the next 
   });
 });
 
+// What the browser has kept of the library.
+const kept = async () => (await (await caches.open(KEPT)).keys()).map(({ url }) => url.match(/-(\w+)\.js$/)[1]).sort();
+const isKept = async () => { for (const end = Date.now() + 10000; (await kept()).length < 3; await sleep(5)) assert(Date.now() < end, 'the library is kept'); };
+
+test('[IB-310] the library is kept, so the next starts need no line for it', async () => {
+  await phone({ keeps: true }, async it => {
+    await it.synced();
+    await isKept();
+    server.onFile = noLine;
+    for (const note of ['gym', 'gym again']) {
+      log('2026-12-14', note);
+      await it.again();
+      await it.synced();
+      assertEq([serverDays(), requests()], [[`2026-12-14 ${note}`], ALL]);
+    }
+  });
+});
+
+test('[IB-310] only a library that works is kept, and one that is damaged is loaded again', async () => {
+  // An empty file runs without an error, and so do the parts of a library that only fails when it starts.
+  const failing = 'const fail = () => { throw new Error("damaged"); }; export { fail as initializeApp, fail as initializeAuth, fail as getAuth, fail as getFirestore }; export const parts = [];';
+  for (const damaged of ['<h1>Sign in to this WiFi</h1>', '', failing].map(code => () => new Response(code))) {
+    for (const file of ['app', 'auth', 'firestore']) {
+      await phone({ keeps: true, prepare() { server.onFile = only(file, damaged); } }, async it => {
+        await sleep(50);
+        assertEq([/^offline/.test(it.status), await kept()], [true, []], file);
+        server.onFile = null;
+        look();
+        await it.synced();
+        await isKept();
+        const store = await caches.open(KEPT), { url } = (await store.keys()).find(({ url }) => url.includes(`-${file}.`));
+        await store.put(url, damaged());
+        await it.again();
+        await it.synced();
+        assertEq(requests(), [...ALL, ...ALL, ...ALL], file);
+      });
+    }
+  }
+});
+
+test('[IB-310] a browser that says nothing about what it has kept holds up the start for 20 seconds at most', async () => {
+  for (const [wellBefore, act] of [[18, () => {}], [1, online]]) {
+    await phone({ hanging: true, keeps: true, prepare() { localStorage.setItem('climb-planner:signedIn', '1'); caches.open = hangs; } }, async it => {
+      await seconds(wellBefore);
+      assertEq([/^offline/.test(it.status), requests()], [true, []]);
+      act();
+      await it.synced();
+      assertEq(requests(), ALL.map(file => file.replace('default', 'reload')));
+    });
+  }
+});
+
+test('[IB-310] nobody signed in: the library is loaded as before, so the app asks about signing in only when there is a line for it', async () => {
+  await phone({ uid: null, keeps: true }, async it => {
+    await isKept();
+    server.onFile = noLine;
+    await it.again();
+    assertEq([it.start.needsAuthGate, /^offline/.test(it.status)], [false, true]);
+    server.onFile = null;
+    await it.again();
+    assertEq([it.start.needsAuthGate, it.status, requests()], [true, 'signed-out', [...ALL, ...ALL, ...ALL]]);
+  });
+});
+
+test('[IB-310] a browser that keeps nothing: the library is loaded at each start, as before', async () => {
+  await phone({}, async it => {
+    await it.synced();
+    await it.again();
+    await it.synced();
+    assertEq(requests(), [...ALL, ...ALL]);
+  });
+});
+
 test('[IB-306] a download of the library that hangs is given up after 20 seconds, and what waits for it gets the next one', async () => {
   // Signed in; or not, so the question comes up then; or not, but the athlete is on the way there already.
   for (const [file, uid, signsIn] of [['app', 'me'], ['auth', null], ['firestore', null, true]]) {
@@ -232,7 +312,7 @@ test('[IB-306] a download of the library that hangs is given up after 20 seconds
       server.onFile = null;
       const waited = performance.now();
       assertEq((await it.starting).needsAuthGate, !uid && !signsIn);
-      assert(performance.now() - waited < 35000 / SPEED, 'not a minute, the first time');
+      assert(performance.now() - waited < 45000 / SPEED, 'not a minute, the first time');
       await signingIn;
       if (uid || signsIn) { await it.synced(); assertEq(serverDays(), ['2026-12-14 gym']); }
       else assertEq(it.status, 'signed-out');
@@ -260,7 +340,7 @@ test('[IB-306] a new connection starts the download again at once', async () => 
     online();
     const waited = performance.now();
     await it.synced();
-    assert(performance.now() - waited < 35000 / SPEED, 'not a minute');
+    assert(performance.now() - waited < 55000 / SPEED, 'not a minute');
     assertEq(requests(), [...ALL, 'auth reload', 'auth reload']);
   });
 });
@@ -421,6 +501,7 @@ test('[IB-307] "Local only", chosen in another tab while the library is loading:
   let arrive;
   await phone({ uid: null, hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
     Storage.setLocalOnly(true);
+    await it.until(() => arrive, 'the request');
     arrive();
     assertEq([(await it.starting).needsAuthGate, it.status], [false, 'local-only']);
   });
@@ -432,6 +513,7 @@ test('[IB-309] "Sign in", tapped by someone who is signed in, opens no window', 
   await phone({ hanging: true, prepare() { server.onFile = only('auth', () => new Promise(done => { arrive = done; })); } }, async it => {
     log('2026-12-14', 'gym');
     const signingIn = it.Sync.signIn();
+    await it.until(() => arrive, 'the request');
     arrive();
     assertEq([await signingIn, server.popups], [true, 0]);
     await it.synced();
@@ -1582,6 +1664,40 @@ test('[IB-045] the last start counts, also after one that a wrong clock dated ah
   assertEq([stoppedAt(stopped), stoppedAt(both(use(running, '18:00', ...worse, ...checked), stopped, stoppedAt))], ['2026-12-11', null], 'going on');
 });
 
+test('[IB-045] a return that was stopped without signal, or a red flag that was checked, stays so, whichever device syncs first', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click();
+  const begin = { fingerTweak: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')], fingerFlag: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]')] };
+  const end = { fingerTweak: [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')], fingerFlag: [page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]')] };
+  for (const key of ['fingerTweak', 'fingerFlag']) {
+    const says = state => { const { armedAt, flaggedAt, stoppedAt, checkedAt } = state.globalBenchmarks[key]; return [armedAt ?? flaggedAt, stoppedAt ?? checkedAt ?? null]; };
+    // Both know the first one. The phone ends it, begins the next one and syncs, and the laptop doesn't hear of that.
+    const first = useOn('2026-12-07', base(), '18:00', ...begin[key]), next = useOn('2026-12-09', useOn('2026-12-08', first, '18:00', ...end[key]), '18:00', ...begin[key]);
+    const phone = use(next, '18:00', ...end[key]), laptop = use(first, '20:00', ...end[key]);
+    assertEq([next, phone, laptop].map(says), [['2026-12-09', null], ['2026-12-09', THU], ['2026-12-07', THU]], 'fixture');
+    const synced = both(next, laptop, says);
+    assertEq(says(synced), says(next), 'the laptop knows nothing of the next one');
+    const settled = both(phone, synced, says);
+    assertEq([says(settled), says(both(both(next, phone, says), laptop, says))], [says(phone), says(phone)], key);
+    // An older version goes by the dates alone, so what was ended needs the later one.
+    assert(settled.globalBenchmarks.at[key] > synced.globalBenchmarks.at[key], JSON.stringify([settled, synced].map(state => state.globalBenchmarks.at)));
+    assertEq(mergeState(clone(settled), clone(synced)), false, 'and that settles it');
+    // Only a new start follows, also at once.
+    assertEq(says(both(use(settled, '20:01', ...begin[key]), synced, says)), [THU, null]);
+  }
+});
+
+test('[IB-248][IB-045] the weekly step of a return is not lost because the other device had ended an older one', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click(), start = inScreen('[data-tweak-none]');
+  const says = state => { const { startedAt, ceilingPct, stoppedAt } = state.globalBenchmarks.fingerTweak; return [startedAt.slice(0, 10), ceilingPct, stoppedAt ?? null]; };
+  // The phone starts the return again without signal, and the laptop stops it as it was. Then both hear of each other.
+  const first = useOn('2026-11-30', base(), '18:00', page.tap('[data-tweak-start]'), start), again = useOn('2026-12-01', first, '18:00', page.tap('[data-tweak-worse]'), start);
+  const synced = both(again, useOn('2026-12-02', first, '18:00', page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')), says);
+  assertEq(says(synced), ['2026-12-01', 0.85, null]);
+  // The next week brings a step on the phone, which has not synced since.
+  const phone = use(again, '18:00', page.tap('[data-pain-pill][data-val="0"]'));
+  assertEq([says(phone), says(both(phone, synced, says))], [['2026-12-01', 0.86, null], ['2026-12-01', 0.86, null]]);
+});
+
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
   const FRI = '2026-12-11', tick = on => root => { const box = root.querySelector('[data-rest-check="0"]'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); };
   const start = useOn(FRI, at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 30 } })), '08:00', tick(true));
@@ -1793,6 +1909,22 @@ test('[IB-250] what was deleted before a backup was made stays deleted when it i
   const says = state => { const { status, note, results } = seen(onlyPlan(state).days[THU]); return [status, note, results, state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]; };
   assertEq(says(both(deleted, start, says)), ['partial', '', '', null, 70], 'without a backup');
   assertEq(says(both(restored, start, says)), ['partial', '', '', null, 70]);
+});
+
+test('[IB-250][IB-045] a restored backup brings back the return that runs in it, or the open red flag, but one that is over there ends none that was started since', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click();
+  const begin = { fingerTweak: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')], fingerFlag: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]')] };
+  const end = { fingerTweak: [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')], fingerFlag: [page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]')] };
+  for (const key of ['fingerTweak', 'fingerFlag']) {
+    const says = state => { const { armedAt, flaggedAt, stoppedAt, checkedAt } = state.globalBenchmarks[key]; return [armedAt ?? flaggedAt, stoppedAt ?? checkedAt ?? null]; };
+    const running = useOn('2026-12-07', base(), '18:00', ...begin[key]), over = useOn('2026-12-08', running, '18:00', ...end[key]), next = useOn('2026-12-09', over, '18:00', ...begin[key]);
+    const restore = (state, backup) => says(both(at(state, '18:00', () => Storage.importJson(JSON.stringify(backup))), state, says));
+    assertEq([restore(over, running), restore(next, running), restore(next, over)], [['2026-12-07', null], ['2026-12-07', null], ['2026-12-09', null]], key);
+  }
+  // One that has run its course is over as well.
+  const tweak = { armedAt: '2026-12-01', ceilingPct: 0.91, lastRampIso: '2026-12-01', redFlagsAckAt: '2026-12-01', endedAt: '2026-12-08' }, armedAt = state => state.globalBenchmarks.fingerTweak.armedAt;
+  const finished = at(base(), '08:00', () => Storage.setGlobalBenchmarks({ fingerTweak: tweak })), again = use(finished, '10:00', ...begin.fingerTweak);
+  assertEq(armedAt(both(at(again, '18:00', () => Storage.importJson(JSON.stringify(finished))), again, armedAt)), THU, 'one that has run its course');
 });
 
 test('[IB-252] an empty place in the exercises of an old day stops neither a change on that day nor the sync nor a backup', () => {

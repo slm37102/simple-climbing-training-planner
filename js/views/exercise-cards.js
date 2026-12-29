@@ -39,7 +39,8 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   // Defaults so the user is one tap away from logging, not many.
   // sets/reps default to prescribed; kg to the suggestion; rpe to mid of target range.
   // All four are marked as "default" until the user touches them, and only a field that was
-  // touched is saved, so we don't persist values the user didn't confirm.
+  // touched is saved, so we don't persist values the user didn't confirm. As the placeholder a
+  // default is also there once an entry is deleted.
   const setsDefault  = ex.prescribedSets ?? '';
   const repsDefault  = ex.prescribedReps ?? ex.prescribedTarget?.value ?? '';
   const kgDefault    = suggestion?.suggestedKg ?? '';
@@ -58,10 +59,10 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
   let row = `<div class="${rowCls}">`;
   // Help is typed with a minus, so say it where help is likely: in the log, in the suggestion, for the max, or under the cap of a return.
   const takesHelp = [kgValue, kgDefault, Storage.get().benchmarks[liftOf(ex)], Loads.tweakCeilingFor({ exercise: ex, dateISO: date })?.kg].some(kg => kg < 0);
-  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, '—');
-  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault, '—');
-  if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), isPerGrip(ex) ? 'Sets per grip' : 'Sets', 1, setsIsDefault);
-  if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault);
+  if (vis.kg)   row += stepper(`ex-${i}-kg`,   n(kgValue),  takesHelp ? 'Load · kg (− = assistance)' : 'Added load · kg', 0.5, kgIsDefault, kgDefault === '' ? '—' : kgDefault);
+  if (vis.rpe)  row += stepper(`ex-${i}-rpe`,  n(rpeValue), ex.rpeRange ? `RPE · target ${rpeText(ex.rpeRange)}` : 'RPE', 0.5, rpeIsDefault, rpeDefault === '' ? '—' : rpeDefault);
+  if (vis.sets) row += stepper(`ex-${i}-sets`, n(setsValue), isPerGrip(ex) ? 'Sets per grip' : 'Sets', 1, setsIsDefault, setsDefault);
+  if (vis.reps) row += stepper(`ex-${i}-reps`, n(repsValue), stepperCountLabel(ex), 1, repsIsDefault, repsDefault);
   row += '</div>';
 
   let suggestionBtn = '';
@@ -76,7 +77,12 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
 // The hardest climbs since the last test (ADR-0014). They go by the date of the test and not into the
 // day's log: entering them is no training, so it must not hold the session.
 const climbsOn = date => climbsIn(Storage.get().benchmarks)[date];
-export const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+// After a climb was entered or taken back.
+export function showClimbs(card, date) {
+  card.querySelector('.acc-sub').textContent = climbsSub(date);
+  card.toggleAttribute('data-done', !!climbsOn(date));
+}
 function climbFieldsHtml(date) {
   const list = (discipline, name) => {
     const options = GRADES[discipline].map(g => `<option${g === climbsOn(date)?.[discipline] ? ' selected' : ''}>${g}</option>`).join('');
@@ -378,7 +384,8 @@ function renderExercise(ex, i, stored, suggestion, date, isOpen, isDayDone) {
     ? prescribedStr
     : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
 
-  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isFinished(ex, actual) ? ' data-done' : ''}>
+  const isDone = ex.kind === 'climbs' ? !!climbsOn(date) : isFinished(ex, actual);
+  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isDone ? ' data-done' : ''}>
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>

@@ -1,6 +1,6 @@
 # Base bouldering is about technique, with a drill that the app sets
 
-**Status:** Built 2026-12-24 on a recommendation. It goes live only with the athlete's yes. Graduated from IB-010 and IB-022; adjudicates KG-B32.
+**Status:** Accepted 2026-12-29. Built 2026-12-24 on a recommendation. Graduated from IB-010 and IB-022; adjudicates KG-B32.
 
 ## Context
 

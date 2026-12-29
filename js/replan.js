@@ -8,6 +8,7 @@ import { Storage, isAnswerOnly } from './storage.js';
 import { daysBetween, addDays, snapToMonday } from './dates.js';
 import { isSessionDone, wasTrained } from './exercise-inputs.js';
 import { isRetestWeek } from './max-tests.js';
+import { volumeCutPatch } from './monitoring.js';
 
 const SOFT_GAP_DAYS = 8;   // 8–13 days since last main session → informational note
 export const MAJOR_GAP_DAYS = 14; // ≥14 days → offer to extend the plan (KG-A3 "miss ≥2 wk")
@@ -76,6 +77,14 @@ export const Replan = {
       // Program.effectiveStart is a no-op (the shift you see is the shift you get).
       shiftDays: Math.floor(gapDays / 7) * 7
     };
+  },
+
+  // Would fewer sets on the seven days from a date change one of them? A recovery week and the taper have
+  // fewer already, a third hard Saturday too, and before and after the plan there are none.
+  hasSetsToCut(plan, benchmarks, fromISO) {
+    const cut = { ...plan, settings: { ...plan.settings, ...volumeCutPatch(plan.settings, fromISO) } };
+    const exercisesOf = (plan, n) => JSON.stringify(Program.build(plan, addDays(fromISO, n), benchmarks).exercises);
+    return [0, 1, 2, 3, 4, 5, 6].some(n => exercisesOf(cut, n) !== exercisesOf(plan, n));
   },
 
   // What "Extend plan" stores. The plan carries on `shiftDays` later from this week's Monday,

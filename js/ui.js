@@ -149,8 +149,9 @@ addEventListener('click', e => {
   if (isDouble) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
-// Closed by any [data-close] inside it, by Escape and by the phone's back gesture.
-export function openScreen(id, html) {
+// Closed by any [data-close] inside it, by Escape and by the phone's back gesture. The focus goes back to
+// the button that opened it. instead: a selector for when that one is gone, because the page changed meanwhile.
+export function openScreen(id, html, instead) {
   const dialog = document.createElement('dialog');
   dialog.className = 'wizard';
   dialog.setAttribute('aria-labelledby', id);
@@ -158,6 +159,7 @@ export function openScreen(id, html) {
   const close = () => {
     dialog.close();
     dialog.remove();
+    if (instead && document.activeElement === document.body) document.querySelector(instead)?.focus({ preventScroll: true });
     skipDoubleTap();
   };
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); }); // Escape and the back gesture
