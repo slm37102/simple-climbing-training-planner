@@ -527,6 +527,10 @@ test('[ADR-0031] a recovery week or taper takes no step on the way back either, 
   assertEq(on('2026-03-02', inTaper(7, low), null).suggestedKg, 11, 'in a normal week it takes the step');
   // The first day of a phase takes its step, whatever week it falls in.
   assertEq(hangOn('2026-03-02', 'taper', PEAK_RANGE, { '2026-02-02': hangDay(11, { sessionId: 'build' }), '2026-02-23': hangDay(9, { sessionId: 'build' }) }, { holdProgression: 'deload', phaseStart: '2026-03-02' }).suggestedKg, 11);
+  // Also in the second Build block of a long plan. The first one, before Base came again, is another run of the phase.
+  const [build, base] = ['build', 'base'].map(phase => kg => ({ ...hangDay(kg, { sessionId: phase }), phase }));
+  const block = { '2026-01-12': build(11), '2026-01-19': build(11), '2026-02-02': base(11), '2026-02-23': base(9) };
+  assertEq(hangOn('2026-03-02', 'build', PEAK_RANGE, block, { holdProgression: 'early-cut', phaseStart: '2026-03-02' }).suggestedKg, 11);
   assertEq(on('2026-03-02', { '2026-02-23': { sessionId: 'taper', phase: 'taper', status: 'completed', exercises: [{ kind: 'hangboard', rpeRange: [8, 9], suggestedKg: 9, actual: {} }] } }).suggestedKg, 9, 'nor does a first day that was only marked completed');
 });
 
@@ -544,6 +548,10 @@ test('[ADR-0031] a phase that begins on the way back stays on it until it has a 
   // Thursday's session has its first day after the way back, so it starts at its own load, also a week late.
   const mondays = { '2026-02-16': inPeak(10.5), '2026-02-23': inPeak(12.5) };
   assertEq([on('2026-02-19', { '2026-02-16': mondays['2026-02-16'] }, 'peak-thu'), on('2026-02-26', mondays, 'peak-thu')], [15.5, 15.5]);
+  // With loads of its own a phase stays on the way back no longer than any other. Here it began a week earlier.
+  const begun = { ...days, '2026-02-09': inPeak(8.5), '2026-02-16': inPeak(10.5) }, last = '2026-02-16';
+  const [stillOn, over] = [last, '2026-02-23'].map(iso => hangOn(iso, 'peak', PEAK_RANGE, { ...begun, [iso]: fine }, { phaseStart: '2026-02-09' }));
+  assertEq([stillOn, over].map(({ suggestedKg, isMost, reason }) => [suggestedKg, isMost, reason.some(r => /days off/.test(r))]), [[10.5, true, true], [12.5, false, false]]);
 });
 
 // ─── IB-129: a Lighter day changes that day and no other ──────────────────

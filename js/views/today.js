@@ -144,7 +144,7 @@ function headerHtml(date, ctx, session) {
 const weeksOf = ({ shiftDays }) => `${shiftDays / 7} week${shiftDays === 7 ? '' : 's'}`;
 
 // Was the box "Fewer sets" unticked for this break? Every tap can draw the page again.
-const fullSetsKey = (plan, gap) => `todayFullSets/${plan.id}/${gap.anchor}`;
+const fullSetsKey = gap => `todayFullSets/${gap.anchor}`;
 
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
@@ -156,7 +156,7 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged. Only if one of the
   // answers leaves sets to cut.
   const extended = { ...activePlan.settings, ...(gap.canShift && Replan.extendPatch(activePlan, gap, date)) };
-  const isTicked = !sessionStorage.getItem(fullSetsKey(activePlan, gap)), { benchmarks } = Storage.get();
+  const isTicked = !sessionStorage.getItem(fullSetsKey(gap)), { benchmarks } = Storage.get();
   const fewerSets = [activePlan.settings, extended].some(settings => Replan.hasSetsToCut({ ...activePlan, settings }, benchmarks, date)) && `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets${isTicked ? ' checked' : ''}> Fewer sets for the first week back. The loads usually rise a week later then.</label>` || '';
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
@@ -272,7 +272,7 @@ function wireSignalsBanner(root, date, signals) {
 
 function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
-  const box = root.querySelector('[data-gap-fewer-sets]'), key = fullSetsKey(activePlan, gap);
+  const box = root.querySelector('[data-gap-fewer-sets]'), key = fullSetsKey(gap);
   box?.addEventListener('change', () => (box.checked ? sessionStorage.removeItem(key) : sessionStorage.setItem(key, 'yes')));
   // decided: what the button does to the plan, or null if it only closes the banner of a plan with a fixed goal.
   const answer = (selector, decided, patch) => root.querySelector(selector)?.addEventListener('click', () => {
