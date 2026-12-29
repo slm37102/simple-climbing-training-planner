@@ -751,7 +751,7 @@ test('[IB-129][ADR-0017] a finger-tweak return is left from its own loads, also 
   const fingerTweak = { armedAt: '2026-09-15', ceilingPct: 0.8, lastRampIso: '2026-09-15', stoppedAt: '2026-09-27' };
   const days = { ...ENDED_BASE, '2026-09-14': hung(14.5), '2026-09-21': tired(4), '2026-09-28': fine };
   assertEq(newPhase('2026-09-28', { ...days, '2026-09-21': tired(12.5) }).suggestedKg, 14.5, 'fixture: without a return, the last normal day');
-  assertEq(newPhase('2026-09-28', days, null, { fingerTweak }).suggestedKg, 6, 'the 4 kg that were hung, and one step: the ceiling had set them, not the check-in');
+  assertEq(newPhase('2026-09-28', days, null, { fingerTweak }).suggestedKg, 8, 'the 4 kg were a Lighter 6, and one step');
   assertEq(newPhase('2026-09-28', { ...ENDED_BASE, '2026-09-14': tired(4) }, null, { fingerTweak: { armedAt: '2026-09-10', ceilingPct: 0.8, lastRampIso: '2026-09-10' } }).suggestedKg, 5, 'while it runs, up to its ceiling');
   // No hang at all since the return began.
   const before = { ...ENDED_BASE, '2026-09-14': tired(4), '2026-09-28': fine };

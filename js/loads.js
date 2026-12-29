@@ -329,6 +329,14 @@ export const Loads = {
       reason.push(isStep ? 'Lighter check-in → −2.5% of total load' : `readiness ×${readinessMultiplier}${kg < 0 ? ` → ${assistanceChange(readinessMultiplier)}` : ''}`);
       kg = isStep ? stepDown : scaled;
     };
+    // ADR-0017: only ever downward, so everything above can take the load lower still but nothing can push it past
+    // the ceiling. It has to be a clamp on the final kg: lowering the band alone changes nothing for an athlete with
+    // history, because the seed is their last actual, not the band.
+    const applyCeiling = () => {
+      if (!(kg > tweakCeiling?.kg)) return;
+      kg = tweakCeiling.kg;
+      reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
+    };
     // The limit goes after a Push, which must not lift the load over it, and before a Lighter check-in,
     // because a Lighter day is lighter on the way back too.
     if (readinessMultiplier > 1.0) applyReadiness();
@@ -341,7 +349,10 @@ export const Loads = {
     } else if (lost && previousActualKg != null) {
       reason.push(`${daysOff} days without this lift → −${percentOf(lost)} of total load (ADR-0031)`);
     }
-    if (readinessMultiplier < 1.0) applyReadiness();
+    if (readinessMultiplier < 1.0) {
+      applyCeiling(); // so it is a step below that as well
+      applyReadiness();
+    }
 
     // ADR-0009 guardrail: cap the total upward move per session, so that ×1.05 for an
     // easy RPE and a ×1.05 Push can't stack. The cap is +5% of the (decayed) previous
@@ -367,14 +378,7 @@ export const Loads = {
       reason.push(`clamped to your max, ${kgText(base.baseMax)}`);
     }
 
-    // ADR-0017: last, and only ever downward, so everything above can take the load
-    // lower still but nothing can push it past the ceiling. It has to be a clamp on
-    // the final kg: lowering the band alone changes nothing for an athlete with
-    // history, because the seed is their last actual, not the band.
-    if (tweakCeiling && kg > tweakCeiling.kg) {
-      kg = tweakCeiling.kg;
-      reason.push(`finger-tweak return — capped at ${Math.round(tweakCeiling.pct * 100)}% of total max (ADR-0017, app convention)`);
-    }
+    applyCeiling(); // last of all
 
     return { suggestedKg: round(kg), ...shown, isMost, isAfterPain: holdProgression === 'unanswered', isPushed: readinessMultiplier > 1, reason };
   },
@@ -626,7 +630,7 @@ function soreSpells({ list, lift, tested, dateISO, fingerTweak }) {
 // max test is no training load, and neither are repeaters. Without a note of the kilos those on the page
 // count, if the lift was done: numbers for the repeaters say so for the max hangs beside them. A Lighter
 // day (`was`) counts with what it would have been without that check-in (ADR-0031), unless it was too hard
-// even so. And not in a finger-tweak return, where the ceiling sets the load of the hangs.
+// even so.
 function loadsOf(days, lift, dateISO, bm) {
   const loads = [];
   for (const [date, entry] of days) {
@@ -635,7 +639,7 @@ function loadsOf(days, lift, dateISO, bm) {
     const kgs = sets.map(ex => ex.actual?.kg ?? (isDone(ex) || (!ex.notes && all.some(isDone)) ? ex.suggestedKg : null)).filter(kg => kg != null);
     if (!kgs.length) continue;
     const wasTooHard = sets.some(ex => isEffort(ex.actual?.rpe) && Loads.autoAdjust(ex.actual.rpe, ex.rpeRange) < 1);
-    const was = Math.max(...kgs), isLight = Loads.isLighterDay(entry) && !wasTooHard && !(lift === 'maxHang20mm' && armedOn(bm, date));
+    const was = Math.max(...kgs), isLight = Loads.isLighterDay(entry) && !wasTooHard;
     loads.push({ date, isLogged: sets.some(ex => ex.actual?.kg != null), was, kg: isLight ? forNormalDay(was, bm.bodyweight, loads.at(-1)?.kg ?? was) : was });
   }
   return loads;

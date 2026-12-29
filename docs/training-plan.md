@@ -252,7 +252,7 @@ Deload weeks do **not** scale kg — they cut prescribed volume instead (handled
 
 A **max test newer than the last session of that kind** replaces step 2: the load starts at the range midpoint for the new max (`adr/0025-cycle-start-strength-test.md`).
 
-While a **finger-tweak return** runs, hangs are capped last of all (`adr/0017-finger-tweak-return-state.md`).
+While a **finger-tweak return** runs, hangs are capped last of all, and a Lighter day is a step below the cap (`adr/0017-finger-tweak-return-state.md`).
 
 Today lists the steps behind each suggested load under "Why … kg?" in the exercise card.
 

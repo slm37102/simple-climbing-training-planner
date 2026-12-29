@@ -434,8 +434,9 @@ test('[ADR-0031] what the page says about a Lighter day fits its loads: no facto
     const last = (kg, pull) => Storage.setDay('2026-06-15', { sessionId: 'mon-hangboard-build', phase: 'build', week: 7, status: 'completed', exercises: [
       { name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg, sets: 2, reps: 4, rpe: 9 } }, { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: pull, sets: 5, reps: 3, rpe: 9.5 } }] });
     const loads = () => [0, 1].map(i => parseFloat(root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/([\d.]+) kg/)[1]));
-    const factors = [];
-    for (const [kg, pull] of [[4.5, 8.5], [9, 14.5], [16, 25]]) {
+    const factors = [], fingerTweak = { armedAt: '2026-06-16', ceilingPct: 0.85, lastRampIso: '2026-06-16', redFlagsAckAt: '2026-06-16' };
+    for (const [kg, pull, tweak = null] of [[4.5, 8.5], [9, 14.5], [16, 25], [9, 14.5, fingerTweak]]) {
+      Storage.setGlobalBenchmarks({ fingerTweak: tweak });
       last(kg, pull);
       renderToday(root); checkIn(root, 4, 4, 4);
       const normal = loads();

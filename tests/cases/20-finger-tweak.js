@@ -152,7 +152,9 @@ test('[IB-014] armed can only ever reduce, whatever the rest of the chain does',
           }
           assert(armed.suggestedKg <= free.suggestedKg, `${at}: armed ${armed.suggestedKg} above unarmed ${free.suggestedKg}`);
           assert(armed.suggestedKg <= armed.tweakCeiling.kg, `${at}: above the ceiling`);
-          if (free.suggestedKg <= armed.tweakCeiling.kg) {
+          // A Lighter day is lighter than what a normal one may have, so it asks what that was.
+          const normal = readinessMultiplier < 1 ? chain(BM, { days }) : free;
+          if (normal.suggestedKg <= armed.tweakCeiling.kg) {
             assertEq(armed.suggestedKg, free.suggestedKg, `${at}: a load already under the ceiling is left alone`);
           }
         }
@@ -162,6 +164,25 @@ test('[IB-014] armed can only ever reduce, whatever the rest of the chain does',
   const light = chain(armedBm(), { days: [['2026-06-08', { sessionId: 'mon-hangboard-build', exercises: [{ actual: { kg: 6, rpe: 8.5 } }] }]], readinessMultiplier: 0.85 });
   assertEq(light.suggestedKg, 4, 'Lighter still takes the load below the ceiling');
   assert(!light.reason.some(r => /finger-tweak/i.test(r)), 'and the trail does not claim a cap that did not bind');
+});
+
+test('[ADR-0031][ADR-0017] in a finger-tweak return a Lighter day is a step below the ceiling, and counts as the normal day it would have been', () => {
+  const day = (kg, readiness) => ({ sessionId: 'mon-hangboard-build', readiness, exercises: [{ kind: 'hangboard', rpeRange: [8, 9], actual: { kg, rpe: 8.5, sets: 2, reps: 4 } }] });
+  const on = (dateISO, days, readinessMultiplier = 1, over) => chain(armedBm(over), { dateISO, days: Object.entries(days), readinessMultiplier });
+  const first = on(BUILD_MON, { '2026-06-08': day(14) }, 0.85);
+  assertEq(first.suggestedKg, 4.5, 'it was 6.5, like on any other day');
+  assertEq(first.reason.slice(-2), ['finger-tweak return — capped at 85% of total max (ADR-0017, app convention)', 'Lighter check-in → −2.5% of total load']);
+  assertEq(on(BUILD_MON, { '2026-06-08': day(6.5) }, 0.85).suggestedKg, 4.5, 'after hangs at the ceiling');
+  // Three Mondays, each with a ceiling that is one point higher. The Mondays on a Lighter check-in:
+  const TIRED = { sleep: 3, soreness: 3, fatigue: 3 }, weeks = tired => {
+    const days = { '2026-06-08': day(14) };
+    return [0, 1, 2].map(n => {
+      const iso = addIsoDays(BUILD_MON, 7 * n), { suggestedKg } = on(iso, days, tired.includes(n) ? 0.85 : 1, { ceilingPct: 0.85 + n / 100 });
+      days[iso] = day(suggestedKg, tired.includes(n) ? TIRED : undefined);
+      return suggestedKg;
+    });
+  };
+  assertEq([weeks([]), weeks([0]), weeks([1]), weeks([0, 1])], [[6.5, 7, 8], [4.5, 7, 8], [6.5, 4.5, 6.5], [4.5, 5, 8]], 'the normal day after one repeats the last normal load, like anywhere else');
 });
 
 test('[IB-014] only hangs are capped, and only from the day the return starts', () => {
