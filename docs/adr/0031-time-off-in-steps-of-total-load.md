@@ -1,6 +1,6 @@
 # After time off, pain or a Lighter day the loads come back step by step
 
-**Status:** Prepared 2026-12-24, waiting for the athlete's decision. Settles IB-090, IB-127, IB-129 and IB-133. The sizes are app conventions, unvalidated (KG-B21, KG-C7).
+**Status:** Accepted 2026-12-29. Prepared 2026-12-24 on a recommendation. Settles IB-090, IB-127, IB-129 and IB-133. The sizes are app conventions, unvalidated (KG-B21, KG-C7).
 
 ## Context
 

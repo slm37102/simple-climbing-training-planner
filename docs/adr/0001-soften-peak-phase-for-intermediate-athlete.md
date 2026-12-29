@@ -37,7 +37,7 @@ Implemented in `js/program.js` (`pullupPrescription`, `buildMonHangboard`, `buil
 
 ## Addendum (2026-12-24) — a dynamic problem instead of campus, outside bouldering plans (IB-018)
 
-Built on a recommendation. It goes live only with the athlete's yes. Adjudicates KG-B33.
+Decided by the athlete on 2026-12-29, on a recommendation. Adjudicates KG-B33.
 
 A hybrid plan had the campus board once a cycle, on Peak's bouldering Thursday (week 11 of 12): four to six goes, without a build-up, ten days before the goal. That was so at every plan length, because Peak is always two weeks. Only without a belayer on both Peak Thursdays did it come twice. Our own sources want it once or twice a week, in phases of three to six weeks ([verified-findings](../research/verified-findings.md)). One session trains too little to matter, yet loads the fingers. And nothing in the plan trained dynamic moves, not even one of the 19 drills.
 

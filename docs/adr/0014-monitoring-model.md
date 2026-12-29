@@ -142,7 +142,7 @@ Pinned by the `[IB-317]` case in `tests/cases/14-limiter-benchmark-refresh.js`.
 
 ## Addendum (2026-12-24) — the hardest climbs at each test (IB-044)
 
-Built on a recommendation. It goes live only with the athlete's yes.
+Decided by the athlete on 2026-12-29, on a recommendation.
 
 The goal is a grade, but the app never stored one that was climbed. "No improvement" went by the hang and the pull-up alone. The retest that ends Base asked for the "max boulder grade today" and had no field for it.
 
