@@ -23,6 +23,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # without it, a step that hangs goes on for six hours
     steps:
       - uses: actions/checkout@v5
         with:

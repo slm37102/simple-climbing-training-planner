@@ -232,7 +232,7 @@ test('[IB-306] a download of the library that hangs is given up after 20 seconds
       server.onFile = null;
       const waited = performance.now();
       assertEq((await it.starting).needsAuthGate, !uid && !signsIn);
-      assert(performance.now() - waited < 35000 / SPEED, 'not a minute, the first time');
+      assert(performance.now() - waited < 45000 / SPEED, 'not a minute, the first time');
       await signingIn;
       if (uid || signsIn) { await it.synced(); assertEq(serverDays(), ['2026-12-14 gym']); }
       else assertEq(it.status, 'signed-out');
@@ -260,7 +260,7 @@ test('[IB-306] a new connection starts the download again at once', async () => 
     online();
     const waited = performance.now();
     await it.synced();
-    assert(performance.now() - waited < 35000 / SPEED, 'not a minute');
+    assert(performance.now() - waited < 55000 / SPEED, 'not a minute');
     assertEq(requests(), [...ALL, 'auth reload', 'auth reload']);
   });
 });

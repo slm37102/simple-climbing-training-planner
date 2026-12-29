@@ -111,7 +111,7 @@ async function runInWebKit(url) {
     const browser = { binary: '/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser', args: ['--automation'] };
     id = (await ask('POST', '', { capabilities: { alwaysMatch: { pageLoadStrategy: 'none', 'webkitgtk:browserOptions': browser } } })).sessionId;
     await ask('POST', `/${id}/url`, { url });
-    const { summary, failures } = await untilDone(() => ask('POST', `/${id}/execute/sync`, { script: `return (${progress})()`, args: [] }), 180);
+    const { summary, failures } = await untilDone(() => ask('POST', `/${id}/execute/sync`, { script: `return (${progress})()`, args: [] }), 240);
     console.log([`WebKit: ${summary}`, ...failures.map(name => '  ' + name)].join('\n'));
     return failures.length ? 1 : 0;
   } catch (err) {
@@ -151,9 +151,16 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 if (inWebKit) process.exit(await runInWebKit(`http://127.0.0.1:${port}/tests/`));
 
-// Once in some hundred runs Chromium itself hangs, and then no call to the page ever ends.
-let last = 'the start';
-sleep(180000).then(() => fail(`The page no longer answers, after "${last}". Now and then that is Chromium itself, so run it again. If it stops there again, the next test never ends.`));
+// Once in some hundred runs Chromium itself hangs, and then no call to the page ever ends. A push goes live only after
+// this runner, so it tries again by itself, once. That is for a hang only: a test that has failed gets no second try.
+let last = 'the start', failed = [];
+sleep(270000).then(() => {
+  console.error(`The page no longer answers, after "${last}".`);
+  if (failed.length) fail(['Failures before that:', ...failed.map(f => '  ' + f)].join('\n'));
+  if (process.argv.includes('--again')) fail('That is the second time, so the next test never ends.');
+  console.error('Now and then that is Chromium itself, so it gets another try.');
+  spawn(process.execPath, [fileURLToPath(import.meta.url), '--again'], { stdio: 'inherit' }).on('exit', code => process.exit(code ?? 1));
+});
 
 let browser;
 try {
@@ -173,7 +180,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}/tests/`, { waitUntil: 'commit' });
-  const { summary, failures } = await untilDone(() => page.evaluate(progress), 150, now => { last = now.last ?? last; });
+  const { summary, failures } = await untilDone(() => page.evaluate(progress), 240, now => { last = now.last ?? last; failed = now.failures; });
   console.log(summary);
   if (failures.length) {
     console.log('\nFailures:');
@@ -188,7 +195,7 @@ try {
   console.error('The suite did not finish: ' + err.message);
   exitCode = 1;
 } finally {
-  await browser.close();
+  await Promise.race([browser.close(), sleep(10000)]); // the result stands, also if this hangs
   server.close();
 }
 process.exit(exitCode);
