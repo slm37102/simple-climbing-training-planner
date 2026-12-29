@@ -239,9 +239,9 @@ The retest in the week after the goal (`adr/0012-benchmark-refresh-slots.md`) ha
 4. **Readiness multiplier** — from daily readiness check-in: ×0.85 (or one step less, where that is more) / ×1.0 / ×1.05 (or a rest suggestion instead of a load)
 5. **Upward cap** — the total upward move is capped at **one step, or +5% of the added kg** where no step was earned, so a good check-in can't stack on a step (downward moves are never capped — `adr/0009`, `adr/0023`)
 6. **Limits** (`adr/0031-time-off-in-steps-of-total-load.md`) — the lowest one counts:
-   - **Always, for hangs:** 8.75% of total load above the load of a week earlier. In a normal cycle only a Push on the first day of a phase can get there
+   - **Always, for hangs:** 8.75% of total load above the load of a week earlier. In a normal cycle only a Push in the first week of a phase can get there
    - **First day back after a break:** the last load before it, less one step for every two weeks off, four at most
-   - **On the way back** from a break, from more than two weeks with finger pain or from a finger-tweak return: one step above the load of a week earlier, for as long as that lasted. A week that was missed, or had only sore or Lighter days, doesn't count for that
+   - **On the way back** from a break, from more than two weeks with finger pain or from a finger-tweak return: one step above the load of a week earlier, for as long as that lasted. A week that was missed, or had only sore or Lighter days, doesn't count for that, and a phase that begins on the way stays on it until it has a load of its own
    - **While something hurts:** no more than the last load, also if that was a Lighter day's
 
 While progression is **held** (on a deload week or with a finger-pain check-in, for example), the two rewards are skipped: the step up in 3 and the ×1.05 in 4. The step back, the +5% for an easy session and the ×0.85 still apply (`adr/0019-hold-weeks-clamp-readiness-push.md`). With finger or elbow pain, and after it until a check-in without pain, the +5% waits as well, so nothing goes up (`adr/0014-monitoring-model.md`). The step up is also held on a Lighter day, because it would cancel the cut. On the first session after more than 10 days away both rewards are held, for the same reason (`adr/0023`).

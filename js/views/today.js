@@ -535,7 +535,8 @@ function suggestionFor(ex, i, { session, ctx, date, days, dayLog, multiplier, ga
     dateISO: date,
     days,
     readinessMultiplier: multiplier,
-    holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session })
+    holdProgression: Loads.holdProgressionFor({ ctx, dayLog, session }),
+    phaseStart: ctx?.phaseStart
   });
   // The note on a break says to start below the suggested loads, also while nothing is cut yet.
   return load && { ...load, isMost: load.isMost || !!gap };

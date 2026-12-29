@@ -6,7 +6,7 @@
 import { test, assert, assertEq, resetStorage, localIso, addIsoDays, stubConfirm, withToday } from '../harness.js';
 import { Storage, newer } from '../../js/storage.js';
 import { Program } from '../../js/program.js';
-import { isBuildRunStart, buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
+import { buildPhasePattern, hardPhasePos, DEFAULT_CYCLE_WEEKS, MIN_CYCLE_WEEKS, MAX_CYCLE_WEEKS } from '../../js/cycle.js';
 import { Loads } from '../../js/loads.js';
 import { Warmup } from '../../js/warmup.js';
 import { SKILL_DRILLS, DRILL_CATEGORIES, WARMUP_DRILLS } from '../../js/drills.js';
@@ -218,18 +218,13 @@ test('[ADR-0012] browsing before the cycle start is unaffected by the post-goal 
   assertEq(sess.sessionId, 'out-of-cycle');
 });
 
-test('[ADR-0012] isBuildRunStart: the first week of EACH Build run — both blocks of a double-block cycle qualify', () => {
-  const pattern12 = buildPhasePattern(12, 'comp');
-  assert(isBuildRunStart(pattern12, 7), 'wk7 should open the Build run in a 12-wk cycle');
-  assert(!isBuildRunStart(pattern12, 8), 'wk8 is Build but not the run start');
-  assert(!isBuildRunStart(pattern12, 6), 'wk6 is Base, not Build');
-
-  const pattern24 = buildPhasePattern(24, 'comp');
-  assertEq(pattern24[7].phase, 'build', 'fixture: wk8 (idx7) should open block 1\'s Build run');
-  assertEq(pattern24[17].phase, 'build', 'fixture: wk18 (idx17) should open block 2\'s Build run');
-  assert(isBuildRunStart(pattern24, 8), 'block-1 Build-run start reads true');
-  assert(isBuildRunStart(pattern24, 18), 'block-2 Build-run start must ALSO read true — the ADR names the second block explicitly; the staleness gate is what keeps it silent when fresh');
-  assert(!isBuildRunStart(pattern24, 9), 'wk9 is mid-run, not a run start');
+test('[ADR-0012] phaseStart: the Monday on which this run of the phase began, in each of the two blocks of a long cycle', () => {
+  const phaseStart = (cycleWeeks, wk, day = 0) => Program.resolveDate(addIsoDays('2026-05-04', 7 * (wk - 1) + day), '2026-05-04', cycleWeeks).phaseStart;
+  const week = n => addIsoDays('2026-05-04', 7 * (n - 1));
+  assertEq([phaseStart(12, 1), phaseStart(12, 6, 6), phaseStart(12, 7), phaseStart(12, 8, 3), phaseStart(12, 12)], [week(1), week(1), week(7), week(7), week(12)]);
+  // Base from week 1, Build from week 8, and both again from weeks 11 and 18.
+  assertEq(['build', 'base', 'build'].map((phase, i) => buildPhasePattern(24)[[7, 10, 17][i]].phase === phase), [true, true, true], 'fixture');
+  assertEq([phaseStart(24, 9), phaseStart(24, 12), phaseStart(24, 19, 5)], [week(8), week(11), week(18)], 'not the first Build, or Base, of the plan');
 });
 
 test('[ADR-0012] Warmup.forSession appends the micro-retest step only when opts.microRetest is true', () => {
@@ -388,17 +383,21 @@ test('[ADR-0031] no micro-retest on the first day back after more than two weeks
 });
 
 test('[ADR-0031] after a break, sessions that are only marked as completed bring the loads back too', () => {
-  // The last hangs on 14 May, at 6.5 kg, and back on 15 June, the first Build Monday.
-  const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 20 }, tested: [[-60, 20, 30]], days: { '2026-05-14': { sessionId: 'x', status: 'completed', exercises: [{ kind: 'hangboard', actual: { kg: 6.5 } }] } } });
-  try {
-    const shown = ['2026-06-15', '2026-06-22', '2026-06-29'].map(iso => {
-      p.open(iso);
-      const { value } = p.kg(0);
-      p.root.querySelector('#markCompleted').click();
-      return Number(value);
-    });
-    assertEq(shown, [2.5, 4.5, 6.5], 'it was 2.5 every time');
-  } finally { p.root.remove(); resetStorage(); }
+  // The last hangs at 6.5 kg, and back on 15 June, the first Build Monday.
+  const shown = (last, mondays) => {
+    const p = mountDay('2026-06-15', { benchmarks: { maxHang20mm: 20 }, tested: [[-60, 20, 30]], days: { [last]: { sessionId: 'x', status: 'completed', exercises: [{ kind: 'hangboard', actual: { kg: 6.5 } }] } } });
+    try {
+      return mondays.map(iso => {
+        p.open(iso);
+        const { value } = p.kg(0);
+        p.root.querySelector('#markCompleted').click();
+        return Number(value);
+      });
+    } finally { p.root.remove(); resetStorage(); }
+  };
+  assertEq(shown('2026-05-14', ['2026-06-15', '2026-06-22', '2026-06-29']), [2.5, 4.5, 6.5], 'it was 2.5 every time');
+  // Three weeks off are over on 6 July, the first Peak Monday.
+  assertEq(shown('2026-05-25', ['2026-06-15', '2026-06-22', '2026-06-29', '2026-07-06', '2026-07-13']), [4.5, 6.5, 8.5, 10.5, 12.5], 'the last one was in the middle of the range');
 });
 
 test('[IB-032] REGRESSION: Warmup.isMicroRetestDue gates on slot and Build-run start, not staleness alone', () => {
@@ -430,10 +429,7 @@ test('[IB-032] REGRESSION: Warmup.isMicroRetestDue gates on slot and Build-run s
     'a null ctx reads as not-due and must not throw');
 });
 
-test('[IB-032] REGRESSION: isMicroRetestDue rebuilds the phase pattern from ctx alone — same answer as deriving it from settings', () => {
-  // The `settings` param was dropped because ctx already carries the clamped
-  // cycleWeeks and normalized peakType (ADR-0009). Pin the equivalence so a
-  // future edit can't silently reintroduce a second derivation path that drifts.
+test('[IB-032] REGRESSION: isMicroRetestDue goes by ctx alone — on the first Monday of each Build run in the plan\'s pattern', () => {
   const stale = { history: [{ date: '2026-01-01' }] };
   for (const [cycleWeeks, peakType] of [[12, 'comp'], [24, 'comp'], [16, 'trip'], [20, 'project']]) {
     const settings = { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks, peakType };
@@ -444,8 +440,8 @@ test('[IB-032] REGRESSION: isMicroRetestDue rebuilds the phase pattern from ctx 
       if (!ctx || ctx.outOfCycle) continue;
       assertEq(
         Warmup.isMicroRetestDue({ ctx, benchmarks: stale, dateISO: mon }),
-        ctx.slot === 'mon-main' && ctx.phase === 'build' && isBuildRunStart(pattern, ctx.weekIdx),
-        `${cycleWeeks}wk/${peakType} wk${wk}: ctx-derived pattern must agree with the settings-derived one`
+        pattern[wk - 1].phase === 'build' && pattern[wk - 2]?.phase !== 'build',
+        `${cycleWeeks}wk/${peakType} wk${wk}`
       );
     }
   }

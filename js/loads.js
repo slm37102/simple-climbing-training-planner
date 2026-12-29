@@ -3,7 +3,7 @@
 // deload weeks cut volume (sets) and hold intensity. The volume cut is applied in session-rules.js
 // when building the session; this module is purely about per-rep kg.
 import { Storage } from './storage.js';
-import { daysBetween } from './dates.js';
+import { addDays, daysBetween } from './dates.js';
 // Only the pain-severity helper, for holdProgressionFor below. Direction is
 // loads → monitoring and must stay that way.
 import { painCheckInSignal, isSoreOn } from './monitoring.js';
@@ -391,7 +391,8 @@ export const Loads = {
   // exerciseIndex: today's exercise position — the previous session's exercise
   // at the same index is the continuity match (builders keep kg-kind exercise
   // order stable within a sessionId). See carriesOnFrom for the exception.
-  resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false }) {
+  // phaseStart: the Monday on which this run of the phase began (ctx.phaseStart).
+  resolveForDay({ exercise, exerciseIndex, sessionId, dateISO, days, readinessMultiplier = 1.0, benchmarks = null, holdProgression = false, phaseStart = null }) {
     const done = []; // the sessions with a load, the latest first
     let lastTime = null, lastShown = null; // the last time it was done, with a load or without, and the last time that may have been skipped
     const list = days || [], bm = benchmarks ?? Storage.get().benchmarks;
@@ -442,8 +443,11 @@ export const Loads = {
     }
     const prevActual = prev?.actual ?? {};
     const loads = loadsOf(list, lift, dateISO, bm);
-    const isHeld = !!hold && since.some(isThisRun);
-    const limits = this.limitsOn({ list, loads, lift, tested, dateISO, start, isHeld, benchmarks: bm });
+    const isHeld = !!hold && lastTime?.date >= phaseStart;
+    // Until a phase has a load of its own, the way back (ADR-0031) is measured on the day of its first session like
+    // this one. Or a bad first day could end it, and the next one would start at the phase's own load.
+    const firstDay = hasBegun || !phaseStart ? dateISO : addDays(phaseStart, daysBetween(phaseStart, dateISO) % 7);
+    const limits = this.limitsOn({ list, loads, lift, tested, dateISO, firstDay, start, isHeld, benchmarks: bm });
     const lowest = most => most.sort((a, b) => a.kg - b.kg)[0] ?? null;
     // Sore: no more than the last load, until the phase has begun, if the finger was sore then too, or if there was a
     // break since the last session like this. If the last load was only marked completed, no more than what was logged
@@ -503,8 +507,8 @@ export const Loads = {
 
   // ADR-0031: the most that a day allows, each limit as { kg, why }. `loads` are those of the lift in any
   // session (loadsOf), `start` is the middle of today's range. isHeld: does today hold the progression, with a
-  // session like this in the phase already?
-  limitsOn({ list, loads, lift, tested, dateISO, start, isHeld, benchmarks: bm }) {
+  // session like this in the phase already? firstDay: up to when is the way back measured?
+  limitsOn({ list, loads, lift, tested, dateISO, firstDay, start, isHeld, benchmarks: bm }) {
     const { bodyweight, fingerTweak } = bm;
     const isWeekOld = ({ date }) => daysBetween(date, dateISO) >= 7;
     const stepsFrom = ({ kg }, steps) => kg + steps * stepOf(kg, bodyweight);
@@ -519,7 +523,7 @@ export const Loads = {
     // session doesn't count, because no load went up in it: missed, or only on days that were sore or Lighter. Or a
     // bad day would end the way back in a new phase, which starts at its own load.
     const lifted = [...liftedOn(list, lift, dateISO, bm), dateISO], entries = Object.fromEntries(list);
-    const steady = lifted.filter(d => d === dateISO || !(isSoreOn(list, d) || this.isLighterDay(entries[d])));
+    const steady = [...lifted.filter(d => d < firstDay && !(isSoreOn(list, d) || this.isLighterDay(entries[d]))), firstDay];
     const timeBack = to => steady.filter(d => d > to).reduce((sum, d, i, all) => sum + Math.min(7, daysBetween(all[i - 1] ?? to, d)), 0);
     const isOnTheWayBack = ({ from, to }) => !(tested >= to) && timeBack(to) <= daysBetween(from, to);
     const weekOld = loads.findLast(isWeekOld), testedFine = isSoreOn(list, tested) ? null : tested;
