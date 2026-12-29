@@ -252,7 +252,7 @@ test('[IB-154] a session marked completed without numbers is no time off, so the
   }
   // A finger-tweak return has hangs of its own, so there they count also with pain: one step a week from them.
   const state = { armedAt: '2026-06-20', ceilingPct: 0.9, lastRampIso: '2026-06-20', redFlagsAckAt: '2026-06-20' };
-  for (const over of [{}, { stoppedAt: '2026-06-25' }, { endedAt: '2026-06-29' }]) for (const readiness of [undefined, { pain: { value: 3 } }]) {
+  for (const over of [{}, { stoppedAt: '2026-06-25' }, { endedAt: '2026-06-29' }]) for (const readiness of [undefined, { pain: { value: 3 } }, { pain: { value: 7 } }]) {
     const eff = at('2026-06-29', { '2026-06-22': { ...day('completed', {}, { suggestedKg: 9.5 }), readiness }, '2026-06-29': { exercises: [], readiness: { pain: { value: 0 } } } }, { fingerTweak: { ...state, ...over } });
     assertEq(eff.suggestedKg, 11.5, `${JSON.stringify([over, readiness])}: ${trail(eff)}`);
   }

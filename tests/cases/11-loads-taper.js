@@ -406,6 +406,7 @@ test('[ADR-0031] on the way back a new phase starts one step above the week befo
   // It ends at a new max, or when it has taken as long as the break.
   assertEq(peak('2026-02-23', { '2026-02-16': hangDay(11) }).suggestedKg, 13, 'back at the old load: still a step a week');
   assertEq(peak('2026-02-16', {}, { history: [{ date: '2026-02-12', maxHang20mm: 20 }] }).suggestedKg, 15.5, 'a new max says more');
+  assertEq(peak('2026-02-16', { '2026-02-09': hangDay(12, { sessionId: 'build', readiness: TIRED }) }).suggestedKg, 14, 'more than ever, on a Lighter day: a step from there');
   const slow = { '2026-02-16': hangDay(7), '2026-02-23': hangDay(7), '2026-03-02': hangDay(7), '2026-03-09': hangDay(7) };
   assertEq(peak('2026-03-16', slow).suggestedKg, 9, 'five weeks back');
   assertEq(peak('2026-03-23', { ...slow, '2026-03-16': hangDay(7) }).suggestedKg, 13.5, 'six: no longer one step, but no more than three and a half');
@@ -507,6 +508,8 @@ test('[ADR-0031] a week without a normal session doesn\'t count on the way back,
   // One normal day in a week is enough, in whatever session.
   const thursdays = Object.fromEntries([4.5, 6.5, 8.5, 8.5].map((kg, i) => [addIsoDays('2026-02-05', 7 * i), hangDay(kg, { sessionId: 'thu' })]));
   assertEq(on('2026-03-02', { ...peak(8.5, low), ...thursdays }), 15.5);
+  const lighter = hangOn('2026-03-02', 'peak', PEAK_RANGE, { '2026-01-08': hangDay(6.5), ...three, ...peak(8.5, low), ...thursdays, '2026-03-02': low }, { readinessMultiplier: 0.85 }).suggestedKg;
+  assertEq(lighter, 13, 'and a Lighter check-in on that day only takes its 15% off');
   // After weeks with pain it is the same: here from 8 January to 2 February, and hangs all the time.
   const sore = { '2026-01-08': { ...hangDay(4.5), readiness: { pain: { value: 4 } } }, '2026-01-15': hangDay(4.5), '2026-01-22': hangDay(4.5), '2026-01-29': hangDay(4.5) };
   const after = (iso, more) => on(iso, { '2026-02-02': { ...build(4.5), ...fine }, ...more }, sore);

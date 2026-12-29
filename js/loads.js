@@ -442,7 +442,7 @@ export const Loads = {
     }
     const prevActual = prev?.actual ?? {};
     const loads = loadsOf(list, lift, dateISO, bm);
-    const isHeld = load => !!hold && since.some(isThisRun) && isThisRun(load);
+    const isHeld = !!hold && since.some(isThisRun);
     const limits = this.limitsOn({ list, loads, lift, tested, dateISO, start, isHeld, benchmarks: bm });
     const lowest = most => most.sort((a, b) => a.kg - b.kg)[0] ?? null;
     // Sore: no more than the last load, until the phase has begun, if the finger was sore then too, or if there was a
@@ -502,8 +502,8 @@ export const Loads = {
   },
 
   // ADR-0031: the most that a day allows, each limit as { kg, why }. `loads` are those of the lift in any
-  // session (loadsOf), `start` is the middle of today's range. isHeld(load): does today hold the progression,
-  // with a session like this in the phase already, as old as that load or younger?
+  // session (loadsOf), `start` is the middle of today's range. isHeld: does today hold the progression, with a
+  // session like this in the phase already?
   limitsOn({ list, loads, lift, tested, dateISO, start, isHeld, benchmarks: bm }) {
     const { bodyweight, fingerTweak } = bm;
     const isWeekOld = ({ date }) => daysBetween(date, dateISO) >= 7;
@@ -525,7 +525,7 @@ export const Loads = {
     const weekOld = loads.findLast(isWeekOld), testedFine = isSoreOn(list, tested) ? null : tested;
     // A week that holds the loads takes no step here either. Without this a Lighter first day of a phase, which
     // leaves no load to hold, made the next one heavier than a good day would have.
-    const step = weekOld && isHeld(weekOld) ? 0 : 1;
+    const step = isHeld ? 0 : 1;
     const weekly = after => ({ kg: stepsFrom(weekOld, step), why: `${after}: one step a week${step ? '' : ', and none while progression is held'} (ADR-0031)` });
     for (const { after } of soreSpells({ list, lift, tested: testedFine, dateISO, fingerTweak }).filter(isOnTheWayBack)) {
       if (weekOld) limits.push(weekly(after));
