@@ -1089,9 +1089,9 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // ===== Exercise field updates =====
   // Puts back what is stored, or the greyed pre-fill if nothing is.
   function refuse(i, field, inp, why) {
-    flash(`${why}, so ${inp.value} was not saved.`);
+    flash(why);
     const stored = asActualObj(doneAs(storedOn(session, getDay(date))[i]))[field];
-    inp.value = stored ?? inp.defaultValue;
+    inp.value = stored ?? inp.placeholder; // a "—" is no number and leaves it empty
     if (stored != null || inp.value === '') return;
     inp.setAttribute('data-default', '1');
     inp.closest('.stepper').classList.add('stepper-default');
@@ -1124,7 +1124,6 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // Only this field: another device may have changed the others since the page was drawn. An empty
   // one takes the number back. Beside an effort the one that the page had there counts again.
   function saveNumber(i, field, inp) {
-    if (inp.validity.badInput) return;
     const value = field === 'sets' ? parseInt(inp.value, 10) : parseFloat(inp.value);
     saveActual(i, { [field]: inp.value === '' ? undefined : value });
     if (inp.value === '') inp.value = asActualObj(doneAs(storedOn(session, saved())[i]))[field] ?? '';
@@ -1141,15 +1140,14 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       let typed = false;
       const save = () => {
         typed = false;
+        if (inp.validity.badInput) return; // like a lone minus: it may still become a number
         // A load below zero is help.
         const isRight = inp.value === '' || k === 'kg' || (k === 'rpe' ? isEffort(inp.value) : inp.value >= 0);
-        if (!isRight) {
-          refuse(i, k, inp, k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero');
-          if (document.activeElement === inp) makeRoom();
-          return;
-        }
-        clearDefaultFlag(inp);
-        saveNumber(i, k, inp);
+        if (isRight) {
+          clearDefaultFlag(inp);
+          saveNumber(i, k, inp);
+        } else refuse(i, k, inp, `${k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero'}, so ${inp.value} was not saved.`);
+        if (document.activeElement === inp) makeRoom(); // after Enter
       };
       // A typed number takes the place of the one that was there: 12 behind a grey 11 was saved as 1112 kg.
       // One that nobody entered makes room, stays in sight as the placeholder, and + and − go on from it.
@@ -1166,7 +1164,11 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       inp.addEventListener('keydown', e => { if (/^Arrow(Up|Down)$/.test(e.key)) putBack(); });
       inp.addEventListener('input', () => { typed = true; number = ''; clearDefaultFlag(inp); });
       inp.addEventListener('change', save);
-      inp.addEventListener('blur', () => { if (typed) save(); else putBack(); });
+      inp.addEventListener('blur', () => {
+        if (inp.validity.badInput) refuse(i, k, inp, 'That was no number, so it was not saved.');
+        else if (typed) save();
+        else putBack();
+      });
     });
   }
 

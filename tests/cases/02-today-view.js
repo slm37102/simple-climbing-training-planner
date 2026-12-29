@@ -344,6 +344,68 @@ test('[IB-322] Today: a typed number takes the place of one that nobody entered,
     document.execCommand('insertText', false, '9'); field.blur();
     assertEq(Storage.getDay(MON).exercises[0].actual, { rpe: 9 });
   });
+  // So does Enter after a number that is saved or deleted: the next one doesn't join what is there.
+  onDay(MON, { days: { [MON]: { exercises: [{ actual: { kg: 9, rpe: 8 } }] } } }, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const field = root.querySelector('#ex-0-kg'), kg = () => Storage.getDay(MON).exercises[0].actual.kg ?? null;
+    const type = text => document.execCommand('insertText', false, text), enter = () => field.dispatchEvent(new Event('change', { bubbles: true }));
+    field.closest('details').open = true;
+    field.focus(); field.click(); document.execCommand('delete'); enter();
+    assertEq([kg(), field.value, field.placeholder > 9], [null, '', true], 'deleted: it makes room, with the load that counts now in sight');
+    type('12'); enter();
+    assertEq(kg(), 12, 'it was 1112');
+    field.click(); type('13'); field.blur();
+    assertEq(kg(), 13, 'and this one 1312');
+  });
+});
+
+test('[IB-322] Today: a number from an earlier visit can be deleted, and then the suggestion is back', () => {
+  const MON = '2026-06-15', bm = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+  const suggested = { kg: null, rpe: null, sets: null, reps: null };
+  const open = (days, fn) => onDay(MON, { days }, root => {
+    Storage.setGlobalBenchmarks(bm);
+    renderToday(root);
+    const field = k => root.querySelector(`#ex-0-${k}`), stored = () => Storage.getDay(MON)?.exercises?.[0].actual ?? null;
+    field('kg').closest('details').open = true;
+    const type = (k, text) => { field(k).focus(); field(k).click(); document.execCommand(...(text ? ['insertText', false, text] : ['delete'])); field(k).blur(); };
+    fn({ field, stored, type, tap: (k, sign) => root.querySelector(`[data-step="${sign}"][data-target="ex-0-${k}"]`).click() });
+  });
+  open({}, ({ field }) => { for (const k in suggested) suggested[k] = field(k).value; });
+  assert(Object.values(suggested).every(v => v > 0), JSON.stringify(suggested));
+  const entered = { kg: 3, rpe: 6, sets: 7, reps: 9 };
+  for (const [k, value] of Object.entries(entered)) open({ [MON]: { exercises: [{ actual: { [k]: value } }] } }, ({ field, stored, type, tap }) => {
+    assertEq(field(k).value, String(value), 'fixture');
+    type(k);
+    assertEq([stored(), field(k).value, field(k).placeholder], [{}, '', suggested[k]], `${k}: nothing was in sight but a dash`);
+    tap(k, '-');
+    const less = suggested[k] - (k === 'kg' || k === 'rpe' ? 0.5 : 1);
+    assertEq(stored(), { [k]: less }, `${k}: − goes on from it`);
+    type(k);
+    // One that is refused leaves the suggestion, and not the number that was deleted.
+    if (k === 'kg') return;
+    type(k, '-4');
+    assertEq([stored(), field(k).value, !!field(k).closest('.stepper-default')], [{}, suggested[k], true], k);
+  });
+});
+
+test('[IB-322] Today: a lone minus is no number, so it does not wait in the field for the next one', () => {
+  const MON = '2026-06-15';
+  for (const actual of [{}, { kg: 9 }]) onDay(MON, { days: { [MON]: { exercises: [{ actual }] } } }, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const field = root.querySelector('#ex-0-kg'), before = [field.value, field.placeholder, !!field.closest('.stepper-default')];
+    const stored = () => Storage.getDay(MON).exercises[0].actual, type = text => document.execCommand('insertText', false, text);
+    field.closest('details').open = true;
+    field.focus(); field.click(); type('-');
+    assert(field.validity.badInput, 'fixture: the browser takes it as the start of a number');
+    field.blur();
+    assertEq([stored(), field.validity.badInput, field.value, field.placeholder, !!field.closest('.stepper-default')], [actual, false, ...before]);
+    field.focus(); field.click(); type('22'); field.blur();
+    assertEq(stored(), { kg: 22 }, 'it was -22');
+    field.focus(); field.click(); type('-5'); field.blur();
+    assertEq(stored(), { kg: -5 }, 'a minus with its number is help');
+  });
 });
 
 test('[IB-149] Today: with an effort, the grey numbers beside it count, and without it they are only a suggestion', () => {
