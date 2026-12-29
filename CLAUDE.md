@@ -27,7 +27,7 @@ Then open `http://127.0.0.1:8765/` and click **"Use locally only"** on the auth 
 
 ## Deploy
 
-**Push finished, tested work straight to `main`, without a pull request.** Every push to `main` puts the site live as soon as GitHub has run the tests there. A failing one stops the release, so run the suite before the push (`node tools/run-tests.mjs`). `firestore.rules` is not part of it: the rules need a deploy of their own.
+**Push finished, tested work straight to `main`, without a pull request.** Every push to `main` puts the Firebase site live as soon as GitHub has run the tests there. A failing one stops the release, so run the suite before the push (`node tools/run-tests.mjs`). `firestore.rules` is not part of it: the rules need a deploy of their own.
 
 Static host anywhere; canonical target is Firebase Hosting. See the `deploy` skill for the command, auto-deploy pipeline, and hosting URL.
 

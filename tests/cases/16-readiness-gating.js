@@ -171,7 +171,7 @@ test('[ADR-0015] a deload day that is also Lighter keeps the deload target and b
 // only on those days.
 const lighterPlan = (focus, settings) => ({ focus, settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12, peakType: 'comp', ...settings } });
 const LIGHTER = { label: 'lighter' };
-const LOADS = 'suggested loads ×0.85', TARGETS = 'climbing targets ×0.85', BOTH = 'suggested loads and climbing targets ×0.85', CAP = 'no climbing above RPE 8.5';
+const LOADS = 'loads lighter than usual', TARGETS = 'climbing targets ×0.85', BOTH = `${LOADS}, ${TARGETS}`, CAP = 'no climbing above RPE 8.5';
 const note = (...changes) => `Readiness: lighter — ${changes.join(', ')}.`;
 const NOTHING_MORE = note('the volume is cut already, so nothing more changes');
 
@@ -328,7 +328,7 @@ test('[IB-172] the Lighter note names what changes on that page and nothing else
     if (!lighter.exercises || /instead of the 30\/30/.test(says)) continue;
     const some = test => lighter.exercises.some((ex, i) => test(ex, usual.exercises[i]));
     const isLift = ex => ['hangboard', 'pullup'].includes(ex.kind), at = `${focus} ${JSON.stringify(settings)} ${date}: ${says}`;
-    assertEq([/suggested loads/, /climbing targets/, /RPE 8\.5/].map(part => part.test(says)), [
+    assertEq([/loads lighter/, /climbing targets/, /RPE 8\.5/].map(part => part.test(says)), [
       some(ex => isLift(ex) && Loads.resolveForDay({ exercise: ex, exerciseIndex: 0, sessionId: lighter.sessionId, dateISO: date, days: [], benchmarks, readinessMultiplier: 0.85 })?.suggestedKg != null),
       some((ex, was) => ex.prescribedTarget?.value < was.prescribedTarget?.value),
       some((ex, was) => ex.rpeRange?.[1] < was.rpeRange?.[1])
@@ -419,12 +419,36 @@ test('[IB-193] a 30/30 Thursday, too: asked to rest, the note says what goes for
   });
 });
 
-test('[IB-193] without a saved max there is no suggested load, so the Lighter note names none', () => {
-  const says = (date, benchmarks, focus = 'hybrid') => Program.build(lighterPlan(focus), date, benchmarks, LIGHTER).readinessNote;
-  const [none, onlyPull] = [{ bodyweight: 70 }, { bodyweight: 70, pullup1RM: 30 }], lighter = 'loads lighter than usual';
-  assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, none)), [`Readiness: lighter — ${lighter}.`, `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`]);
-  assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, onlyPull)), [note(LOADS), `Readiness: lighter — climbing targets ×0.85, ${lighter}, no climbing above RPE 8.5.`], 'a Monday still has its pull-ups');
-  assertEq(says('2026-06-22', { maxHang20mm: 20, pullup1RM: 30 }), `Readiness: lighter — ${lighter}.`, 'no bodyweight');
+test('[IB-193] the Lighter note is right without a saved max as well, when no load is suggested', () => {
+  const says = (date, benchmarks) => Program.build(lighterPlan('hybrid'), date, benchmarks, LIGHTER).readinessNote;
+  for (const benchmarks of [{ bodyweight: 70 }, { bodyweight: 70, pullup1RM: 30 }, { maxHang20mm: 20, pullup1RM: 30 }, EXACT_BM]) {
+    assertEq(['2026-06-22', '2026-06-25'].map(date => says(date, benchmarks)), [note(LOADS), note(BOTH, CAP)], JSON.stringify(benchmarks));
+  }
+});
+
+// A step is 2.5% of the total load, and 15% of the added kilos is less than that below 14% of bodyweight (ADR-0031).
+const EXACT_BM = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
+test('[ADR-0031] what the page says about a Lighter day fits its loads: no factor that they don\'t follow', () => {
+  onRealDate('2026-06-22', () => withToday('2026-06-22', {}, root => {
+    Storage.setGlobalBenchmarks(EXACT_BM);
+    const last = (kg, pull) => Storage.setDay('2026-06-15', { sessionId: 'mon-hangboard-build', phase: 'build', week: 7, status: 'completed', exercises: [
+      { name: 'Max-Weight 10s', kind: 'hangboard', actual: { kg, sets: 2, reps: 4, rpe: 9 } }, { name: 'Weighted pull-ups', kind: 'pullup', actual: { kg: pull, sets: 5, reps: 3, rpe: 9.5 } }] });
+    const loads = () => [0, 1].map(i => parseFloat(root.querySelector(`[data-ex="${i}"] .acc-sub`).textContent.match(/([\d.]+) kg/)[1]));
+    const factors = [];
+    for (const [kg, pull] of [[4.5, 8.5], [9, 14.5], [16, 25]]) {
+      last(kg, pull);
+      renderToday(root); checkIn(root, 4, 4, 4);
+      const normal = loads();
+      checkIn(root, 3, 3, 3);
+      const lighter = loads(), text = root.textContent.replace(/\s+/g, ' ');
+      factors.push(...lighter.map((load, i) => load / normal[i]));
+      assert(lighter.every((load, i) => normal[i] - load >= 0.025 * (70 + normal[i]) - 0.25), `at least one step down, in halves of a kilo: ${normal} → ${lighter}`);
+      assertEq(readinessLine(root), 'Avg 3.0 → Lighter (loads at least one step down)');
+      assert(text.includes(`Readiness: lighter — ${LOADS}`) && !/loads ×/.test(text), text.slice(0, 400));
+      assert(/On a Lighter day the added kilos ×0\.85, or one step of 2\.5% of the total load if that is more/.test(text), 'the exact rule is under "About these numbers"');
+    }
+    assert(Math.min(...factors) < 0.7 && Math.max(...factors) > 0.83, `fixture: far from ×0.85, and near it: ${factors.map(f => f.toFixed(2))}`);
+  }));
 });
 
 test('[IB-298] what was tested in another plan that day is off the page, and out of the Lighter note', () => {
@@ -565,12 +589,12 @@ test('[IB-233] the line under the check-in says what it does to this page: no fa
     return line;
   };
   const fresh = [5, 5, 5], tired = [3, 3, 3], deloadMonday = '2026-05-25', pain = root => root.querySelector('[data-pain-pill][data-val="4"]').click();
-  assertEq([lineOn('2026-06-15', fresh), lineOn('2026-06-15', tired)], ['Avg 5.0 → Push (×1.05)', 'Avg 3.0 → Lighter (×0.85)'], 'hangs and pull-ups');
+  assertEq([lineOn('2026-06-15', fresh), lineOn('2026-06-15', tired)], ['Avg 5.0 → Push (×1.05)', 'Avg 3.0 → Lighter (loads at least one step down)'], 'hangs and pull-ups');
   assertEq([lineOn('2026-05-09', fresh), lineOn('2026-05-09', tired)], ['Avg 5.0 → Normal', 'Avg 3.0 → Lighter'], 'flash pyramid: a Push only raises loads (ADR-0015), and here are none');
   assertEq(lineOn('2026-07-20', fresh), 'Avg 5.0 → Normal (no Push: taper week)');
   assertEq(lineOn('2026-07-23', fresh), 'Avg 5.0 → Normal', 'the taper again, without a load');
   assertEq(lineOn('2026-06-08', tired), 'Avg 3.0 → Lighter', 'nor are there any on a test day');
-  assertEq([lineOn(deloadMonday, fresh), lineOn(deloadMonday, tired)], ['Avg 5.0 → Normal (no Push: deload week)', 'Avg 3.0 → Lighter (×0.85)']);
+  assertEq([lineOn(deloadMonday, fresh), lineOn(deloadMonday, tired)], ['Avg 5.0 → Normal (no Push: deload week)', 'Avg 3.0 → Lighter (loads at least one step down)']);
   onRealDate('2026-06-15', () => {
     const decline = root => root.querySelector('[data-readiness-swap-decline]').click();
     assertEq(lineOn('2026-06-15', [1, 1, 1], decline), 'Avg 1.0 → Suggest rest / mobility only', 'the loads are those of a Lighter day, but that is not what was advised');

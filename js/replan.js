@@ -78,6 +78,15 @@ export const Replan = {
     };
   },
 
+  // Would fewer sets on the seven days from a date change one of them? A recovery week and the taper have
+  // fewer already, and before and after the plan there are none.
+  hasSetsToCut(settings, fromISO) {
+    return [0, 1, 2, 3, 4, 5, 6].some(n => {
+      const ctx = Program.resolveForSettings(settings, addDays(fromISO, n));
+      return !!ctx?.isMain && !ctx.outOfCycle && !ctx.deload && ctx.phase !== 'taper';
+    });
+  },
+
   // What "Extend plan" stores. The plan carries on `shiftDays` later from this week's Monday,
   // and the weeks before it keep their dates, so what was logged in them stays where it was.
   // With nothing trained yet there is nothing to keep, and the whole plan starts later.

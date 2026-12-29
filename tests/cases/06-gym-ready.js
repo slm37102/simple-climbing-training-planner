@@ -169,6 +169,10 @@ test('[IB-241] a card names one kind of count: no sets beside a target in proble
       assert(/4x4|triples/.test(sessionId) || !/4×4/.test(prescribed), `${iso} ${sessionId}: ${prescribed}`);
     }
   }
+  // Nor on a Thursday that was logged before ADR-0030 changed it.
+  const thu = '2026-05-14', days = { [thu]: { sessionId: 'thu-projecting-base', status: 'partial', exercises: [{ kind: 'boulder', name: 'Projecting (mid-grade)', actual: { reps: 80 } }] } };
+  const { prescribed, prescribedTarget, targetRange } = Program.build({ focus: 'boulder', settings: { anchorMode: 'startDate', startDate: '2026-05-04', cycleWeeks: 12 }, days }, thu).exercises.find(ex => ex.kind === 'boulder');
+  assertEq([prescribed, prescribedTarget, targetRange], ['projecting on submaximal problems', { value: 75, unit: 'min' }, [60, 90]]);
 });
 
 test('[IB-231] no text of a session carries a code of this project\'s documents, which mean nothing to an athlete', () => {

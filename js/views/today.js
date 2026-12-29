@@ -19,7 +19,7 @@ import {
   wireRedFlag, tweakCardModel, tweakCardHtml, wireTweakCard, beforeTweakHtml, planToRead, daysOf
 } from './tweak-return.js';
 import { prettyDate, getSelectedDate, setSelectedDate, planId, getDay, setDay, setPlanSettings, showPlan } from './today-day.js';
-import { asActualObj, climbsSub, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
+import { asActualObj, showClimbs, accSub, isFinished, drillFocusHtml, warmupDrillPickerHtml, exercisesHtml, planned, nameOf, storedOn } from './exercise-cards.js';
 import { decide, acceptCut, dismiss, toUndo, undoHtml, wireUndo } from './undo.js';
 import { isCycleComplete, cycleStatsHtml, cycleCompleteHtml, wireCycleComplete } from './cycle-complete.js';
 
@@ -143,6 +143,10 @@ function headerHtml(date, ctx, session) {
 
 const weeksOf = ({ shiftDays }) => `${shiftDays / 7} week${shiftDays === 7 ? '' : 's'}`;
 
+// The break whose box "Fewer sets" was unticked. Every tap can draw the page again.
+const FULL_SETS_KEY = 'todayFullSets';
+const breakOf = (plan, gap) => `${plan.id} ${gap.anchor}`;
+
 // ADR-0008: informational for a short gap, actionable for a ≥2wk gap.
 function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
   const inPlan = Storage.listPlans().length > 1 ? ' in this plan' : '';
@@ -150,12 +154,15 @@ function gapBannerHtml(gap, { activePlan, date, hasLoads, isEased }) {
     const advice = isEased ? 'easing back in; suggested loads below account for the time off' : `ease back in${hasLoads ? ': start below the suggested loads' : ''}`;
     return `<div class="gap-note">⏸ ${gap.daysOff == null ? `No main session logged${inPlan} for ${gap.gapDays} days` : `${gap.daysOff} days since your last main session${inPlan}`} — ${advice}.</div>`;
   }
-  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged.
-  const fewerSets = `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets checked> Fewer sets for the first week back. The loads usually rise a week later then.</label>`;
+  // ADR-0031: offered, not done unasked, because the app can't see climbing that wasn't logged. Only if one of the
+  // answers leaves sets to cut.
+  const extended = { ...activePlan.settings, ...(gap.canShift && Replan.extendPatch(activePlan, gap, date)) };
+  const isTicked = sessionStorage.getItem(FULL_SETS_KEY) !== breakOf(activePlan, gap);
+  const fewerSets = [activePlan.settings, extended].some(settings => Replan.hasSetsToCut(settings, date)) && `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:0;font:inherit;color:inherit"><input type="checkbox" data-gap-fewer-sets${isTicked ? ' checked' : ''}> Fewer sets for the first week back. The loads usually rise a week later then.</label>` || '';
   const missedTxt = `${gap.missedCount} main session${gap.missedCount === 1 ? '' : 's'} missed`;
   const time = `${gap.gapDays} days since ${gap.daysOff === gap.gapDays ? `your last main session${inPlan}` : prettyDate(gap.anchor)}`;
   if (gap.canShift) {
-    const { weekIdx } = Program.resolveForSettings({ ...activePlan.settings, ...Replan.extendPatch(activePlan, gap, date) }, date);
+    const { weekIdx } = Program.resolveForSettings(extended, date);
     return `<div class="gap-note major">
       <p>⏸ It's been ${time} (${missedTxt}). Extend the plan to go on in week ${weekIdx}, or keep the original schedule.</p>
       ${fewerSets}
@@ -266,10 +273,13 @@ function wireSignalsBanner(root, date, signals) {
 
 function wireGapBanner(root, activePlan, gap) {
   if (!gap) return;
+  const box = root.querySelector('[data-gap-fewer-sets]');
+  box?.addEventListener('change', () => (box.checked ? sessionStorage.removeItem(FULL_SETS_KEY) : sessionStorage.setItem(FULL_SETS_KEY, breakOf(activePlan, gap))));
   // decided: what the button does to the plan, or null if it only closes the banner of a plan with a fixed goal.
   const answer = (selector, decided, patch) => root.querySelector(selector)?.addEventListener('click', () => {
-    const cut = root.querySelector('[data-gap-fewer-sets]').checked && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
-    const settings = { ...patch(), ...cut }, text = [decided, cut && 'Fewer sets for 7 days.'].filter(Boolean).join(' ');
+    const dates = patch(), isCut = box?.checked && Replan.hasSetsToCut({ ...activePlan.settings, ...dates }, todayIso());
+    const cut = isCut && Monitoring.volumeCutPatch(activePlan.settings, todayIso(), { afterBreak: true });
+    const settings = { ...dates, ...cut }, text = [decided, cut && 'Fewer sets for 7 days.'].filter(Boolean).join(' ');
     if (text) decide(text, planId, todayIso(), { settings });
     else { setPlanSettings(settings); skipDoubleTap(); } // there was nothing to decide
     renderToday(root);
@@ -583,7 +593,10 @@ function readinessLineHtml({ dayLog, ctx, session, hasLoads, isPushed, isRaised,
   if (hasLoads && isHeld) {
     const cause = Loads.holdProgressionFor({ ctx, dayLog, session });
     detail = `no Push: ${!cause && isAfterPain ? 'your last check-in was with pain' : Loads.heldBecause(cause ?? 'layoff')}`;
-  } else if (hasLoads && multiplier) detail = key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
+  } else if (hasLoads && multiplier) {
+    detail = key === 'lighter' ? 'loads at least one step down' // by their own rule (ADR-0031)
+      : key === 'push' && !isRaised ? "adds nothing to today's loads" : `×${multiplier}`;
+  }
   return `Avg ${avg ? avg.toFixed(1) : '—'} → <b>${isHeld ? 'Normal' : label}</b>${detail && ` (${detail})`}`;
 }
 
@@ -771,10 +784,11 @@ export function renderToday(root) {
       <p class="muted" data-readiness-summary style="margin:4px 0 0">${readinessLineHtml(env)}</p>
       <details class="muted" data-fold="readiness" style="margin-top:6px;font-size:0.85em">
         <summary style="cursor:pointer">About these numbers</summary>
-        The readiness multipliers (×1.05 / ×1.0 / ×0.85 / rest), and how far your
+        A Push makes the added kilos ×1.05. On a Lighter day the added kilos ×0.85, or one
+        step of 2.5% of the total load if that is more. These numbers, and how far your
         logged effort moves the next load, are an app convention, not clinical
         thresholds — the direction is sound, the exact numbers aren't validated.
-        Trust your own logged trends over the multiplier.
+        Trust your own logged trends over them.
       </details>
       <div class="check-in-pain">
         ${painRowHtml(readiness?.pain)}
@@ -1144,7 +1158,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
   // after midnight it would leave the page before the second one is set.
   root.querySelectorAll('[data-climb]').forEach(select => select.addEventListener('change', () => {
     Storage.setGlobalBenchmarks(climbEntry(date, select.dataset.climb, select.value || null));
-    select.closest('[data-ex]').querySelector('.acc-sub').textContent = climbsSub(date);
+    showClimbs(select.closest('[data-ex]'), date);
     keepUnderThumb(root, `#${select.id}`, () => redrawBanners(root, page));
   }));
 

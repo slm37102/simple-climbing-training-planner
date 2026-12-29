@@ -1410,6 +1410,22 @@ test('[IB-044] Today: each test page takes the grade of the hardest boulder and 
   }
 });
 
+test('[IB-044] Today: the climbs card is marked as done by a climb, and not by the day', () => {
+  for (const iso of TEST_DAYS.slice(0, 2)) {
+    const p = mountDay(iso, { tested: iso === '2026-05-04' ? [] : [[0, 15, 25]] }), climbs = climbCard(p);
+    const isDone = () => p.root.querySelector('#climb-boulder').closest('[data-ex]').hasAttribute('data-done');
+    try {
+      const steps = [isDone()];
+      climbs.set('route', '7a'); steps.push(isDone());
+      p.open(iso); steps.push(isDone());
+      climbs.set('route', ''); steps.push(isDone());
+      p.root.querySelector('#markCompleted').click(); steps.push(isDone());
+      climbs.set('boulder', 'V6'); steps.push(isDone());
+      assertEq(steps, [false, true, true, false, false, true], `${iso}: before, entered, opened again, taken back, completed without one, entered after that`);
+    } finally { p.root.remove(); }
+  }
+});
+
 test('[IB-044] Today: a test keeps its climbs when the next one gets its own', () => {
   const [first, next] = TEST_DAYS, p = mountDay(first), climbs = climbCard(p);
   try {

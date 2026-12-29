@@ -76,7 +76,12 @@ function exerciseInputs(i, ex, actual, suggestion, date) {
 // The hardest climbs since the last test (ADR-0014). They go by the date of the test and not into the
 // day's log: entering them is no training, so it must not hold the session.
 const climbsOn = date => climbsIn(Storage.get().benchmarks)[date];
-export const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+const climbsSub = date => climbsText(climbsOn(date)) || 'since your last test';
+// After a climb was entered or taken back.
+export function showClimbs(card, date) {
+  card.querySelector('.acc-sub').textContent = climbsSub(date);
+  card.toggleAttribute('data-done', !!climbsOn(date));
+}
 function climbFieldsHtml(date) {
   const list = (discipline, name) => {
     const options = GRADES[discipline].map(g => `<option${g === climbsOn(date)?.[discipline] ? ' selected' : ''}>${g}</option>`).join('');
@@ -378,7 +383,8 @@ function renderExercise(ex, i, stored, suggestion, date, isOpen, isDayDone) {
     ? prescribedStr
     : `<div class="exercise-prescribe" style="margin-top:0">${prescribedStr}</div>`;
 
-  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isFinished(ex, actual) ? ' data-done' : ''}>
+  const isDone = ex.kind === 'climbs' ? !!climbsOn(date) : isFinished(ex, actual);
+  return `<details class="acc" data-ex="${i}" data-fold="${esc(ex.name)}"${isOpen ? ' open' : ''}${isDone ? ' data-done' : ''}>
     <summary>
       <div>
         <div class="acc-title">${ex.name}</div>

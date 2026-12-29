@@ -102,7 +102,7 @@ export const Warmup = {
     if (!session) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     const id = session.sessionId || '';
     const isGoalDay   = id === 'goal-day';
-    const isClimbing  = (/^(thu|sat)-/.test(id) && !session.flagged) || isGoalDay; // hard climbing is off with a red flag
+    const isClimbing  = (/^(thu|sat)-/.test(id) || isGoalDay) && !session.flagged; // hard climbing is off with a red flag
     if (session.isRest) return { warmup: [], warmupKeys: [], cooldown: [], skillDrills: null };
     // By what the session holds: a finger-tweak return takes Thursday's hangs and the hang test away.
     // With an open red flag any hangs on the page are done already (ADR-0017).

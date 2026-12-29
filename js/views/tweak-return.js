@@ -128,7 +128,7 @@ function checkedHtml(running) {
 // Opens one of the two screens that can start a return. onChange: call it once the state is another.
 // answer: what else that answer says.
 function openStartScreen(html, onChange, answer = () => ({})) {
-  const dialog = openScreen(SCREEN_ID, html);
+  const dialog = openScreen(SCREEN_ID, html, '[data-red-flag] button, [data-tweak-card] button, [data-tweak-start]');
   dialog.dataset.tweakScreen = '';
   dialog.querySelector('[data-tweak-none]').addEventListener('click', () => {
     const running = runningOn(today());
