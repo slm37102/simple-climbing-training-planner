@@ -79,9 +79,7 @@ const inStore = async use => { try { return await use(await caches.open(addressO
 async function importLibrary(options, onPart) {
   const run = async ([appFile, ...others]) => {
     const local = code => URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), appUrl = local(appFile);
-    const library = await Promise.all([appUrl, ...others.map(code => local(code.replaceAll(LIBRARY[0], appUrl)))].map(url => import(url))); // these import the app file
-    if (!library[1].getAuth || !library[2].getFirestore) throw new Error('These are not the files of the library'); // an empty one runs as well
-    return library;
+    startLibrary(await Promise.all([appUrl, ...others.map(code => local(code.replaceAll(LIBRARY[0], appUrl)))].map(url => import(url)))); // these import the app file
   };
   // Whoever is signed out has nothing to sync, and signing in needs a line anyway. The next tries do without what is
   // kept as well, in case the browser says nothing about it.
@@ -100,10 +98,18 @@ async function importLibrary(options, onPart) {
   if (failed) throw failed.reason;
   const codes = files.map(file => file.value);
   try {
-    const library = await run(codes);
+    await run(codes);
     inStore(store => Promise.all(LIBRARY.map((url, i) => store.put(addressOf(url), new Response(codes[i])))));
-    return library;
   } finally { for (const url of LIBRARY) delete arrived[url]; } // the library runs now, or these are not its files
+}
+
+// Damaged files can run without an error, and so can an empty one. So they count as the library only when it has
+// started. `db` comes last: it says that all of it is here.
+function startLibrary([appMod, authMod, fsMod]) {
+  app = appMod.initializeApp(firebaseConfig);
+  auth = startAuth(authMod);
+  [Sync._auth, Sync._fs] = [authMod, fsMod];
+  db = fsMod.getFirestore(app);
 }
 
 // On a phone and in Safari getAuth() first loads what the window for signing in needs, from two more addresses. Without
@@ -132,12 +138,7 @@ async function download() {
       if (quiet >= limit) startAnew();
     }, 1000);
     try {
-      const [appMod, authMod, fsMod] = await importLibrary({ signal: line.signal, cache }, () => { quiet = 0; });
-      app  = appMod.initializeApp(firebaseConfig);
-      auth = startAuth(authMod);
-      db   = fsMod.getFirestore(app);
-      Sync._auth = authMod;
-      Sync._fs   = fsMod;
+      await importLibrary({ signal: line.signal, cache }, () => { quiet = 0; });
       return true;
     } catch (e) {
       const tooLong = quiet >= limit; // or there is a new connection

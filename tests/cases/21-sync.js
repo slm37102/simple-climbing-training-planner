@@ -246,8 +246,9 @@ test('[IB-310] the library is kept, so the next starts need no line for it', asy
 });
 
 test('[IB-310] only a library that works is kept, and one that is damaged is loaded again', async () => {
-  // An empty file runs without an error.
-  for (const damaged of [() => new Response('<h1>Sign in to this WiFi</h1>'), () => new Response('')]) {
+  // An empty file runs without an error, and so do the parts of a library that only fails when it starts.
+  const failing = 'const fail = () => { throw new Error("damaged"); }; export { fail as initializeApp, fail as initializeAuth, fail as getAuth, fail as getFirestore }; export const parts = [];';
+  for (const damaged of ['<h1>Sign in to this WiFi</h1>', '', failing].map(code => () => new Response(code))) {
     for (const file of ['app', 'auth', 'firestore']) {
       await phone({ keeps: true, prepare() { server.onFile = only(file, damaged); } }, async it => {
         await sleep(50);
@@ -1663,6 +1664,28 @@ test('[IB-045] the last start counts, also after one that a wrong clock dated ah
   assertEq([stoppedAt(stopped), stoppedAt(both(use(running, '18:00', ...worse, ...checked), stopped, stoppedAt))], ['2026-12-11', null], 'going on');
 });
 
+test('[IB-045] a return that was stopped without signal, or a red flag that was checked, stays so, whichever device syncs first', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click();
+  const begin = { fingerTweak: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')], fingerFlag: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]')] };
+  const end = { fingerTweak: [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')], fingerFlag: [page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]')] };
+  for (const key of ['fingerTweak', 'fingerFlag']) {
+    const says = state => { const { armedAt, flaggedAt, stoppedAt, checkedAt } = state.globalBenchmarks[key]; return [armedAt ?? flaggedAt, stoppedAt ?? checkedAt ?? null]; };
+    // Both know the first one. The phone ends it, begins the next one and syncs, and the laptop doesn't hear of that.
+    const first = useOn('2026-12-07', base(), '18:00', ...begin[key]), next = useOn('2026-12-09', useOn('2026-12-08', first, '18:00', ...end[key]), '18:00', ...begin[key]);
+    const phone = use(next, '18:00', ...end[key]), laptop = use(first, '20:00', ...end[key]);
+    assertEq([next, phone, laptop].map(says), [['2026-12-09', null], ['2026-12-09', THU], ['2026-12-07', THU]], 'fixture');
+    const synced = both(next, laptop, says);
+    assertEq(says(synced), says(next), 'the laptop knows nothing of the next one');
+    const settled = both(phone, synced, says);
+    assertEq([says(settled), says(both(both(next, phone, says), laptop, says))], [says(phone), says(phone)], key);
+    // An older version goes by the dates alone, so what was ended needs the later one.
+    assert(settled.globalBenchmarks.at[key] > synced.globalBenchmarks.at[key], JSON.stringify([settled, synced].map(state => state.globalBenchmarks.at)));
+    assertEq(mergeState(clone(settled), clone(synced)), false, 'and that settles it');
+    // Only a new start follows, also at once.
+    assertEq(says(both(use(settled, '20:01', ...begin[key]), synced, says)), [THU, null]);
+  }
+});
+
 test('[IB-106] on a rest day during that return, a pain number does not bring back a tick that was taken away', () => {
   const FRI = '2026-12-11', tick = on => root => { const box = root.querySelector('[data-rest-check="0"]'); box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); };
   const start = useOn(FRI, at(base(), '10:00', () => Storage.setGlobalBenchmarks({ fingerTweak: { armedAt: THU, ceilingPct: 30 } })), '08:00', tick(true));
@@ -1874,6 +1897,22 @@ test('[IB-250] what was deleted before a backup was made stays deleted when it i
   const says = state => { const { status, note, results } = seen(onlyPlan(state).days[THU]); return [status, note, results, state.globalBenchmarks.maxHang20mm, state.globalBenchmarks.bodyweight]; };
   assertEq(says(both(deleted, start, says)), ['partial', '', '', null, 70], 'without a backup');
   assertEq(says(both(restored, start, says)), ['partial', '', '', null, 70]);
+});
+
+test('[IB-250][IB-045] a restored backup brings back the return that runs in it, or the open red flag, but one that is over there ends none that was started since', () => {
+  const inScreen = sel => () => document.querySelector(`[data-tweak-screen] ${sel}`).click();
+  const begin = { fingerTweak: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-none]')], fingerFlag: [page.tap('[data-tweak-start]'), inScreen('[data-tweak-flagged]'), inScreen('[data-close]')] };
+  const end = { fingerTweak: [page.tap('[data-tweak-stop]'), page.tap('[data-tweak-stop-yes]')], fingerFlag: [page.tap('[data-red-flag-checked]'), inScreen('[data-tweak-checked]')] };
+  for (const key of ['fingerTweak', 'fingerFlag']) {
+    const says = state => { const { armedAt, flaggedAt, stoppedAt, checkedAt } = state.globalBenchmarks[key]; return [armedAt ?? flaggedAt, stoppedAt ?? checkedAt ?? null]; };
+    const running = useOn('2026-12-07', base(), '18:00', ...begin[key]), over = useOn('2026-12-08', running, '18:00', ...end[key]), next = useOn('2026-12-09', over, '18:00', ...begin[key]);
+    const restore = (state, backup) => says(both(at(state, '18:00', () => Storage.importJson(JSON.stringify(backup))), state, says));
+    assertEq([restore(over, running), restore(next, running), restore(next, over)], [['2026-12-07', null], ['2026-12-07', null], ['2026-12-09', null]], key);
+  }
+  // One that has run its course is over as well.
+  const tweak = { armedAt: '2026-12-01', ceilingPct: 0.91, lastRampIso: '2026-12-01', redFlagsAckAt: '2026-12-01', endedAt: '2026-12-08' }, armedAt = state => state.globalBenchmarks.fingerTweak.armedAt;
+  const finished = at(base(), '08:00', () => Storage.setGlobalBenchmarks({ fingerTweak: tweak })), again = use(finished, '10:00', ...begin.fingerTweak);
+  assertEq(armedAt(both(at(again, '18:00', () => Storage.importJson(JSON.stringify(finished))), again, armedAt)), THU, 'one that has run its course');
 });
 
 test('[IB-252] an empty place in the exercises of an old day stops neither a change on that day nor the sync nor a backup', () => {
