@@ -164,7 +164,8 @@ label{display:block;font:600 10px 'Archivo';letter-spacing:.06em;text-transform:
 .stepper input{border:0;background:transparent;text-align:center;width:100%;font:700 16px 'Archivo';font-variant-numeric:tabular-nums;color:var(--text);padding:6px 0;-moz-appearance:textfield}
 .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .stepper-label{font:600 10px 'Archivo';letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;margin-bottom:5px}
-.stepper.stepper-default input{color:var(--muted)}
+.stepper.stepper-default input,.stepper input::placeholder{color:var(--muted)}
+.stepper input::placeholder{opacity:1}
 .stepper.stepper-default{border-style:dashed}
 
 /* ── Accordion session cards (Today) ───────────────────── */

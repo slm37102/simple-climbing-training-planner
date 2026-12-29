@@ -265,6 +265,82 @@ test('[IB-102] Today: a number typed over the same pre-filled one is saved, howe
   });
 });
 
+test('[IB-322] Today: a typed number takes the place of one that nobody entered, instead of joining it', () => {
+  const MON = '2026-06-15';
+  onDay(MON, {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const field = k => root.querySelector(`#ex-0-${k}`), stored = () => Storage.getDay(MON)?.exercises?.[0].actual ?? null;
+    const isGrey = k => !!field(k).closest('.stepper-default'), tap = (k, sign) => root.querySelector(`[data-step="${sign}"][data-target="ex-0-${k}"]`).click();
+    const go = k => { field(k).closest('details').open = true; field(k).focus(); }, type = text => document.execCommand('insertText', false, text);
+    const key = name => field('kg').dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+    const kg = field('kg').value;
+    assert(kg > 0 && isGrey('kg'), 'fixture: a load in grey');
+
+    // Only looked at: it stays in sight, and it is back when the field is left.
+    go('kg');
+    assertEq([field('kg').value, field('kg').placeholder, isGrey('kg')], ['', kg, true]);
+    go('sets');
+    assertEq([field('kg').value, isGrey('kg'), stored()], [kg, true, null]);
+    // The arrows of a keyboard go on from it, as do + and − while the focus is in the field.
+    go('kg'); key('ArrowUp');
+    assertEq(field('kg').value, kg);
+    field('kg').blur();
+    go('kg'); tap('kg', '+');
+    assertEq([field('kg').value, stored()], [String(+kg + 0.5), { kg: +kg + 0.5 }]);
+    field('kg').blur();
+    assertEq(field('kg').value, String(+kg + 0.5));
+    // One that was entered stays. The first tap selects it, so typing replaces it, too, and it can be deleted.
+    go('kg'); field('kg').click();
+    assertEq(field('kg').value, String(+kg + 0.5));
+    type('9'); field('kg').blur();
+    assertEq(stored(), { kg: 9 });
+    go('kg'); field('kg').click(); document.execCommand('delete'); field('kg').blur();
+    assertEq([stored(), field('kg').value, field('kg').placeholder], [{}, '', kg], 'then the suggestion is in sight again');
+    tap('kg', '-');
+    assertEq(stored(), { kg: kg - 0.5 }, 'and + and − go on from it');
+  });
+  for (const [k, text] of [['kg', '12'], ['sets', '3'], ['reps', '6'], ['rpe', '8']]) onDay(MON, {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const field = () => root.querySelector(`#ex-0-${k}`), stored = () => Storage.getDay(MON)?.exercises?.[0].actual ?? null;
+    const go = () => { field().closest('details').open = true; field().focus(); field().click(); }, type = typed => { go(); document.execCommand('insertText', false, typed); };
+    const grey = field().value;
+    type(text);
+    assertEq(field().value, text, `${k}: typed over a grey ${grey}`);
+    field().blur();
+    assertEq(stored(), { [k]: +text });
+    // Typed and deleted: nothing is entered, and nothing looks as if it were.
+    renderToday(root);
+    go(); document.execCommand('delete'); field().blur();
+    assertEq([stored(), field().value], [{}, ''], k);
+  });
+  // Beside an effort the numbers of the page count, but nobody entered them either.
+  onDay(MON, {}, root => {
+    Storage.setGlobalBenchmarks({ bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 });
+    renderToday(root);
+    const field = () => root.querySelector('#ex-0-kg'), kg = field().value;
+    root.querySelector('[data-step="-"][data-target="ex-0-rpe"]').click();
+    assert(!field().closest('.stepper-default'), 'fixture: it counts');
+    field().closest('details').open = true;
+    field().focus(); field().blur();
+    assertEq([field().value, !!field().closest('.stepper-default')], [kg, false], 'only looked at, it still counts');
+    field().focus(); document.execCommand('insertText', false, '12');
+    assertEq(field().value, '12');
+    field().blur();
+    assertEq(Storage.getDay(MON).exercises[0].actual, { rpe: 8, kg: 12 });
+  });
+  // An effort that is refused leaves the field ready for the next try, also when Enter ended the typing.
+  onDay(MON, {}, root => {
+    const field = root.querySelector('#ex-0-rpe'), grey = field.value;
+    field.closest('details').open = true;
+    field.focus(); document.execCommand('insertText', false, '85'); field.dispatchEvent(new Event('change', { bubbles: true }));
+    assertEq([field.value, field.placeholder, Storage.getDay(MON)], ['', grey, null]);
+    document.execCommand('insertText', false, '9'); field.blur();
+    assertEq(Storage.getDay(MON).exercises[0].actual, { rpe: 9 });
+  });
+});
+
 test('[IB-149] Today: with an effort, the grey numbers beside it count, and without it they are only a suggestion', () => {
   const MON = '2026-06-15', NEXT = '2026-06-22', bm = { bodyweight: 70, maxHang20mm: 20, pullup1RM: 30 };
   onDay(MON, {}, root => {

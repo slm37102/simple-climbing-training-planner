@@ -1061,7 +1061,7 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
       const dir = btn.dataset.step === '+' ? 1 : -1;
       const inp = root.querySelector(`#${targetId}`);
       if (!inp) return;
-      const cur = parseFloat(inp.value);
+      const cur = parseFloat(inp.value || inp.placeholder);
       // An empty effort field can't count from 0: + starts it at 1, − at 10.
       const first = targetId.endsWith('-rpe') ? (dir > 0 ? 1 : 10) : dir * amount;
       inp.value = isNaN(cur) ? first : addStep(cur, dir * amount);
@@ -1143,13 +1143,30 @@ function wire(root, date, session, ctx, readinessMult, page, loads = []) {
         typed = false;
         // A load below zero is help.
         const isRight = inp.value === '' || k === 'kg' || (k === 'rpe' ? isEffort(inp.value) : inp.value >= 0);
-        if (!isRight) return refuse(i, k, inp, k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero');
+        if (!isRight) {
+          refuse(i, k, inp, k === 'rpe' ? 'RPE goes from 1 to 10' : 'Only a load can be below zero');
+          if (document.activeElement === inp) makeRoom();
+          return;
+        }
         clearDefaultFlag(inp);
         saveNumber(i, k, inp);
       };
-      inp.addEventListener('input', () => { typed = true; clearDefaultFlag(inp); });
+      // A typed number takes the place of the one that was there: 12 behind a grey 11 was saved as 1112 kg.
+      // One that nobody entered makes room, stays in sight as the placeholder, and + and − go on from it.
+      // One that was entered is selected by the first tap, so it can still be corrected or deleted.
+      let number = '';
+      const makeRoom = () => {
+        const isEntered = asActualObj(storedOn(session, getDay(date))[i]?.actual)[k] != null;
+        number = isEntered ? '' : inp.value;
+        if (number) { inp.placeholder = number; inp.value = ''; }
+        else if (isEntered) inp.addEventListener('click', () => inp.select(), { once: true });
+      };
+      const putBack = () => { if (inp.value === '') inp.value = number; };
+      inp.addEventListener('focus', makeRoom);
+      inp.addEventListener('keydown', e => { if (/^Arrow(Up|Down)$/.test(e.key)) putBack(); });
+      inp.addEventListener('input', () => { typed = true; number = ''; clearDefaultFlag(inp); });
       inp.addEventListener('change', save);
-      inp.addEventListener('blur', () => { if (typed) save(); });
+      inp.addEventListener('blur', () => { if (typed) save(); else putBack(); });
     });
   }
 
