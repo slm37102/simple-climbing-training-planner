@@ -83,7 +83,7 @@ export const Replan = {
   hasSetsToCut(settings, fromISO) {
     return [0, 1, 2, 3, 4, 5, 6].some(n => {
       const ctx = Program.resolveForSettings(settings, addDays(fromISO, n));
-      return !!ctx?.isMain && !ctx.outOfCycle && !ctx.deload && ctx.phase !== 'taper';
+      return !!ctx?.isMain && !ctx.deload && ctx.phase !== 'taper';
     });
   },
 

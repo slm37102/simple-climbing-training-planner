@@ -812,7 +812,7 @@ test('[IB-045] Today: a ticked red flag stays as one red reminder with one butto
 
 test('[IB-045] after each answer the keyboard goes on at what the answer brought to the page', () => {
   const press = selector => { const btn = document.querySelector(selector); btn.focus(); btn.click(); };
-  const at = () => ['[data-red-flag]', '[data-tweak-card]', '[data-tweak-start]'].find(place => document.activeElement.closest(place)) ?? document.activeElement.tagName;
+  const at = () => ['[data-red-flag]', '[data-tweak-worse]', '[data-tweak-card]', '[data-tweak-start]'].find(place => document.activeElement.closest(place)) ?? document.activeElement.tagName;
   const close = '[data-tweak-screen] [data-close]', RUNNING = { ...BM, fingerTweak: { armedAt: '2026-06-01', ceilingPct: 0.86, lastRampIso: '2026-06-08' } };
   for (const [what, benchmarks, taps, place] of [
     ['a red flag', BM, ['[data-tweak-start]', '[data-tweak-flagged]', close], '[data-red-flag]'],
@@ -821,7 +821,7 @@ test('[IB-045] after each answer the keyboard goes on at what the answer brought
     ['checked, and a return', FLAGGED, ['[data-red-flag-checked]', '[data-tweak-none]'], '[data-tweak-card]'],
     ['checked, and no return', FLAGGED, ['[data-red-flag-checked]', '[data-tweak-checked]'], '[data-tweak-start]'],
     ['checked, and on with the return', { ...RUNNING, ...FLAGGED }, ['[data-red-flag-checked]', '[data-tweak-checked]'], '[data-tweak-card]'],
-    ['cancelled', BM, ['[data-tweak-start]', close], '[data-tweak-start]']
+    ['cancelled', BM, ['[data-tweak-start]', close], '[data-tweak-start]'], ['cancelled in a return', RUNNING, ['[data-tweak-worse]', close], '[data-tweak-worse]']
   ]) onDay('2026-06-16', { benchmarks }, () => {
     taps.forEach(press);
     assertEq([screenEl(), at()], [null, place], what);

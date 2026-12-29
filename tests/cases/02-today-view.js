@@ -293,8 +293,8 @@ test('[IB-322] Today: a typed number takes the place of one that nobody entered,
     // One that was entered stays. The first tap selects it, so typing replaces it, too, and it can be deleted.
     go('kg'); field('kg').click();
     assertEq(field('kg').value, String(+kg + 0.5));
-    type('9'); field('kg').blur();
-    assertEq(stored(), { kg: 9 });
+    type('9'); field('kg').click(); type('5'); field('kg').blur();
+    assertEq(stored(), { kg: 95 }, 'the next tap only moves the cursor');
     go('kg'); field('kg').click(); document.execCommand('delete'); field('kg').blur();
     assertEq([stored(), field('kg').value, field('kg').placeholder], [{}, '', kg], 'then the suggestion is in sight again');
     tap('kg', '-');
@@ -313,6 +313,11 @@ test('[IB-322] Today: a typed number takes the place of one that nobody entered,
     // Typed and deleted: nothing is entered, and nothing looks as if it were.
     renderToday(root);
     go(); document.execCommand('delete'); field().blur();
+    assertEq([stored(), field().value], [{}, ''], k);
+    // The same with Enter after each, and without leaving the field.
+    const enter = () => field().dispatchEvent(new Event('change', { bubbles: true }));
+    renderToday(root);
+    type(text); enter(); field().select(); document.execCommand('delete'); enter(); field().blur();
     assertEq([stored(), field().value], [{}, ''], k);
   });
   // Beside an effort the numbers of the page count, but nobody entered them either.
