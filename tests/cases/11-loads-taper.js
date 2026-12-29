@@ -593,6 +593,18 @@ test('[IB-129] a Lighter day that was still too hard does count', () => {
   assertEq(kgOf(25, 'HLN'), [21.5, 16.5, 19], 'the Lighter day in between changes nothing');
 });
 
+test('[ADR-0031] whoever does more than a Lighter day asks for goes up one step after it, and not two', () => {
+  // Five weeks off take 11 kg to 7, and a Lighter check-in to 5.
+  const next = (kg, suggestedKg) => {
+    const back = hangDay(kg, { sessionId: 'build', readiness: TIRED });
+    if (suggestedKg != null) back.exercises[0].suggestedKg = suggestedKg;
+    return hangOn('2026-02-16', 'build', BUILD_RANGE, { '2026-01-05': hangDay(11, { sessionId: 'build' }), '2026-02-09': back }).suggestedKg;
+  };
+  assertEq([next(5, 5), next(3, 5)], [9, 7], 'as shown, and less');
+  assertEq([next(7, 5), next(8, 5)], [9, 10], 'it was 11 after both: 7 kg counted as 9 for a normal day');
+  assertEq(next(7), 11, 'a day from an older version doesn\'t say what it showed');
+});
+
 test('[IB-129] a phase that begins on Lighter days starts on the first normal one', () => {
   const weeks = weeksOf(null, 'LLN', BUILD_RANGE, 20);
   assertEq(weeks.map(w => w.kg), [8.5, 8.5, 11], 'mid-range is 10.75');

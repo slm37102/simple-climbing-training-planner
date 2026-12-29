@@ -640,17 +640,20 @@ function loadsOf(days, lift, dateISO, bm) {
     if (!kgs.length) continue;
     const wasTooHard = sets.some(ex => isEffort(ex.actual?.rpe) && Loads.autoAdjust(ex.actual.rpe, ex.rpeRange) < 1);
     const was = Math.max(...kgs), isLight = Loads.isLighterDay(entry) && !wasTooHard;
-    loads.push({ date, isLogged: sets.some(ex => ex.actual?.kg != null), was, kg: isLight ? forNormalDay(was, bm.bodyweight, loads.at(-1)?.kg ?? was) : was });
+    // An older version of the app didn't keep what a day showed.
+    const before = loads.at(-1)?.kg ?? was, shown = Math.max(...sets.map(ex => ex.suggestedKg ?? Infinity));
+    const most = Math.min(before, forNormalDay(shown, bm.bodyweight));
+    loads.push({ date, isLogged: sets.some(ex => ex.actual?.kg != null), was, kg: isLight ? forNormalDay(was, bm.bodyweight, most) : was });
   }
   return loads;
 }
 const loadText = ({ kg, was }) => `${kgText(kg)}${kg !== was ? ' for a normal day' : ''}`;
 
 // The load that a Lighter day turned into this one: 15% of the added kilos came off, or a step where that is more.
-// But no more than the load `before` it, for whoever did the full load all the same.
-function forNormalDay(kg, bodyweight, before = Infinity) {
+// But no more than `most`, the load before it and that of a normal day, for whoever did more than it asked for.
+function forNormalDay(kg, bodyweight, most = Infinity) {
   const full = Math.max(kg / (kg < 0 ? 2 - Loads.LIGHTER : Loads.LIGHTER), (kg + LOAD_STEP * bodyweight) / (1 - LOAD_STEP));
-  return round(Math.min(Math.max(kg, before), full));
+  return round(Math.min(Math.max(kg, most), full));
 }
 
 // ADR-0021: apply a chain multiplier to a SIGNED added-kg load. Below zero the
